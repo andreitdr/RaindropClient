@@ -134,6 +134,17 @@ retried next launch. The key and gateway token are kept per server in `SecureSto
 so that a push already on its way still decrypts after a re-registration, and removed with the server.
 The platform's push handler gets the key and the server's name from the host (`setPushKey`).
 
+Each step that keeps a server from registering logs why (`notifications: …` in the debug log): the
+server pushes through no gateway, through one this build does not trust, or the device has no push
+token.
+
+**Building with pushes.** Android needs the Firebase project's four `raindrop.fcm.*` Gradle properties or
+`RAINDROP_FCM_*` environment variables, and every phone build the `RAINDROP_PUSH_GATEWAYS` define. On
+iOS, pushes are off unless `ios/Flutter/Push.local.xcconfig` (git-ignored) sets
+`RAINDROP_IOS_PUSH = YES`: the `aps-environment` entitlement (in `Runner/RunnerPush.entitlements`) can
+only be signed by a team in the paid Apple Developer Program, and with a free team Xcode would refuse to
+install the app at all (`ios/Flutter/Push.xcconfig`). Off, an iPhone still notifies while the app runs.
+
 A push is sent only to a device with no open event stream, and never for a channel or server muted
 here. When the account reads a channel elsewhere, the server sends a quiet "clear" push that takes the
 channel's notifications down. Clearing is best effort. The platform parts are in

@@ -1,0 +1,16 @@
+// Whether this build of the iOS app receives pushes.
+//
+// Pushes need the aps-environment entitlement, which only a team in the paid Apple Developer
+// Program can sign. A free (personal) team cannot, and Xcode then refuses to install the app at
+// all; so it is off unless a machine turns it on, in the git-ignored Push.local.xcconfig beside
+// this file:
+//
+//   RAINDROP_IOS_PUSH = YES
+//
+// Off, the app still notifies while it runs (and in the background, until iOS suspends it); only
+// pushes to a closed app need this.
+RAINDROP_IOS_PUSH = NO
+RAINDROP_ENTITLEMENTS_NO = Runner/Runner.entitlements
+RAINDROP_ENTITLEMENTS_YES = Runner/RunnerPush.entitlements
+
+#include? "Push.local.xcconfig"

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Sharing this device's screen into a call. iOS hands the screen to a
+	     broadcast extension (RaindropBroadcast), a separate process, and the
+	     only way a frame gets from there to the app is through a folder both
+	     are entitled to: this App Group. The app opens a socket in it; the
+	     extension writes each picture down it. The notification service
+	     extension (RaindropNotificationService) reads each server's push key
+	     and name from it too, the key in its keychain access group. -->
+	<!-- Pushes from Raindrop servers, through their push gateway and APNs. Signing
+	     for distribution turns this into "production". Only a team in the paid Apple
+	     Developer Program can sign this, so it is used only when RAINDROP_IOS_PUSH is YES
+	     (Flutter/Push.xcconfig); otherwise the app signs with Runner.entitlements. -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.raindrop.raindropClient</string>
+	</array>
+</dict>
+</plist>

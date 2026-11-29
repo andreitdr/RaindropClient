@@ -48,3 +48,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Turns iOS pushes on for this machine (needs a paid Apple Developer team); see ios/Flutter/Push.xcconfig.
+**/ios/Flutter/Push.local.xcconfig

@@ -131,13 +131,24 @@ class _NotificationsBinding {
     try {
       final info = await _ref.read(serverInfoProvider(serverId).future);
       final gateway = info?.pushGatewayUrl;
-      if (gateway == null ||
-          !trustedPushGateways.contains(_normalizeGateway(gateway))) {
+      if (gateway == null) {
+        debugPrint('notifications: $serverId does not push');
+        return;
+      }
+      if (!trustedPushGateways.contains(_normalizeGateway(gateway))) {
+        debugPrint(
+          'notifications: $serverId pushes through $gateway, which this build '
+          'does not trust (RAINDROP_PUSH_GATEWAYS)',
+        );
         return;
       }
       final token = await _host.pushToken();
+      if (token == null) {
+        debugPrint('notifications: this device has no push token');
+        return;
+      }
       final session = await _ref.read(serverSessionProvider(serverId).future);
-      if (token == null || session == null) return;
+      if (session == null) return;
 
       final stored = await _secureStore.pushTarget(serverId);
       final key = stored?.key ?? _newKey();
@@ -161,6 +172,7 @@ class _NotificationsBinding {
         tag: serverId,
       );
       await _secureStore.savePushTarget(serverId, key, gatewayToken);
+      debugPrint('notifications: $serverId pushes to this device');
     } on Object catch (e) {
       // Pushes are a nicety on top of notifying while the app runs: a server
       // that cannot be registered with now is tried again next launch.
