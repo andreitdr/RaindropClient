@@ -27,6 +27,7 @@
 		33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* Assets.xcassets */; };
 		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
+		5BFE0A5BAD79269CF7812308 /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC72DDA7FF9E7DBCB608D9B8 /* Notifications.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		7AEE859DBEF86A03025E4D2D /* NotchPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2D6D6414D7DC2305666DC91 /* NotchPanel.swift */; };
 		9D1BB7E171FBCB12CC13B105 /* CallDescription.swift in Sources */ = {isa = PBXBuildFile; fileRef = D567A06340F71182F5A69EAC /* CallDescription.swift */; };
@@ -87,6 +88,7 @@
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		A1C0FFEE2E00000100000003 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIcon.icon; path = Runner/AppIcon.icon; sourceTree = "<group>"; };
 		B2D6D6414D7DC2305666DC91 /* NotchPanel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotchPanel.swift; sourceTree = "<group>"; };
+		CC72DDA7FF9E7DBCB608D9B8 /* Notifications.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
 		D567A06340F71182F5A69EAC /* CallDescription.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CallDescription.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -183,6 +185,7 @@
 				206FEF2B48AC97CDDF228575 /* RaindropShell.swift */,
 				B2D6D6414D7DC2305666DC91 /* NotchPanel.swift */,
 				D567A06340F71182F5A69EAC /* CallDescription.swift */,
+				CC72DDA7FF9E7DBCB608D9B8 /* Notifications.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -365,6 +368,7 @@
 				C92C596D5BDA016D8F9CC6BB /* RaindropShell.swift in Sources */,
 				7AEE859DBEF86A03025E4D2D /* NotchPanel.swift in Sources */,
 				9D1BB7E171FBCB12CC13B105 /* CallDescription.swift in Sources */,
+				5BFE0A5BAD79269CF7812308 /* Notifications.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

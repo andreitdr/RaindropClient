@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/crypto/message_payload.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/event_stream.dart';
+import '../../../core/network/notifications_api.dart';
 import '../../../core/network/text_messages_api.dart';
 import '../../security/controllers/channel_groups.dart';
 import '../../servers/controllers/live_sync.dart';
@@ -38,7 +39,9 @@ class ChatTimeline {
     required this.messages,
     this.pending = const [],
     this.olderCursor,
+    this.newerCursor,
     this.loadingOlder = false,
+    this.loadingNewer = false,
   });
 
   /// Confirmed messages, oldest first — the order they are rendered in.
@@ -53,9 +56,19 @@ class ChatTimeline {
   /// beginning of the channel has been reached.
   final String? olderCursor;
 
+  /// The opaque cursor for the page *after* [messages], set only while the
+  /// timeline shows an older stretch of history — opened at a message from a
+  /// notification — that does not reach the present yet.
+  final String? newerCursor;
+
   final bool loadingOlder;
+  final bool loadingNewer;
 
   bool get hasOlder => olderCursor != null;
+
+  /// Whether newer messages exist than the ones held: the person is reading
+  /// back in history, and what arrives now is past the end of what is shown.
+  bool get isDetached => newerCursor != null;
 
   /// What the chat pane renders, top to bottom.
   List<ChatMessage> get all => [...messages, ...pending];
@@ -65,12 +78,17 @@ class ChatTimeline {
     List<ChatMessage>? pending,
     String? olderCursor,
     bool clearOlderCursor = false,
+    String? newerCursor,
+    bool clearNewerCursor = false,
     bool? loadingOlder,
+    bool? loadingNewer,
   }) => ChatTimeline(
     messages: messages ?? this.messages,
     pending: pending ?? this.pending,
     olderCursor: clearOlderCursor ? null : (olderCursor ?? this.olderCursor),
+    newerCursor: clearNewerCursor ? null : (newerCursor ?? this.newerCursor),
     loadingOlder: loadingOlder ?? this.loadingOlder,
+    loadingNewer: loadingNewer ?? this.loadingNewer,
   );
 }
 
@@ -181,6 +199,14 @@ class ChatController
       return;
     }
 
+    // Reading back in history, a new message belongs after a gap that has
+    // not been read yet; it is picked up on the way back to the present. A
+    // change to one on screen — a deletion — still applies.
+    if (current.isDetached &&
+        !current.messages.any((held) => held.id == message.id)) {
+      return;
+    }
+
     state = AsyncData(
       current.copyWith(
         messages: mergeMessages(current.messages, [message]),
@@ -224,8 +250,11 @@ class ChatController
     final session = _session;
     final current = state.valueOrNull;
     // Skip if a poll is still running or the last one left us in an error
-    // state — the next tick tries again either way.
-    if (session == null || current == null || _polling) return;
+    // state — the next tick tries again either way. Reading back in history,
+    // the newest page would leave a gap: it is read on the way back instead.
+    if (session == null || current == null || _polling || current.isDetached) {
+      return;
+    }
     _polling = true;
     try {
       final page = await session.textMessagesApi.history(
@@ -285,6 +314,106 @@ class ChatController
       final latest = state.valueOrNull ?? current;
       state = AsyncData(latest.copyWith(loadingOlder: false));
       rethrow;
+    }
+  }
+
+  /// Fetches the page after the newest message held, on the way back to the
+  /// present from a stretch of older history. Once it reaches the newest
+  /// message the timeline follows the channel live again.
+  Future<void> loadNewer() async {
+    final session = _session;
+    final current = state.valueOrNull;
+    if (session == null ||
+        current == null ||
+        current.loadingNewer ||
+        !current.isDetached) {
+      return;
+    }
+
+    state = AsyncData(current.copyWith(loadingNewer: true));
+    try {
+      final page = await session.textMessagesApi.history(
+        session.token,
+        channelId: arg.channelId,
+        after: current.newerCursor,
+        limit: _pageSize,
+      );
+      final decoded = await _decodeAll(page.messages);
+      if (_disposed) return;
+      final latest = state.valueOrNull ?? current;
+      state = AsyncData(
+        latest.copyWith(
+          messages: mergeMessages(latest.messages, decoded),
+          newerCursor: page.newerCursor,
+          clearNewerCursor: page.newerCursor == null,
+          loadingNewer: false,
+        ),
+      );
+      // Back at the present: whatever arrived meanwhile is read now.
+      if (page.newerCursor == null) await _resync();
+    } on ApiException {
+      if (_disposed) return;
+      final latest = state.valueOrNull ?? current;
+      state = AsyncData(latest.copyWith(loadingNewer: false));
+      rethrow;
+    }
+  }
+
+  /// Leaves older history for the newest messages, read afresh.
+  void jumpToPresent() {
+    if (state.valueOrNull?.isDetached ?? false) ref.invalidateSelf();
+  }
+
+  /// Makes sure [messageId] is in the timeline, for opening the channel at
+  /// it: it may be held already, a few pages back, or — on a server that
+  /// can read around a message — further back still, in which case the
+  /// timeline shows the stretch around it until the person reads back to the
+  /// present. Answers whether the message is there now.
+  Future<bool> jumpTo(String messageId) async {
+    bool held() =>
+        state.valueOrNull?.messages.any((m) => m.id == messageId) ?? false;
+
+    // A few pages back is cheaper, and keeps the timeline whole.
+    for (var page = 0; page < 3 && !held(); page++) {
+      final current = state.valueOrNull;
+      if (current == null || !current.hasOlder) break;
+      try {
+        await loadOlder();
+      } on ApiException {
+        break;
+      }
+    }
+    if (held()) return true;
+
+    final session = _session;
+    if (session == null || _disposed) return false;
+    final info = await ref.read(serverInfoProvider(arg.serverId).future);
+    if (!(info?.capabilities.contains(historyAroundCapability) ?? false)) {
+      return false;
+    }
+
+    try {
+      final page = await session.textMessagesApi.history(
+        session.token,
+        channelId: arg.channelId,
+        aroundMessageId: messageId,
+        limit: _pageSize,
+      );
+      final decoded = await _decodeAll(page.messages);
+      if (_disposed) return false;
+      final latest = state.valueOrNull;
+      state = AsyncData(
+        ChatTimeline(
+          messages: decoded,
+          // What was being sent stays; it is shown once back at the present.
+          pending: latest?.pending ?? const [],
+          olderCursor: page.nextCursor,
+          newerCursor: page.newerCursor,
+        ),
+      );
+      return held();
+    } on ApiException {
+      return false;
     }
   }
 

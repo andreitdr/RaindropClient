@@ -77,7 +77,7 @@ behind the **Members** button, wherever the layout put it. See [Members & presen
 
 ## What is *not* shared
 
-Four things a phone or desktop does that the shared UI could not paper over with a responsive layout,
+Five things a phone or desktop does that the shared UI could not paper over with a responsive layout,
 so each sits behind its own seam rather than a branch at the call site:
 
 | | Seam | Why |
@@ -86,11 +86,28 @@ so each sits behind its own seam rather than a branch at the call site:
 | Re-reading everything after suspension | `AppLifecycleListener` → `EventStream.resubscribe()` | A suspended phone may have missed any amount of events; a fresh `ready` makes every controller re-read |
 | Staying running with the window closed | `AppResidency` (`core/platform/`) | A desktop decides by what its close button does: hide to a menu bar / notification area / tray icon, or quit. Implemented on all three desktops by `DesktopAppResidency`: a menu bar item on macOS, a notification-area icon on Windows, a tray icon on Linux, each written in its runner (not with `tray_manager`, whose build hook compiles a large C++ library for every target); a phone has `NoAppResidency`. Windows and Linux are not yet built or run |
 | Earpiece vs. loudspeaker | `VoiceEngine.setSpeakerphone` | Desktop picks a device instead; phones have no picker |
+| Telling the person about a message | `NotificationHost` (`core/notifications/`) | Every platform has its own notification system; each runner implements the one `raindrop/notifications` method channel, and phones are also pushed to (see [below](#notifications)) |
 
 Each is inert off the platform that needs it — `NoAppResidency`, a lifecycle state that never
 leaves `resumed`, a button that draws nothing — so the desktop builds are unchanged by their
 existence. Full detail: [Android and iOS](mobile.md) and
 [Background and live calls](background-and-live-calls.md).
+
+## Notifications
+
+`NotificationHost` is written by hand in each runner, like the tray and the call surfaces, and answers
+the one method channel `raindrop/notifications`: `requestPermission`, `show`, `cancelChannel`,
+`cancelServer` and `takeLaunchTap`, with `tap` coming back when the person opens one. One notification
+is kept per channel, so a channel's messages group and reading it takes them down. What they say, and
+how the rest works, is in [Notifications](notifications.md).
+
+| Platform | Where | How |
+|---|---|---|
+| macOS | `macos/Runner/Notifications.swift` | `UNUserNotificationCenter`, one thread per channel (`serverTag/channelId`) so Notification Center groups them. Opening one brings the window forward. Never pushed to: the app keeps running with its window closed |
+| Windows | `windows/runner/notifications.cpp` | Toasts through the WRL COM interfaces. The app registers its AppUserModelID `Raindrop.Client` (with a display name) under `HKCU\Software\Classes\AppUserModelId` at startup, since an unpackaged app has none. **Activation is in-process only**: a click is handled while the app runs, and nothing launches the app from a toast |
+| Linux | `linux/runner/notifications.cc` | `org.freedesktop.Notifications` over GDBus. One notification per channel, replaced rather than stacked by passing the earlier one's id as `replaces_id` |
+| Android | `MessageNotifications.kt`, `RaindropMessagingService.kt` | A notification channel `raindrop.messages`; FCM pushes. See [Android and iOS](mobile.md#notifications) |
+| iOS | `ios/Runner/Notifications.swift`, the `RaindropNotificationService` extension | APNs pushes. See [Android and iOS](mobile.md#notifications) |
 
 ## Related
 

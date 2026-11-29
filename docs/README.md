@@ -36,8 +36,9 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
 | [Connecting to a server](connecting-to-a-server.md) | `ConnectServerFlow`, registration/login/rejoin, fingerprint pinning |
 | [Servers & sessions](servers-and-sessions.md) | The local server list, `ServerSession`, cold-start session resolution, reauth |
 | [Channels](channels.md) | The channel list, creating/renaming/deleting channels, the sidebar |
-| [Live updates](live-updates.md) | The event stream: `EventStream`, `serverEventsProvider`, `LiveSync`, reconnects and fallback polling |
-| [Messages & chat](messages-chat.md) | `ChatController`, pushed messages, optimistic send, deleting a message, tombstones, history paging |
+| [Live updates](live-updates.md) | The event stream: `EventStream`, `serverEventsProvider`, `LiveSync`, reconnects and fallback polling, hidden streams for servers not on screen |
+| [Notifications](notifications.md) | Unread dots, mute and "Mark as read", desktop notifications, encrypted phone pushes through a push gateway, `NotificationHost`, and the build-time trusted gateways |
+| [Messages & chat](messages-chat.md) | `ChatController`, pushed messages, optimistic send, deleting a message, tombstones, history paging, marking read, jumping to a message |
 | [Attachments](attachments.md) | End-to-end encrypted files: picking and dropping, the server's rules, streamed uploads, thumbnails, previews (image/video/audio), saving, what stays on disk |
 | [Roles](roles.md) | Editing roles and their permissions: the server's permission catalogue, the Roles page and editor, roles from the member list |
 | [Members & presence](members-presence.md) | The roster pane, presence grouping, pushed presence |
@@ -68,7 +69,9 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
   what the server says the account may do), viewing the member roster with presence, editing roles and who holds them, voice channels
   (group calls with mute, deafen, per-member volume and mute, mute for everyone, and end-to-end
   encrypted media), live updates over the server's event stream (messages, deletions, channels, roster,
-  presence and who is in which call arrive as they happen), device setup and linking for encryption,
+  presence and who is in which call arrive as they happen), notifications (unread dots, mute and mark as
+  read, a desktop notification per new message, and encrypted pushes to phones; they say who wrote where,
+  never what), device setup and linking for encryption,
   theming (built-in + custom), a user-arranged main view (panes and buttons moved, resized and hidden in
   a layout editor, saved to a local file), per-platform adaptive chrome, and phones as a full target
   (calls that survive switching apps, event streams re-read on the way back, a dropped call rejoined,
@@ -77,8 +80,8 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
   channel's MLS group through the server's delivery service, so text, files and call media are all
   encrypted for real. See [Crypto](crypto.md).
 - **What's not implemented yet:** push-to-talk, camera effects on Windows and Linux, changing your
-  username from the app, and notifications. See
-  [Roadmap](roadmap.md).
+  username from the app. Notifications are built; what is still missing from them (opening a Windows toast
+  with the app not running, say) is in the [Roadmap](roadmap.md).
 
 ## Keeping this wiki current
 

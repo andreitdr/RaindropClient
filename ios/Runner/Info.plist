@@ -15,6 +15,9 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<!-- The quiet push a server sends when a channel was read on another device,
+		     so this phone takes that channel's notifications down. -->
+		<string>remote-notification</string>
 	</array>
 	<!-- Sharing this device's screen into a call. iOS hands the screen to a
 	     broadcast extension, never to the app: the first key is the folder the

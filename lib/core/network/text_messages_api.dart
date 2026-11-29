@@ -153,17 +153,21 @@ class MessageReport {
 /// [messages] is in chronological order, oldest first, the way it is
 /// rendered. Paging runs the other way: the first request returns the
 /// *newest* page, and [nextCursor] leads further into the past until it
-/// comes back null at the beginning of the channel.
+/// comes back null at the beginning of the channel. A page read around a
+/// message (or after a cursor) also has [newerCursor], which leads back
+/// towards the present until it comes back null at the newest message.
 class MessageHistoryPage {
   const MessageHistoryPage({
     required this.channelId,
     required this.messages,
     this.nextCursor,
+    this.newerCursor,
   });
 
   final String channelId;
   final List<ChannelMessage> messages;
   final String? nextCursor;
+  final String? newerCursor;
 
   bool get hasMore => nextCursor != null;
 
@@ -174,6 +178,7 @@ class MessageHistoryPage {
           for (final message in m.messages) ChannelMessage.fromProto(message),
         ],
         nextCursor: m.hasNextCursor() ? m.nextCursor : null,
+        newerCursor: m.hasNewerCursor() ? m.newerCursor : null,
       );
 }
 
@@ -289,10 +294,16 @@ class TextMessagesApi {
   /// One page of history. [before] is a `nextCursor` from a previous page —
   /// null asks for the newest messages. The cursor is opaque: pass it back
   /// untouched, never parse it.
+  ///
+  /// [aroundMessageId] asks for the page centred on that message instead, and
+  /// [after] (a `newerCursor`) for the page after a previous one; both need the
+  /// server's `history.around.v1`.
   Future<MessageHistoryPage> history(
     String token, {
     required String channelId,
     String? before,
+    String? after,
+    String? aroundMessageId,
     int? limit,
   }) async => MessageHistoryPage.fromProto(
     await _channel.call(
@@ -300,6 +311,8 @@ class TextMessagesApi {
         pb.GetHistoryRequest(
           channelId: channelId,
           before: before,
+          after: after,
+          aroundMessageId: aroundMessageId,
           limit: limit,
         ),
         options: o,

@@ -8,6 +8,7 @@ import '../../../core/network/attachments_api.dart';
 import '../../../core/network/channels_api.dart';
 import '../../../core/network/e2ee_api.dart';
 import '../../../core/network/members_api.dart';
+import '../../../core/network/notifications_api.dart';
 import '../../../core/network/pin_registry.dart';
 import '../../../core/network/raindrop_channel.dart';
 import '../../../core/network/roles_api.dart';
@@ -49,7 +50,19 @@ class ServerSession {
   late final VoiceApi voiceApi = VoiceApi(client);
   late final E2eeApi e2eeApi = E2eeApi(client);
   late final AttachmentsApi attachmentsApi = AttachmentsApi(client);
+  late final NotificationsApi notificationsApi = NotificationsApi(client);
 }
+
+/// What a connected server says about itself (`ServerService.GetServerInfo`),
+/// read once per session: its capabilities, and where it pushes.
+final serverInfoProvider = FutureProvider.family<ServerInfo?, String>((
+  ref,
+  serverId,
+) async {
+  final session = await ref.watch(serverSessionProvider(serverId).future);
+  if (session == null) return null;
+  return session.usersApi.serverInfo();
+});
 
 /// Why a server's session could not be opened without the person's help, by
 /// server id: an authenticator code is wanted, or the account is gone. Set

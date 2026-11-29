@@ -15,6 +15,9 @@ class MainFlutterWindow: NSWindow {
     RaindropShell.shared.attach(
       window: self, messenger: flutterViewController.engine.binaryMessenger)
 
+    // Message notifications, and opening the one the person clicked.
+    MessageNotifications.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
+
     super.awakeFromNib()
   }
 }

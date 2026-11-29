@@ -7,7 +7,33 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Notifications' delegate, before launch finishes: the one that launched
+    // the app is delivered to it too.
+    MessageNotifications.shared.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    MessageNotifications.shared.registered(deviceToken: deviceToken)
+  }
+
+  override func application(
+    _ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    MessageNotifications.shared.registrationFailed()
+  }
+
+  /// A quiet push from a server: a channel was read on another device.
+  override func application(
+    _ application: UIApplication,
+    didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    MessageNotifications.shared.received(userInfo)
+    completionHandler(.noData)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -16,6 +42,11 @@ import UIKit
     // The call as a Live Activity — see CallActivity.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "RaindropCallActivity") {
       CallActivity.shared.attach(messenger: registrar.messenger())
+    }
+
+    // Message notifications and pushes — see MessageNotifications.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "RaindropNotifications") {
+      MessageNotifications.shared.attach(messenger: registrar.messenger())
     }
   }
 

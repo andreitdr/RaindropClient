@@ -27,6 +27,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   shell_ = std::make_unique<RaindropShell>(
       GetHandle(), flutter_controller_->engine()->messenger());
+  notifications_ = std::make_unique<MessageNotifications>(
+      GetHandle(), flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -42,6 +44,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  notifications_ = nullptr;
   shell_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -60,6 +63,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (shell_) {
     std::optional<LRESULT> result =
         shell_->HandleMessage(hwnd, message, wparam, lparam);
+    if (result) {
+      return *result;
+    }
+  }
+  if (notifications_) {
+    std::optional<LRESULT> result =
+        notifications_->HandleMessage(hwnd, message, wparam, lparam);
     if (result) {
       return *result;
     }

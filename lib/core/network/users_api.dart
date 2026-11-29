@@ -15,6 +15,7 @@ class ServerInfo {
     this.identityKey,
     this.tlsBindingSignature,
     this.capabilities = const [],
+    this.pushGatewayUrl,
   });
 
   final String protocolVersion;
@@ -30,6 +31,10 @@ class ServerInfo {
   /// Optional features the server offers, e.g. `tls.identity-binding.v1`.
   final List<String> capabilities;
 
+  /// The push gateway the server sends phone pushes through; null when it
+  /// does not push.
+  final String? pushGatewayUrl;
+
   factory ServerInfo.fromProto(pb.GetServerInfoResponse m) => ServerInfo(
     protocolVersion: m.protocolVersion,
     tlsFingerprint: m.hasTlsFingerprint() ? m.tlsFingerprint : null,
@@ -39,6 +44,9 @@ class ServerInfo {
       m.tlsBindingSignature,
     ),
     capabilities: List.unmodifiable(m.capabilities),
+    pushGatewayUrl: m.hasPushGatewayUrl() && m.pushGatewayUrl.isNotEmpty
+        ? m.pushGatewayUrl
+        : null,
   );
 }
 

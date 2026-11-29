@@ -15,28 +15,33 @@ import 'dart:core' as $core;
 import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/duration.pb.dart'
-    as $5;
+    as $6;
 
 import 'channels.pb.dart' as $2;
-import 'devices.pb.dart' as $6;
-import 'members.pbenum.dart' as $7;
+import 'devices.pb.dart' as $7;
+import 'members.pbenum.dart' as $8;
+import 'notifications.pb.dart' as $5;
 import 'roles.pb.dart' as $3;
 import 'text.pb.dart' as $1;
 import 'voice.pb.dart' as $4;
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
-enum ConnectRequest_Frame { heartbeat, resubscribe, notSet }
+enum ConnectRequest_Frame { heartbeat, resubscribe, setPresence, notSet }
 
-/// The client's half of the stream.
+/// The client's half of the stream. A stream opened with the request header
+/// "raindrop-presence: hidden" does not make its member online (a client following a server in the
+/// background); SetPresence changes that later.
 class ConnectRequest extends $pb.GeneratedMessage {
   factory ConnectRequest({
     Heartbeat? heartbeat,
     Resubscribe? resubscribe,
+    SetPresence? setPresence,
   }) {
     final result = ConnectRequest._();
     if (heartbeat != null) result.heartbeat = heartbeat;
     if (resubscribe != null) result.resubscribe = resubscribe;
+    if (setPresence != null) result.setPresence = setPresence;
     return result;
   }
 
@@ -53,17 +58,20 @@ class ConnectRequest extends $pb.GeneratedMessage {
       _ConnectRequest_FrameByTag = {
     1: ConnectRequest_Frame.heartbeat,
     2: ConnectRequest_Frame.resubscribe,
+    3: ConnectRequest_Frame.setPresence,
     0: ConnectRequest_Frame.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ConnectRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
       createEmptyInstance: ConnectRequest.$_createMessage)
-    ..oo(0, [1, 2])
+    ..oo(0, [1, 2, 3])
     ..aOM<Heartbeat>(1, _omitFieldNames ? '' : 'heartbeat',
         subBuilder: Heartbeat.$_createMessage)
     ..aOM<Resubscribe>(2, _omitFieldNames ? '' : 'resubscribe',
         subBuilder: Resubscribe.$_createMessage)
+    ..aOM<SetPresence>(3, _omitFieldNames ? '' : 'setPresence',
+        subBuilder: SetPresence.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -90,10 +98,12 @@ class ConnectRequest extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   ConnectRequest_Frame whichFrame() =>
       _ConnectRequest_FrameByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   void clearFrame() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -117,6 +127,17 @@ class ConnectRequest extends $pb.GeneratedMessage {
   void clearResubscribe() => $_clearField(2);
   @$pb.TagNumber(2)
   Resubscribe ensureResubscribe() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  SetPresence get setPresence => $_getN(2);
+  @$pb.TagNumber(3)
+  set setPresence(SetPresence value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSetPresence() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSetPresence() => $_clearField(3);
+  @$pb.TagNumber(3)
+  SetPresence ensureSetPresence() => $_ensure(2);
 }
 
 /// "Still here." Keeps the session alive and the member online; a stream that sends none for a while
@@ -201,6 +222,65 @@ class Resubscribe extends $pb.GeneratedMessage {
       _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Resubscribe>(
           Resubscribe.$_createMessage);
   static Resubscribe? _defaultInstance;
+}
+
+/// Whether this stream counts towards its member being online. A member is online while at least one
+/// of their streams is visible. A hidden stream still receives every event and keeps the session alive.
+class SetPresence extends $pb.GeneratedMessage {
+  factory SetPresence({
+    $core.bool? visible,
+  }) {
+    final result = SetPresence._();
+    if (visible != null) result.visible = visible;
+    return result;
+  }
+
+  SetPresence._();
+
+  factory SetPresence.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPresence()..mergeFromBuffer(data, registry);
+  factory SetPresence.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPresence()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetPresence',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: SetPresence.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'visible')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPresence clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPresence copyWith(void Function(SetPresence) updates) =>
+      super.copyWith((message) => updates(message as SetPresence))
+          as SetPresence;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetPresence() / SetPresence.new instead')
+  static SetPresence create() => SetPresence._();
+  static $pb.GeneratedMessage $_createMessage() => SetPresence._();
+  @$core.override
+  SetPresence createEmptyInstance() => SetPresence._();
+  @$core.pragma('dart2js:noInline')
+  static SetPresence getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetPresence>(
+          SetPresence.$_createMessage);
+  static SetPresence? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get visible => $_getBF(0);
+  @$pb.TagNumber(1)
+  set visible($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVisible() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVisible() => $_clearField(1);
 }
 
 /// The server's half of the stream.
@@ -291,6 +371,8 @@ enum ServerEvent_Event {
   keyPackagesLow,
   recoveryChanged,
   groupReset,
+  readMarkersUpdated,
+  muteUpdated,
   plugin,
   notSet
 }
@@ -324,6 +406,8 @@ class ServerEvent extends $pb.GeneratedMessage {
     KeyPackagesLowEvent? keyPackagesLow,
     RecoveryChangedEvent? recoveryChanged,
     GroupResetEvent? groupReset,
+    $5.ReadMarkersEvent? readMarkersUpdated,
+    $5.MuteEvent? muteUpdated,
     PluginEvent? plugin,
   }) {
     final result = ServerEvent._();
@@ -353,6 +437,9 @@ class ServerEvent extends $pb.GeneratedMessage {
     if (keyPackagesLow != null) result.keyPackagesLow = keyPackagesLow;
     if (recoveryChanged != null) result.recoveryChanged = recoveryChanged;
     if (groupReset != null) result.groupReset = groupReset;
+    if (readMarkersUpdated != null)
+      result.readMarkersUpdated = readMarkersUpdated;
+    if (muteUpdated != null) result.muteUpdated = muteUpdated;
     if (plugin != null) result.plugin = plugin;
     return result;
   }
@@ -394,6 +481,8 @@ class ServerEvent extends $pb.GeneratedMessage {
     24: ServerEvent_Event.keyPackagesLow,
     25: ServerEvent_Event.recoveryChanged,
     26: ServerEvent_Event.groupReset,
+    27: ServerEvent_Event.readMarkersUpdated,
+    28: ServerEvent_Event.muteUpdated,
     100: ServerEvent_Event.plugin,
     0: ServerEvent_Event.notSet
   };
@@ -428,6 +517,8 @@ class ServerEvent extends $pb.GeneratedMessage {
       24,
       25,
       26,
+      27,
+      28,
       100
     ])
     ..aOM<ReadyEvent>(1, _omitFieldNames ? '' : 'ready',
@@ -482,6 +573,10 @@ class ServerEvent extends $pb.GeneratedMessage {
         subBuilder: RecoveryChangedEvent.$_createMessage)
     ..aOM<GroupResetEvent>(26, _omitFieldNames ? '' : 'groupReset',
         subBuilder: GroupResetEvent.$_createMessage)
+    ..aOM<$5.ReadMarkersEvent>(27, _omitFieldNames ? '' : 'readMarkersUpdated',
+        subBuilder: $5.ReadMarkersEvent.$_createMessage)
+    ..aOM<$5.MuteEvent>(28, _omitFieldNames ? '' : 'muteUpdated',
+        subBuilder: $5.MuteEvent.$_createMessage)
     ..aOM<PluginEvent>(100, _omitFieldNames ? '' : 'plugin',
         subBuilder: PluginEvent.$_createMessage)
     ..hasRequiredFields = false;
@@ -534,6 +629,8 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(27)
+  @$pb.TagNumber(28)
   @$pb.TagNumber(100)
   ServerEvent_Event whichEvent() => _ServerEvent_EventByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
@@ -562,6 +659,8 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(27)
+  @$pb.TagNumber(28)
   @$pb.TagNumber(100)
   void clearEvent() => $_clearField($_whichOneof(0));
 
@@ -865,17 +964,41 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(26)
   GroupResetEvent ensureGroupReset() => $_ensure(25);
 
+  /// To the account's own streams: read markers moved, on this device or another.
+  @$pb.TagNumber(27)
+  $5.ReadMarkersEvent get readMarkersUpdated => $_getN(26);
+  @$pb.TagNumber(27)
+  set readMarkersUpdated($5.ReadMarkersEvent value) => $_setField(27, value);
+  @$pb.TagNumber(27)
+  $core.bool hasReadMarkersUpdated() => $_has(26);
+  @$pb.TagNumber(27)
+  void clearReadMarkersUpdated() => $_clearField(27);
+  @$pb.TagNumber(27)
+  $5.ReadMarkersEvent ensureReadMarkersUpdated() => $_ensure(26);
+
+  /// To the account's own streams: a channel or the server was muted or unmuted.
+  @$pb.TagNumber(28)
+  $5.MuteEvent get muteUpdated => $_getN(27);
+  @$pb.TagNumber(28)
+  set muteUpdated($5.MuteEvent value) => $_setField(28, value);
+  @$pb.TagNumber(28)
+  $core.bool hasMuteUpdated() => $_has(27);
+  @$pb.TagNumber(28)
+  void clearMuteUpdated() => $_clearField(28);
+  @$pb.TagNumber(28)
+  $5.MuteEvent ensureMuteUpdated() => $_ensure(27);
+
   /// An event a server plugin publishes. Built-in events never use it.
   @$pb.TagNumber(100)
-  PluginEvent get plugin => $_getN(26);
+  PluginEvent get plugin => $_getN(28);
   @$pb.TagNumber(100)
   set plugin(PluginEvent value) => $_setField(100, value);
   @$pb.TagNumber(100)
-  $core.bool hasPlugin() => $_has(26);
+  $core.bool hasPlugin() => $_has(28);
   @$pb.TagNumber(100)
   void clearPlugin() => $_clearField(100);
   @$pb.TagNumber(100)
-  PluginEvent ensurePlugin() => $_ensure(26);
+  PluginEvent ensurePlugin() => $_ensure(28);
 }
 
 /// The stream is open. Sent first, and again after a Resubscribe; a client re-reads after it.
@@ -883,7 +1006,7 @@ class ReadyEvent extends $pb.GeneratedMessage {
   factory ReadyEvent({
     $core.String? userId,
     $core.String? protocolVersion,
-    $5.Duration? heartbeatInterval,
+    $6.Duration? heartbeatInterval,
   }) {
     final result = ReadyEvent._();
     if (userId != null) result.userId = userId;
@@ -907,8 +1030,8 @@ class ReadyEvent extends $pb.GeneratedMessage {
       createEmptyInstance: ReadyEvent.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'userId')
     ..aOS(2, _omitFieldNames ? '' : 'protocolVersion')
-    ..aOM<$5.Duration>(3, _omitFieldNames ? '' : 'heartbeatInterval',
-        subBuilder: $5.Duration.$_createMessage)
+    ..aOM<$6.Duration>(3, _omitFieldNames ? '' : 'heartbeatInterval',
+        subBuilder: $6.Duration.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -952,15 +1075,15 @@ class ReadyEvent extends $pb.GeneratedMessage {
 
   /// How often to send a heartbeat.
   @$pb.TagNumber(3)
-  $5.Duration get heartbeatInterval => $_getN(2);
+  $6.Duration get heartbeatInterval => $_getN(2);
   @$pb.TagNumber(3)
-  set heartbeatInterval($5.Duration value) => $_setField(3, value);
+  set heartbeatInterval($6.Duration value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasHeartbeatInterval() => $_has(2);
   @$pb.TagNumber(3)
   void clearHeartbeatInterval() => $_clearField(3);
   @$pb.TagNumber(3)
-  $5.Duration ensureHeartbeatInterval() => $_ensure(2);
+  $6.Duration ensureHeartbeatInterval() => $_ensure(2);
 }
 
 /// A channel and everything in it were deleted.
@@ -1097,7 +1220,7 @@ class MemberEvent extends $pb.GeneratedMessage {
 class MemberPresenceEvent extends $pb.GeneratedMessage {
   factory MemberPresenceEvent({
     $core.String? userId,
-    $7.Presence? presence,
+    $8.Presence? presence,
   }) {
     final result = MemberPresenceEvent._();
     if (userId != null) result.userId = userId;
@@ -1119,8 +1242,8 @@ class MemberPresenceEvent extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
       createEmptyInstance: MemberPresenceEvent.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'userId')
-    ..aE<$7.Presence>(2, _omitFieldNames ? '' : 'presence',
-        enumValues: $7.Presence.values)
+    ..aE<$8.Presence>(2, _omitFieldNames ? '' : 'presence',
+        enumValues: $8.Presence.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1156,9 +1279,9 @@ class MemberPresenceEvent extends $pb.GeneratedMessage {
   void clearUserId() => $_clearField(1);
 
   @$pb.TagNumber(2)
-  $7.Presence get presence => $_getN(1);
+  $8.Presence get presence => $_getN(1);
   @$pb.TagNumber(2)
-  set presence($7.Presence value) => $_setField(2, value);
+  set presence($8.Presence value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPresence() => $_has(1);
   @$pb.TagNumber(2)
@@ -1887,7 +2010,7 @@ class KeyPackagesLowEvent extends $pb.GeneratedMessage {
 /// The account's running recovery waits, all of them.
 class RecoveryChangedEvent extends $pb.GeneratedMessage {
   factory RecoveryChangedEvent({
-    $core.Iterable<$6.PendingRecovery>? recoveries,
+    $core.Iterable<$7.PendingRecovery>? recoveries,
   }) {
     final result = RecoveryChangedEvent._();
     if (recoveries != null) result.recoveries.addAll(recoveries);
@@ -1907,8 +2030,8 @@ class RecoveryChangedEvent extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'RecoveryChangedEvent',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
       createEmptyInstance: RecoveryChangedEvent.$_createMessage)
-    ..pPM<$6.PendingRecovery>(1, _omitFieldNames ? '' : 'recoveries',
-        subBuilder: $6.PendingRecovery.$_createMessage)
+    ..pPM<$7.PendingRecovery>(1, _omitFieldNames ? '' : 'recoveries',
+        subBuilder: $7.PendingRecovery.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1935,7 +2058,7 @@ class RecoveryChangedEvent extends $pb.GeneratedMessage {
   static RecoveryChangedEvent? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<$6.PendingRecovery> get recoveries => $_getList(0);
+  $pb.PbList<$7.PendingRecovery> get recoveries => $_getList(0);
 }
 
 /// An event from a server plugin.

@@ -6,6 +6,7 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "notifications.h"
 #include "raindrop_shell.h"
 
 struct _MyApplication {
@@ -82,6 +83,8 @@ static void my_application_activate(GApplication* application) {
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
   raindrop_shell_attach(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)));
+  raindrop_notifications_attach(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), window);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

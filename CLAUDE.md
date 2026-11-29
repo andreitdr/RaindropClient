@@ -78,7 +78,8 @@ Unit tests live under `test/` (`flutter test`) — pure logic only (models, merg
 the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`)
 and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
-`test/core/platform/app_residency_test.dart`). Note that
+`test/core/platform/app_residency_test.dart`), and notifications
+(`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
@@ -151,9 +152,14 @@ core/
                 imported as `pb` through grpc/protocol.dart, and Wire's enum/time conversions),
                 CertificatePinner, ServerTrust (identity-key pin, follows signed certificate changes),
                 PinRegistry (the same pins, process-wide, for the voice engine's own sockets),
-                EventStream (the bidirectional push stream, heartbeating), and one wrapper per service
-                with its models: UsersApi, ChannelsApi, TextMessagesApi, MembersApi, RolesApi,
-                VoiceApi, E2eeApi, AttachmentsApi
+                EventStream (the bidirectional push stream, heartbeating; can be hidden from
+                presence), and one wrapper per service with its models: UsersApi, ChannelsApi,
+                TextMessagesApi, MembersApi, RolesApi, VoiceApi, E2eeApi, AttachmentsApi,
+                NotificationsApi (notifications_api.dart)
+  notifications/ — NotificationHost (notification_host.dart): the platform's notifications, written
+                by hand in each runner over the one method channel `raindrop/notifications`
+                (show, cancel, taps, and on phones the push token and each server's push key);
+                InactiveNotificationHost for tests
   voice/      — VoiceEngine (a call's microphone, camera and screen share, transport-agnostic) +
                 LiveKitVoiceEngine, the only code that imports livekit_client / flutter_webrtc, and
                 VoiceVideoView (draws a feed, which builds its own surface — so no widget outside
@@ -173,7 +179,8 @@ core/
                 bridge in crypto/bridge/ (never import it elsewhere), AttachmentCipher (files, per-file
                 keys) + RustAttachmentCipher, and CryptoStores (one SQLCipher store per server, its
                 key in SecureStore)
-  storage/    — AppPrefs (plain prefs), SecureStore (Keychain/Credential Manager/libsecret/Keystore),
+  storage/    — AppPrefs (plain prefs), SecureStore (Keychain/Credential Manager/libsecret/Keystore; also each server's push key and
+                gateway token: pushTarget/savePushTarget/deletePushTarget),
                 and AttachmentCache (encrypted attachments, and the temporary plaintext folder)
   layout/     — LayoutConfig (the main view's pane order/widths and slot buttons, JSON), LayoutStore
                 (the local layout file), LayoutScope/LayoutRow/LayoutSlot, LayoutEditBarrier
@@ -186,10 +193,17 @@ features/
   onboarding/ — ConnectServerFlow + the connect and sign-in screens
   servers/    — ServersController (the local server list), ServerSession, serverEventsProvider +
                 LiveSync (following the event stream), the per-server UUID→name lookup cache, the
-                left-hand server rail and each server's menu (server_actions: settings, leave, remove)
+                left-hand server rail and each server's menu (server_actions: mark as read, mute, settings,
+                leave, remove), and server_presence (openedServersProvider)
   roles/      — editing roles: the server's permission catalogue, the roles list and editor, roles
                 from the member list (`docs/roles.md`)
-  channels/   — the server's channel list + the sidebar that renders it
+  channels/   — the server's channel list + the sidebar that renders it (unread dot, muted bell, the
+                channel menu)
+  notifications/ — controllers: notification_state (per server: read markers and mutes, unread),
+                message_notifier (shows and takes down the OS notification, and holds
+                readingChannelProvider and pendingJumpProvider), notifications_binding (permission,
+                taps, registering phones with the push gateway); widgets: notification_menu (the
+                mute menu, UnreadDot)
   chat/       — ChatController (send, follow the event stream, page back), AttachmentTransfers
                 (upload/open encrypted files) + the chat pane, its composer and attachment previews
   members/    — the roster with each member's presence + the right-hand member pane (tap a member
@@ -274,6 +288,11 @@ Nothing here builds separate UI trees per OS. Instead:
   speakers instead of a device picker — sits behind its own seam (`CallSessionHost`,
   `appLifecycleProvider`, `VoiceEngine.setSpeakerphone`), each inert off the platform that needs it.
   See `docs/mobile.md`.
+- Notifications are the same: `NotificationHost` over the `raindrop/notifications` method channel, with
+  a native implementation in each runner (`macos/Runner/Notifications.swift`, `windows/runner/
+  notifications.cpp`, `linux/runner/notifications.cc`, Android's `MessageNotifications.kt` and
+  `RaindropMessagingService.kt`, iOS's `Notifications.swift` and the `RaindropNotificationService`
+  extension). See `docs/notifications.md` and `docs/native-feel-per-platform.md#notifications`.
 
 ### Connecting to a server
 
@@ -409,6 +428,23 @@ server errors such as `channel_name_taken` inline.
 
 History pages backwards through the server's opaque cursor — pass `nextCursor` back untouched, never
 parse it (`next_cursor` on the wire; absent at the beginning of the channel). The chat pane exposes that as a "Load earlier messages" row at the top of the list.
+
+**Notifications** (`docs/notifications.md`) say who wrote where, never what: messages are end-to-end
+encrypted. Every signed-in server is followed on a hidden event stream (`EventStream` `visible` /
+`setVisible` / `presenceSupported`, `openedServersProvider`), so a server shows the member online only
+once it has been opened this run. Phones register with a push gateway only if it is listed at build
+time in `--dart-define=RAINDROP_PUSH_GATEWAYS=<url>[,<url>]` (`notifications_binding.dart`), because the
+device's push token goes to that gateway; Android also needs the four `raindrop.fcm.*` Gradle properties
+(`docs/mobile.md#notifications`).
+
+**Reading and jumping** ([`docs/notifications.md`](docs/notifications.md)). With the channel on screen,
+the app in front and the list at its newest message, `ChatView` sets `readingChannelProvider` (no
+notification for what arrives there) and, 700 ms after the newest message changes, marks the channel
+read. A tapped notification sets `pendingJumpProvider`; `ChatController.jumpTo` finds the message,
+a few pages back or, with `history.around.v1`, by replacing the timeline with the page around it
+(`ChatTimeline.newerCursor` / `isDetached`: it no longer reaches the present, so new messages are not
+added). `loadNewer` and `jumpToPresent` lead back, from a "Load newer messages" footer and a "Jump to
+present" button, and the message is highlighted for 2 s (`_MessageRow.highlighted`).
 
 **Files** ([`docs/attachments.md`](docs/attachments.md)) are end-to-end encrypted: each is encrypted
 under its own key by the Rust core (`AttachmentCipher`), streamed up (`AttachmentsApi.upload`: one
@@ -570,8 +606,9 @@ camera and moderate; the media goes over the transport it names on join (`liveki
   a real call (and Settings does not yet show when Android's promotion is turned off for the app), and the Windows and Linux runners have never
   been built or run (CI is their first build) — see
   `docs/background-and-live-calls.md`.
-- **Notifications**, including for messages that arrive while the app is closed. Raindrop is self-hosted
-  with no push infrastructure; `docs/roadmap.md` lays out what closing that would cost.
+- **Notifications** are built (`docs/notifications.md`); what is left: opening a Windows toast when the
+  app is not running (activation is in-process only), and that iOS clear pushes are best effort. Full-text
+  previews are deliberately not done: messages are end-to-end encrypted.
 
 The full, maintained inventory is [`docs/roadmap.md`](docs/roadmap.md) — update it in the same change
 that closes one of these.

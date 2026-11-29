@@ -10,10 +10,13 @@ import 'package:intl/intl.dart';
 import 'package:mime/mime.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/platform/app_lifecycle.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/storage/attachment_cache.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../channels/models/channel.dart';
+import '../../notifications/controllers/message_notifier.dart';
+import '../../notifications/controllers/notification_state.dart';
 import '../../security/controllers/channel_groups.dart';
 import '../../security/controllers/identity_changes.dart';
 import '../../security/widgets/identity_change_banner.dart';
@@ -49,6 +52,24 @@ class _ChatViewState extends ConsumerState<ChatView> {
   final _scrollController = ScrollController();
   bool _sending = false;
 
+  /// The message lit up after opening the channel at it, for two seconds.
+  String? _highlightId;
+  Timer? _highlightTimer;
+
+  /// On the row of the message being jumped to, so it can be scrolled into
+  /// view once it is built.
+  final _targetKey = GlobalKey();
+
+  /// While opening at a message: nothing else moves the list meanwhile.
+  bool _jumping = false;
+
+  /// The newest message marked read from here, and the wait before marking
+  /// the next one, so a burst of arrivals is one call.
+  String? _markedId;
+  Timer? _markTimer;
+
+  late final StateController<ChannelRef?> _reading;
+
   /// Files picked or dropped for the next message, already checked against the
   /// server's rules.
   final _files = <ChatAttachment>[];
@@ -57,11 +78,193 @@ class _ChatViewState extends ConsumerState<ChatView> {
   ChatScope get _scope =>
       (serverId: widget.serverId, channelId: widget.channel.id);
 
+  ChannelRef get _channelRef =>
+      (serverId: widget.serverId, channelId: widget.channel.id);
+
+  @override
+  void initState() {
+    super.initState();
+    _reading = ref.read(readingChannelProvider.notifier);
+    _scrollController.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkJump();
+      _updateReading();
+    });
+  }
+
+  @override
+  void didUpdateWidget(ChatView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.channel.id != widget.channel.id ||
+        oldWidget.serverId != widget.serverId) {
+      _markedId = null;
+      _markTimer?.cancel();
+      _highlightTimer?.cancel();
+      _highlightId = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkJump();
+        _updateReading();
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _markTimer?.cancel();
+    _highlightTimer?.cancel();
+    // After the tree has settled: a provider cannot change while it unmounts.
+    final reading = _reading;
+    final me = _channelRef;
+    Future.microtask(() {
+      if (reading.state == me) reading.state = null;
+    });
+    _scrollController.removeListener(_onScroll);
     _composerController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    _updateReading();
+    // Reading back towards the present from older history: the next page
+    // comes in as the bottom is reached.
+    final timeline = ref.read(chatProvider(_scope)).valueOrNull;
+    if (timeline != null &&
+        timeline.isDetached &&
+        !timeline.loadingNewer &&
+        !_jumping &&
+        _isAtBottom) {
+      unawaited(_loadNewer());
+    }
+  }
+
+  Future<void> _loadNewer() async {
+    try {
+      await ref.read(chatProvider(_scope).notifier).loadNewer();
+    } on ApiException catch (e) {
+      if (mounted) _showError(e.message);
+    }
+  }
+
+  // ── Reading ──────────────────────────────────────────────────────────────
+
+  /// Whether the person is reading this channel now: on screen, the app in
+  /// front, and the list at its newest message. Then nothing that arrives
+  /// here needs a notification, and the channel is marked read.
+  void _updateReading() {
+    if (!mounted) return;
+    final timeline = ref.read(chatProvider(_scope)).valueOrNull;
+    final reading =
+        widget.channel.type == ChannelType.text &&
+        timeline != null &&
+        !timeline.isDetached &&
+        !_jumping &&
+        _isAtBottom &&
+        isForeground(ref.read(appLifecycleProvider));
+
+    if (!reading) {
+      _markTimer?.cancel();
+      if (_reading.state == _channelRef) _reading.state = null;
+      return;
+    }
+    if (_reading.state != _channelRef) _reading.state = _channelRef;
+
+    final newest = timeline.messages.lastOrNull;
+    if (newest == null || newest.id == _markedId) return;
+    _markTimer?.cancel();
+    _markTimer = Timer(const Duration(milliseconds: 700), () {
+      if (!mounted) return;
+      final state = ref.read(notificationStateProvider(widget.serverId));
+      // Already read (the person's own message, or another device got there
+      // first): nothing to tell the server.
+      if (!(state.channels[widget.channel.id]?.hasUnread ?? false)) return;
+      _markedId = newest.id;
+      unawaited(
+        ref
+            .read(notificationStateProvider(widget.serverId).notifier)
+            .markChannelRead(widget.channel.id, newest.id),
+      );
+    });
+  }
+
+  // ── Opening at a message ─────────────────────────────────────────────────
+
+  /// A notification for this channel was opened: go to its message.
+  void _checkJump() {
+    if (!mounted) return;
+    final jump = ref.read(pendingJumpProvider);
+    if (jump == null ||
+        jump.serverId != widget.serverId ||
+        jump.channelId != widget.channel.id) {
+      return;
+    }
+    ref.read(pendingJumpProvider.notifier).state = null;
+    unawaited(_jumpTo(jump.messageId));
+  }
+
+  Future<void> _jumpTo(String? messageId) async {
+    final chat = ref.read(chatProvider(_scope).notifier);
+    _jumping = true;
+    try {
+      await ref.read(chatProvider(_scope).future);
+      if (!mounted) return;
+      if (messageId == null) {
+        chat.jumpToPresent();
+        _scrollToBottom(animate: false);
+        return;
+      }
+      final found = await chat.jumpTo(messageId);
+      if (!mounted) return;
+      if (!found) {
+        _scrollToBottom();
+        return;
+      }
+      setState(() => _highlightId = messageId);
+      await _scrollToMessage(messageId);
+      _highlightTimer?.cancel();
+      _highlightTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _highlightId = null);
+      });
+    } finally {
+      _jumping = false;
+      if (mounted) _updateReading();
+    }
+  }
+
+  /// Scrolls until [messageId]'s row is built and in view. Rows are only
+  /// built near the viewport and differ in height, so it first jumps to
+  /// roughly where the row should be, then lets the row itself settle it.
+  Future<void> _scrollToMessage(String messageId) async {
+    for (var attempt = 0; attempt < 8; attempt++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_scrollController.hasClients) return;
+
+      final target = _targetKey.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(
+          target,
+          alignment: 0.4,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+        return;
+      }
+
+      final timeline = ref.read(chatProvider(_scope)).valueOrNull;
+      if (timeline == null) return;
+      final messages = timeline.all;
+      final index = messages.indexWhere((m) => m.id == messageId);
+      if (index < 0) return;
+      final rows = messages.length + (timeline.hasOlder ? 1 : 0);
+      final row = index + (timeline.hasOlder ? 1 : 0);
+      final position = _scrollController.position;
+      _scrollController.jumpTo(
+        (position.maxScrollExtent * row / (rows > 1 ? rows - 1 : 1)).clamp(
+          0,
+          position.maxScrollExtent,
+        ),
+      );
+    }
   }
 
   /// Only follow the conversation when the reader is already at the bottom —
@@ -93,6 +296,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final text = _composerController.text.trim();
     final files = List.of(_files);
     if ((text.isEmpty && files.isEmpty) || _sending) return;
+
+    // Writing from older history goes back to the present first, where the
+    // message will be.
+    if (ref.read(chatProvider(_scope)).valueOrNull?.isDetached ?? false) {
+      ref.read(chatProvider(_scope).notifier).jumpToPresent();
+      await ref.read(chatProvider(_scope).future);
+      if (!mounted) return;
+    }
 
     _composerController.clear();
     setState(() {
@@ -199,7 +410,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
     ref.listen(chatProvider(_scope), (previous, next) {
       final before = previous?.valueOrNull?.all.length ?? 0;
       final after = next.valueOrNull?.all.length ?? 0;
-      if (after > before && _isAtBottom) _scrollToBottom();
+      final detached = next.valueOrNull?.isDetached ?? false;
+      if (after > before && _isAtBottom && !_jumping && !detached) {
+        _scrollToBottom();
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _updateReading());
+    });
+    ref.listen(appLifecycleProvider, (_, _) => _updateReading());
+    ref.listen(channelUnreadProvider(_channelRef), (_, _) => _updateReading());
+    ref.listen(pendingJumpProvider, (_, next) {
+      if (next != null) _checkJump();
     });
 
     // Watched so the attach button appears once both are known.
@@ -227,13 +447,37 @@ class _ChatViewState extends ConsumerState<ChatView> {
               error: err,
               onRetry: () => ref.invalidate(chatProvider(_scope)),
             ),
-            data: (timeline) => _Timeline(
-              scope: _scope,
-              timeline: timeline,
-              channelName: widget.channel.name,
-              currentUserId: currentUserId,
-              canManageMessages: widget.channel.canManageMessages,
-              scrollController: _scrollController,
+            data: (timeline) => Stack(
+              children: [
+                _Timeline(
+                  scope: _scope,
+                  timeline: timeline,
+                  channelName: widget.channel.name,
+                  currentUserId: currentUserId,
+                  canManageMessages: widget.channel.canManageMessages,
+                  scrollController: _scrollController,
+                  highlightId: _highlightId,
+                  targetKey: _targetKey,
+                ),
+                if (timeline.isDetached)
+                  Positioned(
+                    bottom: 12,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: FilledButton.tonalIcon(
+                        onPressed: () {
+                          ref
+                              .read(chatProvider(_scope).notifier)
+                              .jumpToPresent();
+                          _scrollToBottom(animate: false);
+                        },
+                        icon: const Icon(Icons.arrow_downward, size: 18),
+                        label: const Text('Jump to present'),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -296,11 +540,18 @@ class _Timeline extends ConsumerWidget {
     required this.currentUserId,
     required this.canManageMessages,
     required this.scrollController,
+    this.highlightId,
+    this.targetKey,
   });
 
   final ChatScope scope;
   final ChatTimeline timeline;
   final String channelName;
+
+  /// The message lit up after opening the channel at it, whose row carries
+  /// [targetKey] so it can be scrolled to.
+  final String? highlightId;
+  final GlobalKey? targetKey;
 
   /// Who is signed in, for telling which messages are theirs.
   final String? currentUserId;
@@ -319,11 +570,13 @@ class _Timeline extends ConsumerWidget {
     // The header row is the "load earlier" affordance, so it scrolls with
     // the history it belongs to rather than floating over it.
     final headerCount = timeline.hasOlder ? 1 : 0;
+    // Reading older history, the footer is the way back to the present.
+    final footerCount = timeline.isDetached ? 1 : 0;
 
     return ListView.builder(
       controller: scrollController,
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-      itemCount: messages.length + headerCount,
+      itemCount: messages.length + headerCount + footerCount,
       itemBuilder: (context, index) {
         if (headerCount == 1 && index == 0) {
           return _LoadOlderButton(
@@ -331,17 +584,29 @@ class _Timeline extends ConsumerWidget {
             onPressed: () => ref.read(chatProvider(scope).notifier).loadOlder(),
           );
         }
+        if (footerCount == 1 && index == messages.length + headerCount) {
+          return _LoadOlderButton(
+            loading: timeline.loadingNewer,
+            label: 'Load newer messages',
+            onPressed: () => ref.read(chatProvider(scope).notifier).loadNewer(),
+          );
+        }
         final message = messages[index - headerCount];
-        return _MessageRow(
+        final highlighted = message.id == highlightId;
+        final row = _MessageRow(
           key: ValueKey(message.id),
           scope: scope,
           message: message,
+          highlighted: highlighted,
           canDelete: canDeleteMessage(
             message,
             currentUserId: currentUserId,
             canManageMessages: canManageMessages,
           ),
         );
+        return highlighted && targetKey != null
+            ? KeyedSubtree(key: targetKey, child: row)
+            : row;
       },
     );
   }
@@ -390,10 +655,15 @@ class _ChatTopBar extends StatelessWidget {
 }
 
 class _LoadOlderButton extends StatelessWidget {
-  const _LoadOlderButton({required this.loading, required this.onPressed});
+  const _LoadOlderButton({
+    required this.loading,
+    required this.onPressed,
+    this.label = 'Load earlier messages',
+  });
 
   final bool loading;
   final VoidCallback onPressed;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -405,10 +675,7 @@ class _LoadOlderButton extends StatelessWidget {
                 padding: EdgeInsets.all(8),
                 child: AdaptiveActivityIndicator(),
               )
-            : TextButton(
-                onPressed: onPressed,
-                child: const Text('Load earlier messages'),
-              ),
+            : TextButton(onPressed: onPressed, child: Text(label)),
       ),
     );
   }
@@ -492,10 +759,14 @@ class _MessageRow extends ConsumerStatefulWidget {
     required this.scope,
     required this.message,
     required this.canDelete,
+    this.highlighted = false,
   });
 
   final ChatScope scope;
   final ChatMessage message;
+
+  /// Lit up: the message a notification opened the channel at.
+  final bool highlighted;
 
   /// Whether this account may delete this message — see [canDeleteMessage].
   final bool canDelete;
@@ -750,6 +1021,23 @@ class _MessageRowState extends ConsumerState<_MessageRow> {
           ],
         ),
       ),
+    );
+
+    // The glow that says "this one": on at once, and fading out slowly when
+    // it is taken away.
+    row = AnimatedContainer(
+      duration: widget.highlighted
+          ? const Duration(milliseconds: 150)
+          : const Duration(milliseconds: 900),
+      curve: Curves.easeOut,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: widget.highlighted
+            ? scheme.primary.withValues(alpha: 0.18)
+            : scheme.primary.withValues(alpha: 0),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: row,
     );
 
     if (_hasSheet) {

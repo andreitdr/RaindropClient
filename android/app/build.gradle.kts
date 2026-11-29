@@ -45,12 +45,30 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
+        // The Firebase project pushes arrive through, when the publisher builds with one. Set
+        // these four Gradle properties (or RAINDROP_FCM_* environment variables in CI); left out,
+        // the app builds and runs without pushes. See RaindropApplication. Generated as string
+        // resources rather than BuildConfig fields: AGP's generated BuildConfig.java opens with a
+        // doc comment javac's lint flags, and this module's Java is built with -Werror.
+        fun fcm(name: String): String =
+            (providers.gradleProperty("raindrop.fcm.$name").orNull
+                ?: System.getenv("RAINDROP_FCM_" + name.uppercase()))
+                .orEmpty()
+        resValue("string", "raindrop_fcm_project_id", fcm("projectId"))
+        resValue("string", "raindrop_fcm_app_id", fcm("appId"))
+        resValue("string", "raindrop_fcm_api_key", fcm("apiKey"))
+        resValue("string", "raindrop_fcm_sender_id", fcm("senderId"))
+
         ndk {
             // The ABIs the Rust crypto core is cross-compiled for too (cargokit reads this).
             // No 32-bit x86: no current device or emulator image needs it, and every ABI
             // listed is another full Rust build.
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
+    }
+
+    buildFeatures {
+        resValues = true
     }
 
     signingConfigs {
@@ -84,6 +102,9 @@ dependencies {
     // Google's Block Store: the opt-in, end-to-end encrypted copy of the person's identity that a new
     // phone set up from their Google Account brings back (BlockStoreChannel).
     implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
+    // Pushes (RaindropMessagingService). Only the native library: the push is handled, decrypted
+    // and shown without Dart, and the Flutter plugin would bring a google-services.json with it.
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
 }
 
 kotlin {

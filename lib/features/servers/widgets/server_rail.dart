@@ -7,6 +7,8 @@ import '../../../core/layout/layout_scope.dart';
 import '../../../core/layout/layout_slot.dart';
 import '../../../core/widgets/panel.dart';
 import '../../home/layout/main_layout_ids.dart';
+import '../../notifications/controllers/notification_state.dart';
+import '../../notifications/widgets/notification_menu.dart';
 import '../controllers/servers_controller.dart';
 import 'server_actions.dart';
 
@@ -16,8 +18,9 @@ import 'server_actions.dart';
 /// deep the user is in a channel or DM, matching the pattern this layout is
 /// known for.
 ///
-/// Right-click (long-press on touch) on a server opens its menu: its
-/// settings, leave it, or just remove it from this device.
+/// Right-click (long-press on touch) on a server opens its menu: mark it read,
+/// mute it, its settings, leave it, or just remove it from this device. A
+/// server with something unread has a dot beside it, unless it is muted.
 class ServerRail extends ConsumerWidget {
   const ServerRail({super.key, required this.activeServerId});
 
@@ -91,23 +94,37 @@ class _ServerAvatar extends ConsumerWidget {
         globalPosition & Size.zero,
         Offset.zero & overlay.size,
       ),
-      items: serverActionItems(context),
+      items: serverActionItems(
+        context,
+        notifications: ref.read(notificationStateProvider(server.id)),
+      ),
     );
     if (action == null || !context.mounted) return;
-    await runServerAction(context, ref, server, action);
+    await runServerAction(
+      context,
+      ref,
+      server,
+      action,
+      menuPosition: globalPosition,
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final unread = ref.watch(serverUnreadProvider(server.id));
+    final muted = ref.watch(
+      notificationStateProvider(server.id)
+          .select((state) => state.activeServerMute != null),
+    );
     final initials = server.displayName.trim().isEmpty
         ? '?'
         : server.displayName.trim().substring(0, 1).toUpperCase();
 
-    return Padding(
+    final avatar = Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
       child: Tooltip(
-        message: server.displayName,
+        message: muted ? '${server.displayName} (muted)' : server.displayName,
         child: GestureDetector(
           onSecondaryTapDown: (d) => _openMenu(context, ref, d.globalPosition),
           onLongPressStart: (d) => _openMenu(context, ref, d.globalPosition),
@@ -136,6 +153,33 @@ class _ServerAvatar extends ConsumerWidget {
           ),
         ),
       ),
+    );
+
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        avatar,
+        // At the rail's edge, the way chat apps mark a server with news.
+        if (unread && !selected)
+          const Positioned(left: 2, child: UnreadDot(size: 8)),
+        if (muted)
+          Positioned(
+            right: 8,
+            bottom: 4,
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: context.surfaces.rail,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.notifications_off,
+                size: 14,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

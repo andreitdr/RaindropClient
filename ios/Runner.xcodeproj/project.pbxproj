@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		022CA8C01730710924D21C49 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B33276C2863DFDB8F207767 /* NotificationService.swift */; };
 		0EBBC3E432A8FF9060E315CF /* CallActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC2C2EFBB2DB5A8038E433A /* CallActivityIntents.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		1F7103F983D3DE76D19B9945 /* RaindropBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 677CFAAB53252F29589FD3E3 /* RaindropBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -22,12 +23,17 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		9CE6DCEBACE4E1168598CC01 /* PushPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DE985F9C736DE3FE579E864 /* PushPayload.swift */; };
 		A1C0FFEE2E00000100000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE2E00000100000001 /* AppIcon.icon */; };
+		A72DDC172DB176EF81F1E65C /* RaindropNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A11AB953144885F0F24CF515 /* RaindropNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B60A82DFE0621BE9BAB41537 /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D92382041ECA410DC2DD395 /* Notifications.swift */; };
 		C5847D914E0CF9573541F25B /* CallActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEB212D4D5CA0631A770C018 /* CallActivityViews.swift */; };
 		C8B523ACDC11482030B095F8 /* CallActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 316172B34D42485A3422FF2E /* CallActivityAttributes.swift */; };
 		D4AEC596C0C8CF6C0FD6999E /* RaindropLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A3D74B13DFB437965C6A25F9 /* RaindropLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		DDE774EA290667873EC50D4F /* CallActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC2C2EFBB2DB5A8038E433A /* CallActivityIntents.swift */; };
+		E6DF0995160DB80CF8A9F40F /* PushPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DE985F9C736DE3FE579E864 /* PushPayload.swift */; };
 		EB1852567919C1F87418A642 /* RaindropLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85200A14C198C5746DC9D267 /* RaindropLiveActivity.swift */; };
+		EE1FFF7E93EAFB54994D334A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 556A88ED7FC5192179FCA31B /* Foundation.framework */; };
 		F9C3838D4F5AEF3294EBCAC2 /* CallActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 316172B34D42485A3422FF2E /* CallActivityAttributes.swift */; };
 /* End PBXBuildFile section */
 
@@ -53,6 +59,13 @@
 			remoteGlobalIDString = 83FA2A48D028C3C7F7E76302;
 			remoteInfo = RaindropLiveActivity;
 		};
+		F73E04A839D81578D623DC9A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AD25DE3B92D09E3EA6AD0A9F;
+			remoteInfo = RaindropNotificationService;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -64,6 +77,7 @@
 			files = (
 				1F7103F983D3DE76D19B9945 /* RaindropBroadcast.appex in Embed Foundation Extensions */,
 				D4AEC596C0C8CF6C0FD6999E /* RaindropLiveActivity.appex in Embed Foundation Extensions */,
+				A72DDC172DB176EF81F1E65C /* RaindropNotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -84,16 +98,20 @@
 		09284F118AB9E8A1377A12E7 /* LiveActivity.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = LiveActivity.xcconfig; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
+		2D92382041ECA410DC2DD395 /* Notifications.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
 		316172B34D42485A3422FF2E /* CallActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CallActivityAttributes.swift; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		348C79F595D636FF4F6D7C90 /* SampleHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
+		3B33276C2863DFDB8F207767 /* NotificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		4C170EBCC874010BC0C55999 /* CallActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CallActivity.swift; sourceTree = "<group>"; };
+		534236A3B92E397661F8D843 /* NotificationService.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = NotificationService.xcconfig; sourceTree = "<group>"; };
 		556A88ED7FC5192179FCA31B /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		60EB117A389C6E2F05221AFC /* RaindropBroadcast.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = RaindropBroadcast.entitlements; sourceTree = "<group>"; };
 		677CFAAB53252F29589FD3E3 /* RaindropBroadcast.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RaindropBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6CBA71E0F12CA8A95B793F97 /* Runner.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		6CC4D9C721EDBB9420C16D1D /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7028BF3AFF367B62101D52FC /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -108,11 +126,14 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		9DE985F9C736DE3FE579E864 /* PushPayload.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushPayload.swift; sourceTree = "<group>"; };
+		A11AB953144885F0F24CF515 /* RaindropNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RaindropNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1C0FFEE2E00000100000001 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		A3D74B13DFB437965C6A25F9 /* RaindropLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RaindropLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A9B94C46E95D5983C5863747 /* Broadcast.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Broadcast.xcconfig; sourceTree = "<group>"; };
 		ABC2C2EFBB2DB5A8038E433A /* CallActivityIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CallActivityIntents.swift; sourceTree = "<group>"; };
 		C5C1F922B7031E075FFFD07B /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CCC890089E41E1A4F1A83FA4 /* RaindropNotificationService.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = RaindropNotificationService.entitlements; sourceTree = "<group>"; };
 		DEB212D4D5CA0631A770C018 /* CallActivityViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CallActivityViews.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -145,6 +166,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		987A02C85C7FC356C8ACB820 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EE1FFF7E93EAFB54994D334A /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -200,6 +229,7 @@
 				86CD6EC19A0C04F699988B1D /* Frameworks */,
 				6546A6C7CB398343BDDD5CAE /* RaindropBroadcast */,
 				C6DBE1757DAD53D2D9AC37A2 /* RaindropLiveActivity */,
+				F6376279152ED381BCD80E8E /* RaindropNotificationService */,
 			);
 			sourceTree = "<group>";
 		};
@@ -210,6 +240,7 @@
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 				677CFAAB53252F29589FD3E3 /* RaindropBroadcast.appex */,
 				A3D74B13DFB437965C6A25F9 /* RaindropLiveActivity.appex */,
+				A11AB953144885F0F24CF515 /* RaindropNotificationService.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -229,6 +260,8 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				6CBA71E0F12CA8A95B793F97 /* Runner.entitlements */,
 				4C170EBCC874010BC0C55999 /* CallActivity.swift */,
+				2D92382041ECA410DC2DD395 /* Notifications.swift */,
+				9DE985F9C736DE3FE579E864 /* PushPayload.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -252,6 +285,18 @@
 				09284F118AB9E8A1377A12E7 /* LiveActivity.xcconfig */,
 			);
 			path = RaindropLiveActivity;
+			sourceTree = "<group>";
+		};
+		F6376279152ED381BCD80E8E /* RaindropNotificationService */ = {
+			isa = PBXGroup;
+			children = (
+				3B33276C2863DFDB8F207767 /* NotificationService.swift */,
+				6CC4D9C721EDBB9420C16D1D /* Info.plist */,
+				CCC890089E41E1A4F1A83FA4 /* RaindropNotificationService.entitlements */,
+				534236A3B92E397661F8D843 /* NotificationService.xcconfig */,
+			);
+			name = RaindropNotificationService;
+			path = RaindropNotificationService;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -326,6 +371,7 @@
 			dependencies = (
 				F678F90D7911FF27E2B60AE1 /* PBXTargetDependency */,
 				2DF9B1EC8C551F48435E6BD9 /* PBXTargetDependency */,
+				546C65F1F66F2B6AAE93B9DC /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -334,6 +380,23 @@
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
+		};
+		AD25DE3B92D09E3EA6AD0A9F /* RaindropNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 78F4FF485CA9FBB43866C536 /* Build configuration list for PBXNativeTarget "RaindropNotificationService" */;
+			buildPhases = (
+				B2F2B6AC408840780984048D /* Sources */,
+				987A02C85C7FC356C8ACB820 /* Frameworks */,
+				4A56A28BE43F984D0FEF615A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RaindropNotificationService;
+			productName = RaindropNotificationService;
+			productReference = A11AB953144885F0F24CF515 /* RaindropNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -375,12 +438,20 @@
 				331C8080294A63A400263BE5 /* RunnerTests */,
 				18E6A342756FD867A855A955 /* RaindropBroadcast */,
 				83FA2A48D028C3C7F7E76302 /* RaindropLiveActivity */,
+				AD25DE3B92D09E3EA6AD0A9F /* RaindropNotificationService */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		331C807F294A63A400263BE5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4A56A28BE43F984D0FEF615A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -476,6 +547,17 @@
 				C8B523ACDC11482030B095F8 /* CallActivityAttributes.swift in Sources */,
 				0EBBC3E432A8FF9060E315CF /* CallActivityIntents.swift in Sources */,
 				91E67393B38E1AF091F828DC /* CallActivity.swift in Sources */,
+				B60A82DFE0621BE9BAB41537 /* Notifications.swift in Sources */,
+				9CE6DCEBACE4E1168598CC01 /* PushPayload.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2F2B6AC408840780984048D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				022CA8C01730710924D21C49 /* NotificationService.swift in Sources */,
+				E6DF0995160DB80CF8A9F40F /* PushPayload.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -503,6 +585,12 @@
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
+		};
+		546C65F1F66F2B6AAE93B9DC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = RaindropNotificationService;
+			target = AD25DE3B92D09E3EA6AD0A9F /* RaindropNotificationService */;
+			targetProxy = F73E04A839D81578D623DC9A /* PBXContainerItemProxy */;
 		};
 		F678F90D7911FF27E2B60AE1 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -559,6 +647,34 @@
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
+		};
+		0CE7B30CB45E7BC376551AF8 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 534236A3B92E397661F8D843 /* NotificationService.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = RaindropNotificationService/RaindropNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = C25KY2B8VW;
+				ENABLE_BITCODE = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RaindropNotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.raindrop.raindropClient.RaindropNotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Profile;
 		};
 		1B58C1CA64C912BD14C8351C /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -974,6 +1090,61 @@
 			};
 			name = Profile;
 		};
+		EFED54F8A9362EFE3DB1AC35 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 534236A3B92E397661F8D843 /* NotificationService.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = RaindropNotificationService/RaindropNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = C25KY2B8VW;
+				ENABLE_BITCODE = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RaindropNotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.raindrop.raindropClient.RaindropNotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		F3F696229BE79B0731315244 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 534236A3B92E397661F8D843 /* NotificationService.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = RaindropNotificationService/RaindropNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = C25KY2B8VW;
+				ENABLE_BITCODE = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RaindropNotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.raindrop.raindropClient.RaindropNotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		F84AF2D042BD58E6B9A4CF5D /* Profile */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = A9B94C46E95D5983C5863747 /* Broadcast.xcconfig */;
@@ -1021,6 +1192,16 @@
 				331C8088294A63A400263BE5 /* Debug */,
 				331C8089294A63A400263BE5 /* Release */,
 				331C808A294A63A400263BE5 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		78F4FF485CA9FBB43866C536 /* Build configuration list for PBXNativeTarget "RaindropNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EFED54F8A9362EFE3DB1AC35 /* Release */,
+				F3F696229BE79B0731315244 /* Debug */,
+				0CE7B30CB45E7BC376551AF8 /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

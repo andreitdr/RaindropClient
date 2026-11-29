@@ -7,7 +7,7 @@ second widget tree and no "mobile mode": the shell is
 shared. What this page covers is the part that *could not* be shared — the handful of places where a
 phone genuinely behaves differently from a window on a desk.
 
-There are four of them:
+There are five of them:
 
 1. **A phone stops an app that leaves the screen.** A call has to ask not to be, and a connection has
    to be rebuilt on the way back.
@@ -15,6 +15,8 @@ There are four of them:
 3. **A phone shares its whole screen or nothing**, and each system has its own ceremony for it.
 4. **A phone is built differently** — a different toolchain, permissions declared up front and asked
    for at runtime, and a store's worth of packaging.
+5. **A phone is pushed to.** A suspended app hears nothing, so the server sends a push through Firebase
+   or Apple, which the phone decrypts and shows without the app's Dart code running.
 
 ## Background voice
 
@@ -234,6 +236,48 @@ release pipeline with explicit profiles needs a profile for it too, so three in 
 target is 16.2 while the app stays at 15.0 (Runner weak-links ActivityKit and AppIntents), and CI's
 `--no-codesign` builds compile and embed it like the other.
 
+## Notifications
+
+How notifications work in general is in [Notifications](notifications.md): the unread state, the menus,
+and the registration with a push gateway. This is what each phone adds. Both receive the same thing, a
+server's sealed `PushPayload` (AES-256-GCM under a key this phone made for that server), saying who
+wrote where and never what. **Neither platform's handler starts Flutter**: the key and the server's name
+are handed over by Dart (`setPushKey`) and kept natively, so a push is shown with the app closed.
+
+### Android
+
+- **FCM through the native dependency only**: `com.google.firebase:firebase-messaging:24.1.0` in
+  `android/app/build.gradle.kts`. There is no FlutterFire plugin and no `google-services.json`.
+- **`RaindropMessagingService`** (a `FirebaseMessagingService`) receives the data-only push, decrypts
+  `rd` with the server's key, and posts the notification, or takes a channel's down for a clear push.
+  It runs with no Flutter engine. `MessageNotifications.kt` does the posting for it and for the running
+  app, on the channel `raindrop.messages`, and opens the app at the message when tapped.
+- **`RaindropApplication`** initialises Firebase itself, from four values given at build time as Gradle
+  properties `raindrop.fcm.projectId`, `raindrop.fcm.appId`, `raindrop.fcm.apiKey` and
+  `raindrop.fcm.senderId`, or as the environment variables `RAINDROP_FCM_PROJECTID`,
+  `RAINDROP_FCM_APPID`, `RAINDROP_FCM_APIKEY` and `RAINDROP_FCM_SENDERID` (`fcm()` in the Gradle file
+  upper-cases the name). Left out, the app builds and runs, and receives no pushes. They are generated as
+  **string resources, not `BuildConfig` fields**, because the generated `BuildConfig.java` fails this
+  module's `-Werror`.
+- **`POST_NOTIFICATIONS`** (Android 13+) is asked for once a server supports notifications.
+
+### iOS
+
+- **Entitlements and modes.** `aps-environment` in `Runner.entitlements` (`development`; signing for
+  distribution makes it production) and `remote-notification` among `UIBackgroundModes`.
+- **A notification service extension**, the `RaindropNotificationService` target
+  (`ios/RaindropNotificationService/`). The push arrives saying only "New message", with `mutable-content`
+  set; the extension decrypts `rd` with CryptoKit (`AES.GCM`) and replaces the text with who wrote in
+  which channel, threaded by channel, carrying what the app needs to open at the message. A push it
+  cannot open is shown as it came.
+- **Keys shared with the extension.** Each server's push key is in the keychain under the App Group's
+  access group `group.com.raindrop.raindropClient`, readable after first unlock, and the server's name is
+  in that group's `UserDefaults`. `ios/Runner/PushPayload.swift` (`PushKeys`) is shared by the app and
+  the extension.
+- **Quiet clear pushes** (background pushes, no alert) are handled in `AppDelegate`, and take the
+  channel's delivered notifications down. iOS delivers background pushes when it chooses and may skip
+  them, so a clear is best effort.
+
 ## Building
 
 Both build locally (an Android emulator or device, and an iPhone — see [On a physical iPhone](#on-a-physical-iphone)),
@@ -257,6 +301,8 @@ cd ../RaindropCrypto/crates/raindrop_crypto_ffi && rustup toolchain install
 
 ### Android
 
+- **Pushes need a Firebase project at build time**, given as the four `raindrop.fcm.*` properties
+  (see [Notifications](#notifications)). A build without them is fine for everything else.
 - **`minSdk` is 26** (Android 8.0), above Flutter's own default of 24. The call's foreground service
   needs `startForegroundService` and notification channels, both API 26, and guarding those for
   Android 7 would mean branches for a version no longer in use. The plugins' own floors are lower.
@@ -317,7 +363,7 @@ Declared up front, asked for when first used, and every one of them optional exc
 | Microphone | Talking in a voice channel | Join and listen; you are silent |
 | Camera | Scanning another device's [link code](crypto.md) | Type the code instead |
 | Photos (iOS) | Attaching a photo to a message | Attach from Files instead |
-| Notifications (Android 13+) | The ongoing-call notification | The call still runs, unshown |
+| Notifications (Android 13+; iOS asks too) | New-message notifications and pushes, and the ongoing-call notification | No notifications for messages, and the call still runs, unshown |
 | Promoted notifications (Android 16, `POST_PROMOTED_NOTIFICATIONS`; not asked at runtime) | The call as a Live Update | The ordinary call notification; the person can also turn it off per app |
 | Screen capture (asked by the system, every share) | Sharing your screen into a call | You can watch shares, not start one |
 | Bluetooth (Android) | A Bluetooth headset in a call | The phone's own speakers |
@@ -327,11 +373,11 @@ one, not to recite the API.
 
 ## What phones still do not do
 
-- **No notifications for new messages** while the app is closed. Raindrop is self-hosted and has no
-  push infrastructure; delivering them would mean either FCM/APNs — per-deployment credentials, and
-  message metadata passing through Google or Apple, which is at odds with a server whose whole point
-  is that it is yours — or a socket the OS will not let an app keep. See
-  [the roadmap](roadmap.md).
+- **Pushes only work with a gateway the build trusts.** A phone registers only with a push gateway
+  listed at build time in `RAINDROP_PUSH_GATEWAYS`, which the app's publisher runs with its own Firebase
+  and Apple credentials; a server that names another gets nothing. The push says who wrote where, never
+  what, since it passes through Google or Apple and the server cannot read the message anyway. See
+  [Notifications](notifications.md) and [the roadmap](roadmap.md).
 - **No CallKit or ConnectionService**: a call is started from inside the app, and never rings. On an
   iPhone that also means no green call pill in the status bar; the system shows its own microphone
   indicator.
@@ -348,6 +394,7 @@ one, not to recite the API.
 
 - [Native feel per platform](native-feel-per-platform.md) — the responsive shell and the adaptive
   controls these build on.
+- [Notifications](notifications.md) — the whole notification feature, of which this page has the phones' half.
 - [Members & presence](members-presence.md#rendering) — on a phone the member list is the right-hand
   drawer (the top bar's **Members** button, or a swipe from the right edge); nothing about it is
   phone-specific, it is the narrow layout every window under 680px gets.

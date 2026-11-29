@@ -918,11 +918,15 @@ class GetHistoryRequest extends $pb.GeneratedMessage {
     $core.String? channelId,
     $core.String? before,
     $core.int? limit,
+    $core.String? aroundMessageId,
+    $core.String? after,
   }) {
     final result = GetHistoryRequest._();
     if (channelId != null) result.channelId = channelId;
     if (before != null) result.before = before;
     if (limit != null) result.limit = limit;
+    if (aroundMessageId != null) result.aroundMessageId = aroundMessageId;
+    if (after != null) result.after = after;
     return result;
   }
 
@@ -942,6 +946,8 @@ class GetHistoryRequest extends $pb.GeneratedMessage {
     ..aOS(1, _omitFieldNames ? '' : 'channelId')
     ..aOS(2, _omitFieldNames ? '' : 'before')
     ..aI(3, _omitFieldNames ? '' : 'limit')
+    ..aOS(4, _omitFieldNames ? '' : 'aroundMessageId')
+    ..aOS(5, _omitFieldNames ? '' : 'after')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -994,6 +1000,29 @@ class GetHistoryRequest extends $pb.GeneratedMessage {
   $core.bool hasLimit() => $_has(2);
   @$pb.TagNumber(3)
   void clearLimit() => $_clearField(3);
+
+  /// The page centred on this message (about half the limit on each side). Refused with
+  /// message_not_found when it is not in the channel. Not with before or after. Needs the capability
+  /// "history.around.v1".
+  @$pb.TagNumber(4)
+  $core.String get aroundMessageId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set aroundMessageId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAroundMessageId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAroundMessageId() => $_clearField(4);
+
+  /// newer_cursor from a previous page: the page just after it, towards the present. Not with before.
+  /// Needs the capability "history.around.v1".
+  @$pb.TagNumber(5)
+  $core.String get after => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set after($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAfter() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAfter() => $_clearField(5);
 }
 
 /// One page, oldest first as it is rendered.
@@ -1002,11 +1031,13 @@ class GetHistoryResponse extends $pb.GeneratedMessage {
     $core.String? channelId,
     $core.Iterable<ChannelMessage>? messages,
     $core.String? nextCursor,
+    $core.String? newerCursor,
   }) {
     final result = GetHistoryResponse._();
     if (channelId != null) result.channelId = channelId;
     if (messages != null) result.messages.addAll(messages);
     if (nextCursor != null) result.nextCursor = nextCursor;
+    if (newerCursor != null) result.newerCursor = newerCursor;
     return result;
   }
 
@@ -1027,6 +1058,7 @@ class GetHistoryResponse extends $pb.GeneratedMessage {
     ..pPM<ChannelMessage>(2, _omitFieldNames ? '' : 'messages',
         subBuilder: ChannelMessage.$_createMessage)
     ..aOS(3, _omitFieldNames ? '' : 'nextCursor')
+    ..aOS(4, _omitFieldNames ? '' : 'newerCursor')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1072,6 +1104,17 @@ class GetHistoryResponse extends $pb.GeneratedMessage {
   $core.bool hasNextCursor() => $_has(2);
   @$pb.TagNumber(3)
   void clearNextCursor() => $_clearField(3);
+
+  /// For the page after this one, passed as after; absent when this page ends at the newest message.
+  /// Only set for a page read with around_message_id or after.
+  @$pb.TagNumber(4)
+  $core.String get newerCursor => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set newerCursor($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasNewerCursor() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearNewerCursor() => $_clearField(4);
 }
 
 /// Deletes a message.

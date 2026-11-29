@@ -22,6 +22,8 @@ class SecureStore {
   String _tokenKey(String serverId) => 'server.$serverId.token';
   String _identityKey(String serverId) => 'server.$serverId.identity';
   String _cryptoStoreKey(String serverId) => 'server.$serverId.dbkey';
+  String _pushKeyKey(String serverId) => 'server.$serverId.pushkey';
+  String _pushTokenKey(String serverId) => 'server.$serverId.pushtoken';
 
   Future<String?> pinnedFingerprint(String serverId) =>
       _storage.read(key: _fingerprintKey(serverId));
@@ -61,8 +63,34 @@ class SecureStore {
   Future<void> clearSessionToken(String serverId) =>
       _storage.delete(key: _tokenKey(serverId));
 
+  /// The key this device's pushes from a server are encrypted with, and the
+  /// gateway token they are addressed to, as registered there; null before
+  /// this device has registered for pushes.
+  Future<({Uint8List key, String gatewayToken})?> pushTarget(
+    String serverId,
+  ) async {
+    final key = await _storage.read(key: _pushKeyKey(serverId));
+    final token = await _storage.read(key: _pushTokenKey(serverId));
+    if (key == null || token == null) return null;
+    return (key: Uint8List.fromList(base64.decode(key)), gatewayToken: token);
+  }
+
+  Future<void> savePushTarget(
+    String serverId,
+    Uint8List key,
+    String gatewayToken,
+  ) async {
+    await _storage.write(key: _pushKeyKey(serverId), value: base64.encode(key));
+    await _storage.write(key: _pushTokenKey(serverId), value: gatewayToken);
+  }
+
+  Future<void> deletePushTarget(String serverId) async {
+    await _storage.delete(key: _pushKeyKey(serverId));
+    await _storage.delete(key: _pushTokenKey(serverId));
+  }
+
   /// Removes every secret associated with a server (its pinned fingerprint,
-  /// identity key, session token and crypto store key). Call alongside
+  /// identity key, session token, push key and crypto store key). Call alongside
   /// removing its `ServerProfile`, and delete the store itself through
   /// `CryptoStores.delete` — without its key it is unreadable anyway.
   Future<void> forgetServer(String serverId) async {
@@ -70,5 +98,6 @@ class SecureStore {
     await _storage.delete(key: _fingerprintKey(serverId));
     await _storage.delete(key: _identityKey(serverId));
     await _storage.delete(key: _tokenKey(serverId));
+    await deletePushTarget(serverId);
   }
 }

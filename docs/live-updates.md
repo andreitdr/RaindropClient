@@ -17,6 +17,7 @@ none of it waiting on a poll.
 core/network/event_stream.dart   EventStream — one reconnecting, heartbeating stream; ServerEvent
 features/servers/controllers/
   server_events.dart             serverEventsProvider(serverId) — one stream per signed-in server
+  server_presence.dart           openedServersProvider — the servers the person has opened this run
   live_sync.dart                 LiveSync — what each controller uses to follow it
 ```
 
@@ -39,6 +40,12 @@ It lives in `core/`, so it knows nothing about chat or rosters. It rides the ser
   without the stream being torn down.
 - **Reports `EventStreamStatus`** on `statusChanges`: `connecting` → `live` (on `ready`) →
   `disconnected` on a drop, then back round.
+- **Can be hidden.** A stream opened with the request header `raindrop-presence: hidden` hears
+  everything but does not make this member online. `EventStream(visible: false)` opens one,
+  `setVisible(bool)` changes it on the open stream by sending `SetPresence`, and `visible` says which it
+  is. `presenceSupported` has to be true first, because a server without `notifications.v1` ends a
+  stream that sends a frame it does not know (`invalid_frame`) and counts every stream as visible
+  anyway.
 - **Reconnects with exponential backoff** (1 s, 2 s, 4 s … capped at 30 s, with jitter so a server
   that just restarted is not hit by every client in the same instant), resetting after each `ready`.
 - **Stops at `sessionEnded`**, because retrying with a dead token cannot work. That is a stream that
@@ -56,6 +63,15 @@ add events without breaking this client.
 `ServerSession` and null when not signed in there. Not `autoDispose`: it stays open for as long as the
 session does, whether or not a pane showing that server is on screen. A new session (fresh login, new
 token) is a new stream.
+
+**Every server is followed, not just the one on screen**, so that its unread dot and its notifications
+arrive. A server's stream is *hidden* until the person has opened that server this run:
+`openedServersProvider` (in `server_presence.dart`) holds the ones they have, and a server stays in it
+for the rest of the run. So a server shows the member online only once opened, and following a server in
+the background does not announce you on it. The provider opens the stream hidden or visible to match,
+sets `presenceSupported` from the server's capabilities once they are known, and calls `setVisible`
+whenever `openedServersProvider` changes. See [Notifications](notifications.md) and
+[Members & presence](members-presence.md).
 
 When the stream reports `sessionEnded`, the provider invalidates `serverSessionProvider(serverId)`.
 Re-resolving the session calls `UserService.GetMe`, finds the token gone, and signs in again with the
@@ -107,6 +123,7 @@ moment it goes live the poll stops.
 | `serverPermissionsProvider` ([Channels](channels.md#creating-renaming-and-deleting)) | `role.*` and `member.roles` → re-read what this account may do server-wide | re-read | none |
 | `userLookupProvider` ([Servers & sessions](servers-and-sessions.md#user-lookup-cache)) | `member.renamed`, `.left`, `.joined` for that UUID → re-lookup | — | — |
 | `voiceRosterProvider` ([Voice](voice.md#state)) | `voice.state` (upsert), `voice.left` (remove), `channel.deleted` (drop the call); `role.*` and `member.roles` trigger a re-read | re-read | 15 s |
+| `notificationStateProvider` ([Notifications](notifications.md#notificationstateprovider)) | `message.created` / `.deleted`, `notifications.read_markers`, `notifications.mute`; `channel.*` and role events trigger a re-read | re-read the state | 30 s |
 | `voiceCallProvider` ([Voice](voice.md#state)) | `voice.state` / `voice.left` about this client in its call → moderator mute, or the call ending with a reason | — | — |
 
 Every event carries state, not a change — the whole message, the tombstone, the channel with this
@@ -127,3 +144,4 @@ silently dropped every later re-read.
 - [Network layer](network-layer.md) — `RaindropChannel` and pinning.
 - [Servers & sessions](servers-and-sessions.md) — how a `sessionEnded` becomes a reauth prompt.
 - [Android and iOS](mobile.md) — why a phone needs `resubscribe()` at all.
+- [Notifications](notifications.md) — what the background streams are for.

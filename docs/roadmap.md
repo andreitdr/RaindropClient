@@ -23,6 +23,7 @@ the **app**; the other two projects keep their own, and a gap here is often a ga
 | Voice | Joining a call, mute, deafen, per-member volume and local mute, mute for everyone, the LiveKit engine over the server's relay with the same pinning, **media end-to-end encrypted** from the channel's MLS group | [Voice](voice.md) |
 | Camera | Showing your camera in a call (grant before track, so a refusal never leaves a camera nobody can see), the camera-and-effects sheet with a live preview, camera and quality pickers, video tiles, and hiding one person's camera locally — which really stops the stream | [Voice](voice.md#camera) |
 | Camera effects | Background blur and background replacement, applied to the frames in place on macOS, iOS and Android, with no fork of the media library and no frame ever reaching Dart | [Voice](voice.md#camera-effects) |
+| Notifications | Unread dots on servers and channels, "Mark as read" and mute (15 min to until turned back on) for channels and whole servers, a desktop notification per new message (click opens the message and highlights it), encrypted phone pushes through a push gateway (FCM, APNs with a notification service extension), everything synced across the account's devices; notifications say who wrote where, never the text | [Notifications](notifications.md) |
 | Members | The roster pane, presence grouping, pushed presence updates | [Members & presence](members-presence.md) |
 | Roles | The server's permission catalogue, creating, editing, handing out and deleting roles, roles from the member list | [Roles](roles.md) |
 | Live updates | `EventStream` over the server's bidirectional gRPC stream with heartbeats and resubscribe on resume, `LiveSync` merging by id, reconnect with backoff and fallback polling | [Live updates](live-updates.md) |
@@ -106,15 +107,18 @@ See [Background and live calls](background-and-live-calls.md).
   reports (`manage_messages`) is console-only today. [Messages & chat](messages-chat.md)
 
 ### Chat features
-- **Message editing, reactions, threads, pinned messages, typing indicators, unread counts, mentions
+- **Message editing, reactions, threads, pinned messages, typing indicators, mentions
   and search.** None of these exist on the server either; they are joint work.
   [Server roadmap](../../RaindropServer/docs/roadmap.md#chat)
-- **Notifications.** No local or push notifications on any platform; the app only shows what is on
-  screen while it is open. Raindrop is self-hosted with no push infrastructure, so closing this on
-  phones means FCM/APNs (every deployment needs credentials, and message metadata passes through
-  Google or Apple) or a self-hosted relay (ntfy, UnifiedPush; iOS still needs APNs to wake an app),
-  ideally as a pluggable transport. Local notifications while the app is merely backgrounded would
-  cover part of it with no infrastructure. [Android and iOS](mobile.md)
+- **Notifications, what is left.** [Notifications](notifications.md) are built; these are not:
+  - **Opening a Windows toast when the app is not running.** Activation is in-process only, so a toast
+    is opened only while the app runs.
+  - **Message text in notifications** is deliberately not done: messages are end-to-end encrypted, and a
+    push passes through Apple or Google. A notification says who wrote and where.
+  - **iOS clear pushes are best effort.** iOS delivers background pushes when it chooses and may skip
+    them, so a channel read on another device can leave its notification on an iPhone.
+  - **Pushes need a gateway the build trusts** (`RAINDROP_PUSH_GATEWAYS`); a build that lists none only
+    notifies while the app runs. Android also needs a Firebase project at build time.
 
 ### Protocol and packaging
 - **Mobile release artefacts.** `release.yml` packages Linux (AppImage/deb/rpm), macOS (dmg) and

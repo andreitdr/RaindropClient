@@ -11,6 +11,7 @@ export 'generated/raindrop/v1/delivery.pbgrpc.dart';
 export 'generated/raindrop/v1/devices.pbgrpc.dart';
 export 'generated/raindrop/v1/events.pbgrpc.dart';
 export 'generated/raindrop/v1/members.pbgrpc.dart';
+export 'generated/raindrop/v1/notifications.pbgrpc.dart';
 export 'generated/raindrop/v1/payload.pb.dart';
 export 'generated/raindrop/v1/roles.pbgrpc.dart';
 export 'generated/raindrop/v1/server.pbgrpc.dart';

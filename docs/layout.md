@@ -119,6 +119,21 @@ Loaded before `runApp` like `AppPrefs` ([Architecture overview](architecture-ove
   the registry (`LayoutButtonSpec.build(context, SlotStyle)`) as rail buttons or compact icon buttons.
   `ServerRail`, the channel sidebar's user panel and the chat/voice top bar each hold one.
 
+### The server rail
+
+Each server in the rail has, on a server with `notifications.v1`:
+
+- an **unread dot** at the rail's left edge, unless it is the server that is open;
+- a small **crossed-out bell** at the avatar's corner when the server is muted, and "(muted)" in its
+  tooltip;
+- a menu, by right-click on a desktop or a long press on touch (`ServerAction`, in
+  [`server_actions.dart`](../lib/features/servers/widgets/server_actions.dart)). Beside the existing
+  settings, leave and remove entries, `ServerAction` gained `markAsRead`, `mute` and `unmute`, so the
+  menu has **Mark as read** and **Mute server…** or **Unmute server**. Settings' list of servers shares
+  the menu without those entries.
+
+See [Notifications](notifications.md).
+
 `MainView` (in [`home_shell.dart`](../lib/features/home/screens/home_shell.dart)) is the view itself,
 arranged by the nearest `LayoutScope` — so the editor's preview is the real view, not a mock-up.
 

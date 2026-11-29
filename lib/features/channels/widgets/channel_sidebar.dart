@@ -5,12 +5,15 @@ import 'package:go_router/go_router.dart';
 import '../../../core/layout/layout_slot.dart';
 import '../../../core/models/server_profile.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/notifications_api.dart';
 import '../../../core/network/users_api.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/panel.dart';
 import '../../home/layout/main_layout_ids.dart';
+import '../../notifications/controllers/notification_state.dart';
+import '../../notifications/widgets/notification_menu.dart';
 import '../../servers/controllers/server_permissions.dart';
 import '../../servers/widgets/server_actions.dart';
 import '../../voice/controllers/voice_roster_controller.dart';
@@ -386,6 +389,7 @@ class _CategorySection extends StatelessWidget {
         ),
         for (final channel in category.channels) ...[
           _ChannelTile(
+            serverId: serverId,
             channel: channel,
             selected: channel.id == selectedChannelId,
             onTap: () => onSelect(channel.id),
@@ -441,14 +445,20 @@ class _VoiceChannelParticipants extends ConsumerWidget {
   }
 }
 
-enum _ChannelAction { rename, delete }
+enum _ChannelAction { markAsRead, mute, unmute, rename, delete }
 
-/// One channel in the list. Selecting is a tap; rename and delete, when the
-/// account may do them, are a menu reached the way each platform reaches one:
-/// a hover-revealed button and a right-click on desktop, a long press on
-/// touch. A channel with neither action has no menu at all.
-class _ChannelTile extends StatefulWidget {
+/// One channel in the list. Selecting is a tap; everything else is a menu
+/// reached the way each platform reaches one: a hover-revealed button and a
+/// right-click on desktop, a long press on touch. A text channel's menu marks
+/// it read and mutes it, on a server that keeps both; rename and delete are
+/// there when the account may do them. A channel with none of these has no
+/// menu at all.
+///
+/// An unread channel has a dot and a bolder name; a muted one is dimmed with
+/// a crossed-out bell, and never shows as unread.
+class _ChannelTile extends ConsumerStatefulWidget {
   const _ChannelTile({
+    required this.serverId,
     required this.channel,
     required this.selected,
     required this.onTap,
@@ -456,6 +466,7 @@ class _ChannelTile extends StatefulWidget {
     this.onDelete,
   });
 
+  final String serverId;
   final Channel channel;
   final bool selected;
   final VoidCallback onTap;
@@ -463,17 +474,33 @@ class _ChannelTile extends StatefulWidget {
   final VoidCallback? onDelete;
 
   @override
-  State<_ChannelTile> createState() => _ChannelTileState();
+  ConsumerState<_ChannelTile> createState() => _ChannelTileState();
 }
 
-class _ChannelTileState extends State<_ChannelTile> {
+class _ChannelTileState extends ConsumerState<_ChannelTile> {
   bool _hovered = false;
 
-  bool get _hasMenu => widget.onRename != null || widget.onDelete != null;
+  bool get _hasNotificationActions =>
+      widget.channel.type == ChannelType.text &&
+      ref.watch(
+        notificationStateProvider(widget.serverId)
+            .select((state) => state.supported),
+      );
+
+  bool get _hasMenu =>
+      _hasNotificationActions ||
+      widget.onRename != null ||
+      widget.onDelete != null;
+
+  NotificationScope get _scope => NotificationScope.channel(widget.channel.id);
 
   Future<void> _openMenu(Offset globalPosition) async {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final scheme = Theme.of(context).colorScheme;
+    final notifications = ref.read(notificationStateProvider(widget.serverId));
+    final mute = notifications.channelMute(widget.channel.id);
+    final serverMuted = notifications.activeServerMute != null;
+    final withNotifications = _hasNotificationActions;
 
     final action = await showMenu<_ChannelAction>(
       context: context,
@@ -482,6 +509,46 @@ class _ChannelTileState extends State<_ChannelTile> {
         Offset.zero & overlay.size,
       ),
       items: [
+        if (withNotifications) ...[
+          PopupMenuItem(
+            value: _ChannelAction.markAsRead,
+            enabled:
+                notifications.channels[widget.channel.id]?.hasUnread ?? false,
+            child: const ListTile(
+              leading: Icon(Icons.mark_chat_read_outlined),
+              title: Text('Mark as read'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          ),
+          if (mute == null)
+            PopupMenuItem(
+              value: _ChannelAction.mute,
+              child: ListTile(
+                leading: const Icon(Icons.notifications_off_outlined),
+                title: const Text('Mute channel…'),
+                // Muting the channel still means something once the server
+                // is unmuted again.
+                subtitle: serverMuted
+                    ? const Text('The server is muted')
+                    : null,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+              ),
+            )
+          else
+            PopupMenuItem(
+              value: _ChannelAction.unmute,
+              child: ListTile(
+                leading: const Icon(Icons.notifications_active_outlined),
+                title: Text(unmuteLabel('channel', mute)),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+              ),
+            ),
+          if (widget.onRename != null || widget.onDelete != null)
+            const PopupMenuDivider(),
+        ],
         if (widget.onRename != null)
           const PopupMenuItem(
             value: _ChannelAction.rename,
@@ -507,13 +574,38 @@ class _ChannelTileState extends State<_ChannelTile> {
           ),
       ],
     );
+    if (!mounted) return;
 
+    final controller = ref.read(
+      notificationStateProvider(widget.serverId).notifier,
+    );
     switch (action) {
+      case _ChannelAction.markAsRead:
+        final latest = notifications.channels[widget.channel.id]?.latest;
+        if (latest != null) {
+          await controller.markChannelRead(widget.channel.id, latest.messageId);
+        }
+      case _ChannelAction.mute:
+        final choice = await showMuteMenu(context, globalPosition);
+        if (choice == null) return;
+        await _changeMute(controller.mute(_scope, choice.duration));
+      case _ChannelAction.unmute:
+        await _changeMute(controller.unmute(_scope));
       case _ChannelAction.rename:
         widget.onRename?.call();
       case _ChannelAction.delete:
         widget.onDelete?.call();
       case null:
+    }
+  }
+
+  Future<void> _changeMute(Future<void> change) async {
+    try {
+      await change;
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -523,6 +615,22 @@ class _ChannelTileState extends State<_ChannelTile> {
     final channel = widget.channel;
     final selected = widget.selected;
     final showMoreButton = _hasMenu && isDesktopPlatform;
+    final channelRef = (serverId: widget.serverId, channelId: channel.id);
+    final unread =
+        channel.type == ChannelType.text &&
+        ref.watch(channelUnreadProvider(channelRef));
+    final muted =
+        channel.type == ChannelType.text &&
+        ref.watch(
+          notificationStateProvider(widget.serverId)
+              .select((state) => state.channelMute(channel.id) != null),
+        );
+
+    final nameColor = selected || unread
+        ? scheme.onSurface
+        : muted
+        ? scheme.onSurfaceVariant.withValues(alpha: 0.55)
+        : scheme.onSurfaceVariant;
 
     Widget tile = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
@@ -548,7 +656,11 @@ class _ChannelTileState extends State<_ChannelTile> {
                       ? Icons.volume_up_outlined
                       : Icons.tag,
                   size: 18,
-                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                  color: selected
+                      ? scheme.primary
+                      : muted
+                      ? scheme.onSurfaceVariant.withValues(alpha: 0.55)
+                      : scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -556,13 +668,27 @@ class _ChannelTileState extends State<_ChannelTile> {
                     channel.name,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected
-                          ? scheme.onSurface
-                          : scheme.onSurfaceVariant,
+                      fontWeight: selected || unread
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: nameColor,
                     ),
                   ),
                 ),
+                if (muted)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Icon(
+                      Icons.notifications_off_outlined,
+                      size: 14,
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.55),
+                    ),
+                  )
+                else if (unread)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4),
+                    child: UnreadDot(),
+                  ),
                 if (showMoreButton)
                   // Kept in the layout while hidden so the row does not
                   // change height, or reflow its name, when the pointer

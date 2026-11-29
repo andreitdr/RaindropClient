@@ -67,6 +67,7 @@ class GetServerInfoResponse extends $pb.GeneratedMessage {
     $core.List<$core.int>? identityKey,
     $core.List<$core.int>? tlsBindingSignature,
     $core.Iterable<$core.String>? capabilities,
+    $core.String? pushGatewayUrl,
   }) {
     final result = GetServerInfoResponse._();
     if (protocolVersion != null) result.protocolVersion = protocolVersion;
@@ -75,6 +76,7 @@ class GetServerInfoResponse extends $pb.GeneratedMessage {
     if (tlsBindingSignature != null)
       result.tlsBindingSignature = tlsBindingSignature;
     if (capabilities != null) result.capabilities.addAll(capabilities);
+    if (pushGatewayUrl != null) result.pushGatewayUrl = pushGatewayUrl;
     return result;
   }
 
@@ -98,6 +100,7 @@ class GetServerInfoResponse extends $pb.GeneratedMessage {
     ..a<$core.List<$core.int>>(
         4, _omitFieldNames ? '' : 'tlsBindingSignature', $pb.PbFieldType.OY)
     ..pPS(5, _omitFieldNames ? '' : 'capabilities')
+    ..aOS(6, _omitFieldNames ? '' : 'pushGatewayUrl')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -172,6 +175,18 @@ class GetServerInfoResponse extends $pb.GeneratedMessage {
   /// names it does not know.
   @$pb.TagNumber(5)
   $pb.PbList<$core.String> get capabilities => $_getList(4);
+
+  /// The push gateway this server sends phone pushes through. A device registers with this gateway
+  /// first (only one the app trusts; see NotificationService.RegisterPushTarget). Absent: this server
+  /// does not push.
+  @$pb.TagNumber(6)
+  $core.String get pushGatewayUrl => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set pushGatewayUrl($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasPushGatewayUrl() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearPushGatewayUrl() => $_clearField(6);
 }
 
 const $core.bool _omitFieldNames =

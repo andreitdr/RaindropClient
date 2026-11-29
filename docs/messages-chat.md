@@ -97,7 +97,11 @@ key changed. Every group operation runs one at a time, so two of them never inte
 The state shape: `messages` (confirmed, oldest first — render order), `pending` (optimistic messages
 still in flight or failed — always rendered after `messages`, since they're by definition the newest
 thing the user did), `olderCursor` (the opaque cursor for the page before `messages`, or `null` at the
-channel's beginning), and `loadingOlder`. `.all` is the concatenation the chat pane actually renders.
+channel's beginning), `newerCursor` (the cursor for the page after, set only while the timeline shows an
+older stretch of history), and `loadingOlder` / `loadingNewer`. `.all` is the concatenation the chat pane
+actually renders. `isDetached` is true while `newerCursor` is set: the timeline does not reach the
+present, so a message that arrives is not added (it is picked up on the way back), though a change to
+one already shown, a deletion, still applies, and nothing polls.
 
 ## Receiving is pushed
 
@@ -180,6 +184,42 @@ put back text the server has already destroyed.
 History pages backwards through the server's opaque cursor: pass `nextCursor` back as `Before`
 untouched — **never parse it client-side**. `ChatView` exposes this as a "Load earlier messages" row
 at the top of the message list, wired to `ChatController.loadOlder()`.
+
+### Reading newer messages, and jumping
+
+Opening a notification has to show a message that may be older than the newest page. The server reads a
+page *around* a message (`aroundMessageId`) and forwards from a cursor (`after`), both announced by
+`history.around.v1`; a page also carries `newerCursor`, and `TextMessagesApi.history` takes the new
+arguments.
+
+- `ChatController.jumpTo(messageId)` makes sure the message is in the timeline. It first reads up to
+  three pages back, which keeps the timeline whole, and if that is not enough and the server has
+  `history.around.v1`, it replaces the timeline with the stretch around the message. Whatever was being
+  sent stays in `pending`. It answers whether the message is there now.
+- `loadNewer()` fetches the page after `newerCursor`, and when it reaches the present
+  (`newerCursor` is null again) it re-reads the newest page, so the timeline follows the channel live
+  again.
+- `jumpToPresent()` throws a detached timeline away and reads the newest page afresh.
+
+`ChatView` shows a detached timeline with a **Load newer messages** row at the bottom, which scrolling
+to the bottom also triggers, and a **Jump to present** button.
+
+## Reading, and jumping
+
+The chat pane is also where [notifications](notifications.md) learn that
+something was read, and where one that was opened lands.
+
+- **Marking read.** The person is *reading* a channel when it is a text channel on screen, the app is in
+  front, the list is at its newest message and the timeline is not detached. Then `ChatView` sets
+  `readingChannelProvider`, so a message arriving there raises no notification, and 700 ms after the
+  newest message changes it calls `NotificationStateController.markChannelRead`. The debounce keeps a
+  burst, or a fast scroll past the bottom, from sending a call per message. Nothing is sent when the
+  channel is already read.
+- **Opening at a message.** A tapped notification sets `pendingJumpProvider` (server, channel and
+  message). `ChatView` takes it when it shows that channel, calls `jumpTo`, scrolls until the message's
+  row is built and in view, and highlights it for **two seconds** (`_MessageRow.highlighted`). A
+  notification with no message opens the channel at its newest. A message that cannot be found, on a
+  server without `history.around.v1`, leaves the channel at its newest instead.
 
 ## Resolving author names
 

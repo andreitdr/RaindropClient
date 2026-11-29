@@ -17,6 +17,12 @@ Feature folder: [`lib/features/members/`](../lib/features/members/). Server-side
   is the enum `raindrop.v1.Presence`; `Wire.presence` turns it into the name `PresenceStatus.parse`
   reads, and a value newer than this build reads as `unknown`, which is filed under offline.
 
+Presence only counts a **visible** stream. The app follows every server on a hidden stream, for
+notifications, and shows you online on a server only once you have opened it this run
+(`openedServersProvider`; see [Live updates](live-updates.md#servereventsprovider--one-per-signed-in-server)).
+Everyone else sees you offline on a server you have not opened since the app started, whatever it is
+doing in the background.
+
 The roster is re-read after every reconnect. While the stream is down it falls back to polling every
 **fifteen seconds** (`_fallbackPollInterval`) — slower than chat's three, because a roster a few
 seconds stale reads as fine and this is a whole-server query.

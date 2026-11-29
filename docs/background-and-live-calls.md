@@ -424,6 +424,9 @@ or tray icon) or quits it. It has `available`, `setKeepRunningWhenClosed` and a 
 with residency off all go through Flutter's exit request, where `VoiceCallController.leaveNow` leaves
 the call first. Keeping that in one place means no platform can forget it.
 
+A hidden desktop app is also what shows notifications for new messages: it keeps a hidden event stream
+to every server, so it hears each one with the window closed. See [Notifications](notifications.md).
+
 ### The settings
 
 `BackgroundSettings` (`keepRunningWhenClosed` for desktops, `showCallOutsideApp` for phones, both on by

@@ -51,7 +51,9 @@ class TextChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$sendEncryptedMessage, request, options: options);
   }
 
-  /// One page of history, newest page first; follow next_cursor further into the past.
+  /// One page of history, newest page first; follow next_cursor further into the past. With
+  /// around_message_id, the page around that message instead; follow newer_cursor (as after) back
+  /// towards the present.
   $grpc.ResponseFuture<$0.GetHistoryResponse> getHistory(
     $0.GetHistoryRequest request, {
     $grpc.CallOptions? options,

@@ -92,8 +92,16 @@ shortcut).
   `voiceRosterProvider`), with their mute/deafen icons; right-click / long press opens the
   [member menu](voice.md#ui). Above the signed-in user, `VoiceConnectionBar` shows the call this client
   is in, and the footer has mic and headset buttons.
+- **Unread and muted** — on a server with `notifications.v1`, an unread text channel has a dot and a bold
+  name. A muted one has a dimmed name and a crossed-out bell, and never shows as unread. See
+  [Notifications](notifications.md).
+- **The channel menu** — on a text channel of a server with `notifications.v1` the menu is always
+  there, with **Mark as read** (disabled when nothing is unread) and **Mute…** or **Unmute**; muting
+  offers 15 minutes, 1 hour, 8 hours, 24 hours or until turned back on. Beneath them, rename / delete
+  offer only what `canRename` / `canDelete` allow. A channel with none of these (a voice channel
+  without those permissions, or a server without notifications) has no menu at all.
 - **Rename / delete** — a menu on each channel that offers only what `canRename` / `canDelete` allow
-  (none at all → no menu). It is reached the way each platform reaches one, decided by
+  (none at all → no menu, unless the notification entries above apply). It is reached the way each platform reaches one, decided by
   `isDesktopPlatform`: a hover-revealed "…" button and a right-click on desktop, a long press on touch.
   Delete confirms with `showAdaptiveConfirm`. For a text channel it says the server owner keeps a copy
   of any messages sent before end-to-end encryption; encrypted ones leave nothing readable behind. For
@@ -108,5 +116,6 @@ shortcut).
 ## Related
 
 - [Messages & chat](messages-chat.md) — what happens once a channel is selected.
+- [Notifications](notifications.md) — the unread dot, mute and mark as read.
 - [Roadmap](roadmap.md) — voice channels are not implemented client-side yet, and the server refuses to
   create one.

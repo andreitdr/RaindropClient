@@ -1,10 +1,13 @@
 package com.raindrop.raindrop_client
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
+import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -26,12 +29,22 @@ class MainActivity : FlutterFragmentActivity() {
 
     private companion object {
         const val CHANNEL = "raindrop/call_session"
+        const val NOTIFICATIONS_CHANNEL = "raindrop/notifications"
         const val NOTIFICATIONS_REQUEST = 4101
     }
+
+    private var notifications: MethodChannel? = null
+
+    /** Dart asked whether it may notify, and is waiting for the answer. */
+    private var permissionAnswer: MethodChannel.Result? = null
+
+    /** The notification the app was opened from, until Dart takes it. */
+    private var launchTap: Map<String, String>? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         BlockStoreChannel.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        registerNotifications(flutterEngine)
 
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
 
@@ -81,6 +94,116 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     /**
+     * Message notifications and pushes, over `raindrop/notifications` — see
+     * `lib/core/notifications/notification_host.dart` and [MessageNotifications].
+     */
+    private fun registerNotifications(flutterEngine: FlutterEngine) {
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIFICATIONS_CHANNEL)
+        notifications = channel
+        launchTap = tapOf(intent)
+        val main = Handler(Looper.getMainLooper())
+        RaindropMessagingService.onToken = { token ->
+            main.post { channel.invokeMethod("pushToken", pushToken(token)) }
+        }
+
+        channel.setMethodCallHandler { call, result ->
+            val serverTag = call.argument<String>("serverTag").orEmpty()
+            when (call.method) {
+                "requestPermission" -> requestNotifications(result)
+                "show" -> {
+                    MessageNotifications.show(
+                        applicationContext,
+                        serverTag = serverTag,
+                        channelId = call.argument<String>("channelId").orEmpty(),
+                        messageId = call.argument<String>("messageId").orEmpty(),
+                        title = call.argument<String>("title").orEmpty(),
+                        body = call.argument<String>("body").orEmpty(),
+                    )
+                    result.success(null)
+                }
+                "cancelChannel" -> {
+                    MessageNotifications.cancelChannel(
+                        applicationContext,
+                        serverTag,
+                        call.argument<String>("channelId").orEmpty(),
+                    )
+                    result.success(null)
+                }
+                "cancelServer" -> {
+                    MessageNotifications.cancelServer(applicationContext, serverTag)
+                    result.success(null)
+                }
+                "takeLaunchTap" -> {
+                    result.success(launchTap)
+                    launchTap = null
+                }
+                "pushToken" -> {
+                    if (!RaindropApplication.pushConfigured(applicationContext)) {
+                        result.success(null)
+                    } else {
+                        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                            result.success(if (task.isSuccessful) pushToken(task.result) else null)
+                        }
+                    }
+                }
+                "setPushKey" -> {
+                    val key = runCatching {
+                        Base64.decode(call.argument<String>("key").orEmpty(), Base64.DEFAULT)
+                    }.getOrNull()
+                    if (key != null && key.size == 32) {
+                        MessageNotifications.setPushKey(
+                            applicationContext,
+                            serverTag,
+                            key,
+                            call.argument<String>("serverName").orEmpty(),
+                        )
+                    }
+                    result.success(null)
+                }
+                "removePushKey" -> {
+                    MessageNotifications.removePushKey(applicationContext, serverTag)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun pushToken(token: String) =
+        mapOf("platform" to "fcm", "token" to token, "appId" to packageName)
+
+    /** The notification an intent was opened from, if it was one of ours. */
+    private fun tapOf(intent: Intent?): Map<String, String>? {
+        val serverTag = intent?.getStringExtra(MessageNotifications.EXTRA_SERVER_TAG) ?: return null
+        val channelId = intent.getStringExtra(MessageNotifications.EXTRA_CHANNEL_ID) ?: return null
+        return mapOf(
+            "serverTag" to serverTag,
+            "channelId" to channelId,
+            "messageId" to intent.getStringExtra(MessageNotifications.EXTRA_MESSAGE_ID).orEmpty(),
+        )
+    }
+
+    /** A notification opened while the app was already running (the activity is single-top). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val tap = tapOf(intent) ?: return
+        notifications?.invokeMethod("tap", tap)
+    }
+
+    private fun requestNotifications(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+        permissionAnswer?.success(false)
+        permissionAnswer = result
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS_REQUEST)
+    }
+
+    /**
      * The call as Dart sent it (`CallSessionDescription.toMap()`), read
      * leniently: a missing or mistyped key is the quiet default.
      */
@@ -121,9 +244,11 @@ class MainActivity : FlutterFragmentActivity() {
     ) {
         // Plugins take their own answers from here too.
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == NOTIFICATIONS_REQUEST &&
-            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
-        ) {
+        if (requestCode != NOTIFICATIONS_REQUEST) return
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        permissionAnswer?.success(granted)
+        permissionAnswer = null
+        if (granted) {
             // The notification was posted before it was allowed, and dropped.
             CallForegroundService.refresh()
         }
@@ -133,6 +258,8 @@ class MainActivity : FlutterFragmentActivity() {
         // Nothing left to tell: the engine it would be told through is going.
         CallForegroundService.onCaptureEnded = null
         CallForegroundService.onAction = null
+        RaindropMessagingService.onToken = null
+        notifications = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

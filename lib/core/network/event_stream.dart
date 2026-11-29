@@ -42,6 +42,14 @@ abstract final class ServerEventTypes {
   /// changed. To the account only.
   static const recoveryChanged = 'e2ee.recovery.changed';
 
+  /// This account's read markers moved, on this device or another. To the
+  /// account only.
+  static const readMarkersUpdated = 'notifications.read_markers';
+
+  /// This account muted or unmuted a channel or the server. To the account
+  /// only.
+  static const muteUpdated = 'notifications.mute';
+
   /// A case added on a newer server than this build.
   static const unknown = 'unknown';
 }
@@ -86,6 +94,9 @@ class ServerEvent {
     pb.ServerEvent_Event.keyPackagesLow => 'e2ee.keypackages.low',
     pb.ServerEvent_Event.groupReset => 'e2ee.group.reset',
     pb.ServerEvent_Event.recoveryChanged => ServerEventTypes.recoveryChanged,
+    pb.ServerEvent_Event.readMarkersUpdated =>
+      ServerEventTypes.readMarkersUpdated,
+    pb.ServerEvent_Event.muteUpdated => ServerEventTypes.muteUpdated,
     pb.ServerEvent_Event.plugin => proto.plugin.type,
     pb.ServerEvent_Event.notSet => ServerEventTypes.unknown,
   };
@@ -122,6 +133,9 @@ class ServerEvent {
     pb.ServerEvent_Event.welcome => proto.welcome.channelId,
     pb.ServerEvent_Event.groupReconcile => proto.groupReconcile.channelId,
     pb.ServerEvent_Event.groupReset => proto.groupReset.channelId,
+    pb.ServerEvent_Event.muteUpdated
+        when proto.muteUpdated.scope.hasChannelId() =>
+      proto.muteUpdated.scope.channelId,
     _ => null,
   };
 }
@@ -155,9 +169,19 @@ enum EventStreamStatus {
 /// replayed — so after every `ready` (which [events] also delivers), re-read
 /// whatever is on screen and merge, because anything that changed while the
 /// stream was down was not sent.
+///
+/// A stream can be *hidden*: it hears everything, but does not make this
+/// member online — how the app follows a server in the background for its
+/// notifications without showing the person online on it. [setVisible]
+/// changes that on the open stream once the server is known to understand
+/// it ([presenceSupported]); a server that does not ignores the request
+/// header and counts every stream.
 class EventStream {
-  EventStream(this._channel, this._token)
+  EventStream(this._channel, this._token, {this._visible = true})
     : _events_ = pb.EventServiceClient(_channel.channel);
+
+  /// The request header that opens a hidden stream.
+  static const _presenceHeader = 'raindrop-presence';
 
   /// What the stream is ended with when the session behind it is gone — the
   /// one ending retrying cannot fix.
@@ -188,6 +212,31 @@ class EventStream {
   bool _closed = false;
 
   EventStreamStatus _status = EventStreamStatus.connecting;
+
+  bool _visible;
+
+  /// What the open stream was opened as, or last told the server.
+  bool _serverVisible = true;
+
+  /// Whether the server takes `SetPresence` frames (`notifications.v1`). Left
+  /// false, none is sent: an older server ends a stream that sends one.
+  bool presenceSupported = false;
+
+  /// Whether this stream makes the member online.
+  bool get visible => _visible;
+
+  /// Shows or hides this stream from presence, on the open stream if there is
+  /// one and from the next connection on.
+  void setVisible(bool visible) {
+    _visible = visible;
+    _syncPresence();
+  }
+
+  void _syncPresence() {
+    if (!isLive || !presenceSupported || _serverVisible == _visible) return;
+    _serverVisible = _visible;
+    _send(pb.ConnectRequest(setPresence: pb.SetPresence(visible: _visible)));
+  }
 
   /// Every event, `ready` included, in the order the server sent them.
   Stream<ServerEvent> get events => _events.stream;
@@ -237,10 +286,14 @@ class EventStream {
       _setStatus(EventStreamStatus.connecting);
 
       final requests = _requests = StreamController<pb.ConnectRequest>();
-      final call = _call = _events_.connect(
-        requests.stream,
-        options: _channel.options(token: _token, timeout: null),
-      );
+      _serverVisible = _visible;
+      var options = _channel.options(token: _token, timeout: null);
+      if (!_visible) {
+        options = options.mergedWith(
+          CallOptions(metadata: {_presenceHeader: 'hidden'}),
+        );
+      }
+      final call = _call = _events_.connect(requests.stream, options: options);
 
       try {
         await for (final response in call) {
@@ -249,6 +302,8 @@ class EventStream {
             attempt = 0;
             _startHeartbeat(response.event.ready);
             _setStatus(EventStreamStatus.live);
+            // Changed while connecting: say so now the stream is open.
+            _syncPresence();
           }
           if (!_events.isClosed) _events.add(event);
         }
