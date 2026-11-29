@@ -27,8 +27,9 @@ features/notifications/widgets/
   notification_menu.dart                        the mute menu, the "Unmute" label, UnreadDot
 ```
 
-A server that does not advertise `notifications.v1` has none of this: no dots, no menu entries, no
-pushes. The app follows each server anyway, but it does nothing for it.
+Each server's owner decides whether it keeps notifications at all: off by default, turned on in the
+server's setup. A server that does not advertise `notifications.v1` has none of this: no dots, no menu
+entries, no pushes. The app follows each server anyway, but it does nothing for it.
 
 ## `NotificationsApi`
 
@@ -114,11 +115,12 @@ which holds the app's Apple and Google credentials (it is run by whoever publish
 server's [Push gateway](../../RaindropServer/docs/push-gateway.md)). The flow:
 
 1. The server names its gateway in `GetServerInfo` (`push_gateway_url`).
-2. **The app registers only with a gateway it trusts.** The trusted gateways are listed at build time,
-   comma-separated, in `--dart-define=RAINDROP_PUSH_GATEWAYS=https://push.example.org`. A server that
-   names any other gateway gets no pushes from this device, because the device's push token would go
-   to whoever runs that gateway. A build that lists none never registers, and only notifies while the
-   app runs.
+2. **Each server names its own gateway, and nothing about gateways is built into the app.** Whether a
+   server pushes, and through which gateway, is its owner's choice (the server's setup asks); the app
+   registers with whichever one each server names (`pushGatewayOf` takes https addresses only), so two
+   servers can push through two different gateways. The device's push token goes only to the gateway of
+   a server the person chose to join, over TLS, and a gateway learns nothing else. A server that names
+   none gets no registration, and the app only notifies while it runs.
 3. The phone sends its Apple or Google token to the gateway and gets back a **gateway token**, sealed so
    the server cannot read the token.
 4. The phone makes a random 32-byte **payload key** for this server and sends the server the gateway
@@ -135,11 +137,13 @@ so that a push already on its way still decrypts after a re-registration, and re
 The platform's push handler gets the key and the server's name from the host (`setPushKey`).
 
 Each step that keeps a server from registering logs why (`notifications: …` in the debug log): the
-server pushes through no gateway, through one this build does not trust, or the device has no push
-token.
+server names no gateway, names one that is not https, or the device has no push token.
+
+A gateway can push only to the app whose credentials it holds (the Firebase project, the Apple team and
+bundle id), so a server's gateway works for the app builds made with those.
 
 **Building with pushes.** Android needs the Firebase project's four `raindrop.fcm.*` Gradle properties or
-`RAINDROP_FCM_*` environment variables, and every phone build the `RAINDROP_PUSH_GATEWAYS` define. On
+`RAINDROP_FCM_*` environment variables: they identify the app to Google, not any server. On
 iOS, pushes are off unless `ios/Flutter/Push.local.xcconfig` (git-ignored) sets
 `RAINDROP_IOS_PUSH = YES`: the `aps-environment` entitlement (in `Runner/RunnerPush.entitlements`) can
 only be signed by a team in the paid Apple Developer Program, and with a free team Xcode would refuse to

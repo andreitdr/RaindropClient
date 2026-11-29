@@ -373,9 +373,9 @@ one, not to recite the API.
 
 ## What phones still do not do
 
-- **Pushes only work with a gateway the build trusts.** A phone registers only with a push gateway
-  listed at build time in `RAINDROP_PUSH_GATEWAYS`, which the app's publisher runs with its own Firebase
-  and Apple credentials; a server that names another gets nothing. The push says who wrote where, never
+- **Pushes need a server that names a push gateway.** Each server's owner chooses whether it pushes and
+  through which gateway, and the phone registers with that one; the gateway must hold the credentials
+  of the app the phone runs (its Firebase project, its Apple team). The push says who wrote where, never
   what, since it passes through Google or Apple and the server cannot read the message anyway. See
   [Notifications](notifications.md) and [the roadmap](roadmap.md).
 - **No CallKit or ConnectionService**: a call is started from inside the app, and never rings. On an

@@ -117,8 +117,9 @@ See [Background and live calls](background-and-live-calls.md).
     push passes through Apple or Google. A notification says who wrote and where.
   - **iOS clear pushes are best effort.** iOS delivers background pushes when it chooses and may skip
     them, so a channel read on another device can leave its notification on an iPhone.
-  - **Pushes need a gateway the build trusts** (`RAINDROP_PUSH_GATEWAYS`); a build that lists none only
-    notifies while the app runs. Android also needs a Firebase project at build time.
+  - **Pushes need the server to name a push gateway** that holds the app's credentials; a server that
+    names none is notified about only while the app runs. Android also needs a Firebase project at build
+    time, and iPhones a paid Apple Developer team (`ios/Flutter/Push.xcconfig`).
 
 ### Protocol and packaging
 - **Mobile release artefacts.** `release.yml` packages Linux (AppImage/deb/rpm), macOS (dmg) and

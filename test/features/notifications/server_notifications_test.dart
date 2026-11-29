@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raindrop_client/core/network/notifications_api.dart';
 import 'package:raindrop_client/features/notifications/controllers/notification_state.dart';
+import 'package:raindrop_client/features/notifications/controllers/notifications_binding.dart';
 
 MessagePosition at(int seconds, String id) =>
     MessagePosition(seconds: seconds, nanos: 0, messageId: id);
@@ -72,5 +73,23 @@ void main() {
       },
     );
     expect(state.nextMuteEnd, soon);
+  });
+
+  test('the push gateway is whichever https address the server names', () {
+    expect(
+      pushGatewayOf('https://push.example.org')
+          ?.resolve('v1/register')
+          .toString(),
+      'https://push.example.org/v1/register',
+    );
+    expect(
+      pushGatewayOf('https://example.org/push/')
+          ?.resolve('v1/register')
+          .toString(),
+      'https://example.org/push/v1/register',
+    );
+    expect(pushGatewayOf('http://push.example.org'), isNull);
+    expect(pushGatewayOf('not a url'), isNull);
+    expect(pushGatewayOf(null), isNull);
   });
 }

@@ -30,8 +30,6 @@ Start with:
 - [Crypto](docs/crypto.md) — the Rust core, the bridge, and what building it needs
 - [CI & releases](docs/ci-and-releases.md) — the workflows and the desktop packaging
 
-[`CLAUDE.md`](CLAUDE.md) is the condensed guide for coding agents working in this repository.
-
 ## Running it
 
 Needs the Flutter SDK and `rustup` on `PATH` (for the crypto core); there is no CocoaPods — see [Crypto → Building](docs/crypto.md#building). **On Windows** the crypto core's

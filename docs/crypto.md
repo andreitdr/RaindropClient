@@ -206,7 +206,7 @@ generation 0. See [Messages & chat](messages-chat.md#end-to-end-encryption).
 
 ## Building
 
-Needed on the machine (see [`CLAUDE.md`](../CLAUDE.md#commands)):
+Needed on the machine:
 
 - `rustup`, on `PATH`. Homebrew's `rustup` is keg-only:
   `export PATH=/opt/homebrew/opt/rustup/bin:$PATH`.

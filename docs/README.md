@@ -37,7 +37,7 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
 | [Servers & sessions](servers-and-sessions.md) | The local server list, `ServerSession`, cold-start session resolution, reauth |
 | [Channels](channels.md) | The channel list, creating/renaming/deleting channels, the sidebar |
 | [Live updates](live-updates.md) | The event stream: `EventStream`, `serverEventsProvider`, `LiveSync`, reconnects and fallback polling, hidden streams for servers not on screen |
-| [Notifications](notifications.md) | Unread dots, mute and "Mark as read", desktop notifications, encrypted phone pushes through a push gateway, `NotificationHost`, and the build-time trusted gateways |
+| [Notifications](notifications.md) | Unread dots, mute and "Mark as read", desktop notifications, encrypted phone pushes through the push gateway each server names, `NotificationHost`, and building with pushes |
 | [Messages & chat](messages-chat.md) | `ChatController`, pushed messages, optimistic send, deleting a message, tombstones, history paging, marking read, jumping to a message |
 | [Attachments](attachments.md) | End-to-end encrypted files: picking and dropping, the server's rules, streamed uploads, thumbnails, previews (image/video/audio), saving, what stays on disk |
 | [Roles](roles.md) | Editing roles and their permissions: the server's permission catalogue, the Roles page and editor, roles from the member list |

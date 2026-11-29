@@ -17,19 +17,17 @@ import '../../servers/controllers/session_controller.dart';
 import 'message_notifier.dart';
 import 'notification_state.dart';
 
-/// The push gateways this build registers phones with, comma-separated, set
-/// at build time (`--dart-define=RAINDROP_PUSH_GATEWAYS=https://push.example.org/`).
-/// A server naming any other gateway gets no pushes from this device: the
-/// device's push token would be handed to whoever runs it. Empty in a build
-/// that sets none, which then only notifies while the app is running.
-const _trustedGateways = String.fromEnvironment('RAINDROP_PUSH_GATEWAYS');
-
-Set<String> get trustedPushGateways => {
-  for (final gateway in _trustedGateways.split(','))
-    if (gateway.trim().isNotEmpty) _normalizeGateway(gateway.trim()),
-};
-
-String _normalizeGateway(String url) => url.endsWith('/') ? url : '$url/';
+/// The push gateway a server names, as an address to add paths to; null for
+/// anything but https. Each server names its own (its owner's choice, in its
+/// handshake), so nothing about gateways is built into the app: a phone hands
+/// its push token to the gateway of each server it has chosen to join, over
+/// TLS, and that gateway learns nothing else.
+Uri? pushGatewayOf(String? named) {
+  if (named == null) return null;
+  final url = Uri.tryParse(named.trim());
+  if (url == null || url.scheme != 'https' || url.host.isEmpty) return null;
+  return url.path.endsWith('/') ? url : url.replace(path: '${url.path}/');
+}
 
 /// Everything notifications need for the life of the app, watched once by
 /// the app's root:
@@ -130,15 +128,16 @@ class _NotificationsBinding {
   Future<void> _registerPush(String serverId) async {
     try {
       final info = await _ref.read(serverInfoProvider(serverId).future);
-      final gateway = info?.pushGatewayUrl;
-      if (gateway == null) {
+      final named = info?.pushGatewayUrl;
+      if (named == null) {
         debugPrint('notifications: $serverId does not push');
         return;
       }
-      if (!trustedPushGateways.contains(_normalizeGateway(gateway))) {
+      final gateway = pushGatewayOf(named);
+      if (gateway == null) {
         debugPrint(
-          'notifications: $serverId pushes through $gateway, which this build '
-          'does not trust (RAINDROP_PUSH_GATEWAYS)',
+          'notifications: $serverId names $named as its push gateway, '
+          'which is not an https address',
         );
         return;
       }
@@ -152,10 +151,7 @@ class _NotificationsBinding {
 
       final stored = await _secureStore.pushTarget(serverId);
       final key = stored?.key ?? _newKey();
-      final gatewayToken = await _registerWithGateway(
-        _normalizeGateway(gateway),
-        token,
-      );
+      final gatewayToken = await _registerWithGateway(gateway, token);
 
       final server = _ref
           .read(serversControllerProvider)
@@ -187,15 +183,15 @@ class _NotificationsBinding {
     return Uint8List.fromList(List.generate(32, (_) => random.nextInt(256)));
   }
 
-  /// `POST {gateway}v1/register`, answered with the sealed gateway token.
+  /// `POST <gateway>/v1/register`, answered with the sealed gateway token.
   static Future<String> _registerWithGateway(
-    String gateway,
+    Uri gateway,
     PushToken token,
   ) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     try {
-      final request = await client.postUrl(Uri.parse('${gateway}v1/register'));
+      final request = await client.postUrl(gateway.resolve('v1/register'));
       request.headers.contentType = ContentType.json;
       request.write(
         jsonEncode({

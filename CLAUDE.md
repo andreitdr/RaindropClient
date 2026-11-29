@@ -432,10 +432,10 @@ parse it (`next_cursor` on the wire; absent at the beginning of the channel). Th
 **Notifications** (`docs/notifications.md`) say who wrote where, never what: messages are end-to-end
 encrypted. Every signed-in server is followed on a hidden event stream (`EventStream` `visible` /
 `setVisible` / `presenceSupported`, `openedServersProvider`), so a server shows the member online only
-once it has been opened this run. Phones register with a push gateway only if it is listed at build
-time in `--dart-define=RAINDROP_PUSH_GATEWAYS=<url>[,<url>]` (`notifications_binding.dart`), because the
-device's push token goes to that gateway; Android also needs the four `raindrop.fcm.*` Gradle properties
-(`docs/mobile.md#notifications`).
+once it has been opened this run. Phones register with the push gateway each server names in its
+handshake (`push_gateway_url`; https only, `pushGatewayOf` in `notifications_binding.dart`): nothing about
+gateways is built into the app, and each server may name its own. Android also needs the four
+`raindrop.fcm.*` Gradle properties, which identify the app to Google (`docs/mobile.md#notifications`).
 
 **Reading and jumping** ([`docs/notifications.md`](docs/notifications.md)). With the channel on screen,
 the app in front and the list at its newest message, `ChatView` sets `readingChannelProvider` (no
