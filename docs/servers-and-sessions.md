@@ -67,6 +67,7 @@ one thing missing:
 | `recovery_cancelled` | One of the person's devices stopped the wait | A code, or a backup code |
 | `invalid_username` | The server no longer has the account (reset, or erased) | A username, to join again |
 | `invalid_credentials`, `device_exists` | This device was removed from the account | A go-ahead: its keys for the server are deleted and new ones made |
+| `banned` (or `removed_from_server`) | A moderator kicked or banned this account from the server | Nothing it can give: "A moderator removed you from *server* until *date*" (the date is `ErrorInfo.metadata` `until`, ISO-8601 UTC) for a kick, or "You are banned from *server*" for a ban, with **Try again** |
 | `identity_mismatch` | The account now belongs to another identity: reset from another device, or [taken back with a claim code](identity.md#reclaiming-an-account) | Nothing it can give: it says so and offers only **Remove from this device** |
 | anything else | | **Try again** |
 

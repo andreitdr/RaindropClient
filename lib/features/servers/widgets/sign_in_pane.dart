@@ -40,7 +40,15 @@ class SignInPane extends ConsumerStatefulWidget {
   ConsumerState<SignInPane> createState() => _SignInPaneState();
 }
 
-enum _Need { code, waiting, username, freshDevice, otherIdentity, retry }
+enum _Need {
+  code,
+  waiting,
+  username,
+  freshDevice,
+  otherIdentity,
+  removed,
+  retry,
+}
 
 class _SignInPaneState extends ConsumerState<SignInPane> {
   final _input = TextEditingController();
@@ -65,6 +73,7 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
     'invalid_username' => _Need.username,
     'invalid_credentials' || 'device_exists' => _Need.freshDevice,
     'identity_mismatch' => _Need.otherIdentity,
+    'banned' || 'removed_from_server' => _Need.removed,
     _ => _Need.retry,
   };
 
@@ -90,7 +99,7 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
         case _Need.otherIdentity:
           // Nothing to send: the pane offers only removing the server.
           break;
-        case _Need.retry || _Need.waiting:
+        case _Need.retry || _Need.waiting || _Need.removed:
           ref.read(signInFailureProvider(_serverId).notifier).state = null;
           ref.invalidate(serverSessionProvider(_serverId));
       }
@@ -165,6 +174,19 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
     }
   }
 
+  /// What the person is told when a moderator removed them: until when, for
+  /// a kick, which the server sends as the refusal's `until`.
+  static String _removedMessage(ApiException? failure, String name) {
+    final until = DateTime.tryParse(failure?.metadata['until'] ?? '');
+    if (until != null) {
+      return 'A moderator removed you from $name until '
+          '${DateFormat.yMMMMd().add_jm().format(until.toLocal())}. You can '
+          'sign in again after that.';
+    }
+    return 'You are banned from $name. Only its moderators can let you back '
+        'in.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -220,6 +242,7 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
         null,
         'Remove from this device',
       ),
+      _Need.removed => (_removedMessage(failure, name), null, 'Try again'),
       _Need.retry => (
         failure?.message ?? 'Could not sign in to $name.',
         null,

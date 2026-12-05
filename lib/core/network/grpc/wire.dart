@@ -35,13 +35,14 @@ abstract final class Wire {
 
   // ── Closed sets ────────────────────────────────────────────────────────
 
-  /// `unregistered`, `active`, `left_preserved`, `erased`; `unknown` for a
-  /// value newer than this build.
+  /// `unregistered`, `active`, `left_preserved`, `erased`, `removed` (kicked
+  /// or banned); `unknown` for a value newer than this build.
   static String userState(pb.UserState state) => switch (state) {
     pb.UserState.USER_STATE_UNREGISTERED => 'unregistered',
     pb.UserState.USER_STATE_ACTIVE => 'active',
     pb.UserState.USER_STATE_LEFT_PRESERVED => 'left_preserved',
     pb.UserState.USER_STATE_ERASED => 'erased',
+    pb.UserState.USER_STATE_REMOVED => 'removed',
     _ => 'unknown',
   };
 

@@ -184,11 +184,13 @@ class EventStream {
   static const _presenceHeader = 'raindrop-presence';
 
   /// What the stream is ended with when the session behind it is gone — the
-  /// one ending retrying cannot fix.
+  /// one ending retrying cannot fix. `removed_from_server` is a moderator's:
+  /// renewing the session is then refused, which is how the person is told.
   static const _sessionEnded = {
     'session_ended',
     'invalid_session',
     'missing_token',
+    'removed_from_server',
   };
 
   static const _maxBackoff = Duration(seconds: 30);

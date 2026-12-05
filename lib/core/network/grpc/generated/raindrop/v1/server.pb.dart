@@ -68,6 +68,7 @@ class GetServerInfoResponse extends $pb.GeneratedMessage {
     $core.List<$core.int>? tlsBindingSignature,
     $core.Iterable<$core.String>? capabilities,
     $core.String? pushGatewayUrl,
+    $core.String? registration,
   }) {
     final result = GetServerInfoResponse._();
     if (protocolVersion != null) result.protocolVersion = protocolVersion;
@@ -77,6 +78,7 @@ class GetServerInfoResponse extends $pb.GeneratedMessage {
       result.tlsBindingSignature = tlsBindingSignature;
     if (capabilities != null) result.capabilities.addAll(capabilities);
     if (pushGatewayUrl != null) result.pushGatewayUrl = pushGatewayUrl;
+    if (registration != null) result.registration = registration;
     return result;
   }
 
@@ -101,6 +103,7 @@ class GetServerInfoResponse extends $pb.GeneratedMessage {
         4, _omitFieldNames ? '' : 'tlsBindingSignature', $pb.PbFieldType.OY)
     ..pPS(5, _omitFieldNames ? '' : 'capabilities')
     ..aOS(6, _omitFieldNames ? '' : 'pushGatewayUrl')
+    ..aOS(7, _omitFieldNames ? '' : 'registration')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -187,6 +190,18 @@ class GetServerInfoResponse extends $pb.GeneratedMessage {
   $core.bool hasPushGatewayUrl() => $_has(5);
   @$pb.TagNumber(6)
   void clearPushGatewayUrl() => $_clearField(6);
+
+  /// Who may join: "open" (anyone who can reach the server) or "invite" (a new account needs an invite
+  /// code, CompleteAuthRequest.invite_code). An open set; absent means "open", as every server was
+  /// before invites existed.
+  @$pb.TagNumber(7)
+  $core.String get registration => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set registration($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRegistration() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRegistration() => $_clearField(7);
 }
 
 const $core.bool _omitFieldNames =

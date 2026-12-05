@@ -196,12 +196,22 @@ class AttachmentTransfers {
         offset = after.receivedSize;
         failures = 0;
       } on ApiException catch (e) {
-        // A dropped connection, or bytes the server already had: ask where it
-        // got to and carry on from there, a few times before giving up.
+        // A dropped connection, bytes the server already had, or resuming
+        // faster than the server allows: ask where it got to and carry on
+        // from there, a few times before giving up. A rate-limited resume
+        // waits as long as the server asked (within reason) rather than
+        // guessing.
         final retriable =
-            e.code == 'network_error' || e.code == 'upload_offset_mismatch';
+            e.code == 'network_error' ||
+            e.code == 'upload_offset_mismatch' ||
+            e.isRateLimited;
         if (!retriable || ++failures > 3) rethrow;
-        await Future<void>.delayed(Duration(seconds: failures));
+        final asked = e.retryAfter;
+        await Future<void>.delayed(
+          e.isRateLimited && asked != null
+              ? (asked > _longestUploadWait ? _longestUploadWait : asked)
+              : Duration(seconds: failures),
+        );
         offset = (await api.status(
           session.token,
           attachmentId: id,
@@ -402,6 +412,10 @@ class _Preview {
 /// Thumbnails fit in a 320-pixel square: sharp enough for the timeline, small
 /// enough to fetch with the message.
 const _thumbnailEdge = 320;
+
+/// The longest a resumed upload waits when the server says it is resuming too
+/// often; a server asking for more than this is not worth sitting through.
+const _longestUploadWait = Duration(seconds: 30);
 
 _Preview? _imagePreview(String path) {
   final shrunk = _shrink(File(path).readAsBytesSync());

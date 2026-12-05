@@ -64,6 +64,14 @@ branches on `.code` and shows `.message`.
   for people.
   - `ApiException.reasonOf` reads the `ErrorInfo` by type name and field number. Package:grpc decodes
     the trailer with its own copy of `error_details.proto`, which it does not export.
+  - `.metadata` (a map, empty by default) is the `ErrorInfo.metadata`, and `.retryAfter` (a `Duration?`) is
+    the `retry_delay` of a `google.rpc.RetryInfo` detail, when the server sent one. They are read by
+    `ApiException.metadataOf` and `ApiException.retryAfterOf` the same way as `reasonOf`, and
+    `RaindropChannel.translate` fills both in.
+  - `.isRateLimited` is true for `rate_limited`: too many calls from this account (or address), and
+    `.retryAfter` says how long to wait. The server's message already says it ("Wait N seconds and try
+    again"), so send failures and dialogs show it as they are; only the resumed upload waits by itself
+    ([Attachments](attachments.md)).
 - **A failure with no reason** is the transport's own. Either the pinner refused the certificate
   (`certificate_mismatch`; the pinner's `rejected` flag tells it apart, since gRPC reports both as a
   failure to connect), or the server did not answer (`network_error`).
@@ -130,10 +138,10 @@ distinct from the feature-layer UI model built from it (`MemberSummary` → `Mem
 
 | Wrapper | Service (`.proto`) | Doc |
 |---|---|---|
-| [`UsersApi`](../lib/core/network/users_api.dart) | `ServerService`, `UserService` (`server.proto`, `users.proto`) | [Connecting to a server](connecting-to-a-server.md), [Servers & sessions](servers-and-sessions.md) |
+| [`UsersApi`](../lib/core/network/users_api.dart) | `ServerService`, `UserService` (`server.proto`, `users.proto`): `ServerInfo.registration`, `completeAuth(inviteCode:)`; `Wire.userState` maps `removed` | [Connecting to a server](connecting-to-a-server.md), [Servers & sessions](servers-and-sessions.md) |
 | [`ChannelsApi`](../lib/core/network/channels_api.dart) | `ChannelService` (`channels.proto`) | [Channels](channels.md) |
 | [`RolesApi`](../lib/core/network/roles_api.dart) | `RoleService` (`roles.proto`): the caller's roles, the permission catalogue and role editing | [Roles](roles.md), [Channels](channels.md#creating-renaming-and-deleting) |
-| [`MembersApi`](../lib/core/network/members_api.dart) | `MemberService` (`members.proto`) | [Members & presence](members-presence.md) |
+| [`MembersApi`](../lib/core/network/members_api.dart) | `MemberService` (`members.proto`): the roster, and `remove`, `unban`, `bans`, `createInvite`, `invites`, `revokeInvite` with `RemovalKind`, `Ban`, `Invite` and `CreatedInvite` | [Members & presence](members-presence.md) |
 | [`TextMessagesApi`](../lib/core/network/text_messages_api.dart) | `TextChannelService` (`text.proto`) | [Messages & chat](messages-chat.md) |
 | [`AttachmentsApi`](../lib/core/network/attachments_api.dart) | `AttachmentService` (`attachments.proto`): `upload` is a client stream of frames, `download` a server stream into a file | [Attachments](attachments.md) |
 | [`VoiceApi`](../lib/core/network/voice_api.dart) | `VoiceService` (`voice.proto`): call control only | [Voice](voice.md) |

@@ -94,7 +94,13 @@ class RaindropChannel {
 
     final reason = ApiException.reasonOf(error);
     if (reason != null) {
-      return ApiException(error.code, reason, error.message ?? reason);
+      return ApiException(
+        error.code,
+        reason,
+        error.message ?? reason,
+        retryAfter: ApiException.retryAfterOf(error),
+        metadata: ApiException.metadataOf(error),
+      );
     }
 
     // grpc reports a refused handshake as a failure to connect, with the

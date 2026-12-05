@@ -39,6 +39,17 @@ make `localhost` "local host"), no suggestions or smart punctuation. Submitting:
 | `unregistered` (or `erased`) | A username field — or, behind *I have a claim code from the owner*, a claim code | `flow.signIn(ref, username: …)` makes the account; with a claim code, `flow.useClaim` first ([reclaiming](identity.md#reclaiming-an-account)) |
 | `active`, `left_preserved` | Nothing to fill in | Signs in as soon as it opens — the person adding a server another of their devices joined, or adding back one they removed. A preserved account is restored by signing in |
 
+**Invite codes.** `GetServerInfo` carries `registration` (`open` or `invite`; absent means open), which
+`ServerInfo` exposes as `registrationOpen`, `registrationInvite` and `needsInvite`. On an invite-only server
+(`ConnectServerFlow.needsInvite`), a person with no account yet also gets an *Invite code* field, and the
+code goes to `flow.signIn(inviteCode: …)` / `signInWithDevice(inviteCode: …)`, which pass it as
+`CompleteAuth.invite_code`. The field also appears when the server refuses a join with `invite_required`, and
+a code it does not accept (`invite_invalid`) is shown under it. A person who already has an account never
+needs a code.
+
+A person who was removed from the server and is still out is refused with `banned` here too, as on any
+sign-in: see [Servers & sessions](servers-and-sessions.md#when-signing-in-needs-the-person).
+
 If the server answers `authenticator_required` — the account has an authenticator and this device does
 not hold its secret — a code field appears and the sign-in is repeated with it.
 

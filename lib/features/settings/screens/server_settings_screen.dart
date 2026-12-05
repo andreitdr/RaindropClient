@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/server_profile.dart';
+import '../../members/screens/moderation_screen.dart';
 import '../../roles/controllers/roles_controller.dart';
 import '../../roles/screens/roles_screen.dart';
 import '../../security/widgets/encryption_settings_section.dart';
+import '../../servers/controllers/server_permissions.dart';
 import '../../servers/controllers/servers_controller.dart';
 import '../../servers/widgets/server_actions.dart';
 import '../widgets/settings_app_bar.dart';
@@ -76,6 +78,24 @@ class ServerSettingsScreen extends ConsumerWidget {
                 onTap: () => context.push(rolesRoute(server.id)),
               ),
             ),
+            if (mayModerate(
+              ref.watch(serverPermissionsProvider(server.id)).valueOrNull,
+            )) ...[
+              const SizedBox(height: 8),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const Icon(Icons.person_off_outlined),
+                  title: const Text('Removed members and invites'),
+                  subtitle: const Text(
+                    'Who is kicked or banned, and the invites that let new '
+                    'members in.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(moderationRoute(server.id)),
+                ),
+              ),
+            ],
           ],
           const SizedBox(height: 16),
           const SettingsSectionLabel('Encryption'),

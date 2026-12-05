@@ -33,8 +33,9 @@ ciphertext, and the rules it enforces (size, allowed and blocked extensions) are
    key; `CreateUpload` with the extension and ciphertext length; then **one `Upload` stream** of the
    encrypted file from the server's `received_size` (`File.openRead(offset)`), split into frames of the
    server's `frame_bytes`, with progress counted as frames go out. A stream that breaks keeps what the
-   server committed: after a dropped connection or `upload_offset_mismatch`, ask `GetUploadStatus` and
-   stream the rest from there (three tries). Then `CompleteUpload` with the ciphertext's SHA-256.
+   server committed: after a dropped connection, `upload_offset_mismatch` or a `rate_limited` refusal
+   (which first waits the server's `retryAfter`, at most 30 s), ask `GetUploadStatus` and stream the
+   rest from there (three tries in all). Then `CompleteUpload` with the ciphertext's SHA-256.
 4. **Thumbnail.** For an image (up to 64 MB, decoded with `image` in an isolate) or a video (a frame
    grabbed headless by `grabVideoStill`, `core/media/`: on iOS, macOS and Windows
    `fc_native_video_thumbnail` takes it two seconds in, falling back to the first frame, because

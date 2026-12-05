@@ -33,16 +33,22 @@ class UserState extends $pb.ProtobufEnum {
   static const UserState USER_STATE_ERASED =
       UserState._(4, _omitEnumNames ? '' : 'USER_STATE_ERASED');
 
+  /// Removed by a moderator, kicked or banned; the account and its data are kept. Signing in is refused
+  /// with "banned" while the removal lasts.
+  static const UserState USER_STATE_REMOVED =
+      UserState._(5, _omitEnumNames ? '' : 'USER_STATE_REMOVED');
+
   static const $core.List<UserState> values = <UserState>[
     USER_STATE_UNSPECIFIED,
     USER_STATE_UNREGISTERED,
     USER_STATE_ACTIVE,
     USER_STATE_LEFT_PRESERVED,
     USER_STATE_ERASED,
+    USER_STATE_REMOVED,
   ];
 
   static final $core.List<UserState?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
   static UserState? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

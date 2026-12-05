@@ -14,6 +14,33 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
+/// How a member was removed. A closed set: an unknown value decodes to UNSPECIFIED.
+class RemovalKind extends $pb.ProtobufEnum {
+  static const RemovalKind REMOVAL_KIND_UNSPECIFIED =
+      RemovalKind._(0, _omitEnumNames ? '' : 'REMOVAL_KIND_UNSPECIFIED');
+
+  /// Out until a time the moderator chose.
+  static const RemovalKind REMOVAL_KIND_KICK =
+      RemovalKind._(1, _omitEnumNames ? '' : 'REMOVAL_KIND_KICK');
+
+  /// Out until somebody lifts it.
+  static const RemovalKind REMOVAL_KIND_BAN =
+      RemovalKind._(2, _omitEnumNames ? '' : 'REMOVAL_KIND_BAN');
+
+  static const $core.List<RemovalKind> values = <RemovalKind>[
+    REMOVAL_KIND_UNSPECIFIED,
+    REMOVAL_KIND_KICK,
+    REMOVAL_KIND_BAN,
+  ];
+
+  static final $core.List<RemovalKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static RemovalKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const RemovalKind._(super.value, super.name);
+}
+
 /// Whether a member is around right now. Derived from their sessions and event streams, never stored.
 /// Clients sort by their own copy of the display order (online first), not by these numbers, and treat
 /// a value they do not know as offline.

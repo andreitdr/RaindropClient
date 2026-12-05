@@ -1150,10 +1150,12 @@ class MemberEvent extends $pb.GeneratedMessage {
   factory MemberEvent({
     $core.String? userId,
     $core.String? username,
+    $core.String? reason,
   }) {
     final result = MemberEvent._();
     if (userId != null) result.userId = userId;
     if (username != null) result.username = username;
+    if (reason != null) result.reason = reason;
     return result;
   }
 
@@ -1172,6 +1174,7 @@ class MemberEvent extends $pb.GeneratedMessage {
       createEmptyInstance: MemberEvent.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'userId')
     ..aOS(2, _omitFieldNames ? '' : 'username')
+    ..aOS(3, _omitFieldNames ? '' : 'reason')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1214,6 +1217,17 @@ class MemberEvent extends $pb.GeneratedMessage {
   $core.bool hasUsername() => $_has(1);
   @$pb.TagNumber(2)
   void clearUsername() => $_clearField(2);
+
+  /// On member_left only, why: "left" (their own choice), "kicked" or "banned". An open set; absent
+  /// from older servers, which read as "left".
+  @$pb.TagNumber(3)
+  $core.String get reason => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set reason($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasReason() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearReason() => $_clearField(3);
 }
 
 /// A member came online or went offline.

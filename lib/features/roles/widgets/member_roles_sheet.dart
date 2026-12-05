@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/roles_api.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../members/widgets/member_removal.dart';
 import '../../servers/controllers/server_permissions.dart';
 import '../controllers/roles_controller.dart';
 
 /// Shows one member's roles from the member list, with a checkbox per role
 /// for a caller who may hand it out. Everybody may look; changing needs
-/// `manage_roles` and every permission the role grants.
+/// `manage_roles` and every permission the role grants. A caller who may kick
+/// or ban also gets those here ([MemberRemovalActions]).
 Future<void> showMemberRolesSheet(
   BuildContext context, {
   required String serverId,
@@ -90,6 +92,11 @@ class _MemberRolesSheetState extends ConsumerState<MemberRolesSheet> {
               ),
             ),
             Flexible(child: body),
+            MemberRemovalActions(
+              serverId: serverId,
+              userId: widget.userId,
+              username: widget.username,
+            ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

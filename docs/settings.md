@@ -118,6 +118,9 @@ that is down or signed out too.
 - **Members → Roles** — opens [`RolesScreen`](roles.md) for that server. Shown only when the server's
   permission catalogue can be read, so a signed-out server or one without role management does not offer
   it. See [Roles](roles.md).
+- **Members → Moderation** — opens [`ModerationScreen`](members-presence.md#removing-a-member)
+  ("Removed members and invites") for that server: bans with *Let back in*, invites with *Withdraw*, and
+  *Make an invite*. Shown only when the caller holds `kick_members`, `ban_members` or `create_invites`.
 - **Leave this server** — *Leave server* (`showLeaveServerDialog`) and *Remove from this device*
   (`confirmRemoveServer`). Once the server is gone from `serversControllerProvider` — from here or
   anywhere else — the page closes itself.

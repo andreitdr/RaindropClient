@@ -18,7 +18,8 @@ typedef ConnectHandoff = ({
 /// Step 2 of adding a server: signing this device in. There is no password.
 ///
 /// - The server has no account for this person (`unregistered`, `erased`):
-///   they pick a username, and the account is made.
+///   they pick a username, and the account is made — with an invite code, on
+///   a server whose registration is invite-only.
 /// - It has one (`active`, or `left_preserved`, which signing in restores):
 ///   nothing is asked at all, and this screen signs in as soon as it opens —
 ///   this is the person adding a server one of their other devices already
@@ -41,7 +42,12 @@ class _ServerAuthScreenState extends ConsumerState<ServerAuthScreen> {
   final _usernameController = TextEditingController();
   final _codeController = TextEditingController();
   final _claimController = TextEditingController();
+  final _inviteController = TextEditingController();
   bool _submitting = false;
+
+  /// The server asked for an invite code: it said so in its handshake, or
+  /// refused without one.
+  late bool _needsInvite = _flow.needsInvite;
 
   /// Taking an account over with a claim code from the server's owner,
   /// rather than joining under a new username.
@@ -74,6 +80,7 @@ class _ServerAuthScreenState extends ConsumerState<ServerAuthScreen> {
     _usernameController.dispose();
     _codeController.dispose();
     _claimController.dispose();
+    _inviteController.dispose();
     // A flow that never signed in takes the keys it made with it; one that
     // did keeps its client alive as the session's.
     if (!_succeeded) _flow.dispose(_container);
@@ -103,6 +110,9 @@ class _ServerAuthScreenState extends ConsumerState<ServerAuthScreen> {
         ref,
         username: _isNew && !_claiming ? _usernameController.text.trim() : null,
         authenticatorCode: _needsCode ? _codeController.text.trim() : null,
+        inviteCode: _isNew && !_claiming && _needsInvite
+            ? _inviteController.text.trim()
+            : null,
       );
       _succeeded = true;
       await _flow.persist(
@@ -116,7 +126,11 @@ class _ServerAuthScreenState extends ConsumerState<ServerAuthScreen> {
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        if (needsAuthenticatorCode(e.code)) {
+        if (e.code == 'invite_required' && !_needsInvite) {
+          // A server that did not say so in its handshake: ask now.
+          _needsInvite = true;
+          _error = null;
+        } else if (needsAuthenticatorCode(e.code)) {
           // The first refusal is only the server saying a code is wanted.
           _error = _needsCode ? e.message : null;
           _needsCode = true;
@@ -197,6 +211,26 @@ class _ServerAuthScreenState extends ConsumerState<ServerAuthScreen> {
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _submit(),
                         ),
+                      if (_isNew && !_claiming && _needsInvite) ...[
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _inviteController,
+                          enabled: !_submitting,
+                          autocorrect: false,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: const InputDecoration(
+                            labelText: 'Invite code',
+                            helperText:
+                                'This server lets people in by invite. Ask a '
+                                'member for a code.',
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Required'
+                              : null,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _submit(),
+                        ),
+                      ],
                       if (_needsCode) ...[
                         if (_isNew) const SizedBox(height: 12),
                         TextFormField(

@@ -99,6 +99,10 @@ class ConnectServerFlow {
 
   Future<UserStateResult> checkStatus() => usersApi.status(guid);
 
+  /// Whether the server [probe] found lets a new account in only with an
+  /// invite code.
+  bool get needsInvite => _probed?.needsInvite ?? false;
+
   Future<UsernameAvailability> usernameAvailable(String username) =>
       usersApi.usernameAvailable(username);
 
@@ -130,6 +134,7 @@ class ConnectServerFlow {
     WidgetRef ref, {
     String? username,
     String? authenticatorCode,
+    String? inviteCode,
   }) async {
     // Through the provider, not a store of this flow's own: the session that
     // follows opens the same file, and one store must have one owner.
@@ -144,6 +149,7 @@ class ConnectServerFlow {
       username: _claimCode == null ? username : null,
       typedCode: authenticatorCode,
       claimCode: _claimCode,
+      inviteCode: _claimCode == null ? inviteCode : null,
     );
   }
 

@@ -11,7 +11,8 @@ Feature folder: [`lib/features/members/`](../lib/features/members/). Server-side
 
 - `member.joined` adds the member as offline — a `member.presence` follows as soon as their client
   opens its event stream;
-- `member.renamed` updates the username, `member.left` removes the row;
+- `member.renamed` updates the username, `member.left` removes the row (whatever its `reason`: `left`,
+  `kicked` or `banned`; the roster has no use for it, and an absent one reads as `left`);
 - `member.presence` sets their presence. It is a *state*, not a toggle — the server re-announces
   `online` when a second device opens its stream — so it is always applied as "set". On the wire it
   is the enum `raindrop.v1.Presence`; `Wire.presence` turns it into the name `PresenceStatus.parse`
@@ -80,6 +81,26 @@ Only `online` gets a dedicated color (`AppSurfaces.onlineIndicator`, see [Themin
 
 Tapping a member opens a sheet with their roles, which a caller holding `manage_roles` can change; see
 [Roles](roles.md#roles-from-the-member-list).
+
+## Removing a member
+
+A caller holding `kick_members` or `ban_members` sees
+[`MemberRemovalActions`](../lib/features/members/widgets/member_removal.dart) in the member's sheet
+([Roles](roles.md#roles-from-the-member-list)): **Kick…** (for 1 hour, 1 day or 7 days) and **Ban…** (after a
+confirmation), each only with its own permission and never on your own row. They call
+`MembersApi.remove` (`MemberService.RemoveMember`); the server decides who may be removed
+(`cannot_remove_member`: an owner, or someone holding a permission the caller lacks), and shows its refusal
+inline. The removed member's row disappears on `member.left`, for everyone.
+
+[`ModerationScreen`](../lib/features/members/screens/moderation_screen.dart) at
+`/servers/:serverId/moderation`, "Removed members and invites", lists who is out (`MembersApi.bans`, each with
+**Let back in**, `unban`) and the invites still usable (`MembersApi.invites`, each with **Withdraw**,
+`revokeInvite`). **Make an invite** creates one for any number of people lasting a week
+(`MembersApi.createInvite`) and shows the code **once**, with **Copy**: the server keeps only its hash. It is
+linked from Server settings → Members, see [Settings](settings.md#serversettingsscreen).
+
+What happens to the person removed is in [Servers & sessions](servers-and-sessions.md#when-signing-in-needs-the-person)
+and [Live updates](live-updates.md). The server's side: [Members](../../RaindropServer/docs/members.md#removing-members-kick-and-ban).
 
 ## Related
 

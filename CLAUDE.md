@@ -79,7 +79,8 @@ the payload encodings), plus one widget test for the layout editor's hit-testing
 and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
-(`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`). Note that
+(`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and how a refusal's
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
@@ -207,7 +208,8 @@ features/
   chat/       — ChatController (send, follow the event stream, page back), AttachmentTransfers
                 (upload/open encrypted files) + the chat pane, its composer and attachment previews
   members/    — the roster with each member's presence + the right-hand member pane (tap a member
-                for their roles)
+                for their roles, and to kick or ban them), and the moderation screen (bans and
+                invites)
   voice/      — the call, who is in each call, voice settings + per-member media, the voice view and
                 its video tiles, the camera-and-effects sheet, the share picker and share tiles,
                 member menu and call controls
@@ -219,7 +221,7 @@ features/
                 when this device has no keys, the recovery-words dialog, the Encryption section
   settings/   — Device settings (/settings: theme, layout editor, voice & video, the servers on
                 this device), Identity & devices (/settings/identity), and Server settings
-                (/servers/:serverId/settings: that server's encryption, leaving it)
+                (/servers/:serverId/settings: that server's encryption, roles, moderation, leaving it)
   home/       — HomeShell/MainView, which assemble the above into the responsive shell, and
                 layout/ — the main view's pane/slot/button ids, defaults, rules and button registry
 ```
@@ -309,7 +311,10 @@ lifecycle:
    `active`/`left_preserved` asks for nothing — another of their devices already joined, or they are
    adding back a server they removed.
 4. `signInWithDevice` (`features/identity/device_sign_in.dart`): `BeginAuth`, a device-key signature,
-   `CompleteAuth`. On success `ConnectServerFlow.persist` pins the fingerprint and identity key (only
+   `CompleteAuth` (with an `invite_code` when the person typed one).
+   `GetServerInfo` says whether the server is `open` or `invite`-only (`ServerInfo.registration`; absent
+   means open). `ServerAuthScreen` asks for an invite code when it is `invite` (`ConnectServerFlow.needsInvite`,
+   `signIn(inviteCode:)`, `signInWithDevice(inviteCode:)`), or when the server refuses with `invite_required`. On success `ConnectServerFlow.persist` pins the fingerprint and identity key (only
    if nothing was pinned yet — trust-on-first-use), saves the session token, and registers the server
    with `ServersController`.
 
@@ -327,7 +332,10 @@ account must also present, so leaked recovery words are not the account.
 call `UserService.GetMe`, and **sign in again with the device key when the token is missing or
 refused** — a lapsed session or a restarted server reaches nobody. Only what needs the person (an
 authenticator code this device cannot compute, an account the server no longer has, a device that was
-removed) lands on `SignInPane`, via `signInFailureProvider`. A session's token lives only in
+removed, or a moderator who removed the member: `banned`) lands on `SignInPane`, via `signInFailureProvider`.
+`EventStream` treats `removed_from_server` as a session ending (no reconnect loop), the session controller then
+fails to sign in with `banned`, and `SignInPane` says "A moderator removed you from <server> until <date>"
+(`ErrorInfo.metadata` `until`) or "You are banned from <server>", with **Try again**. A session's token lives only in
 `SecureStore`; the identity lives in `IdentityStore` (`client.*` keys, untouched by removing a server);
 `AppPrefs` holds the non-secret server list, the merged vault and UI settings.
 
@@ -342,8 +350,8 @@ server, reachable only by the person's paired devices or recovery words.
 **Settings are split** ([`docs/settings.md`](docs/settings.md)): **Device settings** (`/settings`) are
 this device's — theme, layout, voice & video, a link to Identity & devices, and the servers it is in —
 and open from the User settings button beside the person's name (by default only there, not in the
-rail). **Server settings** (`/servers/:serverId/settings`) are one server's — its encryption and the
-ways out — and open from the server's name above its channel list or the rail's server menu. A
+rail). **Server settings** (`/servers/:serverId/settings`) are one server's — its encryption, its roles
+and moderation, and the ways out — and open from the server's name above its channel list or the rail's server menu. A
 signed-out or unreachable server shows no channel list, so its pane links to User settings itself.
 
 Alongside the fingerprint, the client pins the server's **identity key** (`core/network/server_trust.dart`).
@@ -463,7 +471,7 @@ folder emptied at startup and exit.
 
 ### Members and presence
 
-`MembersApi` wraps `MemberService.ListMembers`: every active member with a `presence` of `online` or
+`MembersApi` wraps `MemberService`: `ListMembers` is every active member with a `presence` of `online` or
 `offline` (the enum `raindrop.v1.Presence` on the wire, turned back into the name by `Wire.presence`). `MembersController` reads it once and then follows `member.joined`/`.renamed`/`.left`/
 `.presence` events (presence is a state, applied as "set"), re-reading after every reconnect and
 polling every fifteen seconds only while the stream is down. It is `autoDispose`, so the pane stops
@@ -485,6 +493,17 @@ to group under headings regardless, and a list that merely arrived in the right 
 away from arriving in the wrong one. Only the `online` status has a colour of its own in the theme
 (`AppSurfaces.onlineIndicator`); everything else borrows a muted foreground rather than adding a
 colour every theme JSON would have to define.
+
+**Removing members.** `MembersApi` also has `remove` (kick with an end, or ban; `RemovalKind`), `unban`, `bans`,
+`createInvite` (the code is returned once), `invites` and `revokeInvite`. The member sheet
+(`features/roles/widgets/member_roles_sheet.dart`) shows `MemberRemovalActions`
+(`features/members/widgets/member_removal.dart`): **Kick…** (1 hour, 1 day, 7 days) and **Ban…** (confirm), only
+to callers holding `kick_members` / `ban_members` and never on yourself. `ModerationScreen`
+(`/servers/:serverId/moderation`, "Removed members and invites") lists bans with *Let back in* and invites with
+*Withdraw*, and *Make an invite* (any number of people, a week) shows the code once with *Copy*; Server
+settings → Members links to it for a caller holding `kick_members`, `ban_members` or `create_invites`.
+`Wire.userState` maps `removed`, and `member.left` carries a `reason` (`left`, `kicked`, `banned`) the roster
+ignores. See `docs/members-presence.md`.
 
 Presence comes from the server's event streams: a member is online while their client has its stream
 open and heartbeating, so a client killed rather than closed reads as offline about a minute later, and

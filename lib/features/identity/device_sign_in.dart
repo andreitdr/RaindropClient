@@ -31,7 +31,8 @@ import '../../core/storage/identity_store.dart';
 /// [accountId] is the account this device certifies itself for: the one the
 /// root derives, unless the person took an account over with a claim code
 /// from the server's owner — [claimCode], the first time — which keeps the
-/// account's old id.
+/// account's old id. [inviteCode] is for a new account on a server whose
+/// registration is invite-only.
 Future<SessionResult> signInWithDevice({
   required UsersApi api,
   required MlsCryptoEngine engine,
@@ -41,6 +42,7 @@ Future<SessionResult> signInWithDevice({
   String? username,
   String? typedCode,
   String? claimCode,
+  String? inviteCode,
 }) async {
   final device =
       await engine.device() ??
@@ -68,6 +70,7 @@ Future<SessionResult> signInWithDevice({
       authenticatorCode:
           typedCode ?? (secret == null ? null : Totp.code(secret)),
       claimCode: claimCode,
+      inviteCode: inviteCode,
     );
   }
 

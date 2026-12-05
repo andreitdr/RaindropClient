@@ -616,11 +616,13 @@ class RegisterRequest extends $pb.GeneratedMessage {
     $core.String? userId,
     $core.String? username,
     $core.String? password,
+    $core.String? inviteCode,
   }) {
     final result = RegisterRequest._();
     if (userId != null) result.userId = userId;
     if (username != null) result.username = username;
     if (password != null) result.password = password;
+    if (inviteCode != null) result.inviteCode = inviteCode;
     return result;
   }
 
@@ -640,6 +642,7 @@ class RegisterRequest extends $pb.GeneratedMessage {
     ..aOS(1, _omitFieldNames ? '' : 'userId')
     ..aOS(2, _omitFieldNames ? '' : 'username')
     ..aOS(3, _omitFieldNames ? '' : 'password')
+    ..aOS(4, _omitFieldNames ? '' : 'inviteCode')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -690,6 +693,16 @@ class RegisterRequest extends $pb.GeneratedMessage {
   $core.bool hasPassword() => $_has(2);
   @$pb.TagNumber(3)
   void clearPassword() => $_clearField(3);
+
+  /// An invite code. Needed when the server's registration is "invite" (GetServerInfo); ignored otherwise.
+  @$pb.TagNumber(4)
+  $core.String get inviteCode => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set inviteCode($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasInviteCode() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearInviteCode() => $_clearField(4);
 }
 
 /// The new account's first session.
@@ -1183,6 +1196,7 @@ class CompleteAuthRequest extends $pb.GeneratedMessage {
     $core.String? username,
     $core.String? authenticatorCode,
     $core.String? claimCode,
+    $core.String? inviteCode,
   }) {
     final result = CompleteAuthRequest._();
     if (userId != null) result.userId = userId;
@@ -1193,6 +1207,7 @@ class CompleteAuthRequest extends $pb.GeneratedMessage {
     if (username != null) result.username = username;
     if (authenticatorCode != null) result.authenticatorCode = authenticatorCode;
     if (claimCode != null) result.claimCode = claimCode;
+    if (inviteCode != null) result.inviteCode = inviteCode;
     return result;
   }
 
@@ -1220,6 +1235,7 @@ class CompleteAuthRequest extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'username')
     ..aOS(7, _omitFieldNames ? '' : 'authenticatorCode')
     ..aOS(8, _omitFieldNames ? '' : 'claimCode')
+    ..aOS(9, _omitFieldNames ? '' : 'inviteCode')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1328,6 +1344,17 @@ class CompleteAuthRequest extends $pb.GeneratedMessage {
   $core.bool hasClaimCode() => $_has(7);
   @$pb.TagNumber(8)
   void clearClaimCode() => $_clearField(8);
+
+  /// An invite code. Needed when the UUID has no account yet (or an erased one) and the server's
+  /// registration is "invite" (GetServerInfo); ignored otherwise.
+  @$pb.TagNumber(9)
+  $core.String get inviteCode => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set inviteCode($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasInviteCode() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearInviteCode() => $_clearField(9);
 }
 
 /// The new session, already bound to the device.

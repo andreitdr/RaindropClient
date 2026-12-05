@@ -16,7 +16,14 @@ class ServerInfo {
     this.tlsBindingSignature,
     this.capabilities = const [],
     this.pushGatewayUrl,
+    this.registration = registrationOpen,
   });
+
+  /// [registration] when anyone who can reach the server may join.
+  static const registrationOpen = 'open';
+
+  /// [registration] when a new account needs an invite code.
+  static const registrationInvite = 'invite';
 
   final String protocolVersion;
   final String? tlsFingerprint;
@@ -35,6 +42,13 @@ class ServerInfo {
   /// does not push.
   final String? pushGatewayUrl;
 
+  /// Who may join: [registrationOpen] or [registrationInvite]. An open set; a
+  /// server that does not say (an older one) is open.
+  final String registration;
+
+  /// Whether a new account here needs an invite code.
+  bool get needsInvite => registration == registrationInvite;
+
   factory ServerInfo.fromProto(pb.GetServerInfoResponse m) => ServerInfo(
     protocolVersion: m.protocolVersion,
     tlsFingerprint: m.hasTlsFingerprint() ? m.tlsFingerprint : null,
@@ -47,10 +61,13 @@ class ServerInfo {
     pushGatewayUrl: m.hasPushGatewayUrl() && m.pushGatewayUrl.isNotEmpty
         ? m.pushGatewayUrl
         : null,
+    registration: m.hasRegistration() && m.registration.isNotEmpty
+        ? m.registration
+        : registrationOpen,
   );
 }
 
-/// One of `active`, `left_preserved`, `erased` (an authenticated user's own state).
+/// One of `active`, `left_preserved`, `erased`, `removed` (an authenticated user's own state).
 class UserProfile {
   const UserProfile({
     required this.userId,
@@ -290,6 +307,7 @@ class UsersApi {
     String? username,
     String? authenticatorCode,
     String? claimCode,
+    String? inviteCode,
   }) async => SessionResult.fromProto(
     (await _channel.call(
       (o) => _users.completeAuth(
@@ -302,6 +320,7 @@ class UsersApi {
           username: username,
           authenticatorCode: authenticatorCode,
           claimCode: claimCode,
+          inviteCode: inviteCode,
         ),
         options: o,
       ),

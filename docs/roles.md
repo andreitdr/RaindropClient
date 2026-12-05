@@ -16,7 +16,7 @@ Permissions are hard-coded per server build, and each build advertises the ones 
 [`permissionCatalogueProvider`](../lib/features/roles/controllers/roles_controller.dart) — never from a
 list in this client. A client talking to an older and a newer server therefore sees each server's own set,
 including permissions this client was never built with. (`ChannelPermissionNames` in `channels_api.dart`
-is a list of names for gating buttons, such as `create_channels`, `video` and `screen_share`; the editor
+is a list of names for gating buttons, such as `create_channels`, `video`, `screen_share`, `kick_members`, `ban_members` and `create_invites`; the editor
 never uses it.)
 
 Each [`PermissionInfo`](../lib/core/network/roles_api.dart) has a `name`, `title`, `summary` and
@@ -78,7 +78,9 @@ role, and delete. What it allows follows the rules above:
 Tapping a member in the [member list](members-presence.md#rendering) opens
 [`showMemberRolesSheet`](../lib/features/roles/widgets/member_roles_sheet.dart): that member's roles as
 checkboxes (the everyone role is left out, as it is not handed out). A checkbox is disabled when the
-caller could not give or take that role, and a note says so when the caller lacks `manage_roles`.
+caller could not give or take that role, and a note says so when the caller lacks `manage_roles`. Under the roles, a caller holding `kick_members` or `ban_members` also gets
+**Kick…** and **Ban…** for that member (never on themselves); see
+[Members & presence](members-presence.md#removing-a-member).
 
 ## Tests
 

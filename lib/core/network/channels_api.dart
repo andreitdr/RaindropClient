@@ -44,6 +44,9 @@ abstract final class ChannelPermissionNames {
   static const attachFiles = 'attach_files';
   static const video = 'video';
   static const screenShare = 'screen_share';
+  static const kickMembers = 'kick_members';
+  static const banMembers = 'ban_members';
+  static const createInvites = 'create_invites';
 }
 
 class ChannelSummary {

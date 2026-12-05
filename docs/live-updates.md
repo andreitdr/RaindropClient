@@ -50,7 +50,9 @@ It lives in `core/`, so it knows nothing about chat or rosters. It rides the ser
   that just restarted is not hit by every client in the same instant), resetting after each `ready`.
 - **Stops at `sessionEnded`**, because retrying with a dead token cannot work. That is a stream that
   ended with `ErrorInfo.reason` `session_ended`, or was refused at the start as `invalid_session` /
-  `missing_token`. Every other ending (`server_stopping`, `too_slow`, `connection_lost`, a network
+  `missing_token`, **or** with `removed_from_server`: a moderator kicked or banned this member. Signing in
+  again fails with `banned`, which [`SignInPane`](servers-and-sessions.md#when-signing-in-needs-the-person)
+  explains. Every other ending (`server_stopping`, `too_slow`, `connection_lost`, a network
   failure) is a drop.
 
 A `oneof` case this build does not know reads as `unknown` and is ignored. A server plugin's event
