@@ -33,7 +33,7 @@ the **app**; the other two projects keep their own, and a gap here is often a ga
 | Settings | Theme, layout, voice & video (including camera and effects), the Background section (the desktops, iOS and Android), encryption (devices, linking, new recovery key), connected servers | [Settings](settings.md) |
 | Network | gRPC over one pinned connection per server (`RaindropChannel`), code generated from RaindropProto, per-service API wrappers | [Network layer](network-layer.md) |
 | Storage | `AppPrefs` for preferences, `SecureStore` for tokens and store keys, the encrypted crypto store per server | [Storage](storage.md) |
-| CI | Build on Linux/macOS/Windows and `flutter analyze` + `flutter test` on every push to `main`; desktop installers on a version tag | [CI & releases](ci-and-releases.md) |
+| CI | Build on Linux/macOS/Windows and `flutter analyze` + `flutter test` on every push to `main` and `internal`; desktop installers on a release or beta tag | [CI & releases](ci-and-releases.md) |
 
 ## Not implemented yet
 

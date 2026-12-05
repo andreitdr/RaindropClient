@@ -2,7 +2,7 @@
 
 How to build and run RaindropClient on a Windows 10 or 11 (x64) machine from a fresh checkout. The
 same list, in short, is at the top of [`windows/CMakeLists.txt`](../windows/CMakeLists.txt). CI
-builds Windows on every push to `main` (see [CI and releases](ci-and-releases.md)), so if a local
+builds Windows on every push to `main` and `internal` (see [CI and releases](ci-and-releases.md)), so if a local
 build fails where CI does not, compare against what `ci.yml` sets up.
 
 ## What to install

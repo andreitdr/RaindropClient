@@ -315,7 +315,7 @@ cd ../RaindropCrypto/crates/raindrop_crypto_ffi && rustup toolchain install
   It is signed with the release key when the repository has the secrets `ANDROID_KEYSTORE_BASE64`
   (the `.jks`, base64-encoded), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
   `ANDROID_KEY_PASSWORD`; without them it carries the runner's throwaway debug key, so a newer release
-  only installs after the old one is uninstalled. The `versionCode` comes from the tag (26.11.3 → 261103; see `docs/ci-and-releases.md`).
+  only installs after the old one is uninstalled. The `versionCode` comes from the tag (26.11.3 → 261103, and a beta has its base version's; see `docs/ci-and-releases.md`).
 
 ### iOS
 

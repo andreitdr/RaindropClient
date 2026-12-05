@@ -11,20 +11,24 @@ workflows therefore check out two repositories into one workspace — `RaindropC
 `RaindropCrypto/` — and run every step with `working-directory: RaindropClient`, mirroring a local
 clone of all three projects in one folder.
 
-RaindropCrypto is checked out at its **current `main`**, not at a matching tag, even in a release. If
-that repository is private, a repository secret `CRYPTO_REPO_TOKEN` (a fine-grained token with
-read-only Contents access to it) is required, since the default `GITHUB_TOKEN` cannot read another
-repository; `release.yml` passes it on with `secrets: inherit`.
+RaindropCrypto is checked out at the **current commit of a branch**, not at a matching tag, even in
+a release: `main` for `main` and release tags, `internal` otherwise (including beta tags). A manual
+run can name another ref in its `crypto_ref` input. If that repository is private, a repository
+secret `CRYPTO_REPO_TOKEN` (a fine-grained token with read-only Contents access to it) is required,
+since the default `GITHUB_TOKEN` cannot read another repository; `release.yml` passes it on with
+`secrets: inherit`.
 
 ## `ci.yml` — build and test
 
-Runs on every push to `main`, and as the first stage of `release.yml`. A newer push cancels a run
-still in progress. It can also be started by hand on any branch, to prove a branch builds on every
-platform before it reaches `main`:
+Runs on every push to `main` and `internal`, and as the first stage of `release.yml`. A newer push
+cancels a run still in progress. It can also be started by hand on any branch, to prove a branch
+builds on every platform before it reaches `internal`:
 
 ```bash
 gh workflow run ci.yml --ref <branch>
 ```
+
+For a change that spans RaindropCrypto too, add `-f crypto_ref=<branch>`.
 
 | Job | Runners | Does |
 |---|---|---|
@@ -108,13 +112,19 @@ Two more gaps worth naming, both local-only on purpose:
 
 ## `release.yml` — package and publish
 
-Triggered by a pushed version tag matching `v[0-9]+.[0-9]+.[0-9]+`.
+Triggered by a pushed version tag matching `v[0-9]+.[0-9]+.[0-9]+` (a release, tagged on `main`) or
+`v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+` (a [beta](#betas), tagged on `internal`).
 
 1. **`ci`** — reruns `ci.yml` against the tagged commit, so nothing is published that did not build
    on every platform without an error or a warning, analyse clean and pass its tests.
 2. **`package`** — builds `flutter build <platform> --release --build-name YY.M.P` and
    `--build-number YY*10000 + M*100 + P` (Android's `versionCode`, which has to rise with every
    release: `v26.11.3` is 261103), and wraps the bundle:
+
+   A beta is built with its base version: `v26.12.0-beta.1` gets build name `26.12.0` and build number
+   261200 (Apple and Windows take only numbers), the same as every other beta of it and the final
+   release. The artefact names keep the `-beta.N`, and the `.deb` and `.rpm` package version is
+   `26.12.0~beta.1`, which sorts before `26.12.0`.
 
    | Platform | Runner | Artefact |
    |---|---|---|
@@ -138,7 +148,7 @@ Each project is tagged in its own repository, and the workflow comments point at
 the folder that holds all three checkouts. That script is not part of this repository. Every release
 it makes carries a changelog: drafted from the commit subjects since the previous tag (editable before
 tagging) or taken from `--notes-dir DIR/<Repo>.md`. Tagging by hand
-(`git tag vYY.M.P && git push origin vYY.M.P`) triggers the same workflow; use an annotated tag
+(`git tag vYY.M.P && git push origin vYY.M.P`, or a `-beta.N` tag) triggers the same workflow; use an annotated tag
 (`git tag -a vYY.M.P --cleanup=verbatim -F notes`) to keep the changelog.
 
 Versions are dates, **YY.M.P**, tagged `vYY.M.P`: the year's last two digits, the month (January is
@@ -146,6 +156,25 @@ Versions are dates, **YY.M.P**, tagged `vYY.M.P`: the year's last two digits, th
 `v26.11.0`, the next `v26.11.1`, the first in January 2027 `v27.1.0`. `release.sh` works the version
 out from the date and gives every repository the same one. The releases and tags from before this
 scheme (`v1.0.0` to `v2.2.1`, and `v0.2.2.2`) were deleted.
+
+## Betas
+
+`internal` is the base branch: changes go there, and `main` only receives `internal` when releasing.
+`release.sh` picks the kind of release from the branch the checkouts are on:
+
+| On | Tag | GitHub release |
+|---|---|---|
+| `internal` | `vYY.M.P-beta.N` | Pre-release "YY.M.P Beta N", for testers only |
+| `main` (after merging `internal`) | `vYY.M.P` | The release |
+
+A beta is of the next version. `N` counts from 1 and starts again after each release, or when the
+month changes; beta tags do not use up a patch number. The workflow publishes it as a pre-release
+that is never marked as the latest release, with a warning above the notes that it is for testers
+only and not ready for production. A beta's drafted changelog starts from the previous release or
+beta, a release's from the previous release.
+
+All the repositories, including RaindropProto (which is not tagged), must be on the same branch,
+clean and in sync with origin, so a beta cannot be tagged until `internal` is pushed.
 
 ## What CI does not do
 
@@ -158,7 +187,7 @@ scheme (`v1.0.0` to `v2.2.1`, and `v0.2.2.2`) were deleted.
   effects' inference), whose `.align 16` is 64 KiB on Mach-O, so `ld` warns while linking
   `raindrop_crypto_ffi` — and a warning fails the release.
 - **No integration tests**, for want of a server.
-- No PR trigger: `push` to `main`, and by hand (`workflow_dispatch`) anywhere else.
+- No PR trigger: `push` to `main` and `internal`, and by hand (`workflow_dispatch`) anywhere else.
 
 ## Related
 

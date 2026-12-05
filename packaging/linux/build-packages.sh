@@ -60,7 +60,10 @@ cp "$HERE/raindrop.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/raindrop.s
 desktop_file /opt/raindrop/raindrop_client > "$STAGE/usr/share/applications/raindrop.desktop"
 
 # Only what every desktop has: the GTK toolkit and its display stack. Everything else is bundled.
-common=(-s dir -n raindrop-client -v "$VERSION" -C "$STAGE"
+# "~" sorts before the final version in both dpkg and rpm, so 26.12.0 installs over 26.12.0~beta.1.
+PKG_VERSION="${VERSION/-beta./~beta.}"
+
+common=(-s dir -n raindrop-client -v "$PKG_VERSION" -C "$STAGE"
         --description "Raindrop chat client" --license "UNLICENSED" --vendor "Raindrop"
         --url "https://github.com/andreitdr/RaindropClient" --maintainer "Raindrop")
 

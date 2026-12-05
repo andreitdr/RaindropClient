@@ -6,7 +6,9 @@ name: Release
 
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+" # release, tagged on main
+      - "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+" # beta pre-release, tagged on internal
 
 permissions:
   contents: read
@@ -49,13 +51,14 @@ jobs:
         working-directory: RaindropClient
     steps:
       # Same side-by-side layout as ci.yml: the app compiles ../RaindropCrypto (needs CRYPTO_REPO_TOKEN
-      # if that repo is private). It builds the crypto repo's current main, not a matching tag.
+      # if that repo is private). It builds the crypto repo's current main (internal for a beta), not a matching tag.
       - uses: actions/checkout@v4
         with:
           path: RaindropClient
       - uses: actions/checkout@v4
         with:
           repository: andreitdr/RaindropCrypto
+          ref: ${{ ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
           token: ${{ secrets.CRYPTO_REPO_TOKEN || github.token }}
           path: RaindropCrypto
 
@@ -205,6 +208,8 @@ jobs:
         run: |
           if [ -n "${STRAWBERRY_PERL_BIN:-}" ]; then export PATH="$STRAWBERRY_PERL_BIN:$PATH"; fi
           VERSION="${GITHUB_REF_NAME#v}"
+          # A beta (26.12.0-beta.1) is built as 26.12.0: Apple and Windows take only numbers here.
+          VERSION="${VERSION%-beta.*}"
           IFS=. read -r year month patch <<< "$VERSION"
           # Android only installs an update whose versionCode is higher than the installed one's, so
           # derive it from the tag (26.11.3 -> 261103) rather than pubspec's fixed build number. The
@@ -287,7 +292,20 @@ jobs:
           else
             notes=(--generate-notes)
           fi
+          # A beta tag (vYY.M.P-beta.N) becomes a pre-release titled "YY.M.P Beta N" that is never
+          # marked as the latest release.
+          if [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-beta\.([0-9]+)$ ]]; then
+            title="${BASH_REMATCH[1]} Beta ${BASH_REMATCH[2]}"
+            kind=(--prerelease --latest=false)
+            { printf '> **Beta build for testers only. Not ready for production.**\n\n'
+              if [ -f notes.md ]; then cat notes.md; fi; } > beta-notes.md
+            [ -f notes.md ] && notes=(--notes-file beta-notes.md) || kind+=(--notes "Beta build for testers only. Not ready for production.")
+          else
+            title="$GITHUB_REF_NAME"
+            kind=()
+          fi
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag \
-            --title "$GITHUB_REF_NAME" \
+            --title "$title" \
+            ${kind[@]+"${kind[@]}"} \
             "${notes[@]}"
