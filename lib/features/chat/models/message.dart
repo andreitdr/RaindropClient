@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../../../core/crypto/message_payload.dart';
 import '../../../core/network/attachments_api.dart';
 import '../../../core/network/text_messages_api.dart';
+import 'message_updates.dart';
 
 /// Where a message is between the composer and the server.
 enum MessageStatus {
@@ -124,13 +125,16 @@ class ChatMessage {
     this.attachments = const [],
     this.payloadType,
     this.unsupported = false,
+    this.replyTo,
+    this.updates,
   });
 
   final String id;
   final String authorId;
 
-  /// Null once the message has been deleted — the row survives as a
-  /// tombstone that keeps its place in the conversation.
+  /// What was written, before any edit ([text] is what to show). Null once the
+  /// message has been deleted — the row survives as a tombstone that keeps its
+  /// place in the conversation.
   final String? content;
 
   /// UTC, as the server stores it. Convert with `.toLocal()` to display.
@@ -160,16 +164,57 @@ class ChatMessage {
   /// sent by a newer client or a plugin.
   final bool unsupported;
 
-  /// Whether the message carries what a report needs.
+  /// The id of the message this one replies to, or null.
+  final String? replyTo;
+
+  /// The edits of and reactions to this message, in order, or null when where
+  /// it came from does not say: a message that was just sent, or pushed.
+  final List<ChatUpdate>? updates;
+
+  /// The edits that count: the author's own. The encryption proves who sent
+  /// each, so nobody else can change what somebody wrote. The message itself
+  /// need not be readable here, for a device that joined after it was sent; but
+  /// one the server misattributes stays hidden.
+  List<ChatUpdate> get edits => [
+    if (!deleted &&
+        (security == MessageSecurity.encrypted ||
+            security == MessageSecurity.undecryptable))
+      for (final u in updates ?? const <ChatUpdate>[])
+        if (u.kind == ChatUpdateKind.edit &&
+            u.authorId == authorId &&
+            (u.body.isNotEmpty || attachments.isNotEmpty))
+          u,
+  ];
+
+  bool get edited => edits.isNotEmpty;
+
+  /// What the message says now: its last edit, or what was first written.
+  String? get text => edits.lastOrNull?.body ?? content;
+
+  /// Who reacted with what, in the order each emoji was first used.
+  List<MessageReaction> get reactions {
+    if (deleted) return const [];
+    final byEmoji = <String, List<ChatUpdate>>{};
+    for (final u in updates ?? const <ChatUpdate>[]) {
+      if (u.kind == ChatUpdateKind.reaction) (byEmoji[u.body] ??= []).add(u);
+    }
+    return [
+      for (final MapEntry(:key, :value) in byEmoji.entries)
+        MessageReaction(key, value),
+    ];
+  }
+
+  /// Whether the message carries what a report needs, as it reads now.
   bool get reportable =>
       !deleted &&
       security == MessageSecurity.encrypted &&
-      attestation != null &&
-      senderDeviceId != null;
+      senderDeviceId != null &&
+      (edited ? edits.last.attestation : attestation) != null;
 
   ChatMessage copyWith({
     MessageStatus? status,
     List<ChatAttachment>? attachments,
+    List<ChatUpdate>? updates,
   }) => ChatMessage(
     id: id,
     authorId: authorId,
@@ -185,6 +230,8 @@ class ChatMessage {
     attachments: attachments ?? this.attachments,
     payloadType: payloadType,
     unsupported: unsupported,
+    replyTo: replyTo,
+    updates: updates ?? this.updates,
   );
 }
 
@@ -213,6 +260,20 @@ bool canDeleteMessage(
   return canManageMessages;
 }
 
+/// Whether the account [currentUserId] may edit [message]: its own, once it is
+/// on the server, and encrypted, since the edit is proven by the encryption.
+bool canEditMessage(ChatMessage message, {required String? currentUserId}) =>
+    canUpdateMessage(message) &&
+    currentUserId != null &&
+    message.authorId == currentUserId &&
+    message.security == MessageSecurity.encrypted &&
+    !message.unsupported;
+
+/// Whether anybody may react or reply to [message]: one that is on the server
+/// and still says something.
+bool canUpdateMessage(ChatMessage message) =>
+    !message.deleted && message.status == MessageStatus.sent;
+
 /// Folds messages just read (or just received) into the ones already held: an
 /// id that is already known is replaced — which is how a deletion shows up —
 /// and the result is sorted by the same `(sentAt, messageId)` pair the server
@@ -233,8 +294,13 @@ List<ChatMessage> mergeMessages(
 ) {
   final byId = {for (final m in existing) m.id: m};
   for (final m in incoming) {
-    if ((byId[m.id]?.deleted ?? false) && !m.deleted) continue;
-    byId[m.id] = m;
+    final held = byId[m.id];
+    if ((held?.deleted ?? false) && !m.deleted) continue;
+    // A copy that does not say how the message was updated changes nothing
+    // about that.
+    byId[m.id] = m.updates == null && held?.updates != null
+        ? m.copyWith(updates: held!.updates)
+        : m;
   }
   return byId.values.toList()..sort((a, b) {
     final byTime = a.sentAt.compareTo(b.sentAt);

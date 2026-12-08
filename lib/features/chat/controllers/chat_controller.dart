@@ -13,7 +13,23 @@ import '../../security/controllers/channel_groups.dart';
 import '../../servers/controllers/live_sync.dart';
 import '../../servers/controllers/session_controller.dart';
 import '../models/message.dart';
+import '../models/message_updates.dart';
 import 'attachment_transfers.dart';
+
+/// Whether messages on this server can be edited and reacted to: the server
+/// keeps updates, and this device can encrypt them.
+final messageUpdatesProvider = Provider.family<bool, String>((ref, serverId) {
+  final info = ref.watch(serverInfoProvider(serverId)).valueOrNull;
+  return (info?.capabilities.contains(messageUpdatesCapability) ?? false) &&
+      ref.watch(repliesProvider(serverId));
+});
+
+/// Whether messages on this server can be replied to: what a reply is to
+/// travels inside the encryption, so this device has to be able to encrypt.
+final repliesProvider = Provider.family<bool, String>(
+  (ref, serverId) =>
+      ref.watch(channelGroupsProvider(serverId)).valueOrNull != null,
+);
 
 /// Which channel on which server a timeline belongs to. Both halves matter:
 /// the same client can be signed into several servers at once, and channel
@@ -118,6 +134,13 @@ class ChatController
   bool _loaded = false;
   final _early = <ChatMessage>[];
 
+  /// The edits and reactions that arrived while this channel has been open.
+  var _updates = UpdateLog();
+
+  /// The reactions being sent or taken back right now, so a second tap does not
+  /// undo a first one that has not arrived yet.
+  final _reacting = <(String messageId, String emoji)>{};
+
   @override
   Future<ChatTimeline> build(ChatScope arg) async {
     // Riverpod reuses this instance when the provider rebuilds (a new session,
@@ -125,6 +148,8 @@ class ChatController
     _disposed = false;
     _loaded = false;
     _early.clear();
+    _updates = UpdateLog();
+    _reacting.clear();
     ref.onDispose(() => _disposed = true);
 
     final session = await ref.watch(serverSessionProvider(arg.serverId).future);
@@ -142,6 +167,7 @@ class ChatController
       fallbackPoll: _fallbackPollInterval,
     );
 
+    final since = _updates.mark();
     final page = await session.textMessagesApi.history(
       session.token,
       channelId: arg.channelId,
@@ -157,8 +183,9 @@ class ChatController
       debugPrint('chat: could not join the encryption group: $e');
     }
 
+    final decoded = await _decodeAll(page.messages);
     _loaded = true;
-    final messages = mergeMessages(await _decodeAll(page.messages), _early);
+    final messages = mergeMessages(_asOf(since, decoded), _early);
     _early.clear();
 
     return ChatTimeline(messages: messages, olderCursor: page.nextCursor);
@@ -166,28 +193,74 @@ class ChatController
 
   // ── Receiving ────────────────────────────────────────────────────────────
 
-  /// A pushed `message.created` or `message.deleted` for this channel. Both
+  /// A change pushed for this channel. `message.created` and `message.deleted`
   /// carry the whole message — the tombstone, for a deletion — so either is
-  /// simply merged on id, exactly like a page that was read.
+  /// simply merged on id, exactly like a page that was read; an update changes
+  /// the message it is to, if that is held.
   void _apply(ServerEvent event) {
     if (event.channelId != arg.channelId) return;
-    if (event.type != ServerEventTypes.messageCreated &&
-        event.type != ServerEventTypes.messageDeleted) {
-      return;
-    }
-
-    final ChannelMessage wire;
     try {
-      wire = ChannelMessage.fromProto(
-        event.type == ServerEventTypes.messageCreated
-            ? event.proto.messageCreated
-            : event.proto.messageDeleted,
-      );
+      switch (event.type) {
+        case ServerEventTypes.messageCreated:
+          final wire = ChannelMessage.fromProto(event.proto.messageCreated);
+          unawaited(_applyDecoded(wire));
+        case ServerEventTypes.messageDeleted:
+          final wire = ChannelMessage.fromProto(event.proto.messageDeleted);
+          unawaited(_applyDecoded(wire));
+        case ServerEventTypes.messageUpdated:
+          final wire = MessageUpdate.fromProto(event.proto.messageUpdated);
+          unawaited(_applyUpdate(wire));
+        case ServerEventTypes.messageUpdateRemoved:
+          final removed = event.proto.messageUpdateRemoved;
+          _updates.remove(removed.updateId);
+          _updateMessage(removed.messageId, const []);
+      }
     } on Object {
       return; // A payload this build cannot read is one it ignores.
     }
-    unawaited(_applyDecoded(wire));
   }
+
+  Future<void> _applyUpdate(MessageUpdate wire) async {
+    final ChatUpdate? update;
+    try {
+      update = await _openUpdate(wire);
+    } on ApiException catch (e) {
+      debugPrint('chat: could not read an update that arrived: $e');
+      return;
+    }
+    if (update == null || _disposed) return;
+    _updates.add(update);
+    _updateMessage(update.messageId, [update]);
+  }
+
+  /// Adds [updates] to the message they are to, if it is held, and drops any of
+  /// its that were taken back.
+  void _updateMessage(String messageId, List<ChatUpdate> updates) {
+    final current = state.valueOrNull;
+    if (_disposed || current == null) return;
+    state = AsyncData(
+      current.copyWith(
+        messages: [
+          for (final m in current.messages)
+            if (m.id == messageId)
+              m.copyWith(updates: _updates.merge(m.updates ?? [], updates))
+            else
+              m,
+        ],
+      ),
+    );
+  }
+
+  /// [messages], from a page asked for at [since], with what was done to them
+  /// while it was on its way. Right before they are shown, and not a moment
+  /// sooner, or what arrives in between is lost.
+  List<ChatMessage> _asOf(int since, List<ChatMessage> messages) => [
+    for (final m in messages)
+      if (m.updates case final updates?)
+        m.copyWith(updates: _updates.onto(m.id, updates, since: since))
+      else
+        m,
+  ];
 
   Future<void> _applyDecoded(ChannelMessage wire) async {
     final ChatMessage message;
@@ -265,6 +338,7 @@ class ChatController
     }
     _polling = true;
     try {
+      final since = _updates.mark();
       final page = await session.textMessagesApi.history(
         session.token,
         channelId: arg.channelId,
@@ -275,7 +349,9 @@ class ChatController
       final latest = state.valueOrNull;
       if (latest == null) return;
       state = AsyncData(
-        latest.copyWith(messages: mergeMessages(latest.messages, decoded)),
+        latest.copyWith(
+          messages: mergeMessages(latest.messages, _asOf(since, decoded)),
+        ),
       );
     } on ApiException {
       // A re-read that fails is not worth surfacing: the timeline on screen is
@@ -300,6 +376,7 @@ class ChatController
 
     state = AsyncData(current.copyWith(loadingOlder: true));
     try {
+      final since = _updates.mark();
       final page = await session.textMessagesApi.history(
         session.token,
         channelId: arg.channelId,
@@ -311,7 +388,7 @@ class ChatController
       final latest = state.valueOrNull ?? current;
       state = AsyncData(
         latest.copyWith(
-          messages: mergeMessages(latest.messages, decoded),
+          messages: mergeMessages(latest.messages, _asOf(since, decoded)),
           olderCursor: page.nextCursor,
           clearOlderCursor: page.nextCursor == null,
           loadingOlder: false,
@@ -340,6 +417,7 @@ class ChatController
 
     state = AsyncData(current.copyWith(loadingNewer: true));
     try {
+      final since = _updates.mark();
       final page = await session.textMessagesApi.history(
         session.token,
         channelId: arg.channelId,
@@ -351,7 +429,7 @@ class ChatController
       final latest = state.valueOrNull ?? current;
       state = AsyncData(
         latest.copyWith(
-          messages: mergeMessages(latest.messages, decoded),
+          messages: mergeMessages(latest.messages, _asOf(since, decoded)),
           newerCursor: page.newerCursor,
           clearNewerCursor: page.newerCursor == null,
           loadingNewer: false,
@@ -401,6 +479,7 @@ class ChatController
     }
 
     try {
+      final since = _updates.mark();
       final page = await session.textMessagesApi.history(
         session.token,
         channelId: arg.channelId,
@@ -412,7 +491,7 @@ class ChatController
       final latest = state.valueOrNull;
       state = AsyncData(
         ChatTimeline(
-          messages: decoded,
+          messages: _asOf(since, decoded),
           // What was being sent stays; it is shown once back at the present.
           pending: latest?.pending ?? const [],
           olderCursor: page.nextCursor,
@@ -435,9 +514,12 @@ class ChatController
   /// [files] go with it, encrypted and uploaded first; each shows its upload
   /// progress in the pending message. Files need end-to-end encryption, since
   /// their keys travel inside the message: without it they are refused.
+  ///
+  /// [replyTo] is the id of the message it answers, if any.
   Future<void> send(
     String content, {
     List<ChatAttachment> files = const [],
+    String? replyTo,
   }) async {
     final session = _session;
     final current = state.valueOrNull;
@@ -461,6 +543,8 @@ class ChatController
       payloadType: files.isEmpty
           ? MessagePayload.textType
           : MessagePayload.filesType,
+      // Without encryption there is nowhere to say it.
+      replyTo: _groups == null ? null : replyTo,
     );
     state = AsyncData(
       current.copyWith(pending: [...current.pending, optimistic]),
@@ -649,24 +733,181 @@ class ChatController
     );
   }
 
+  // ── Editing and reacting ─────────────────────────────────────────────────
+
+  /// Changes what this account's [message] says to [text], at once; a failure
+  /// changes it back and throws.
+  Future<void> edit(ChatMessage message, String text) async {
+    final body = text.trim();
+    if (body == message.text) return;
+    if (body.isEmpty && message.attachments.isEmpty) return;
+    await _sendUpdate(
+      MessagePayload.edit(
+        message.id,
+        body,
+        clientMessageId: 'local-${_uuid.v4()}',
+      ),
+      ChatUpdateKind.edit,
+      message,
+    );
+  }
+
+  /// Reacts to [message] with [emoji], or takes the reaction back if this
+  /// account already has. Shown at once; a failure undoes it and throws.
+  Future<void> toggleReaction(ChatMessage message, String emoji) async {
+    final session = _session;
+    if (session == null || !_reacting.add((message.id, emoji))) return;
+    try {
+      final mine = [
+        for (final reaction
+            in _held(message.id)?.reactions ?? message.reactions)
+          if (reaction.emoji == emoji)
+            ...reaction.by(session.currentUser.userId),
+      ];
+      if (mine.isEmpty) {
+        await _sendUpdate(
+          MessagePayload.reaction(
+            message.id,
+            emoji,
+            clientMessageId: 'local-${_uuid.v4()}',
+          ),
+          ChatUpdateKind.reaction,
+          message,
+        );
+      } else {
+        await _takeBack(session, message.id, mine);
+      }
+    } finally {
+      _reacting.remove((message.id, emoji));
+    }
+  }
+
+  ChatMessage? _held(String messageId) =>
+      state.valueOrNull?.messages.where((m) => m.id == messageId).firstOrNull;
+
+  Future<void> _takeBack(
+    ServerSession session,
+    String messageId,
+    List<ChatUpdate> updates,
+  ) async {
+    final ids = {for (final u in updates) u.id};
+    _setUpdates(messageId, (held) => held.where((u) => !ids.contains(u.id)));
+    try {
+      for (final update in updates) {
+        await session.textMessagesApi.deleteUpdate(
+          session.token,
+          updateId: update.id,
+        );
+        _updates.remove(update.id);
+        unawaited(_groups?.forget(arg.channelId, {update.id: null}));
+      }
+    } on Exception {
+      _setUpdates(messageId, (held) => _updates.merge([...held], updates));
+      rethrow;
+    }
+  }
+
+  void _setUpdates(
+    String messageId,
+    Iterable<ChatUpdate> Function(List<ChatUpdate> held) change,
+  ) {
+    final current = state.valueOrNull;
+    if (_disposed || current == null) return;
+    state = AsyncData(
+      current.copyWith(
+        messages: [
+          for (final m in current.messages)
+            if (m.id == messageId)
+              m.copyWith(updates: change(m.updates ?? const []).toList())
+            else
+              m,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _sendUpdate(
+    MessagePayload unsigned,
+    ChatUpdateKind kind,
+    ChatMessage message,
+  ) async {
+    final session = _session;
+    final groups = _groups;
+    if (session == null || groups == null) return;
+
+    // Last, whatever this device's clock says, or an edit made after another
+    // would not show until the server had timed it.
+    final now = DateTime.now().toUtc();
+    final last = _held(message.id)?.updates?.lastOrNull?.sentAt;
+    final local = ChatUpdate(
+      id: unsigned.clientMessageId,
+      messageId: message.id,
+      authorId: session.currentUser.userId,
+      sentAt: last != null && !now.isAfter(last)
+          ? last.add(const Duration(milliseconds: 1))
+          : now,
+      kind: kind,
+      body: unsigned.body,
+    );
+    _updates.add(local);
+    _updateMessage(message.id, [local]);
+
+    try {
+      final payload = kind == ChatUpdateKind.edit
+          ? await _attested(groups, unsigned)
+          : unsigned;
+      final stored = await _postEncrypted(
+        groups,
+        payload,
+        (ciphertext) => session.textMessagesApi.sendUpdate(
+          session.token,
+          messageId: message.id,
+          update: ciphertext,
+        ),
+        (stored) => (id: stored.updateId, sentAt: stored.sentAtUtc),
+      );
+      if (_disposed) return;
+      _updates.remove(local.id);
+      final update = ChatUpdate.tryOpen(stored, payload);
+      if (update != null) _updates.add(update);
+      _updateMessage(message.id, [?update]);
+    } on Exception {
+      _updates.remove(local.id);
+      _updateMessage(message.id, const []);
+      rethrow;
+    }
+  }
+
   // ── Reporting ────────────────────────────────────────────────────────────
 
   /// Reports somebody else's encrypted message to the channel's moderators.
   /// This reveals its text to the server: that is the point of a report, and
   /// the UI asks first. The author's attestation goes with it, so the server
   /// can check the text is what their device really wrote.
-  Future<void> report(ChatMessage message, {String? reason}) async {
+  ///
+  /// [edit] reports what the message was edited to say, rather than what it
+  /// first said.
+  Future<void> report(
+    ChatMessage message, {
+    ChatUpdate? edit,
+    String? reason,
+  }) async {
     final session = _session;
-    if (session == null || !message.reportable) return;
-    final withFiles = message.payloadType == MessagePayload.filesType;
+    final attestation = edit == null ? message.attestation : edit.attestation;
+    if (session == null || attestation == null) return;
+    final withFiles =
+        edit == null && message.payloadType == MessagePayload.filesType;
     await session.textMessagesApi.report(
       session.token,
       messageId: message.id,
-      body: message.content ?? '',
-      clientMessageId: message.clientMessageId!,
-      clientSentAt: message.clientSentAt!,
-      type: message.payloadType ?? MessagePayload.textType,
-      attestation: message.attestation!,
+      updateId: edit?.id,
+      body: edit?.body ?? message.content ?? '',
+      clientMessageId: (edit?.clientMessageId ?? message.clientMessageId)!,
+      clientSentAt: (edit?.clientSentAt ?? message.clientSentAt)!,
+      type: edit != null
+          ? MessagePayload.editType
+          : message.payloadType ?? MessagePayload.textType,
+      attestation: attestation,
       reason: reason,
       // The v2 attestation covers the files too, so they go with it.
       attachments: withFiles ? _payloadOf(message).attestedFiles : null,
@@ -676,41 +917,61 @@ class ChatController
   // ── Helpers ──────────────────────────────────────────────────────────────
 
   /// Encrypts [optimistic] in the channel's group and posts the ciphertext.
-  /// A message refused as stale (the group moved on while it was being
-  /// encrypted) is encrypted again once, in the group's new epoch.
   Future<ChannelMessage> _sendEncrypted(
     ServerSession session,
     ChannelGroups groups,
     ChatMessage optimistic,
   ) async {
-    // Attested, so a recipient can prove to moderators who wrote it — under
-    // the v2 context when there are files, which covers them too.
-    final unsigned = _payloadOf(optimistic);
-    final canonical = unsigned.attestationBytes(arg.channelId);
-    final payload = unsigned
-        .withAttestation(
-          unsigned.attestsFiles
-              ? await groups.engine.signMessageAttestationV2(canonical)
-              : await groups.engine.signMessageAttestation(canonical),
-        )
-        .encode();
-    final attachmentIds = [
-      for (final file in unsigned.attestedFiles) file.attachmentId,
-    ];
+    final payload = await _attested(groups, _payloadOf(optimistic));
+    return _postEncrypted(
+      groups,
+      payload,
+      (ciphertext) => session.textMessagesApi.sendEncrypted(
+        session.token,
+        channelId: arg.channelId,
+        message: ciphertext,
+        attachmentIds: [
+          for (final file in payload.attestedFiles) file.attachmentId,
+        ],
+      ),
+      (stored) => (id: stored.messageId, sentAt: stored.sentAtUtc),
+    );
+  }
 
+  /// [unsigned], attested, so a recipient can prove to moderators who wrote
+  /// it — under the v2 context when there are files, which covers them too.
+  Future<MessagePayload> _attested(
+    ChannelGroups groups,
+    MessagePayload unsigned,
+  ) async {
+    final canonical = unsigned.attestationBytes(arg.channelId);
+    return unsigned.withAttestation(
+      unsigned.attestsFiles
+          ? await groups.engine.signMessageAttestationV2(canonical)
+          : await groups.engine.signMessageAttestation(canonical),
+    );
+  }
+
+  /// Encrypts [payload], has [post] send it, and keeps it in the cache under
+  /// the id and time the server [named] it by. One refused as stale (the group
+  /// moved on while it was being encrypted) is encrypted again once, in the
+  /// group's new epoch.
+  Future<T> _postEncrypted<T>(
+    ChannelGroups groups,
+    MessagePayload payload,
+    Future<T> Function(Uint8List ciphertext) post,
+    ({String id, DateTime sentAt}) Function(T stored) named,
+  ) async {
+    final bytes = payload.encode();
     for (var attempt = 0; ; attempt++) {
-      final ciphertext = await groups.encrypt(arg.channelId, payload);
+      final ciphertext = await groups.encrypt(arg.channelId, bytes);
       try {
-        final stored = await session.textMessagesApi.sendEncrypted(
-          session.token,
-          channelId: arg.channelId,
-          message: ciphertext,
-          attachmentIds: attachmentIds,
-        );
+        final stored = await post(ciphertext);
+        final (:id, :sentAt) = named(stored);
         await groups.rememberSent(
           channelId: arg.channelId,
-          messageId: stored.messageId,
-          sentAt: stored.sentAtUtc,
+          messageId: id,
+          sentAt: sentAt,
           ciphertext: ciphertext,
         );
         return stored;
@@ -731,17 +992,48 @@ class ChatController
         ? MessagePayload.text(
             message.content ?? '',
             clientMessageId: message.id,
+            replyTo: message.replyTo,
           )
         : MessagePayload.files(
             message.content ?? '',
             files,
             clientMessageId: message.id,
+            replyTo: message.replyTo,
           );
   }
 
-  Future<List<ChatMessage>> _decodeAll(List<ChannelMessage> messages) async => [
-    for (final m in messages) await _decode(m),
-  ];
+  /// The messages of a page, with their updates: a page is where those are
+  /// read from.
+  Future<List<ChatMessage>> _decodeAll(List<ChannelMessage> messages) async {
+    final deleted = {
+      for (final m in messages)
+        if (m.deleted && m.encrypted) m.messageId: m.sentAtUtc,
+    };
+    if (deleted.isNotEmpty) unawaited(_groups?.forget(arg.channelId, deleted));
+    return [
+      for (final m in messages)
+        (await _decode(m)).copyWith(
+          updates: [for (final u in m.updates) ?await _openUpdate(u)],
+        ),
+    ];
+  }
+
+  /// An edit or reaction, or null for one that does nothing here: not for this
+  /// device to read, not from who the server says, or not meant for the message
+  /// it is attached to.
+  Future<ChatUpdate?> _openUpdate(MessageUpdate wire) async {
+    final bytes = await _groups?.decrypt(
+      channelId: wire.channelId,
+      messageId: wire.updateId,
+      sentAt: wire.sentAtUtc,
+      ciphertext: wire.ciphertext,
+      epoch: wire.epoch,
+      authorId: wire.authorId,
+      senderDeviceId: wire.senderDeviceId,
+    );
+    final payload = bytes == null ? null : MessagePayload.tryDecode(bytes);
+    return payload == null ? null : ChatUpdate.tryOpen(wire, payload);
+  }
 
   /// A message as the chat shows it: plaintext as it came, an encrypted one
   /// decrypted (or a placeholder when this device cannot), a tombstone as a
@@ -763,7 +1055,6 @@ class ChatController
     MessagePayload? payload;
     var held = false;
     var wrongAuthor = false;
-    if (m.deleted) unawaited(groups?.forget(m.channelId, m.messageId));
     if (!m.deleted && ciphertext != null && groups != null) {
       final decrypted = await groups.decryptOrHeld(
         channelId: m.channelId,
@@ -806,6 +1097,7 @@ class ChatController
       clientMessageId: payload?.clientMessageId,
       clientSentAt: readable ? payload.sentAt : null,
       payloadType: readable ? payload.type : null,
+      replyTo: readable ? payload.targetMessageId : null,
       attachments: readable ? _attachmentsOf(payload, m.attachments) : const [],
     );
   }

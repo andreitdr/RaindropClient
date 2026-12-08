@@ -34,6 +34,7 @@ class MessagePayload extends $pb.GeneratedMessage {
     $fixnum.Int64? sentAtUnixMs,
     $core.List<$core.int>? attestation,
     $core.Iterable<AttachmentDescriptor>? files,
+    $core.String? targetMessageId,
   }) {
     final result = MessagePayload._();
     if (type != null) result.type = type;
@@ -42,6 +43,7 @@ class MessagePayload extends $pb.GeneratedMessage {
     if (sentAtUnixMs != null) result.sentAtUnixMs = sentAtUnixMs;
     if (attestation != null) result.attestation = attestation;
     if (files != null) result.files.addAll(files);
+    if (targetMessageId != null) result.targetMessageId = targetMessageId;
     return result;
   }
 
@@ -66,6 +68,7 @@ class MessagePayload extends $pb.GeneratedMessage {
         5, _omitFieldNames ? '' : 'attestation', $pb.PbFieldType.OY)
     ..pPM<AttachmentDescriptor>(6, _omitFieldNames ? '' : 'files',
         subBuilder: AttachmentDescriptor.$_createMessage)
+    ..aOS(7, _omitFieldNames ? '' : 'targetMessageId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -90,7 +93,9 @@ class MessagePayload extends $pb.GeneratedMessage {
           MessagePayload.$_createMessage);
   static MessagePayload? _defaultInstance;
 
-  /// "text" or "files". An open set: a client shows a placeholder for one it does not know.
+  /// "text" or "files", for a message. "edit" or "reaction", for an update to one (text.proto's
+  /// MessageUpdate); neither is ever sent as a message. An open set: a client shows a placeholder for a
+  /// message of a type it does not know, and ignores an update of one.
   @$pb.TagNumber(1)
   $core.String get type => $_getSZ(0);
   @$pb.TagNumber(1)
@@ -100,7 +105,8 @@ class MessagePayload extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearType() => $_clearField(1);
 
-  /// The text, or a files message's caption (possibly empty).
+  /// The text, or a files message's caption (possibly empty). An edit's new text or caption; a
+  /// reaction's emoji.
   @$pb.TagNumber(2)
   $core.String get body => $_getSZ(1);
   @$pb.TagNumber(2)
@@ -144,6 +150,18 @@ class MessagePayload extends $pb.GeneratedMessage {
   /// A files message's files, in the order they are shown.
   @$pb.TagNumber(6)
   $pb.PbList<AttachmentDescriptor> get files => $_getList(5);
+
+  /// The message_id, on the server, of the message this one is about: the one a message replies to, or
+  /// the one an update changes. An update whose target is not the message the server attached it to is
+  /// ignored, so the server cannot move one to another message.
+  @$pb.TagNumber(7)
+  $core.String get targetMessageId => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set targetMessageId($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasTargetMessageId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearTargetMessageId() => $_clearField(7);
 }
 
 /// One encrypted file as a files message describes it: everything a recipient needs to fetch and open

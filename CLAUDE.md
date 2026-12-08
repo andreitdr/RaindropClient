@@ -402,6 +402,14 @@ Riverpod reuses the notifier instance on rebuild. A stream ended as `session_end
 `invalid_session`, e.g. after a server restart) invalidates `serverSessionProvider`, which signs in
 again with the device key.
 
+**Edits, replies and reactions** (`docs/messages-chat.md#editing-replying-and-reacting`): an edit or reaction is
+a message update (`SendMessageUpdate`, `messages.updates.v1`), encrypted like a message but stored apart and
+not a message (no unread, push or history slot); a reply is an ordinary message whose payload has
+`target_message_id`. `ChatController.edit` / `toggleReaction` are optimistic and undone on failure. An edit
+counts only if its proven sender is the message's author and its encrypted target is the message it is
+attached to. The model is `models/message_updates.dart`; `ChannelGroups` decrypts missed updates in order with
+missed messages.
+
 **Messages are end-to-end encrypted** when the server offers it (`e2ee.delivery.v1`) and this device
 is set up: `ChatController` encrypts through `ChannelGroups` (`features/security/`) and sends it with
 `SendEncryptedMessage`; received and paged messages are decrypted (or read from the local encrypted cache) in
@@ -432,7 +440,7 @@ Two server rules the client has to honour rather than work around:
 **Deleting a message** (`ChatController.delete`) is offered by `canDeleteMessage` (`features/chat/models/
 message.dart`): **your own message always** — no permission is consulted — and somebody else's only with
 `manage_messages` (`Channel.canManageMessages`). Not optimistic; the server's tombstone is merged in, and
-`mergeMessages` never lets a non-deleted copy overwrite a tombstone. Desktop shows a hover trash button, touch a
+`mergeMessages` never lets a non-deleted copy overwrite a tombstone. Desktop shows a hover toolbar (react, reply, edit, report, delete), touch a
 long-press sheet (message text is `SelectableText` on desktop only, since selecting uses the same gestures). The
 confirm dialog says the server owner keeps a copy — the server archives deleted text for its owner.
 

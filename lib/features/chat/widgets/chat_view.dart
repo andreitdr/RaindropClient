@@ -4,9 +4,7 @@ import 'dart:io';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:mime/mime.dart';
 
 import '../../../core/network/api_exception.dart';
@@ -18,16 +16,14 @@ import '../../channels/models/channel.dart';
 import '../../notifications/controllers/message_notifier.dart';
 import '../../notifications/controllers/notification_state.dart';
 import '../../security/controllers/channel_groups.dart';
-import '../../security/controllers/identity_changes.dart';
 import '../../security/widgets/identity_change_banner.dart';
-import '../../security/widgets/identity_change_dialog.dart';
 import '../../servers/controllers/session_controller.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../controllers/attachment_transfers.dart';
 import '../controllers/chat_controller.dart';
 import '../models/message.dart';
-import 'attachments/attachment_previews.dart';
-import 'attachments/file_card.dart';
+import 'chat_composer.dart';
+import 'message_row.dart';
 
 class ChatView extends ConsumerStatefulWidget {
   const ChatView({
@@ -75,6 +71,15 @@ class _ChatViewState extends ConsumerState<ChatView> {
   final _files = <ChatAttachment>[];
   bool _dragging = false;
 
+  final _composerFocus = FocusNode();
+
+  /// The message the composer answers, or the one it is changing.
+  ChatMessage? _replyingTo;
+  ChatMessage? _editing;
+
+  /// What was being written when [_editing] started, put back when it ends.
+  String _draft = '';
+
   ChatScope get _scope =>
       (serverId: widget.serverId, channelId: widget.channel.id);
 
@@ -97,6 +102,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.channel.id != widget.channel.id ||
         oldWidget.serverId != widget.serverId) {
+      // Neither makes sense in another channel, and text meant as an edit must
+      // not be sent there as a message.
+      _stopAbout();
       _markedId = null;
       _markTimer?.cancel();
       _highlightTimer?.cancel();
@@ -120,6 +128,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     });
     _scrollController.removeListener(_onScroll);
     _composerController.dispose();
+    _composerFocus.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -292,7 +301,77 @@ class _ChatViewState extends ConsumerState<ChatView> {
     });
   }
 
+  // ── Writing ──────────────────────────────────────────────────────────────
+
+  void _startReply(ChatMessage message) {
+    setState(() {
+      _stopAbout();
+      _replyingTo = message;
+    });
+    _composerFocus.requestFocus();
+  }
+
+  void _startEdit(ChatMessage message) {
+    setState(() {
+      _stopAbout();
+      _draft = _composerController.text;
+      _editing = message;
+      _setComposer(message.text ?? '');
+    });
+    _composerFocus.requestFocus();
+  }
+
+  /// Lets go of what the composer was replying to or editing. Not a [setState]:
+  /// its callers are already rebuilding, or inside one.
+  void _stopAbout() {
+    if (_editing != null) _setComposer(_draft);
+    _draft = '';
+    _replyingTo = null;
+    _editing = null;
+  }
+
+  void _setComposer(String text) =>
+      _composerController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+
+  /// The up arrow: the last message this account wrote, if it can be edited.
+  void _editLast(String? currentUserId) {
+    final last = ref
+        .read(chatProvider(_scope))
+        .valueOrNull
+        ?.messages
+        .where((m) => canEditMessage(m, currentUserId: currentUserId))
+        .lastOrNull;
+    if (last != null) _startEdit(last);
+  }
+
+  Future<void> _saveEdit(ChatMessage message) async {
+    final text = _composerController.text.trim();
+    if (text.isEmpty && message.attachments.isEmpty) {
+      _showError('A message cannot be empty. Delete it instead.');
+      return;
+    }
+    final scope = _scope;
+    setState(_stopAbout);
+    try {
+      await ref.read(chatProvider(scope).notifier).edit(message, text);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      _showError(e.message);
+      // What was typed is not lost, unless something else is being typed.
+      if (scope == _scope &&
+          _composerController.text.isEmpty &&
+          _editing == null) {
+        _startEdit(message);
+        _setComposer(text);
+      }
+    }
+  }
+
   Future<void> _send() async {
+    if (_editing case final message?) return _saveEdit(message);
     final text = _composerController.text.trim();
     final files = List.of(_files);
     if ((text.isEmpty && files.isEmpty) || _sending) return;
@@ -305,8 +384,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
       if (!mounted) return;
     }
 
+    final replyTo = _replyingTo?.id;
     _composerController.clear();
     setState(() {
+      _stopAbout();
       _files.clear();
       // A message with files can take a while to upload; the composer stays
       // free for the next one meanwhile, since each shows its own progress.
@@ -314,7 +395,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     });
     _scrollToBottom();
     try {
-      await ref.read(chatProvider(_scope).notifier).send(text, files: files);
+      await ref
+          .read(chatProvider(_scope).notifier)
+          .send(text, files: files, replyTo: replyTo);
     } on ApiException catch (e) {
       if (mounted) _showError(e.message);
     } on AttachmentRefused catch (e) {
@@ -322,6 +405,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
     } finally {
       if (mounted && files.isEmpty) setState(() => _sending = false);
     }
+  }
+
+  Widget? _about() {
+    final message = _editing ?? _replyingTo;
+    if (message == null) return null;
+    return _About(
+      serverId: widget.serverId,
+      message: message,
+      editing: _editing != null,
+    );
   }
 
   void _showError(String message) =>
@@ -411,7 +504,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
       final before = previous?.valueOrNull?.all.length ?? 0;
       final after = next.valueOrNull?.all.length ?? 0;
       final detached = next.valueOrNull?.isDetached ?? false;
-      if (after > before && _isAtBottom && !_jumping && !detached) {
+      // A longer edit, or the first reaction, makes the last row taller.
+      final grown =
+          after == before &&
+          previous?.valueOrNull?.messages.lastOrNull?.updates?.length !=
+              next.valueOrNull?.messages.lastOrNull?.updates?.length;
+      if ((after > before || grown) && _isAtBottom && !_jumping && !detached) {
         _scrollToBottom();
       }
       WidgetsBinding.instance.addPostFrameCallback((_) => _updateReading());
@@ -426,6 +524,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
     ref.watch(attachmentPolicyProvider(widget.serverId));
     ref.watch(channelGroupsProvider(widget.serverId));
     final canAttach = _canAttach;
+    final canSend =
+        widget.channel.type == ChannelType.text &&
+        widget.channel.canSendMessages;
+    final canReply = canSend && ref.watch(repliesProvider(widget.serverId));
+    final canUpdate =
+        canSend && ref.watch(messageUpdatesProvider(widget.serverId));
 
     final column = Column(
       children: [
@@ -455,6 +559,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
                   channelName: widget.channel.name,
                   currentUserId: currentUserId,
                   canManageMessages: widget.channel.canManageMessages,
+                  canUpdate: canUpdate,
+                  onReply: canReply ? _startReply : null,
+                  onEdit: _startEdit,
                   scrollController: _scrollController,
                   highlightId: _highlightId,
                   targetKey: _targetKey,
@@ -481,8 +588,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
             ),
           ),
         ),
-        _Composer(
+        ChatComposer(
           controller: _composerController,
+          focusNode: _composerFocus,
+          about: _about(),
+          onCancelAbout: () => setState(_stopAbout),
+          onEditLast: canUpdate ? () => _editLast(currentUserId) : null,
+          editing: _editing != null,
           channel: widget.channel,
           sending: _sending,
           onSend: _send,
@@ -532,6 +644,49 @@ class _ChatViewState extends ConsumerState<ChatView> {
   }
 }
 
+/// The line above the composer that says what is being written.
+class _About extends ConsumerWidget {
+  const _About({
+    required this.serverId,
+    required this.message,
+    required this.editing,
+  });
+
+  final String serverId;
+  final ChatMessage message;
+  final bool editing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final name = displayNameFor(ref, (
+      serverId: serverId,
+      userId: message.authorId,
+    ));
+    return Row(
+      children: [
+        Icon(
+          editing ? Icons.edit_outlined : Icons.reply,
+          size: 16,
+          color: scheme.primary,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            editing
+                ? 'Editing your message'
+                : 'Replying to $name: ${messageSummary(message)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _Timeline extends ConsumerWidget {
   const _Timeline({
     required this.scope,
@@ -539,6 +694,9 @@ class _Timeline extends ConsumerWidget {
     required this.channelName,
     required this.currentUserId,
     required this.canManageMessages,
+    required this.canUpdate,
+    required this.onReply,
+    required this.onEdit,
     required this.scrollController,
     this.highlightId,
     this.targetKey,
@@ -558,6 +716,13 @@ class _Timeline extends ConsumerWidget {
 
   /// Whether we may delete *other* members' messages in this channel.
   final bool canManageMessages;
+
+  /// Whether we may react to messages here, and edit our own.
+  final bool canUpdate;
+
+  /// Starts a reply (null where we may not), or an edit.
+  final ValueChanged<ChatMessage>? onReply;
+  final ValueChanged<ChatMessage> onEdit;
   final ScrollController scrollController;
 
   @override
@@ -566,6 +731,8 @@ class _Timeline extends ConsumerWidget {
     if (messages.isEmpty && !timeline.hasOlder) {
       return _EmptyChannelState(channelName: channelName);
     }
+
+    final byId = {for (final m in messages) m.id: m};
 
     // The header row is the "load earlier" affordance, so it scrolls with
     // the history it belongs to rather than floating over it.
@@ -593,10 +760,20 @@ class _Timeline extends ConsumerWidget {
         }
         final message = messages[index - headerCount];
         final highlighted = message.id == highlightId;
-        final row = _MessageRow(
+        final row = MessageRow(
           key: ValueKey(message.id),
           scope: scope,
           message: message,
+          currentUserId: currentUserId,
+          repliedTo: byId[message.replyTo],
+          canReact: canUpdate && canUpdateMessage(message),
+          onReply: onReply != null && canUpdateMessage(message)
+              ? () => onReply!(message)
+              : null,
+          onEdit:
+              canUpdate && canEditMessage(message, currentUserId: currentUserId)
+              ? () => onEdit(message)
+              : null,
           highlighted: highlighted,
           canDelete: canDeleteMessage(
             message,
@@ -747,618 +924,6 @@ class _EmptyChannelState extends StatelessWidget {
                   ?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MessageRow extends ConsumerStatefulWidget {
-  const _MessageRow({
-    super.key,
-    required this.scope,
-    required this.message,
-    required this.canDelete,
-    this.highlighted = false,
-  });
-
-  final ChatScope scope;
-  final ChatMessage message;
-
-  /// Lit up: the message a notification opened the channel at.
-  final bool highlighted;
-
-  /// Whether this account may delete this message — see [canDeleteMessage].
-  final bool canDelete;
-
-  @override
-  ConsumerState<_MessageRow> createState() => _MessageRowState();
-}
-
-class _MessageRowState extends ConsumerState<_MessageRow> {
-  bool _hovered = false;
-
-  ChatMessage get _message => widget.message;
-
-  /// Touch has no hover, so a message's actions live behind a long press.
-  /// Only a message that is really on the server has any: there is nothing
-  /// to copy or delete on a tombstone, or on one still being sent.
-  bool get _hasSheet =>
-      !isDesktopPlatform &&
-      !_message.deleted &&
-      _message.status == MessageStatus.sent;
-
-  Future<void> _openSheet() async {
-    final action = await showModalBottomSheet<_MessageAction>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        final scheme = Theme.of(sheetContext).colorScheme;
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.copy_outlined),
-                title: const Text('Copy text'),
-                onTap: () => Navigator.pop(sheetContext, _MessageAction.copy),
-              ),
-              if (_canReport)
-                ListTile(
-                  leading: const Icon(Icons.flag_outlined),
-                  title: const Text('Report message'),
-                  onTap: () =>
-                      Navigator.pop(sheetContext, _MessageAction.report),
-                ),
-              if (widget.canDelete)
-                ListTile(
-                  leading: Icon(Icons.delete_outline, color: scheme.error),
-                  title: Text(
-                    'Delete message',
-                    style: TextStyle(color: scheme.error),
-                  ),
-                  onTap: () =>
-                      Navigator.pop(sheetContext, _MessageAction.delete),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-
-    switch (action) {
-      case _MessageAction.copy:
-        await Clipboard.setData(ClipboardData(text: _message.content ?? ''));
-      case _MessageAction.delete:
-        if (mounted) await _delete();
-      case _MessageAction.report:
-        if (mounted) await _report();
-      case null:
-    }
-  }
-
-  /// Somebody else's encrypted message that carries its author's attestation.
-  bool get _canReport {
-    final me = ref
-        .read(serverSessionProvider(widget.scope.serverId))
-        .valueOrNull
-        ?.currentUser
-        .userId;
-    return _message.reportable && _message.authorId != me;
-  }
-
-  Future<void> _report() async {
-    final reasonController = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Report message?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'This message is end-to-end encrypted, so the server cannot read '
-              'it. Reporting it shows its text to this server\'s moderators, '
-              'with proof that its author sent it.',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: reasonController,
-              maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Reason (optional)'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Report'),
-          ),
-        ],
-      ),
-    );
-    final reason = reasonController.text.trim();
-    reasonController.dispose();
-    if (confirmed != true || !mounted) return;
-
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref
-          .read(chatProvider(widget.scope).notifier)
-          .report(_message, reason: reason.isEmpty ? null : reason);
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Reported to the moderators.')),
-      );
-    } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    }
-  }
-
-  Future<void> _delete() async {
-    final confirmed = await showAdaptiveConfirm(
-      context,
-      title: 'Delete message?',
-      // The server archives deleted text only for messages it could read:
-      // an end-to-end encrypted one leaves nothing behind.
-      message: _message.security == MessageSecurity.plaintext
-          ? 'This deletes the message for everyone. The server owner keeps a '
-                'copy, because it was sent before end-to-end encryption.'
-          : 'This deletes the message for everyone. It was end-to-end '
-                'encrypted, so nobody keeps a copy on the server.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-
-    final chat = ref.read(chatProvider(widget.scope).notifier);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await chat.delete(_message.id);
-    } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final message = _message;
-    final authorName = displayNameFor(ref, (
-      serverId: widget.scope.serverId,
-      userId: message.authorId,
-    ));
-    final failed = message.status == MessageStatus.failed;
-    final showHoverDelete = widget.canDelete && isDesktopPlatform;
-    final showHoverReport = _canReport && isDesktopPlatform;
-
-    Widget row = Opacity(
-      opacity: message.status == MessageStatus.sending ? 0.55 : 1,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: failed ? scheme.error : scheme.primary,
-              child: Text(
-                authorName.characters.first.toUpperCase(),
-                style: TextStyle(
-                  color: failed ? scheme.onError : scheme.onPrimary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          authorName,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        DateFormat.Hm().format(message.sentAt.toLocal()),
-                        style: Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  _MessageBody(scope: widget.scope, message: message),
-                  if (message.attachments.isNotEmpty && !message.deleted)
-                    MessageAttachments(
-                      serverId: widget.scope.serverId,
-                      attachments: message.attachments,
-                    ),
-                  if (failed)
-                    _FailedActions(scope: widget.scope, localId: message.id),
-                ],
-              ),
-            ),
-            if (showHoverReport)
-              Visibility(
-                visible: _hovered,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: IconButton(
-                  icon: const Icon(Icons.flag_outlined, size: 18),
-                  tooltip: 'Report message',
-                  visualDensity: VisualDensity.compact,
-                  color: scheme.onSurfaceVariant,
-                  onPressed: _report,
-                ),
-              ),
-            if (showHoverDelete)
-              // Kept in the layout while hidden so the text does not reflow
-              // when the pointer arrives.
-              Visibility(
-                visible: _hovered,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  tooltip: 'Delete message',
-                  visualDensity: VisualDensity.compact,
-                  color: scheme.onSurfaceVariant,
-                  onPressed: _delete,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-
-    // The glow that says "this one": on at once, and fading out slowly when
-    // it is taken away.
-    row = AnimatedContainer(
-      duration: widget.highlighted
-          ? const Duration(milliseconds: 150)
-          : const Duration(milliseconds: 900),
-      curve: Curves.easeOut,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: widget.highlighted
-            ? scheme.primary.withValues(alpha: 0.18)
-            : scheme.primary.withValues(alpha: 0),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: row,
-    );
-
-    if (_hasSheet) {
-      row = GestureDetector(onLongPress: _openSheet, child: row);
-    }
-    if (showHoverDelete || showHoverReport) {
-      row = MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: row,
-      );
-    }
-    return row;
-  }
-}
-
-enum _MessageAction { copy, delete, report }
-
-/// A deleted message keeps its place with no text — the server sends the
-/// tombstone deliberately, so dropping it here would misrepresent history.
-class _MessageBody extends StatelessWidget {
-  const _MessageBody({required this.scope, required this.message});
-
-  final ChatScope scope;
-  final ChatMessage message;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final muted = Theme.of(context).textTheme.bodyMedium
-        ?.copyWith(color: scheme.onSurfaceVariant, fontStyle: FontStyle.italic);
-
-    // End-to-end encrypted, but not for this device: history is forward-only,
-    // so a device that joined the channel's group later cannot read what came
-    // before, and nothing (not even the server) can give it the keys.
-    if (!message.deleted && message.security == MessageSecurity.undecryptable) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.lock_outline, size: 14, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              'Encrypted before this device joined — it cannot be read here',
-              style: muted,
-            ),
-          ),
-        ],
-      );
-    }
-
-    // Decrypted, but its sender's identity key changed: it is kept aside until
-    // the person decides about the new key, and shows the moment they accept.
-    if (!message.deleted &&
-        message.security == MessageSecurity.awaitingIdentity) {
-      return _AwaitingIdentityBody(scope: scope, message: message);
-    }
-
-    // The server says one member wrote it, the encryption proves another did.
-    if (!message.deleted && message.security == MessageSecurity.wrongAuthor) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.gpp_bad_outlined, size: 14, color: scheme.error),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              'Hidden: the server gave the wrong author for this message',
-              style: muted,
-            ),
-          ),
-        ],
-      );
-    }
-
-    // Decrypted, but a kind of message this build does not show.
-    if (!message.deleted && message.unsupported) {
-      return Text(
-        'This message needs a newer version of Raindrop.',
-        style: muted,
-      );
-    }
-
-    if (message.deleted || message.content == null) {
-      return Text(
-        'Message deleted',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: scheme.onSurfaceVariant,
-          fontStyle: FontStyle.italic,
-        ),
-      );
-    }
-    // A message of files alone has no text to show above them.
-    if (message.content!.isEmpty && message.attachments.isNotEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    // Selecting text is a long press on touch and a right-click on desktop —
-    // the very gestures the row uses for its own actions. On touch the row's
-    // sheet (which has "Copy text") takes them over, so the text is plain
-    // there; on desktop selection keeps them and delete is a hover button.
-    final text = isDesktopPlatform
-        ? SelectableText(message.content!)
-        : Text(message.content!);
-
-    // Posted before the server required end-to-end encryption: the server
-    // could (and can still) read it, which the reader should know.
-    if (message.security == MessageSecurity.plaintext) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Flexible(child: text),
-          const SizedBox(width: 6),
-          Tooltip(
-            message: 'Sent before end-to-end encryption. The server owner can read it.',
-            child: Icon(
-              Icons.lock_open,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      );
-    }
-    return text;
-  }
-}
-
-/// A held message: not an error, a question for the person.
-class _AwaitingIdentityBody extends ConsumerWidget {
-  const _AwaitingIdentityBody({required this.scope, required this.message});
-
-  final ChatScope scope;
-  final ChatMessage message;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final name = displayNameFor(ref, (
-      serverId: scope.serverId,
-      userId: message.authorId,
-    ));
-    // The change this message waits on: the author's, the one that touches
-    // this channel if they have more than one.
-    final changes =
-        ref.watch(pendingIdentityChangesProvider(scope.serverId)).valueOrNull ??
-        const [];
-    final mine = [
-      for (final change in changes)
-        if (change.userId == message.authorId) change,
-    ];
-    final change =
-        mine
-            .where((c) => c.heldChannelIds.contains(scope.channelId))
-            .firstOrNull ??
-        mine.firstOrNull;
-
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Icon(Icons.lock_outline, size: 14, color: scheme.onSurfaceVariant),
-        const SizedBox(width: 4),
-        Text(
-          'Waiting for you to confirm $name\'s new key',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-            fontStyle: FontStyle.italic,
-          ),
-        ),
-        if (change != null)
-          TextButton(
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-            onPressed: () => reviewIdentityChange(
-              context,
-              serverId: scope.serverId,
-              change: change,
-              userName: name,
-            ),
-            child: const Text('Review'),
-          ),
-      ],
-    );
-  }
-}
-
-class _FailedActions extends ConsumerWidget {
-  const _FailedActions({required this.scope, required this.localId});
-
-  final ChatScope scope;
-  final String localId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Text(
-          'Not sent',
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: scheme.error),
-        ),
-        TextButton(
-          onPressed: () async {
-            try {
-              await ref.read(chatProvider(scope).notifier).retry(localId);
-            } on ApiException {
-              // The message stays marked as failed; nothing more to say.
-            }
-          },
-          child: const Text('Retry'),
-        ),
-        TextButton(
-          onPressed: () =>
-              ref.read(chatProvider(scope).notifier).discard(localId),
-          child: const Text('Discard'),
-        ),
-      ],
-    );
-  }
-}
-
-class _Composer extends StatelessWidget {
-  const _Composer({
-    required this.controller,
-    required this.channel,
-    required this.sending,
-    required this.onSend,
-    required this.files,
-    required this.onAttach,
-    required this.onRemoveFile,
-  });
-
-  final TextEditingController controller;
-  final Channel channel;
-  final bool sending;
-  final VoidCallback onSend;
-
-  /// Files queued for the next message.
-  final List<ChatAttachment> files;
-
-  /// Opens the file picker; null when files cannot be added here, which hides
-  /// the button.
-  final VoidCallback? onAttach;
-  final void Function(ChatAttachment file) onRemoveFile;
-
-  @override
-  Widget build(BuildContext context) {
-    // The server answers 403 for a channel we may not post in, so ask the
-    // permissions it already sent rather than finding out by being refused.
-    final canSend = channel.type == ChannelType.text && channel.canSendMessages;
-
-    return SafeArea(
-      top: false,
-      left: false,
-      right: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (files.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final file in files)
-                            PendingFileChip(
-                              attachment: file,
-                              onRemove: () => onRemoveFile(file),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                Row(
-                  children: [
-                    if (onAttach != null)
-                      IconButton(
-                        icon: const Icon(Icons.attach_file_rounded),
-                        tooltip: 'Add files',
-                        onPressed: onAttach,
-                      ),
-                    Expanded(
-                      child: TextField(
-                        controller: controller,
-                        enabled: canSend,
-                        minLines: 1,
-                        maxLines: 5,
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          hintText: canSend
-                              ? 'Message #${channel.name}'
-                              : channel.type == ChannelType.text
-                              ? "You can't post in #${channel.name}"
-                              : 'Only text channels carry messages',
-                        ),
-                        onSubmitted: (_) => onSend(),
-                        textInputAction: TextInputAction.send,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.send_rounded),
-                      color: Theme.of(context).colorScheme.primary,
-                      onPressed: canSend && !sending ? onSend : null,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

@@ -37,6 +37,7 @@ class ChannelMessage extends $pb.GeneratedMessage {
     $fixnum.Int64? epoch,
     $core.String? senderDeviceId,
     $core.Iterable<MessageAttachment>? attachments,
+    $core.Iterable<MessageUpdate>? updates,
   }) {
     final result = ChannelMessage._();
     if (messageId != null) result.messageId = messageId;
@@ -51,6 +52,7 @@ class ChannelMessage extends $pb.GeneratedMessage {
     if (epoch != null) result.epoch = epoch;
     if (senderDeviceId != null) result.senderDeviceId = senderDeviceId;
     if (attachments != null) result.attachments.addAll(attachments);
+    if (updates != null) result.updates.addAll(updates);
     return result;
   }
 
@@ -83,6 +85,8 @@ class ChannelMessage extends $pb.GeneratedMessage {
     ..aOS(11, _omitFieldNames ? '' : 'senderDeviceId')
     ..pPM<MessageAttachment>(12, _omitFieldNames ? '' : 'attachments',
         subBuilder: MessageAttachment.$_createMessage)
+    ..pPM<MessageUpdate>(13, _omitFieldNames ? '' : 'updates',
+        subBuilder: MessageUpdate.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -219,6 +223,162 @@ class ChannelMessage extends $pb.GeneratedMessage {
   /// The encrypted files it carries, by id; their names, types and keys are inside the ciphertext.
   @$pb.TagNumber(12)
   $pb.PbList<MessageAttachment> get attachments => $_getList(11);
+
+  /// The updates to it, oldest first: in history, and empty in events. None once deleted.
+  @$pb.TagNumber(13)
+  $pb.PbList<MessageUpdate> get updates => $_getList(12);
+}
+
+/// An update to a message: an edit or a reaction, which only the channel's members can tell apart. It is
+/// not a message: it takes no place in the timeline, pushes nothing and makes nothing unread.
+class MessageUpdate extends $pb.GeneratedMessage {
+  factory MessageUpdate({
+    $core.String? updateId,
+    $core.String? messageId,
+    $core.String? channelId,
+    $core.String? authorId,
+    $1.Timestamp? sentAt,
+    $core.List<$core.int>? ciphertext,
+    $fixnum.Int64? epoch,
+    $core.String? senderDeviceId,
+  }) {
+    final result = MessageUpdate._();
+    if (updateId != null) result.updateId = updateId;
+    if (messageId != null) result.messageId = messageId;
+    if (channelId != null) result.channelId = channelId;
+    if (authorId != null) result.authorId = authorId;
+    if (sentAt != null) result.sentAt = sentAt;
+    if (ciphertext != null) result.ciphertext = ciphertext;
+    if (epoch != null) result.epoch = epoch;
+    if (senderDeviceId != null) result.senderDeviceId = senderDeviceId;
+    return result;
+  }
+
+  MessageUpdate._();
+
+  factory MessageUpdate.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MessageUpdate()..mergeFromBuffer(data, registry);
+  factory MessageUpdate.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MessageUpdate()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MessageUpdate',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: MessageUpdate.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'updateId')
+    ..aOS(2, _omitFieldNames ? '' : 'messageId')
+    ..aOS(3, _omitFieldNames ? '' : 'channelId')
+    ..aOS(4, _omitFieldNames ? '' : 'authorId')
+    ..aOM<$1.Timestamp>(5, _omitFieldNames ? '' : 'sentAt',
+        subBuilder: $1.Timestamp.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        6, _omitFieldNames ? '' : 'ciphertext', $pb.PbFieldType.OY)
+    ..aInt64(7, _omitFieldNames ? '' : 'epoch')
+    ..aOS(8, _omitFieldNames ? '' : 'senderDeviceId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MessageUpdate clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MessageUpdate copyWith(void Function(MessageUpdate) updates) =>
+      super.copyWith((message) => updates(message as MessageUpdate))
+          as MessageUpdate;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MessageUpdate() / MessageUpdate.new instead')
+  static MessageUpdate create() => MessageUpdate._();
+  static $pb.GeneratedMessage $_createMessage() => MessageUpdate._();
+  @$core.override
+  MessageUpdate createEmptyInstance() => MessageUpdate._();
+  @$core.pragma('dart2js:noInline')
+  static MessageUpdate getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<MessageUpdate>(
+          MessageUpdate.$_createMessage);
+  static MessageUpdate? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get updateId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set updateId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUpdateId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUpdateId() => $_clearField(1);
+
+  /// The message it updates.
+  @$pb.TagNumber(2)
+  $core.String get messageId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set messageId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMessageId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMessageId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get channelId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set channelId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasChannelId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearChannelId() => $_clearField(3);
+
+  /// Who sent it. Only the encryption proves it, and only the message's own author can edit it: clients
+  /// check both.
+  @$pb.TagNumber(4)
+  $core.String get authorId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set authorId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAuthorId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAuthorId() => $_clearField(4);
+
+  /// When the server accepted it; updates to a message apply in this order.
+  @$pb.TagNumber(5)
+  $1.Timestamp get sentAt => $_getN(4);
+  @$pb.TagNumber(5)
+  set sentAt($1.Timestamp value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSentAt() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSentAt() => $_clearField(5);
+  @$pb.TagNumber(5)
+  $1.Timestamp ensureSentAt() => $_ensure(4);
+
+  /// The MLS application message for the channel's group: a MessagePayload.
+  @$pb.TagNumber(6)
+  $core.List<$core.int> get ciphertext => $_getN(5);
+  @$pb.TagNumber(6)
+  set ciphertext($core.List<$core.int> value) => $_setBytes(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCiphertext() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCiphertext() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get epoch => $_getI64(6);
+  @$pb.TagNumber(7)
+  set epoch($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasEpoch() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearEpoch() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get senderDeviceId => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set senderDeviceId($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasSenderDeviceId() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearSenderDeviceId() => $_clearField(8);
 }
 
 /// An encrypted file a message carries, as far as the server can describe it.
@@ -991,7 +1151,8 @@ class GetHistoryRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(2)
   void clearBefore() => $_clearField(2);
 
-  /// Absent: the server's default page size. More than its maximum is trimmed.
+  /// Absent: the server's default page size. More than its maximum is trimmed, and so is a page too big
+  /// for one response: follow the cursors rather than counting messages.
   @$pb.TagNumber(3)
   $core.int get limit => $_getIZ(2);
   @$pb.TagNumber(3)
@@ -1250,6 +1411,7 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
     $core.List<$core.int>? attestation,
     $core.String? reason,
     AttestedFiles? attestedFiles,
+    $core.String? updateId,
   }) {
     final result = ReportMessageRequest._();
     if (messageId != null) result.messageId = messageId;
@@ -1261,6 +1423,7 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
     if (attestation != null) result.attestation = attestation;
     if (reason != null) result.reason = reason;
     if (attestedFiles != null) result.attestedFiles = attestedFiles;
+    if (updateId != null) result.updateId = updateId;
     return result;
   }
 
@@ -1287,6 +1450,7 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
     ..aOS(7, _omitFieldNames ? '' : 'reason')
     ..aOM<AttestedFiles>(8, _omitFieldNames ? '' : 'attestedFiles',
         subBuilder: AttestedFiles.$_createMessage)
+    ..aOS(9, _omitFieldNames ? '' : 'updateId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1390,6 +1554,443 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
   void clearAttestedFiles() => $_clearField(8);
   @$pb.TagNumber(8)
   AttestedFiles ensureAttestedFiles() => $_ensure(7);
+
+  /// When the text reported is an edit's: the update that made it. Every signed field is then the
+  /// edit's, and the signature its device's.
+  @$pb.TagNumber(9)
+  $core.String get updateId => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set updateId($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasUpdateId() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearUpdateId() => $_clearField(9);
+}
+
+/// Updates a message.
+class SendMessageUpdateRequest extends $pb.GeneratedMessage {
+  factory SendMessageUpdateRequest({
+    $core.String? messageId,
+    $core.List<$core.int>? update,
+  }) {
+    final result = SendMessageUpdateRequest._();
+    if (messageId != null) result.messageId = messageId;
+    if (update != null) result.update = update;
+    return result;
+  }
+
+  SendMessageUpdateRequest._();
+
+  factory SendMessageUpdateRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SendMessageUpdateRequest()..mergeFromBuffer(data, registry);
+  factory SendMessageUpdateRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SendMessageUpdateRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SendMessageUpdateRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: SendMessageUpdateRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'messageId')
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'update', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SendMessageUpdateRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SendMessageUpdateRequest copyWith(
+          void Function(SendMessageUpdateRequest) updates) =>
+      super.copyWith((message) => updates(message as SendMessageUpdateRequest))
+          as SendMessageUpdateRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SendMessageUpdateRequest() / SendMessageUpdateRequest.new instead')
+  static SendMessageUpdateRequest create() => SendMessageUpdateRequest._();
+  static $pb.GeneratedMessage $_createMessage() => SendMessageUpdateRequest._();
+  @$core.override
+  SendMessageUpdateRequest createEmptyInstance() =>
+      SendMessageUpdateRequest._();
+  @$core.pragma('dart2js:noInline')
+  static SendMessageUpdateRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SendMessageUpdateRequest>(
+          SendMessageUpdateRequest.$_createMessage);
+  static SendMessageUpdateRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get messageId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set messageId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMessageId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMessageId() => $_clearField(1);
+
+  /// The MLS application message the sender's device encrypted in the group's current epoch.
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get update => $_getN(1);
+  @$pb.TagNumber(2)
+  set update($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUpdate() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUpdate() => $_clearField(2);
+}
+
+/// The stored update, with its real id and time.
+class SendMessageUpdateResponse extends $pb.GeneratedMessage {
+  factory SendMessageUpdateResponse({
+    MessageUpdate? update,
+  }) {
+    final result = SendMessageUpdateResponse._();
+    if (update != null) result.update = update;
+    return result;
+  }
+
+  SendMessageUpdateResponse._();
+
+  factory SendMessageUpdateResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SendMessageUpdateResponse()..mergeFromBuffer(data, registry);
+  factory SendMessageUpdateResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SendMessageUpdateResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SendMessageUpdateResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: SendMessageUpdateResponse.$_createMessage)
+    ..aOM<MessageUpdate>(1, _omitFieldNames ? '' : 'update',
+        subBuilder: MessageUpdate.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SendMessageUpdateResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SendMessageUpdateResponse copyWith(
+          void Function(SendMessageUpdateResponse) updates) =>
+      super.copyWith((message) => updates(message as SendMessageUpdateResponse))
+          as SendMessageUpdateResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SendMessageUpdateResponse() / SendMessageUpdateResponse.new instead')
+  static SendMessageUpdateResponse create() => SendMessageUpdateResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SendMessageUpdateResponse._();
+  @$core.override
+  SendMessageUpdateResponse createEmptyInstance() =>
+      SendMessageUpdateResponse._();
+  @$core.pragma('dart2js:noInline')
+  static SendMessageUpdateResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SendMessageUpdateResponse>(
+          SendMessageUpdateResponse.$_createMessage);
+  static SendMessageUpdateResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  MessageUpdate get update => $_getN(0);
+  @$pb.TagNumber(1)
+  set update(MessageUpdate value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUpdate() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUpdate() => $_clearField(1);
+  @$pb.TagNumber(1)
+  MessageUpdate ensureUpdate() => $_ensure(0);
+}
+
+/// Takes an update back.
+class DeleteMessageUpdateRequest extends $pb.GeneratedMessage {
+  factory DeleteMessageUpdateRequest({
+    $core.String? updateId,
+  }) {
+    final result = DeleteMessageUpdateRequest._();
+    if (updateId != null) result.updateId = updateId;
+    return result;
+  }
+
+  DeleteMessageUpdateRequest._();
+
+  factory DeleteMessageUpdateRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteMessageUpdateRequest()..mergeFromBuffer(data, registry);
+  factory DeleteMessageUpdateRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteMessageUpdateRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteMessageUpdateRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: DeleteMessageUpdateRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'updateId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteMessageUpdateRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteMessageUpdateRequest copyWith(
+          void Function(DeleteMessageUpdateRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as DeleteMessageUpdateRequest))
+          as DeleteMessageUpdateRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteMessageUpdateRequest() / DeleteMessageUpdateRequest.new instead')
+  static DeleteMessageUpdateRequest create() => DeleteMessageUpdateRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      DeleteMessageUpdateRequest._();
+  @$core.override
+  DeleteMessageUpdateRequest createEmptyInstance() =>
+      DeleteMessageUpdateRequest._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteMessageUpdateRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeleteMessageUpdateRequest>(
+          DeleteMessageUpdateRequest.$_createMessage);
+  static DeleteMessageUpdateRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get updateId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set updateId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUpdateId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUpdateId() => $_clearField(1);
+}
+
+/// changed is false when it was already gone.
+class DeleteMessageUpdateResponse extends $pb.GeneratedMessage {
+  factory DeleteMessageUpdateResponse({
+    $core.bool? changed,
+  }) {
+    final result = DeleteMessageUpdateResponse._();
+    if (changed != null) result.changed = changed;
+    return result;
+  }
+
+  DeleteMessageUpdateResponse._();
+
+  factory DeleteMessageUpdateResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteMessageUpdateResponse()..mergeFromBuffer(data, registry);
+  factory DeleteMessageUpdateResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteMessageUpdateResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteMessageUpdateResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: DeleteMessageUpdateResponse.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'changed')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteMessageUpdateResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteMessageUpdateResponse copyWith(
+          void Function(DeleteMessageUpdateResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as DeleteMessageUpdateResponse))
+          as DeleteMessageUpdateResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteMessageUpdateResponse() / DeleteMessageUpdateResponse.new instead')
+  static DeleteMessageUpdateResponse create() =>
+      DeleteMessageUpdateResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      DeleteMessageUpdateResponse._();
+  @$core.override
+  DeleteMessageUpdateResponse createEmptyInstance() =>
+      DeleteMessageUpdateResponse._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteMessageUpdateResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeleteMessageUpdateResponse>(
+          DeleteMessageUpdateResponse.$_createMessage);
+  static DeleteMessageUpdateResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get changed => $_getBF(0);
+  @$pb.TagNumber(1)
+  set changed($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChanged() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChanged() => $_clearField(1);
+}
+
+/// Reads one page of a channel's updates.
+class ListMessageUpdatesRequest extends $pb.GeneratedMessage {
+  factory ListMessageUpdatesRequest({
+    $core.String? channelId,
+    $core.String? before,
+    $core.int? limit,
+  }) {
+    final result = ListMessageUpdatesRequest._();
+    if (channelId != null) result.channelId = channelId;
+    if (before != null) result.before = before;
+    if (limit != null) result.limit = limit;
+    return result;
+  }
+
+  ListMessageUpdatesRequest._();
+
+  factory ListMessageUpdatesRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListMessageUpdatesRequest()..mergeFromBuffer(data, registry);
+  factory ListMessageUpdatesRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListMessageUpdatesRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListMessageUpdatesRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ListMessageUpdatesRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..aOS(2, _omitFieldNames ? '' : 'before')
+    ..aI(3, _omitFieldNames ? '' : 'limit')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListMessageUpdatesRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListMessageUpdatesRequest copyWith(
+          void Function(ListMessageUpdatesRequest) updates) =>
+      super.copyWith((message) => updates(message as ListMessageUpdatesRequest))
+          as ListMessageUpdatesRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ListMessageUpdatesRequest() / ListMessageUpdatesRequest.new instead')
+  static ListMessageUpdatesRequest create() => ListMessageUpdatesRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ListMessageUpdatesRequest._();
+  @$core.override
+  ListMessageUpdatesRequest createEmptyInstance() =>
+      ListMessageUpdatesRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ListMessageUpdatesRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListMessageUpdatesRequest>(
+          ListMessageUpdatesRequest.$_createMessage);
+  static ListMessageUpdatesRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get channelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set channelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannelId() => $_clearField(1);
+
+  /// next_cursor from the previous page, passed back untouched; absent for the newest updates.
+  @$pb.TagNumber(2)
+  $core.String get before => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set before($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasBefore() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearBefore() => $_clearField(2);
+
+  /// Absent: the server's default page size. More than its maximum is trimmed.
+  @$pb.TagNumber(3)
+  $core.int get limit => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set limit($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasLimit() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLimit() => $_clearField(3);
+}
+
+/// One page, oldest first.
+class ListMessageUpdatesResponse extends $pb.GeneratedMessage {
+  factory ListMessageUpdatesResponse({
+    $core.Iterable<MessageUpdate>? updates,
+    $core.String? nextCursor,
+  }) {
+    final result = ListMessageUpdatesResponse._();
+    if (updates != null) result.updates.addAll(updates);
+    if (nextCursor != null) result.nextCursor = nextCursor;
+    return result;
+  }
+
+  ListMessageUpdatesResponse._();
+
+  factory ListMessageUpdatesResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListMessageUpdatesResponse()..mergeFromBuffer(data, registry);
+  factory ListMessageUpdatesResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListMessageUpdatesResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListMessageUpdatesResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ListMessageUpdatesResponse.$_createMessage)
+    ..pPM<MessageUpdate>(1, _omitFieldNames ? '' : 'updates',
+        subBuilder: MessageUpdate.$_createMessage)
+    ..aOS(2, _omitFieldNames ? '' : 'nextCursor')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListMessageUpdatesResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListMessageUpdatesResponse copyWith(
+          void Function(ListMessageUpdatesResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as ListMessageUpdatesResponse))
+          as ListMessageUpdatesResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ListMessageUpdatesResponse() / ListMessageUpdatesResponse.new instead')
+  static ListMessageUpdatesResponse create() => ListMessageUpdatesResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ListMessageUpdatesResponse._();
+  @$core.override
+  ListMessageUpdatesResponse createEmptyInstance() =>
+      ListMessageUpdatesResponse._();
+  @$core.pragma('dart2js:noInline')
+  static ListMessageUpdatesResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListMessageUpdatesResponse>(
+          ListMessageUpdatesResponse.$_createMessage);
+  static ListMessageUpdatesResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<MessageUpdate> get updates => $_getList(0);
+
+  /// For the page before this one; absent at the first update in the channel.
+  @$pb.TagNumber(2)
+  $core.String get nextCursor => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set nextCursor($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNextCursor() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNextCursor() => $_clearField(2);
 }
 
 /// The stored report.

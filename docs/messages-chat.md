@@ -5,7 +5,8 @@ Feature folder: [`lib/features/chat/`](../lib/features/chat/). Server-side refer
 
 Text channels are real: `ChannelsApi` fetches the channel list (see [Channels](channels.md)) and
 `TextMessagesApi` wraps `raindrop.v1.TextChannelService` (`SendEncryptedMessage`, `SendMessage`,
-`GetHistory`, `DeleteMessage`, `ReportMessage`; see
+`GetHistory`, `DeleteMessage`, `ReportMessage`, `SendMessageUpdate`, `DeleteMessageUpdate`,
+`ListMessageUpdates`; see
 [Network layer](network-layer.md)).
 [`ChatController`](../lib/features/chat/controllers/chat_controller.dart) owns one channel's timeline,
 keyed by a `(serverId, channelId)` pair — the same client can be signed into several servers at once,
@@ -60,8 +61,16 @@ rest of a long unread stretch. So `ChannelGroups`:
   that would take its key away
 - reads nothing newer while that history cannot be fetched
 
+Edits and reactions use up their sender's keys just as messages do, so they are read in the same order:
+`ChannelGroups` takes an `updates` callback (`ListMessageUpdates`, on a server with `messages.updates.v1`)
+and decrypts the updates it missed together with the messages it missed, oldest first. Missed history is
+read in pages of 50, since an older server cannot send a page of over a mebibyte and a page is cut by size
+anyway.
+
 A deleted message is erased from the local cache (`ChannelGroups.forget`) when its deletion arrives,
-or when it is found deleted in the history.
+or when it is found deleted in the history. `forget(channelId, {id: sentAt})` also erases the cached edits
+of a deleted message, which is why it is given when the message was sent; an update taken back is forgotten
+by its own id.
 
 `ChannelGroups` also runs everything else about the group:
 - catching up on commits (`e2ee.handshake`) and picking up Welcomes (`e2ee.welcome`, and after every
@@ -84,7 +93,8 @@ server may have taken it; the next successful sync settles it. Only a definitive
 the device's Ed25519 signature over the channel, client message id, time, type and body
 (`MessagePayload.attestationBytes`). Somebody else's decrypted, attested message offers *Report
 message* (a flag on hover on desktop, the long-press sheet on touch). The dialog says plainly that the
-text will be shown to the server's moderators. `ChatController.report` sends the text and attestation,
+text will be shown to the server's moderators. `ChatController.report` sends the text and attestation (an
+edit's, with its `update_id`, when `report(message, edit:)` is given one),
 and the server verifies them against the author's device key before accepting the report. A message
 with files is attested under v2, which also covers each file's id and hash, and its report sends those
 files too (`ChatMessage.payloadType` remembers which was signed).
@@ -107,6 +117,44 @@ roster, rather than leaving the group half-built.
 Reconciling removes any device that should not be in the group, which is the client's check on adds
 it could not verify beforehand. It also adds devices that should be, leaving out a user whose identity
 key changed. Every group operation runs one at a time, so two of them never interleave on MLS state.
+
+## Editing, replying and reacting
+
+An edit or a reaction is a **message update**: encrypted like a message (an MLS application message in the
+channel's group, `MessagePayload` type `edit` or `reaction`) but sent with `SendMessageUpdate`, stored apart
+and tied to its message. It is not a message: no history slot, no push, no unread dot, no read-marker move.
+The server cannot tell an edit from a reaction (server side:
+[Messages](../../RaindropServer/docs/messages.md#edits-reactions-and-replies)). A **reply** is an ordinary
+text or files message whose payload has `target_message_id`, so the server knows nothing of it, and an
+older app shows it as a normal message.
+
+- **What is offered** depends on `messageUpdatesProvider` (the server has `messages.updates.v1` and this
+  device can encrypt) and `repliesProvider` (this device can encrypt, since the target travels inside
+  the encryption). `canUpdateMessage` says which messages can be reacted to or replied to, and
+  `canEditMessage` that an edit is offered only on your own encrypted message.
+- **Model.** [`message_updates.dart`](../lib/features/chat/models/message_updates.dart): `ChatUpdate` is one
+  decrypted update, `MessageReaction` the reactions to a message grouped by emoji, and `UpdateLog` merges a
+  history page with the updates pushed while it was in flight. `ChatMessage` gained `replyTo`, `updates`,
+  `edits`, `text` (what to show: the latest honoured edit, else the original), `edited` and `reactions`.
+- **Which updates count.** An edit is honoured only if the sender the encryption proves is the message's
+  author **and** the encrypted `target_message_id` is the message it is attached to, so the server can
+  neither let someone else edit nor move an edit to another message. A reaction must be exactly one
+  grapheme. Anything else is ignored.
+- **Controller.** `send(replyTo:)`, `edit(message, text)` and `toggleReaction(message, emoji)`. Both of the
+  last two are optimistic and undone, with the error thrown, on failure. Tapping a reaction you already made
+  takes it back (`DeleteMessageUpdate`). `report(message, edit:)` reports an edit. The server's
+  `message.updated` and `message.update_removed` events change the message they are to, if it is held;
+  history carries a message's updates, and an event's `updates` are always empty.
+- **Desktop** shows a hover toolbar on a row (react, reply, edit, report, delete); **touch** a long-press
+  sheet with six quick reactions beside the other actions. Reactions are chips under the message that toggle
+  on tap, with a tooltip naming who reacted. A reply shows its target in a line above, and a tap jumps there
+  (`pendingJumpProvider`). "(edited)" opens the edit history, where other people's versions can be reported.
+- **The composer** shows a reply or edit bar above the field. An Up arrow in an empty composer edits your
+  last message, and Esc cancels. Switching channel cancels an edit.
+
+The view is split across [`chat_view.dart`](../lib/features/chat/widgets/chat_view.dart) and, beside it,
+`message_row.dart`, `message_body.dart`, `chat_composer.dart`, `message_reactions.dart` and
+`emoji_picker.dart`.
 
 ## `ChatTimeline`
 
@@ -182,8 +230,8 @@ view to show. The `message.deleted` event that follows carries the same tombston
 Never on a message that is already a tombstone, or one that has not reached the server (still sending, or
 failed — those are discarded, not deleted). The server checks all of it again regardless.
 
-In [`chat_view.dart`](../lib/features/chat/widgets/chat_view.dart): on desktop the row shows a
-hover-revealed trash button; on touch a long press opens a bottom sheet ("Copy text", and "Delete message"
+In [`message_row.dart`](../lib/features/chat/widgets/message_row.dart): on desktop the row's hover toolbar
+has a delete button; on touch a long press opens a bottom sheet ("Copy text", and "Delete message"
 when allowed). Both confirm with `showAdaptiveConfirm` — the server keeps a copy of a deleted message for
 its owner (see the server's [deleted-message archive](../../RaindropServer/docs/messages.md#the-deleted-message-archive)),
 so the dialog says so rather than promising the message is gone. Selecting text is a long press on touch
@@ -198,7 +246,8 @@ put back text the server has already destroyed.
 ## History paging
 
 History pages backwards through the server's opaque cursor: pass `nextCursor` back as `Before`
-untouched — **never parse it client-side**. `ChatView` exposes this as a "Load earlier messages" row
+untouched — **never parse it client-side**. A page can also be cut short by the server's size budget, so
+follow the cursors rather than counting messages. `ChatView` exposes this as a "Load earlier messages" row
 at the top of the message list, wired to `ChatController.loadOlder()`.
 
 ### Reading newer messages, and jumping

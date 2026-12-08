@@ -5,6 +5,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raindrop_client/core/crypto/crypto_engine.dart';
+import 'package:raindrop_client/core/crypto/message_payload.dart';
 import 'package:raindrop_client/core/network/api_exception.dart';
 import 'package:raindrop_client/core/network/e2ee_api.dart';
 import 'package:raindrop_client/core/network/event_stream.dart';
@@ -79,7 +80,10 @@ class _Engine implements CryptoEngine {
     DateTime? before,
     int limit = 50,
   }) async =>
-      (cache.values.toList()..sort((a, b) => b.sentAt.compareTo(a.sentAt)))
+      (cache.values
+              .where((m) => before == null || m.sentAt.isBefore(before))
+              .toList()
+            ..sort((a, b) => b.sentAt.compareTo(a.sentAt)))
           .take(limit)
           .toList();
 
@@ -127,10 +131,12 @@ void main() {
   late _Engine engine;
   late _Api api;
   late List<int> sent;
+  late List<int> updated;
   late int pagesRead;
   ApiException? historyError;
 
-  DateTime at(int n) => DateTime.utc(2026, 1, 1, 0, 0, n);
+  // Minutes apart, so that one is clearly sent before the next.
+  DateTime at(int n) => DateTime.utc(2026, 1, 1, 0, 2 * n);
 
   ChannelMessage stored(int n) => ChannelMessage(
     messageId: 'm$n',
@@ -157,12 +163,31 @@ void main() {
     );
   }
 
+  MessageUpdate update(int n) => MessageUpdate(
+    updateId: 'm$n',
+    messageId: 'target',
+    channelId: _channel,
+    authorId: 'bob',
+    sentAtUtc: at(n),
+    ciphertext: _cipher(n),
+    epoch: engine.epochOf[n] ?? 5,
+    senderDeviceId: 'b1',
+  );
+
+  /// The channel's edits and reactions, which use up bob's keys like his
+  /// messages do, all on one page.
+  Future<MessageUpdatesPage> updatesOf(
+    String channelId, {
+    String? before,
+  }) async => MessageUpdatesPage(updates: [for (final n in updated) update(n)]);
+
   ChannelGroups groups() => ChannelGroups(
     engine: engine,
     api: api,
     token: 'token',
     self: const DeviceRef(userId: 'alice', deviceId: 'a1'),
     history: history,
+    updates: updatesOf,
   );
 
   Future<OpenedMessage> open(
@@ -198,6 +223,7 @@ void main() {
     engine = _Engine();
     api = _Api();
     sent = [];
+    updated = [];
     pagesRead = 0;
     historyError = null;
   });
@@ -215,12 +241,12 @@ void main() {
     test('looks back only as far as the last message read', () async {
       sent = [1, 2, 3, 4, 5, 6, 7];
       await open(groups(), 7);
-      sent = [...sent, 8, 9];
+      sent = [...sent, 8];
       pagesRead = 0;
 
       // A restart: nothing in memory, everything in the cache.
-      expect((await open(groups(), 9)).payload, [109]);
-      expect(engine.order.last, 9);
+      expect((await open(groups(), 8)).payload, [108]);
+      expect(engine.order.last, 8);
       expect(pagesRead, 1);
     });
 
@@ -261,6 +287,40 @@ void main() {
         0,
         reason: 'the stream brings them; nothing to look up',
       );
+    });
+
+    test('edits and reactions among the messages', () async {
+      sent = [1, 3, 5];
+      updated = [2, 4, 6];
+      final g = groups();
+
+      expect((await open(g, 5)).payload, [105]);
+      expect(engine.order, [1, 2, 3, 4, 5, 6]);
+      expect((await open(g, 2)).payload, [102]);
+    });
+
+    test('edits and reactions as they arrive', () async {
+      sent = [1];
+      final g = groups();
+      await open(g, 1);
+
+      g.onEvent(
+        ServerEvent(
+          pb.ServerEvent(
+            messageUpdated: pb.MessageUpdate(
+              updateId: 'm2',
+              messageId: 'm1',
+              channelId: _channel,
+              authorId: 'bob',
+              ciphertext: _cipher(2),
+              epoch: Int64(5),
+              senderDeviceId: 'b1',
+            ),
+          ),
+        ),
+      );
+      await pumpEventQueue();
+      expect(engine.order, [1, 2]);
     });
 
     test('and not at all while the unread ones cannot be fetched', () async {
@@ -330,12 +390,55 @@ void main() {
       expect(engine.cache, isEmpty);
     });
 
+    test('takes its edits with it, and nothing else', () async {
+      void cached(int n, MessagePayload payload) =>
+          engine.cache['m$n'] = DecryptedMessage(
+            groupId: groupIdForChannel(_channel),
+            messageId: 'm$n',
+            senderUserId: 'bob',
+            senderDeviceId: 'b1',
+            epoch: 5,
+            sentAt: at(n),
+            payload: payload.encode(),
+          );
+      cached(1, MessagePayload.text('regret', clientMessageId: 'c'));
+      cached(2, MessagePayload.edit('m1', 'more regret', clientMessageId: 'c'));
+      cached(3, MessagePayload.reaction('m1', '👍', clientMessageId: 'c'));
+      cached(4, MessagePayload.text('no', clientMessageId: 'c', replyTo: 'm1'));
+      cached(5, MessagePayload.edit('m4', 'nope', clientMessageId: 'c'));
+
+      await groups().forget(_channel, {'m1': at(1)});
+      expect(engine.cache.keys, unorderedEquals(['m4', 'm5']));
+    });
+
+    test('an update taken back is erased', () async {
+      sent = [1];
+      updated = [2];
+      final g = groups();
+      await open(g, 1);
+      expect(engine.cache.keys, contains('m2'));
+
+      g.onEvent(
+        ServerEvent(
+          pb.ServerEvent(
+            messageUpdateRemoved: pb.MessageUpdateRemovedEvent(
+              channelId: _channel,
+              messageId: 'm1',
+              updateId: 'm2',
+            ),
+          ),
+        ),
+      );
+      await pumpEventQueue();
+      expect(engine.cache.keys, ['m1']);
+    });
+
     test('is erased when it is found deleted in the history', () async {
       sent = [1];
       final g = groups();
       await open(g, 1);
 
-      await g.forget(_channel, 'm1');
+      await g.forget(_channel, {'m1': at(1)});
       expect(engine.cache, isEmpty);
     });
   });

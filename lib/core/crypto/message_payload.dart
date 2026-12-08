@@ -22,7 +22,8 @@ import '../network/grpc/protocol.dart' as pb;
 /// sent the message); it is what lets one of them *prove* it to moderators,
 /// who cannot decrypt anything, when reporting the message.
 ///
-/// [type] is an open string (`text`, `files`) so a plugin or a later build can
+/// [type] is an open string (`text`, `files`, and `edit` or `reaction` for an
+/// update to another message, its [targetMessageId]) so a plugin or a later build can
 /// send other kinds of content in the same channel; a client shows what it
 /// understands and a placeholder for the rest. MLS pads the ciphertext to a
 /// multiple of 256 bytes, so the size of this says little about the text.
@@ -39,6 +40,7 @@ class MessagePayload {
     required this.clientMessageId,
     required this.sentAt,
     this.files = const [],
+    this.targetMessageId,
     this.attestation,
   });
 
@@ -50,6 +52,14 @@ class MessagePayload {
 
   /// The [type] of a message that carries files, with an optional caption.
   static const filesType = 'files';
+
+  /// The [type] of an update that replaces its target's text or caption with
+  /// [body]. Never sent as a message.
+  static const editType = 'edit';
+
+  /// The [type] of an update that reacts to its target with the emoji [body].
+  /// Never sent as a message.
+  static const reactionType = 'reaction';
 
   final String type;
   final String body;
@@ -65,6 +75,11 @@ class MessagePayload {
   /// The files a `files` message carries, in the order they are shown; empty
   /// for any other message, and for descriptors this build cannot read.
   final List<AttachmentDescriptor> files;
+
+  /// The id on the server of the message this one is about: the one it replies
+  /// to, or the one an update changes. Inside the encryption, so the server can
+  /// neither read a reply's nor point an update somewhere else.
+  final String? targetMessageId;
 
   /// Whether the attestation is the v2 one, which also signs [files].
   bool get attestsFiles => type == filesType && files.isNotEmpty;
@@ -136,28 +151,63 @@ class MessagePayload {
     clientMessageId: clientMessageId,
     sentAt: sentAt,
     files: files,
+    targetMessageId: targetMessageId,
     attestation: signature,
   );
 
-  factory MessagePayload.text(String body, {required String clientMessageId}) =>
-      MessagePayload(
-        type: textType,
-        body: body,
-        clientMessageId: clientMessageId,
-        sentAt: DateTime.now().toUtc(),
-      );
+  /// A text message, replying to [replyTo] if given.
+  factory MessagePayload.text(
+    String body, {
+    required String clientMessageId,
+    String? replyTo,
+  }) => MessagePayload(
+    type: textType,
+    body: body,
+    clientMessageId: clientMessageId,
+    sentAt: DateTime.now().toUtc(),
+    targetMessageId: replyTo,
+  );
 
-  /// A message carrying [files], with [caption] (possibly empty) as its text.
+  /// An edit of [messageId] to say [body].
+  factory MessagePayload.edit(
+    String messageId,
+    String body, {
+    required String clientMessageId,
+  }) => MessagePayload(
+    type: editType,
+    body: body,
+    clientMessageId: clientMessageId,
+    sentAt: DateTime.now().toUtc(),
+    targetMessageId: messageId,
+  );
+
+  /// A reaction to [messageId] with [emoji].
+  factory MessagePayload.reaction(
+    String messageId,
+    String emoji, {
+    required String clientMessageId,
+  }) => MessagePayload(
+    type: reactionType,
+    body: emoji,
+    clientMessageId: clientMessageId,
+    sentAt: DateTime.now().toUtc(),
+    targetMessageId: messageId,
+  );
+
+  /// A message carrying [files], with [caption] (possibly empty) as its text,
+  /// replying to [replyTo] if given.
   factory MessagePayload.files(
     String caption,
     List<AttachmentDescriptor> files, {
     required String clientMessageId,
+    String? replyTo,
   }) => MessagePayload(
     type: filesType,
     body: caption,
     clientMessageId: clientMessageId,
     sentAt: DateTime.now().toUtc(),
     files: files,
+    targetMessageId: replyTo,
   );
 
   /// The bytes to encrypt: [version], then the protobuf message.
@@ -169,6 +219,7 @@ class MessagePayload {
       sentAtUnixMs: Int64(sentAt.millisecondsSinceEpoch),
       attestation: attestation,
       files: [for (final file in files) file.toProto()],
+      targetMessageId: targetMessageId,
     );
     return Uint8List.fromList([version, ...message.writeToBuffer()]);
   }
@@ -199,6 +250,9 @@ class MessagePayload {
         for (final file in message.files)
           ?AttachmentDescriptor.tryFromProto(file),
       ],
+      targetMessageId: message.hasTargetMessageId()
+          ? message.targetMessageId
+          : null,
       attestation: message.hasAttestation()
           ? Uint8List.fromList(message.attestation)
           : null,

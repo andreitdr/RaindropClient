@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/crypto/crypto_engine.dart';
+import '../../../core/crypto/message_payload.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/e2ee_api.dart';
 import '../../../core/network/event_stream.dart';
@@ -46,6 +47,14 @@ final channelGroupsProvider = FutureProvider.family<ChannelGroups?, String>((
       before: before,
       limit: ChannelGroups.missedPageSize,
     ),
+    updates: info.capabilities.contains(messageUpdatesCapability)
+        ? (channelId, {before}) => session.textMessagesApi.updates(
+            session.token,
+            channelId: channelId,
+            before: before,
+            limit: ChannelGroups.missedPageSize,
+          )
+        : null,
   );
 
   final stream = ref.watch(serverEventsProvider(serverId));
@@ -68,6 +77,17 @@ final channelGroupsProvider = FutureProvider.family<ChannelGroups?, String>((
 /// it and the encryption proves another did, so it is shown as nobody's. With
 /// neither, this device simply cannot read it.
 typedef OpenedMessage = ({Uint8List? payload, bool held, bool wrongAuthor});
+
+/// Something encrypted in a channel, a message or an update to one, as it is
+/// read back in the order it was sent. [ciphertext] is null for one that has
+/// none to read: deleted, or plaintext.
+typedef _Sent = ({
+  String id,
+  DateTime sentAt,
+  Uint8List? ciphertext,
+  int epoch,
+  String? deviceId,
+});
 
 /// Runs this device's side of every channel's MLS group on one server:
 /// creating or joining a group, catching up on commits, picking up Welcomes,
@@ -120,7 +140,8 @@ typedef OpenedMessage = ({Uint8List? payload, bool held, bool wrongAuthor});
 /// moves the group on, the messages that arrived while nobody was looking are
 /// decrypted into the cache, oldest first ([_missedMessages]); and while the
 /// event stream is up every message is as it arrives, whichever channel is
-/// open.
+/// open. The same goes for edits and reactions ([updates]), which use up their
+/// sender's keys just as messages do.
 class ChannelGroups {
   ChannelGroups({
     required this.engine,
@@ -129,6 +150,7 @@ class ChannelGroups {
     required this.self,
     this.generations = false,
     this.history,
+    this.updates,
   });
 
   final CryptoEngine engine;
@@ -147,10 +169,20 @@ class ChannelGroups {
   final Future<MessageHistoryPage> Function(String channelId, {String? before})?
   history;
 
+  /// Reads a page of a channel's edits and reactions, as [history] does its
+  /// messages. Null on a server without them.
+  final Future<MessageUpdatesPage> Function(String channelId, {String? before})?
+  updates;
+
   /// How many messages each page of [history] holds, and how many pages back
-  /// to look for the last one this device read.
-  static const missedPageSize = 100;
-  static const _missedPages = 20;
+  /// to look for the last one this device read. No more than an ordinary page:
+  /// an older server cannot send one that comes to over a mebibyte.
+  static const missedPageSize = 50;
+  static const _missedPages = 40;
+
+  /// How far behind the newest thing this device has read to look for what it
+  /// has not, since two sent at once may arrive in either order.
+  static const _missedOverlap = Duration(minutes: 1);
 
   /// How many epochs back the core can still decrypt (`MAX_PAST_EPOCHS`).
   static const _pastEpochs = 2;
@@ -195,6 +227,10 @@ class ChannelGroups {
   /// what was sent in between.
   final _readUp = <String>{};
   int _connection = 0;
+
+  /// What [forget] has erased since the app started, so a deleted message that
+  /// is seen again and again is not looked for every time.
+  final _forgotten = <String>{};
 
   final _epochChanges = StreamController<String>.broadcast();
   final _identityChanges = StreamController<IdentityChange>.broadcast();
@@ -327,9 +363,15 @@ class ChannelGroups {
       case ServerEventTypes.messageCreated when history != null:
         final message = ChannelMessage.fromProto(event.proto.messageCreated);
         unawaited(_quietly(() => _arrived(message)));
+      case ServerEventTypes.messageUpdated when history != null:
+        final update = MessageUpdate.fromProto(event.proto.messageUpdated);
+        unawaited(_quietly(() => _updateArrived(update)));
       case ServerEventTypes.messageDeleted when channelId != null:
-        final messageId = event.proto.messageDeleted.messageId;
-        unawaited(forget(channelId, messageId));
+        final deleted = ChannelMessage.fromProto(event.proto.messageDeleted);
+        unawaited(forget(channelId, {deleted.messageId: deleted.sentAtUtc}));
+      case ServerEventTypes.messageUpdateRemoved when channelId != null:
+        final updateId = event.proto.messageUpdateRemoved.updateId;
+        unawaited(forget(channelId, {updateId: null}));
       case E2eeEventTypes.handshake when channelId != null:
         unawaited(_quietly(() => _serial(() => _catchUpIfMember(channelId))));
       case E2eeEventTypes.welcome:
@@ -374,60 +416,163 @@ class ChannelGroups {
     );
   }
 
-  /// Erases this device's copy of a message that was deleted. Nothing to wait
-  /// for or to fail: a copy that could not be erased is tried again whenever
-  /// the deleted message is next seen.
-  Future<void> forget(String channelId, String messageId) => _quietly(
-    () => _serial(() async {
-      final generation = await _generation(channelId);
-      for (var g = 0; g <= generation; g++) {
-        await engine.forgetMessage(groupIdForChannel(channelId, g), messageId);
-      }
-    }),
-  );
+  /// The same for an edit or a reaction.
+  Future<void> _updateArrived(MessageUpdate update) async {
+    if (update.senderDeviceId == self.deviceId) return;
+    await decryptOrHeld(
+      channelId: update.channelId,
+      messageId: update.updateId,
+      sentAt: update.sentAtUtc,
+      ciphertext: update.ciphertext,
+      epoch: update.epoch,
+      authorId: update.authorId,
+      senderDeviceId: update.senderDeviceId,
+    );
+  }
 
-  /// The channel's encrypted messages since the last one this device read,
-  /// oldest first, or none when it has read them all ([_readUp]). Looks no
-  /// further back than this device has keys for.
-  Future<List<ChannelMessage>> _missedMessages(
+  /// Erases this device's copy of what was [deleted]: messages, each with when
+  /// it was sent, so that the edits of it go too, or updates, with null.
+  /// Nothing to wait for or to fail: a copy that could not be erased is tried
+  /// again whenever the deleted message is next seen.
+  Future<void> forget(String channelId, Map<String, DateTime?> deleted) =>
+      _quietly(
+        () => _serial(() async {
+          final ids = deleted.keys.toSet().difference(_forgotten);
+          if (ids.isEmpty) return;
+          final generation = await _generation(channelId);
+          for (var g = 0; g <= generation; g++) {
+            final group = groupIdForChannel(channelId, g);
+            final edits = await _updatesTo(group, {
+              for (final id in ids) id: ?deleted[id],
+            });
+            for (final id in [...ids, ...edits]) {
+              await engine.forgetMessage(group, id);
+            }
+          }
+          _forgotten.addAll(ids);
+        }),
+      );
+
+  /// The ids of the cached updates to any of [messages], which were sent when
+  /// it says. The core cannot tell what a message holds, so this reads back
+  /// through everything since.
+  Future<List<String>> _updatesTo(
+    Uint8List group,
+    Map<String, DateTime> messages,
+  ) async {
+    if (messages.isEmpty) return const [];
+    final oldest = messages.values.reduce((a, b) => a.isBefore(b) ? a : b);
+    final found = <String>[];
+    DateTime? before;
+    for (var page = 0; page < _missedPages; page++) {
+      final cached = await engine.cachedMessages(
+        group,
+        before: before,
+        limit: 200,
+      );
+      for (final message in cached) {
+        final payload = MessagePayload.tryDecode(message.payload);
+        if (payload != null &&
+            (payload.type == MessagePayload.editType ||
+                payload.type == MessagePayload.reactionType) &&
+            messages.containsKey(payload.targetMessageId)) {
+          found.add(message.messageId);
+        }
+      }
+      if (cached.isEmpty || cached.last.sentAt.isBefore(oldest)) break;
+      before = cached.last.sentAt;
+    }
+    return found;
+  }
+
+  /// What was sent in the channel since the last of it this device read,
+  /// messages and updates, oldest first, or none when it has read it all
+  /// ([_readUp]). Looks no further back than this device has keys for.
+  Future<List<_Sent>> _missedMessages(
     String channelId,
     Uint8List group,
     int generation,
   ) async {
     final history = this.history;
+    final updates = this.updates;
     if (history == null || _readUp.contains(channelId)) return [];
 
     final cached = await engine.cachedMessages(group, limit: 1);
-    final lastRead = cached.firstOrNull?.messageId;
+    final readUntil = cached.firstOrNull?.sentAt.subtract(_missedOverlap);
     final oldestEpoch = await engine.epoch(group) - _pastEpochs;
 
-    final missed = <ChannelMessage>[];
-    String? before;
-    for (var page = 0; page < _missedPages; page++) {
-      final MessageHistoryPage read;
-      try {
-        read = await history(channelId, before: before);
-      } on ApiException catch (e) {
-        if (_transient(e)) rethrow;
-        // Not a channel with messages to read (a voice channel), or no longer
-        // one for this member.
-        break;
-      }
-      for (final message in read.messages.reversed) {
-        if (message.messageId == lastRead) return missed.reversed.toList();
-        final ciphertext = message.ciphertext;
-        final epoch = message.epoch;
-        if (ciphertext == null || epoch == null) continue;
-        final sent = _messageGeneration(channelId, ciphertext) ?? generation;
-        if (sent < generation || (sent == generation && epoch < oldestEpoch)) {
-          return missed.reversed.toList();
+    Future<List<_Sent>> readBack(
+      Future<({List<_Sent> sent, String? next})> Function(String? before) read,
+    ) async {
+      final missed = <_Sent>[];
+      String? before;
+      for (var page = 0; page < _missedPages; page++) {
+        final ({List<_Sent> sent, String? next}) result;
+        try {
+          result = await read(before);
+        } on ApiException catch (e) {
+          if (_transient(e)) rethrow;
+          // Not a channel with messages to read (a voice channel), or no
+          // longer one for this member.
+          return missed;
         }
-        if (sent == generation) missed.add(message);
+        for (final one in result.sent.reversed) {
+          if (readUntil != null && one.sentAt.isBefore(readUntil)) {
+            return missed;
+          }
+          final ciphertext = one.ciphertext;
+          if (ciphertext == null) continue;
+          final sent = _messageGeneration(channelId, ciphertext) ?? generation;
+          if (sent < generation ||
+              (sent == generation && one.epoch < oldestEpoch)) {
+            return missed;
+          }
+          if (sent == generation) missed.add(one);
+        }
+        before = result.next;
+        if (before == null) break;
       }
-      before = read.nextCursor;
-      if (before == null) break;
+      return missed;
     }
-    return missed.reversed.toList();
+
+    return [
+      ...await readBack((before) async {
+        final page = await history(channelId, before: before);
+        return (
+          sent: [
+            for (final m in page.messages)
+              (
+                id: m.messageId,
+                sentAt: m.sentAtUtc,
+                ciphertext: m.epoch == null ? null : m.ciphertext,
+                epoch: m.epoch ?? 0,
+                deviceId: m.senderDeviceId,
+              ),
+          ],
+          next: page.nextCursor,
+        );
+      }),
+      if (updates != null)
+        ...await readBack((before) async {
+          final page = await updates(channelId, before: before);
+          return (
+            sent: [
+              for (final u in page.updates)
+                (
+                  id: u.updateId,
+                  sentAt: u.sentAtUtc,
+                  ciphertext: u.ciphertext,
+                  epoch: u.epoch,
+                  deviceId: u.senderDeviceId,
+                ),
+            ],
+            next: page.nextCursor,
+          );
+        }),
+    ]..sort((a, b) {
+      final byTime = a.sentAt.compareTo(b.sentAt);
+      return byTime != 0 ? byTime : a.id.compareTo(b.id);
+    });
   }
 
   /// Decrypts those of [missed] the group's current epoch has the keys for,
@@ -435,22 +580,22 @@ class ChannelGroups {
   Future<void> _readMissed(
     String channelId,
     Uint8List group,
-    List<ChannelMessage> missed,
+    List<_Sent> missed,
   ) async {
     if (missed.isEmpty) return;
     final epoch = await engine.epoch(group);
     final readable = [
-      for (final message in missed)
-        if (message.epoch! <= epoch) message,
+      for (final one in missed)
+        if (one.epoch <= epoch) one,
     ];
-    missed.removeWhere((message) => message.epoch! <= epoch);
-    for (final message in readable) {
-      if (message.senderDeviceId == self.deviceId) continue;
+    missed.removeWhere((one) => one.epoch <= epoch);
+    for (final one in readable) {
+      if (one.deviceId == self.deviceId) continue;
       try {
         await engine.receiveMessage(
-          messageId: message.messageId,
-          sentAt: message.sentAtUtc,
-          message: message.ciphertext!,
+          messageId: one.id,
+          sentAt: one.sentAt,
+          message: one.ciphertext!,
         );
       } on CryptoException catch (e) {
         // Held for a changed identity, or not for this device.

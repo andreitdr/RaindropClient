@@ -119,7 +119,7 @@ moment it goes live the poll stops.
 
 | Controller | Events | On `ready` | Fallback poll |
 |---|---|---|---|
-| `ChatController` ([Messages & chat](messages-chat.md)) | `message.created`, `message.deleted` for its channel | re-read newest page | 3 s |
+| `ChatController` ([Messages & chat](messages-chat.md)) | `message.created`, `message.deleted`, `message.updated`, `message.update_removed` for its channel | re-read newest page | 3 s |
 | `MembersController` ([Members & presence](members-presence.md)) | `member.joined`, `.renamed`, `.left`, `.presence` | re-read roster | 15 s |
 | `ChannelsController` ([Channels](channels.md)) | `channel.created`, `.renamed`, `.deleted`; `role.*` and `member.roles` trigger a re-read | re-read list | none |
 | `serverPermissionsProvider` ([Channels](channels.md#creating-renaming-and-deleting)) | `role.*` and `member.roles` → re-read what this account may do server-wide | re-read | none |

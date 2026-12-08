@@ -373,6 +373,8 @@ enum ServerEvent_Event {
   groupReset,
   readMarkersUpdated,
   muteUpdated,
+  messageUpdated,
+  messageUpdateRemoved,
   plugin,
   notSet
 }
@@ -408,6 +410,8 @@ class ServerEvent extends $pb.GeneratedMessage {
     GroupResetEvent? groupReset,
     $5.ReadMarkersEvent? readMarkersUpdated,
     $5.MuteEvent? muteUpdated,
+    $1.MessageUpdate? messageUpdated,
+    MessageUpdateRemovedEvent? messageUpdateRemoved,
     PluginEvent? plugin,
   }) {
     final result = ServerEvent._();
@@ -440,6 +444,9 @@ class ServerEvent extends $pb.GeneratedMessage {
     if (readMarkersUpdated != null)
       result.readMarkersUpdated = readMarkersUpdated;
     if (muteUpdated != null) result.muteUpdated = muteUpdated;
+    if (messageUpdated != null) result.messageUpdated = messageUpdated;
+    if (messageUpdateRemoved != null)
+      result.messageUpdateRemoved = messageUpdateRemoved;
     if (plugin != null) result.plugin = plugin;
     return result;
   }
@@ -483,6 +490,8 @@ class ServerEvent extends $pb.GeneratedMessage {
     26: ServerEvent_Event.groupReset,
     27: ServerEvent_Event.readMarkersUpdated,
     28: ServerEvent_Event.muteUpdated,
+    29: ServerEvent_Event.messageUpdated,
+    30: ServerEvent_Event.messageUpdateRemoved,
     100: ServerEvent_Event.plugin,
     0: ServerEvent_Event.notSet
   };
@@ -519,6 +528,8 @@ class ServerEvent extends $pb.GeneratedMessage {
       26,
       27,
       28,
+      29,
+      30,
       100
     ])
     ..aOM<ReadyEvent>(1, _omitFieldNames ? '' : 'ready',
@@ -577,6 +588,11 @@ class ServerEvent extends $pb.GeneratedMessage {
         subBuilder: $5.ReadMarkersEvent.$_createMessage)
     ..aOM<$5.MuteEvent>(28, _omitFieldNames ? '' : 'muteUpdated',
         subBuilder: $5.MuteEvent.$_createMessage)
+    ..aOM<$1.MessageUpdate>(29, _omitFieldNames ? '' : 'messageUpdated',
+        subBuilder: $1.MessageUpdate.$_createMessage)
+    ..aOM<MessageUpdateRemovedEvent>(
+        30, _omitFieldNames ? '' : 'messageUpdateRemoved',
+        subBuilder: MessageUpdateRemovedEvent.$_createMessage)
     ..aOM<PluginEvent>(100, _omitFieldNames ? '' : 'plugin',
         subBuilder: PluginEvent.$_createMessage)
     ..hasRequiredFields = false;
@@ -631,6 +647,8 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
   @$pb.TagNumber(28)
+  @$pb.TagNumber(29)
+  @$pb.TagNumber(30)
   @$pb.TagNumber(100)
   ServerEvent_Event whichEvent() => _ServerEvent_EventByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
@@ -661,6 +679,8 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
   @$pb.TagNumber(28)
+  @$pb.TagNumber(29)
+  @$pb.TagNumber(30)
   @$pb.TagNumber(100)
   void clearEvent() => $_clearField($_whichOneof(0));
 
@@ -988,17 +1008,42 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(28)
   $5.MuteEvent ensureMuteUpdated() => $_ensure(27);
 
+  /// A message was edited or reacted to, to everyone who can see its channel.
+  @$pb.TagNumber(29)
+  $1.MessageUpdate get messageUpdated => $_getN(28);
+  @$pb.TagNumber(29)
+  set messageUpdated($1.MessageUpdate value) => $_setField(29, value);
+  @$pb.TagNumber(29)
+  $core.bool hasMessageUpdated() => $_has(28);
+  @$pb.TagNumber(29)
+  void clearMessageUpdated() => $_clearField(29);
+  @$pb.TagNumber(29)
+  $1.MessageUpdate ensureMessageUpdated() => $_ensure(28);
+
+  /// An update was taken back.
+  @$pb.TagNumber(30)
+  MessageUpdateRemovedEvent get messageUpdateRemoved => $_getN(29);
+  @$pb.TagNumber(30)
+  set messageUpdateRemoved(MessageUpdateRemovedEvent value) =>
+      $_setField(30, value);
+  @$pb.TagNumber(30)
+  $core.bool hasMessageUpdateRemoved() => $_has(29);
+  @$pb.TagNumber(30)
+  void clearMessageUpdateRemoved() => $_clearField(30);
+  @$pb.TagNumber(30)
+  MessageUpdateRemovedEvent ensureMessageUpdateRemoved() => $_ensure(29);
+
   /// An event a server plugin publishes. Built-in events never use it.
   @$pb.TagNumber(100)
-  PluginEvent get plugin => $_getN(28);
+  PluginEvent get plugin => $_getN(30);
   @$pb.TagNumber(100)
   set plugin(PluginEvent value) => $_setField(100, value);
   @$pb.TagNumber(100)
-  $core.bool hasPlugin() => $_has(28);
+  $core.bool hasPlugin() => $_has(30);
   @$pb.TagNumber(100)
   void clearPlugin() => $_clearField(100);
   @$pb.TagNumber(100)
-  PluginEvent ensurePlugin() => $_ensure(28);
+  PluginEvent ensurePlugin() => $_ensure(30);
 }
 
 /// The stream is open. Sent first, and again after a Resubscribe; a client re-reads after it.
@@ -1084,6 +1129,92 @@ class ReadyEvent extends $pb.GeneratedMessage {
   void clearHeartbeatInterval() => $_clearField(3);
   @$pb.TagNumber(3)
   $6.Duration ensureHeartbeatInterval() => $_ensure(2);
+}
+
+/// An update to a message was taken back.
+class MessageUpdateRemovedEvent extends $pb.GeneratedMessage {
+  factory MessageUpdateRemovedEvent({
+    $core.String? channelId,
+    $core.String? messageId,
+    $core.String? updateId,
+  }) {
+    final result = MessageUpdateRemovedEvent._();
+    if (channelId != null) result.channelId = channelId;
+    if (messageId != null) result.messageId = messageId;
+    if (updateId != null) result.updateId = updateId;
+    return result;
+  }
+
+  MessageUpdateRemovedEvent._();
+
+  factory MessageUpdateRemovedEvent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MessageUpdateRemovedEvent()..mergeFromBuffer(data, registry);
+  factory MessageUpdateRemovedEvent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MessageUpdateRemovedEvent()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MessageUpdateRemovedEvent',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: MessageUpdateRemovedEvent.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..aOS(2, _omitFieldNames ? '' : 'messageId')
+    ..aOS(3, _omitFieldNames ? '' : 'updateId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MessageUpdateRemovedEvent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MessageUpdateRemovedEvent copyWith(
+          void Function(MessageUpdateRemovedEvent) updates) =>
+      super.copyWith((message) => updates(message as MessageUpdateRemovedEvent))
+          as MessageUpdateRemovedEvent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use MessageUpdateRemovedEvent() / MessageUpdateRemovedEvent.new instead')
+  static MessageUpdateRemovedEvent create() => MessageUpdateRemovedEvent._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      MessageUpdateRemovedEvent._();
+  @$core.override
+  MessageUpdateRemovedEvent createEmptyInstance() =>
+      MessageUpdateRemovedEvent._();
+  @$core.pragma('dart2js:noInline')
+  static MessageUpdateRemovedEvent getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MessageUpdateRemovedEvent>(
+          MessageUpdateRemovedEvent.$_createMessage);
+  static MessageUpdateRemovedEvent? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get channelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set channelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannelId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get messageId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set messageId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMessageId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMessageId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get updateId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set updateId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasUpdateId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearUpdateId() => $_clearField(3);
 }
 
 /// A channel and everything in it were deleted.

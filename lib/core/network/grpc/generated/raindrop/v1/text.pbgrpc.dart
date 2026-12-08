@@ -69,6 +69,34 @@ class TextChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$deleteMessage, request, options: options);
   }
 
+  /// Change a message without posting one: an edit by its author, or anyone's reaction. Which of the two,
+  /// and what it says, is inside the encryption; the server sees only who updated which message. Needs
+  /// send_messages and a bound session, and the capability "messages.updates.v1".
+  $grpc.ResponseFuture<$0.SendMessageUpdateResponse> sendMessageUpdate(
+    $0.SendMessageUpdateRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$sendMessageUpdate, request, options: options);
+  }
+
+  /// Take an update back: your own always, anyone else's with manage_messages. Nothing of it is kept.
+  $grpc.ResponseFuture<$0.DeleteMessageUpdateResponse> deleteMessageUpdate(
+    $0.DeleteMessageUpdateRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$deleteMessageUpdate, request, options: options);
+  }
+
+  /// One page of a channel's updates by when they were sent, newest page first, whichever messages they
+  /// are to. A device that was away reads them in order with the messages it missed, since each uses up
+  /// one of its sender's keys.
+  $grpc.ResponseFuture<$0.ListMessageUpdatesResponse> listMessageUpdates(
+    $0.ListMessageUpdatesRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$listMessageUpdates, request, options: options);
+  }
+
   /// Report an encrypted message, revealing its text together with the author device's attestation.
   $grpc.ResponseFuture<$0.ReportMessageResponse> reportMessage(
     $0.ReportMessageRequest request, {
@@ -107,6 +135,21 @@ class TextChannelServiceClient extends $grpc.Client {
           '/raindrop.v1.TextChannelService/DeleteMessage',
           ($0.DeleteMessageRequest value) => value.writeToBuffer(),
           $0.DeleteMessageResponse.fromBuffer);
+  static final _$sendMessageUpdate = $grpc.ClientMethod<
+          $0.SendMessageUpdateRequest, $0.SendMessageUpdateResponse>(
+      '/raindrop.v1.TextChannelService/SendMessageUpdate',
+      ($0.SendMessageUpdateRequest value) => value.writeToBuffer(),
+      $0.SendMessageUpdateResponse.fromBuffer);
+  static final _$deleteMessageUpdate = $grpc.ClientMethod<
+          $0.DeleteMessageUpdateRequest, $0.DeleteMessageUpdateResponse>(
+      '/raindrop.v1.TextChannelService/DeleteMessageUpdate',
+      ($0.DeleteMessageUpdateRequest value) => value.writeToBuffer(),
+      $0.DeleteMessageUpdateResponse.fromBuffer);
+  static final _$listMessageUpdates = $grpc.ClientMethod<
+          $0.ListMessageUpdatesRequest, $0.ListMessageUpdatesResponse>(
+      '/raindrop.v1.TextChannelService/ListMessageUpdates',
+      ($0.ListMessageUpdatesRequest value) => value.writeToBuffer(),
+      $0.ListMessageUpdatesResponse.fromBuffer);
   static final _$reportMessage =
       $grpc.ClientMethod<$0.ReportMessageRequest, $0.ReportMessageResponse>(
           '/raindrop.v1.TextChannelService/ReportMessage',
@@ -158,6 +201,33 @@ abstract class TextChannelServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.DeleteMessageRequest.fromBuffer(value),
             ($0.DeleteMessageResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.SendMessageUpdateRequest,
+            $0.SendMessageUpdateResponse>(
+        'SendMessageUpdate',
+        sendMessageUpdate_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.SendMessageUpdateRequest.fromBuffer(value),
+        ($0.SendMessageUpdateResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.DeleteMessageUpdateRequest,
+            $0.DeleteMessageUpdateResponse>(
+        'DeleteMessageUpdate',
+        deleteMessageUpdate_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.DeleteMessageUpdateRequest.fromBuffer(value),
+        ($0.DeleteMessageUpdateResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ListMessageUpdatesRequest,
+            $0.ListMessageUpdatesResponse>(
+        'ListMessageUpdates',
+        listMessageUpdates_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.ListMessageUpdatesRequest.fromBuffer(value),
+        ($0.ListMessageUpdatesResponse value) => value.writeToBuffer()));
     $addMethod(
         $grpc.ServiceMethod<$0.ReportMessageRequest, $0.ReportMessageResponse>(
             'ReportMessage',
@@ -211,6 +281,33 @@ abstract class TextChannelServiceBase extends $grpc.Service {
 
   $async.Future<$0.DeleteMessageResponse> deleteMessage(
       $grpc.ServiceCall call, $0.DeleteMessageRequest request);
+
+  $async.Future<$0.SendMessageUpdateResponse> sendMessageUpdate_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.SendMessageUpdateRequest> $request) async {
+    return sendMessageUpdate($call, await $request);
+  }
+
+  $async.Future<$0.SendMessageUpdateResponse> sendMessageUpdate(
+      $grpc.ServiceCall call, $0.SendMessageUpdateRequest request);
+
+  $async.Future<$0.DeleteMessageUpdateResponse> deleteMessageUpdate_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.DeleteMessageUpdateRequest> $request) async {
+    return deleteMessageUpdate($call, await $request);
+  }
+
+  $async.Future<$0.DeleteMessageUpdateResponse> deleteMessageUpdate(
+      $grpc.ServiceCall call, $0.DeleteMessageUpdateRequest request);
+
+  $async.Future<$0.ListMessageUpdatesResponse> listMessageUpdates_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.ListMessageUpdatesRequest> $request) async {
+    return listMessageUpdates($call, await $request);
+  }
+
+  $async.Future<$0.ListMessageUpdatesResponse> listMessageUpdates(
+      $grpc.ServiceCall call, $0.ListMessageUpdatesRequest request);
 
   $async.Future<$0.ReportMessageResponse> reportMessage_Pre(
       $grpc.ServiceCall $call,
