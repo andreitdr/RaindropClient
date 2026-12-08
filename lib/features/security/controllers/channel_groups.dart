@@ -10,6 +10,7 @@ import '../../../core/crypto/crypto_engine.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/e2ee_api.dart';
 import '../../../core/network/event_stream.dart';
+import '../../../core/network/text_messages_api.dart';
 import '../../servers/controllers/server_events.dart';
 import '../../servers/controllers/session_controller.dart';
 import 'device_setup_controller.dart';
@@ -39,6 +40,12 @@ final channelGroupsProvider = FutureProvider.family<ChannelGroups?, String>((
       deviceId: setup.device.deviceId,
     ),
     generations: info.capabilities.contains(e2eeGroupResetCapability),
+    history: (channelId, {before}) => session.textMessagesApi.history(
+      session.token,
+      channelId: channelId,
+      before: before,
+      limit: ChannelGroups.missedPageSize,
+    ),
   );
 
   final stream = ref.watch(serverEventsProvider(serverId));
@@ -54,6 +61,13 @@ final channelGroupsProvider = FutureProvider.family<ChannelGroups?, String>((
   unawaited(groups.announcePendingIdentityChanges());
   return groups;
 });
+
+/// A channel message as [ChannelGroups.decryptOrHeld] opened it: its [payload],
+/// or null with the reason — [held] until the person accepts its sender's
+/// changed identity key, or the [wrongAuthor]: the server says one member wrote
+/// it and the encryption proves another did, so it is shown as nobody's. With
+/// neither, this device simply cannot read it.
+typedef OpenedMessage = ({Uint8List? payload, bool held, bool wrongAuthor});
 
 /// Runs this device's side of every channel's MLS group on one server:
 /// creating or joining a group, catching up on commits, picking up Welcomes,
@@ -98,6 +112,15 @@ final channelGroupsProvider = FutureProvider.family<ChannelGroups?, String>((
 /// broken commit end up in one new generation: the server resets once per
 /// generation and tells the others where everyone went. History decrypted in
 /// an earlier generation stays in the cache.
+///
+/// **Messages are read in the order they were sent** ([history]). MLS throws a
+/// key away once it is used, the keys before it in the same sender's chain
+/// soon after, and an epoch's two commits later, so a message passed over is
+/// one this device can never read. Before anything newer is read, or a commit
+/// moves the group on, the messages that arrived while nobody was looking are
+/// decrypted into the cache, oldest first ([_missedMessages]); and while the
+/// event stream is up every message is as it arrives, whichever channel is
+/// open.
 class ChannelGroups {
   ChannelGroups({
     required this.engine,
@@ -105,6 +128,7 @@ class ChannelGroups {
     required this.token,
     required this.self,
     this.generations = false,
+    this.history,
   });
 
   final CryptoEngine engine;
@@ -116,6 +140,20 @@ class ChannelGroups {
   /// Without it every group is in generation 0 and a commit nobody can process
   /// is an error, as it always was.
   final bool generations;
+
+  /// Reads a page of a channel's messages, the newest or those [before] a
+  /// cursor: where the messages this device has not read yet come from. Null
+  /// reads each message only when it is asked for.
+  final Future<MessageHistoryPage> Function(String channelId, {String? before})?
+  history;
+
+  /// How many messages each page of [history] holds, and how many pages back
+  /// to look for the last one this device read.
+  static const missedPageSize = 100;
+  static const _missedPages = 20;
+
+  /// How many epochs back the core can still decrypt (`MAX_PAST_EPOCHS`).
+  static const _pastEpochs = 2;
 
   /// How many generations before the one a device learns of on its first
   /// look at a channel it checks for leftover state to drop.
@@ -150,6 +188,13 @@ class ChannelGroups {
   /// read from the server on first use, then followed from syncs, resets and
   /// `e2ee.group.reset`. Only ever moves forwards ([_moveTo]).
   final _generations = <String, int>{};
+
+  /// Channels with no unread message left behind: everything up to now was
+  /// read, and since then the event stream has brought each one. Starts over
+  /// with every (re)connection, counted by [_connection], since nothing says
+  /// what was sent in between.
+  final _readUp = <String>{};
+  int _connection = 0;
 
   final _epochChanges = StreamController<String>.broadcast();
   final _identityChanges = StreamController<IdentityChange>.broadcast();
@@ -276,7 +321,15 @@ class ChannelGroups {
     final channelId = event.channelId;
     switch (event.type) {
       case ServerEventTypes.ready:
+        _connection++;
+        _readUp.clear();
         unawaited(onConnected());
+      case ServerEventTypes.messageCreated when history != null:
+        final message = ChannelMessage.fromProto(event.proto.messageCreated);
+        unawaited(_quietly(() => _arrived(message)));
+      case ServerEventTypes.messageDeleted when channelId != null:
+        final messageId = event.proto.messageDeleted.messageId;
+        unawaited(forget(channelId, messageId));
       case E2eeEventTypes.handshake when channelId != null:
         unawaited(_quietly(() => _serial(() => _catchUpIfMember(channelId))));
       case E2eeEventTypes.welcome:
@@ -302,6 +355,112 @@ class ChannelGroups {
   }
 
   // ── Messages ──
+
+  /// Reads a message as it arrives, whether or not its channel is open: its
+  /// key may be gone by the time somebody opens it.
+  Future<void> _arrived(ChannelMessage message) async {
+    final ciphertext = message.ciphertext;
+    final epoch = message.epoch;
+    if (ciphertext == null || epoch == null) return;
+    if (message.senderDeviceId == self.deviceId) return;
+    await decryptOrHeld(
+      channelId: message.channelId,
+      messageId: message.messageId,
+      sentAt: message.sentAtUtc,
+      ciphertext: ciphertext,
+      epoch: epoch,
+      authorId: message.authorId,
+      senderDeviceId: message.senderDeviceId,
+    );
+  }
+
+  /// Erases this device's copy of a message that was deleted. Nothing to wait
+  /// for or to fail: a copy that could not be erased is tried again whenever
+  /// the deleted message is next seen.
+  Future<void> forget(String channelId, String messageId) => _quietly(
+    () => _serial(() async {
+      final generation = await _generation(channelId);
+      for (var g = 0; g <= generation; g++) {
+        await engine.forgetMessage(groupIdForChannel(channelId, g), messageId);
+      }
+    }),
+  );
+
+  /// The channel's encrypted messages since the last one this device read,
+  /// oldest first, or none when it has read them all ([_readUp]). Looks no
+  /// further back than this device has keys for.
+  Future<List<ChannelMessage>> _missedMessages(
+    String channelId,
+    Uint8List group,
+    int generation,
+  ) async {
+    final history = this.history;
+    if (history == null || _readUp.contains(channelId)) return [];
+
+    final cached = await engine.cachedMessages(group, limit: 1);
+    final lastRead = cached.firstOrNull?.messageId;
+    final oldestEpoch = await engine.epoch(group) - _pastEpochs;
+
+    final missed = <ChannelMessage>[];
+    String? before;
+    for (var page = 0; page < _missedPages; page++) {
+      final MessageHistoryPage read;
+      try {
+        read = await history(channelId, before: before);
+      } on ApiException catch (e) {
+        if (_transient(e)) rethrow;
+        // Not a channel with messages to read (a voice channel), or no longer
+        // one for this member.
+        break;
+      }
+      for (final message in read.messages.reversed) {
+        if (message.messageId == lastRead) return missed.reversed.toList();
+        final ciphertext = message.ciphertext;
+        final epoch = message.epoch;
+        if (ciphertext == null || epoch == null) continue;
+        final sent = _messageGeneration(channelId, ciphertext) ?? generation;
+        if (sent < generation || (sent == generation && epoch < oldestEpoch)) {
+          return missed.reversed.toList();
+        }
+        if (sent == generation) missed.add(message);
+      }
+      before = read.nextCursor;
+      if (before == null) break;
+    }
+    return missed.reversed.toList();
+  }
+
+  /// Decrypts those of [missed] the group's current epoch has the keys for,
+  /// into the cache, and takes them off the list.
+  Future<void> _readMissed(
+    String channelId,
+    Uint8List group,
+    List<ChannelMessage> missed,
+  ) async {
+    if (missed.isEmpty) return;
+    final epoch = await engine.epoch(group);
+    final readable = [
+      for (final message in missed)
+        if (message.epoch! <= epoch) message,
+    ];
+    missed.removeWhere((message) => message.epoch! <= epoch);
+    for (final message in readable) {
+      if (message.senderDeviceId == self.deviceId) continue;
+      try {
+        await engine.receiveMessage(
+          messageId: message.messageId,
+          sentAt: message.sentAtUtc,
+          message: message.ciphertext!,
+        );
+      } on CryptoException catch (e) {
+        // Held for a changed identity, or not for this device.
+        _noteIdentityChange(e, channelId, leftGroup: false);
+      }
+    }
+  }
+
+  /// Whether [e] says nothing about the channel, only about now.
+  static bool _transient(ApiException e) => e.isNetworkError || e.isRateLimited;
 
   /// Encrypts [payload] for the channel's group, joining it first if need be.
   Future<Uint8List> encrypt(String channelId, Uint8List payload) =>
@@ -343,6 +502,7 @@ class ChannelGroups {
     required DateTime sentAt,
     required Uint8List ciphertext,
     required int epoch,
+    required String authorId,
     required String? senderDeviceId,
   }) async => (await decryptOrHeld(
     channelId: channelId,
@@ -350,6 +510,7 @@ class ChannelGroups {
     sentAt: sentAt,
     ciphertext: ciphertext,
     epoch: epoch,
+    authorId: authorId,
     senderDeviceId: senderDeviceId,
   )).payload;
 
@@ -358,14 +519,28 @@ class ChannelGroups {
   /// person accepts the new key ([acceptChangedIdentity]). A held message has
   /// no payload yet, but it is not an undecryptable one — it is waiting for
   /// them.
-  Future<({Uint8List? payload, bool held})> decryptOrHeld({
+  ///
+  /// [authorId] is who the server says wrote it. The encryption proves who
+  /// did, so a message the server puts in somebody else's mouth is refused
+  /// ([OpenedMessage]).
+  Future<OpenedMessage> decryptOrHeld({
     required String channelId,
     required String messageId,
     required DateTime sentAt,
     required Uint8List ciphertext,
     required int epoch,
+    required String authorId,
     required String? senderDeviceId,
   }) => _serial(() async {
+    OpenedMessage opened(Uint8List? payload, String senderUserId) {
+      final wrong = senderUserId.toLowerCase() != authorId.toLowerCase();
+      return (
+        payload: wrong ? null : payload,
+        held: false,
+        wrongAuthor: wrong && payload != null,
+      );
+    }
+
     // Without the server (offline, or no longer let into the channel) the
     // generation may be unknown; the cache still answers below.
     Uint8List? group;
@@ -377,11 +552,18 @@ class ChannelGroups {
     if (group != null && await _followNewerGeneration(channelId, ciphertext)) {
       group = await _groupId(channelId);
     }
-    if (group != null &&
-        await engine.hasGroup(group) &&
-        await engine.epoch(group) < epoch) {
+    if (group != null && await engine.hasGroup(group)) {
+      final behind = await engine.epoch(group) < epoch;
+      // Reading this one before those that came earlier would lose them.
+      final unread = history != null && !_readUp.contains(channelId);
       try {
-        await _catchUp(channelId);
+        if (behind || unread) await _catchUp(channelId);
+      } on ApiException catch (e) {
+        if (behind || _transient(e)) rethrow;
+        // Kept out of the group: there is nothing more to read here, and the
+        // cache still has what there was.
+        debugPrint('channel groups: reading up on $channelId: $e');
+        _readUp.add(channelId);
       } on CryptoException {
         // A refused commit took this device out of the group; the message
         // may still be in the cache.
@@ -397,25 +579,22 @@ class ChannelGroups {
         sentAt: sentAt,
         message: ciphertext,
       );
-      if (message != null) return (payload: message.payload, held: false);
+      if (message != null) return opened(message.payload, message.senderUserId);
     } on CryptoException catch (e) {
       // From a member whose identity changed: held until the person decides.
       // Otherwise sent before this device joined, or not for it. Either way
       // there is nothing to show yet: fall through.
       if (_noteIdentityChange(e, channelId, leftGroup: false)) {
-        return (payload: null, held: true);
+        return (payload: null, held: true, wrongAuthor: false);
       }
     }
 
     // Our own message, echoed before the send returned and was cached. A
     // device cannot decrypt what it sent itself.
     if (senderDeviceId == self.deviceId) {
-      return (
-        payload: _inFlight[base64.encode(ciphertext)]?.payload,
-        held: false,
-      );
+      return opened(_inFlight[base64.encode(ciphertext)]?.payload, self.userId);
     }
-    return (payload: null, held: false);
+    return (payload: null, held: false, wrongAuthor: false);
   });
 
   /// The key a voice call in [channelId] encrypts its media with right now,
@@ -458,9 +637,13 @@ class ChannelGroups {
   /// Must match the key ring the voice engine gives LiveKit.
   static const mediaKeyRingSize = 16;
 
-  /// Makes sure this device is in the channel's group and caught up.
-  Future<void> ensureJoined(String channelId) =>
-      _serial(() => _ensureJoined(channelId));
+  /// Makes sure this device is in the channel's group and caught up: what
+  /// opening the channel does. Looks for unread messages whatever [_readUp]
+  /// says, since with the event stream down nothing else would.
+  Future<void> ensureJoined(String channelId) => _serial(() {
+    _readUp.remove(channelId);
+    return _ensureJoined(channelId);
+  });
 
   /// A message was refused as stale: catch up so the next one is current.
   Future<void> catchUp(String channelId) => _serial(() => _catchUp(channelId));
@@ -710,6 +893,8 @@ class ChannelGroups {
       }
       await engine.mergePendingCommit(group);
       _epochChanged(channelId);
+      // History is forward-only: nothing before this join can be read.
+      _readUp.add(channelId);
       await _publishGroupInfo(channelId);
       await _catchUp(channelId, rejoin: rejoin);
       return;
@@ -846,8 +1031,16 @@ class ChannelGroups {
   }) async {
     final generation = await _generation(channelId);
     final group = groupIdForChannel(channelId, generation);
+    final connection = _connection;
+    final missed = await _missedMessages(channelId, group, generation);
+    void readUp() {
+      if (missed.isEmpty && connection == _connection) _readUp.add(channelId);
+    }
+
     var ownMerged = false;
     while (true) {
+      // Before any commit moves the group past the keys they need.
+      await _readMissed(channelId, group, missed);
       final local = await engine.epoch(group);
       final sync = await api.syncGroup(
         token,
@@ -869,6 +1062,7 @@ class ChannelGroups {
       }
       if (sync.commits.isEmpty) {
         if (unsettled) await engine.discardPendingCommit(group);
+        readUp();
         return ownMerged;
       }
 
@@ -916,10 +1110,14 @@ class ChannelGroups {
           _epochChanged(channelId);
           return false;
         }
+        await _readMissed(channelId, group, missed);
       }
       _epochChanged(channelId);
       final reached = await engine.epoch(group);
-      if (reached >= sync.epoch) return ownMerged;
+      if (reached >= sync.epoch) {
+        readUp();
+        return ownMerged;
+      }
       if (reached <= local) {
         throw const ApiException(
           0,

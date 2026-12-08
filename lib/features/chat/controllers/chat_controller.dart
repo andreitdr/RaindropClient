@@ -190,7 +190,15 @@ class ChatController
   }
 
   Future<void> _applyDecoded(ChannelMessage wire) async {
-    final message = await _decode(wire);
+    final ChatMessage message;
+    try {
+      message = await _decode(wire);
+    } on ApiException catch (e) {
+      // Reading it needs the server, which is out of reach: the re-read after
+      // reconnecting brings it.
+      debugPrint('chat: could not read a message that arrived: $e');
+      return;
+    }
     if (_disposed) return;
 
     final current = state.valueOrNull;
@@ -754,6 +762,8 @@ class ChatController
     final groups = _groups;
     MessagePayload? payload;
     var held = false;
+    var wrongAuthor = false;
+    if (m.deleted) unawaited(groups?.forget(m.channelId, m.messageId));
     if (!m.deleted && ciphertext != null && groups != null) {
       final decrypted = await groups.decryptOrHeld(
         channelId: m.channelId,
@@ -761,9 +771,11 @@ class ChatController
         sentAt: m.sentAtUtc,
         ciphertext: ciphertext,
         epoch: m.epoch!,
+        authorId: m.authorId,
         senderDeviceId: m.senderDeviceId,
       );
       held = decrypted.held;
+      wrongAuthor = decrypted.wrongAuthor;
       final bytes = decrypted.payload;
       payload = bytes == null ? null : MessagePayload.tryDecode(bytes);
     }
@@ -785,6 +797,8 @@ class ChatController
           ? MessageSecurity.encrypted
           : held
           ? MessageSecurity.awaitingIdentity
+          : wrongAuthor
+          ? MessageSecurity.wrongAuthor
           : MessageSecurity.undecryptable,
       unsupported: payload != null && !understood && !m.deleted,
       senderDeviceId: m.senderDeviceId,

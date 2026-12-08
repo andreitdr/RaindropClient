@@ -618,6 +618,7 @@ void main() {
       sentAt: DateTime.utc(2026),
       ciphertext: _message(1, [7, 7]),
       epoch: 0,
+      authorId: 'alice',
       senderDeviceId: 'alice-1',
     );
 
@@ -632,6 +633,7 @@ void main() {
       sentAt: DateTime.utc(2026),
       ciphertext: _message(5, [1]),
       epoch: 0,
+      authorId: 'alice',
       senderDeviceId: 'alice-1',
     );
     expect(bogus.payload, isNull);

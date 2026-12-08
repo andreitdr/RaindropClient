@@ -272,7 +272,8 @@ data-carrying enums, so there is still no `build_runner` step.
   checks and pending identity changes). Build it first with `cargo build -p raindrop_crypto_ffi` in
   `RaindropCrypto/`; without it, the test skips itself.
 - **`ChannelGroups`** (`test/features/security/channel_groups_test.dart`,
-  `channel_group_generations_test.dart`) and the dialog
+  `channel_group_generations_test.dart`, and `channel_messages_test.dart` for reading messages in order,
+  from their real author, and not once deleted) and the dialog
   (`identity_change_dialog_test.dart`): recovery, settling, generations and the safety-number dialog
   against fakes.
 - **Dart, the camera effects' C ABI** (`test/core/video/camera_effects_test.dart`): the same library,
@@ -326,6 +327,9 @@ data-carrying enums, so there is still no `build_runner` step.
   - deletion leaving a tombstone without the ciphertext
 
   After running it, grep the server's database files for the test's secret: it must not appear.
+- **Missed messages against a live server** (`test/integration/e2ee_missed_messages_test.dart`): more
+  than a page of unread messages, and messages sent across several group changes, all read by a device
+  that was away.
 - **Reports against a live server** (`test/integration/e2ee_reports_test.dart`). It checks that the
   Dart attestation and the C# verification agree byte for byte, with non-ASCII text, that altered text
   is refused, and that only the channel's moderators can list reports.

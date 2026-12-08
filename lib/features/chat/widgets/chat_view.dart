@@ -1096,6 +1096,23 @@ class _MessageBody extends StatelessWidget {
       return _AwaitingIdentityBody(scope: scope, message: message);
     }
 
+    // The server says one member wrote it, the encryption proves another did.
+    if (!message.deleted && message.security == MessageSecurity.wrongAuthor) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.gpp_bad_outlined, size: 14, color: scheme.error),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              'Hidden: the server gave the wrong author for this message',
+              style: muted,
+            ),
+          ),
+        ],
+      );
+    }
+
     // Decrypted, but a kind of message this build does not show.
     if (!message.deleted && message.unsupported) {
       return Text(

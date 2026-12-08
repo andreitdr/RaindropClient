@@ -44,8 +44,24 @@ is set up, and then messages stay plaintext as before.
     person accepts the new key. The pane shows "Waiting for you to confirm <name>'s new key", with
     `IdentityChangeBanner` above the messages (the dialog compares the safety numbers). Accepting
     reads the channel again, so the held messages appear.
+  - `wrongAuthor`: the server says one member wrote it and the encryption proves another did
+    (`decryptOrHeld` compares the two). The text is hidden, with "Hidden: the server gave the wrong
+    author for this message".
   - `plaintext`: posted before the server required encryption. The pane shows an open-lock marker
     whose tooltip says the server owner can read it.
+
+**Messages are decrypted in the order they were sent**, whichever channel is open. MLS deletes a key
+once it is used, the keys before it in that sender's chain soon after, and an epoch's two commits
+later, so a message that is skipped can never be read. Reading the newest page first would lose the
+rest of a long unread stretch. So `ChannelGroups`:
+- decrypts each message as `message.created` brings it, even in a channel nobody has opened
+- after a (re)connect, and whenever a channel is opened, first reads the history back to the last
+  message in its cache (at most 2,000) and decrypts it oldest first, each message before the commit
+  that would take its key away
+- reads nothing newer while that history cannot be fetched
+
+A deleted message is erased from the local cache (`ChannelGroups.forget`) when its deletion arrives,
+or when it is found deleted in the history.
 
 `ChannelGroups` also runs everything else about the group:
 - catching up on commits (`e2ee.handshake`) and picking up Welcomes (`e2ee.welcome`, and after every

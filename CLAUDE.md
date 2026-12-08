@@ -407,8 +407,10 @@ is set up: `ChatController` encrypts through `ChannelGroups` (`features/security
 `SendEncryptedMessage`; received and paged messages are decrypted (or read from the local encrypted cache) in
 `_decode`, and each `ChatMessage` carries a `MessageSecurity` — `encrypted`, `undecryptable` (sent
 before this device joined; shown with a lock), `awaitingIdentity` (held until the sender's changed key is
-accepted), or `plaintext` (pre-encryption; open-lock marker). See
-`docs/messages-chat.md#end-to-end-encryption`.
+accepted), `wrongAuthor` (the server names a different author than the encryption proves; hidden), or
+`plaintext` (pre-encryption; open-lock marker). **Messages must be decrypted oldest first**: a skipped one
+loses its key for good, so `ChannelGroups` reads missed history before anything newer, and each message as
+it arrives whichever channel is open. See `docs/messages-chat.md#end-to-end-encryption`.
 
 **Sending is optimistic.** A message appears immediately with a local id, and is replaced by the
 server's copy — real id and timestamp — when the send returns; a merge on id means an event or

@@ -123,6 +123,7 @@ void main() {
           sentAt: stored.sentAtUtc,
           ciphertext: ciphertext,
           epoch: stored.epoch!,
+          authorId: stored.authorId,
           senderDeviceId: stored.senderDeviceId,
         ))!,
       )!;

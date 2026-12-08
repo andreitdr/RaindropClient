@@ -33,6 +33,11 @@ enum MessageSecurity {
   /// the moment they accept.
   awaitingIdentity,
 
+  /// Decrypted, but not from who the server says wrote it: the encryption
+  /// proves somebody else did. Its text is not shown under a name that did not
+  /// write it.
+  wrongAuthor,
+
   /// Posted before the server required end-to-end encryption. The server
   /// could read it.
   plaintext,
