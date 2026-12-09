@@ -16,10 +16,8 @@ final buttons = {
       id: spec.id,
       label: spec.label,
       icon: spec.icon,
-      build: (context, style) => TextButton(
-        onPressed: () {},
-        child: Text('live:${spec.id}'),
-      ),
+      build: (context, style) =>
+          TextButton(onPressed: () {}, child: Text('live:${spec.id}')),
     ),
 };
 
@@ -62,10 +60,9 @@ void main() {
         home: Scaffold(
           body: StatefulBuilder(
             builder: (context, setState) {
-              void edit(LayoutConfig Function(LayoutConfig) update) =>
-                  setState(
-                    () => config = update(config).normalize(mainLayoutRules),
-                  );
+              void edit(LayoutConfig Function(LayoutConfig) update) => setState(
+                () => config = update(config).normalize(mainLayoutRules),
+              );
               return LayoutScope(
                 config: config,
                 buttons: buttons,
@@ -114,11 +111,7 @@ void main() {
     matching: find.widgetWithText(LayoutButtonChip, label),
   );
 
-  Future<void> dragTo(
-    WidgetTester tester,
-    Finder from,
-    Offset target,
-  ) async {
+  Future<void> dragTo(WidgetTester tester, Finder from, Offset target) async {
     final gesture = await tester.startGesture(tester.getCenter(from));
     await tester.pump();
     await gesture.moveTo(tester.getCenter(from) + const Offset(30, -30));
@@ -144,6 +137,7 @@ void main() {
       tester.getCenter(members.last),
     );
     expect(config.slot(MainSlots.topBar), [
+      MainButtons.search,
       MainButtons.addServer,
       MainButtons.members,
     ]);
@@ -196,11 +190,7 @@ void main() {
           matching: find.byType(LayoutButtonChip),
         )
         .first;
-    await dragTo(
-      tester,
-      palette('Show members'),
-      tester.getCenter(firstChip),
-    );
+    await dragTo(tester, palette('Show members'), tester.getCenter(firstChip));
     expect(config.slot(MainSlots.userPanel), [
       MainButtons.members,
       MainButtons.mute,
@@ -216,7 +206,10 @@ void main() {
     await pump(tester);
     final members = find.byType(LayoutPaneEditor).last;
     await dragTo(tester, palette('Show members'), tester.getCenter(members));
-    expect(config.slot(MainSlots.topBar), [MainButtons.members]);
+    expect(config.slot(MainSlots.topBar), [
+      MainButtons.search,
+      MainButtons.members,
+    ]);
     expect(config.slots.values.expand((s) => s), isNot(contains('members')));
   });
 
@@ -237,12 +230,15 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect([for (final p in config.panes) p.id], [
-      MainPanes.members,
-      MainPanes.servers,
-      MainPanes.channels,
-      MainPanes.content,
-    ]);
+    expect(
+      [for (final p in config.panes) p.id],
+      [
+        MainPanes.members,
+        MainPanes.servers,
+        MainPanes.channels,
+        MainPanes.content,
+      ],
+    );
   });
 
   testWidgets('a hidden pane comes back from the tray', (tester) async {

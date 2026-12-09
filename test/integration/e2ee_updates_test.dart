@@ -1,5 +1,6 @@
 // Editing messages and reacting to them, against a real RaindropServer and the
-// real Rust core. Same setup as e2ee_messages_test.dart.
+// real Rust core, and searching what was read. Same setup as
+// e2ee_messages_test.dart.
 import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
@@ -14,6 +15,7 @@ import 'package:raindrop_client/core/network/raindrop_channel.dart';
 import 'package:raindrop_client/core/network/text_messages_api.dart';
 import 'package:raindrop_client/core/network/users_api.dart';
 import 'package:raindrop_client/features/chat/models/message_updates.dart';
+import 'package:raindrop_client/features/search/controllers/message_search.dart';
 import 'package:raindrop_client/features/security/controllers/channel_groups.dart';
 import 'package:uuid/uuid.dart';
 
@@ -239,6 +241,47 @@ void main() {
       // Deleting the message leaves nothing of it.
       await messages.delete(alice.token, messageId: message.messageId);
       expect((await history(bob, channelId)).last.updates, isEmpty);
+    },
+    skip: _skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'what was read is found, and an edited-away or deleted word is not',
+    () async {
+      final (alice, bob, channelId) = await pair();
+      final meeting = await say(alice, channelId, 'the secret Meeting');
+      final lunch = await say(alice, channelId, 'plans for lunch');
+      await update(
+        alice,
+        lunch,
+        MessagePayload.edit(
+          lunch.messageId,
+          'plans for dinner',
+          clientMessageId: 'c',
+        ),
+      );
+      for (final m in await history(bob, channelId)) {
+        await text(bob, m);
+        await updatesOf(bob, m);
+      }
+
+      final search = MessageSearch(bob.groups.engine);
+      Future<List<String>> found(String query) async => [
+        for (final hit in await search.search(query, channelIds: [channelId]))
+          hit.messageId,
+      ];
+      expect(await found('meeting'), [meeting.messageId]);
+      expect(await found('din'), [lunch.messageId]);
+      expect(await found('lunch'), isEmpty);
+      expect(
+        (await search.search('dinner', channelIds: [_uuid.v4()])),
+        isEmpty,
+      );
+
+      await messages.delete(alice.token, messageId: meeting.messageId);
+      await bob.groups.forget(channelId, {meeting.messageId: DateTime.now()});
+      expect(await found('meeting'), isEmpty);
     },
     skip: _skip,
     timeout: const Timeout(Duration(minutes: 2)),

@@ -74,6 +74,8 @@ and the C# server.
   `presentedKey`, held message count, groups held and left) from the encrypted store, so it is
   complete after a restart.
 
+- **Searching** (`searchPending`, `indexForSearch`, `search`): see [Searching](#searching).
+
 The engine never touches the network. It turns intentions into bytes to deliver, and delivered bytes
 into plaintext or group changes.
 
@@ -102,6 +104,22 @@ fetched again from the server later can no longer be decrypted. `receiveMessage`
 decrypted message into the encrypted store, and history is read from there (`cachedMessages`). The
 cache is the only copy of the plaintext. Your own messages go in through `rememberSent`, because a
 device cannot decrypt its own ciphertext.
+
+### Searching
+
+The index is in the same SQLCipher file as the message cache (`rd_search`, with a queue and side tables;
+see the core's [local store](../../RaindropCrypto/docs/local-store.md#the-search-index)). Every message
+that enters the cache is queued by the core. The core cannot read payloads, so the app reads them:
+
+- `searchPending({limit = 200})` returns queued `DecryptedMessage`s.
+- `indexForSearch(entries)` takes `SearchEntry` values (`SearchEntry.message` with text and file names,
+  `.edit` with the message it is for, `.nothing`) and takes those messages off the queue.
+- `search(query, channelIds:, limit: 50, offset: 0)` returns `SearchHit`s (group id, message id, sender,
+  time, and a snippet with matches between U+0001 and U+0002), newest first, for the channels given.
+
+`MessageSearch.catchUp` (`features/search/controllers/message_search.dart`) drives the first two just
+before each search. The user-facing side is in [Messages & chat](messages-chat.md#searching).
+`forgetMessage` and `deleteGroup` take what they delete out of the index too.
 
 ### Identity and trust
 
@@ -263,6 +281,7 @@ data-carrying enums, so there is still no `build_runner` step.
 
 - **Rust** (`cd ../RaindropCrypto && cargo test`):
   - the encrypted store (wrong key refused, no plaintext on disk)
+  - the search index (queueing, matching, edits, and that a deleted or edited-away word is not found)
   - certificates and safety numbers
   - backup sealing
   - multi-device scenarios: add, external join, removal, commit races, restart, restore from backup,
@@ -332,7 +351,8 @@ data-carrying enums, so there is still no `build_runner` step.
   that was away.
 - **Edits and reactions against a live server** (`test/integration/e2ee_updates_test.dart`): updates
   sent through the app's own `ChannelGroups` and message API, read by the other members and by a device
-  that was away, and mentions surviving the round trip.
+  that was away, and mentions surviving the round trip. It also checks search: what was read is found,
+  and an edited-away or deleted word is not.
 - **Reports against a live server** (`test/integration/e2ee_reports_test.dart`). It checks that the
   Dart attestation and the C# verification agree byte for byte, with non-ASCII text, that altered text
   is refused, and that only the channel's moderators can list reports.

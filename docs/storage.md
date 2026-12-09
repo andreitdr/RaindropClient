@@ -75,6 +75,13 @@ any authenticated caller who asks (see the server's
 `AppPrefs`, and doubles as that server's storage namespace key for both `AppPrefs` and `SecureStore` —
 there's no second synthetic id anywhere that needs to be kept in sync with it.
 
+## The search index
+
+The index of messages for [search](messages-chat.md#searching) is not a store of its own. It is in the
+crypto store, the SQLCipher file `<app support>/crypto/raindrop-<serverId>.db` beside the decrypted message
+cache, under the same key, and it goes when that store is deleted. See [End-to-end
+encryption](crypto.md#searching).
+
 ## Attachment files
 
 The main view's **layout** is a file too: `<app support>/layout.json`, owned by

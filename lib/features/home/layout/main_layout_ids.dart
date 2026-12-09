@@ -30,4 +30,5 @@ abstract final class MainButtons {
   static const screenShare = 'voice.screen';
   static const speakerphone = 'voice.speakerphone';
   static const members = 'members.toggle';
+  static const search = 'messages.search';
 }

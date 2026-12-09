@@ -137,6 +137,60 @@ class DecryptedMessage {
   final Uint8List payload;
 }
 
+/// What there is to find in a message from [CryptoEngine.searchPending].
+class SearchEntry {
+  /// A message that says [text] and carries files with the names in [files].
+  const SearchEntry.message(
+    this.message, {
+    required String this.text,
+    this.files = const [],
+  }) : editOf = null;
+
+  /// An edit: the message [editOf] says [text] instead, if the same person
+  /// wrote both.
+  const SearchEntry.edit(
+    this.message, {
+    required String this.text,
+    required String this.editOf,
+  }) : files = const [];
+
+  /// Nothing to find.
+  const SearchEntry.nothing(this.message)
+    : text = null,
+      files = const [],
+      editOf = null;
+
+  final DecryptedMessage message;
+  final String? text;
+  final List<String> files;
+  final String? editOf;
+}
+
+/// A message that a search found.
+class SearchHit {
+  const SearchHit({
+    required this.channelId,
+    required this.messageId,
+    required this.authorId,
+    required this.sentAt,
+    required this.snippet,
+  });
+
+  final String channelId;
+  final String messageId;
+
+  /// Who wrote it, as the encryption proved.
+  final String authorId;
+  final DateTime sentAt;
+
+  /// The part that matched, each matching word between [matchStart] and
+  /// [matchEnd].
+  final String snippet;
+
+  static const matchStart = '\u0001';
+  static const matchEnd = '\u0002';
+}
+
 /// Another user's identity key as this device pinned it.
 class PinnedUser {
   const PinnedUser({
@@ -465,6 +519,27 @@ abstract interface class CryptoEngine {
   });
 
   Future<void> forgetMessage(Uint8List groupId, String messageId);
+
+  // ── Searching ──
+
+  /// Cached messages not read for searching yet. Give what is in each back to
+  /// [indexForSearch], which takes it off this list, and ask again until
+  /// there are none. The core keeps the list, because only the app can read a
+  /// payload, and it takes what is deleted out of the index by itself.
+  Future<List<DecryptedMessage>> searchPending({int limit = 200});
+
+  /// Makes messages from [searchPending] findable.
+  Future<void> indexForSearch(List<SearchEntry> entries);
+
+  /// The indexed messages in [channelIds] that have every word of [query], or
+  /// one that starts with it, newest first. Case and accents make no
+  /// difference, and nothing in [query] is syntax.
+  Future<List<SearchHit>> search(
+    String query, {
+    required List<String> channelIds,
+    int limit = 50,
+    int offset = 0,
+  });
 
   /// A secret all current members derive and nobody else can — a call's
   /// media key, for example.

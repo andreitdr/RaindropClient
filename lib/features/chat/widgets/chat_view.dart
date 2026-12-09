@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mime/mime.dart';
 
@@ -17,6 +18,7 @@ import '../../members/controllers/members_controller.dart';
 import '../../members/models/member.dart';
 import '../../notifications/controllers/message_notifier.dart';
 import '../../notifications/controllers/notification_state.dart';
+import '../../search/widgets/message_search_panel.dart';
 import '../../security/controllers/channel_groups.dart';
 import '../../security/widgets/identity_change_banner.dart';
 import '../../servers/controllers/session_controller.dart';
@@ -96,6 +98,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     super.initState();
     _reading = ref.read(readingChannelProvider.notifier);
     _scrollController.addListener(_onScroll);
+    HardwareKeyboard.instance.addHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkJump();
       _updateReading();
@@ -131,6 +134,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     Future.microtask(() {
       if (reading.state == me) reading.state = null;
     });
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _scrollController.removeListener(_onScroll);
     _composerController.dispose();
     _composerFocus.dispose();
@@ -158,6 +162,33 @@ class _ChatViewState extends ConsumerState<ChatView> {
     } on ApiException catch (e) {
       if (mounted) _showError(e.message);
     }
+  }
+
+  /// Cmd+F on Apple platforms, Ctrl+F elsewhere, opens search here, while
+  /// nothing is in front of this channel.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.keyF ||
+        !mounted ||
+        !(ModalRoute.of(context)?.isCurrent ?? false) ||
+        !ref.read(canSearchProvider(widget.serverId))) {
+      return false;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final command = isApplePlatform
+        ? keyboard.isMetaPressed && !keyboard.isControlPressed
+        : keyboard.isControlPressed && !keyboard.isMetaPressed;
+    if (!command || keyboard.isAltPressed || keyboard.isShiftPressed) {
+      return false;
+    }
+    unawaited(
+      showMessageSearch(
+        context,
+        serverId: widget.serverId,
+        channelId: widget.channel.id,
+      ),
+    );
+    return true;
   }
 
   // ── Reading ──────────────────────────────────────────────────────────────

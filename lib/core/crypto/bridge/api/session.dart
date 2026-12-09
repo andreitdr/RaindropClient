@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `malformed`, `session`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The 60-digit safety number two users compare. Symmetric in its arguments.
 String safetyNumber({
@@ -132,6 +132,8 @@ abstract class CryptoSession implements RustOpaqueInterface {
   /// Takes pins from the vault; a user this device has already pinned is left as it is.
   Future<void> importPins({required List<PinnedIdentity> pins});
 
+  Future<void> indexForSearch({required List<SearchEntry> entries});
+
   Future<ExternalJoin> joinByExternalCommit({
     required List<int> expectedGroupId,
     required List<int> groupInfo,
@@ -203,6 +205,19 @@ abstract class CryptoSession implements RustOpaqueInterface {
 
   /// Seals this user's keys under a new recovery key. Show `recovery_words` once, then drop them.
   Future<SealedBackup> sealBackupWithRecoveryKey();
+
+  /// The indexed messages of `channels` (each one's sixteen bytes) that have every word of `query`, or
+  /// one that starts with it, newest first.
+  Future<List<SearchHit>> search({
+    required String query,
+    required List<Uint8List> channels,
+    required int limit,
+    required int offset,
+  });
+
+  /// Cached messages that have not been read for searching yet. Give what is in each back to
+  /// [`Self::index_for_search`], which takes it off this list, and ask again until there are none.
+  Future<List<CachedMessage>> searchPending({required int limit});
 
   Future<PendingCommit> selfUpdate({required List<int> groupId});
 
@@ -621,4 +636,84 @@ class SealedBackup {
           runtimeType == other.runtimeType &&
           blob == other.blob &&
           recoveryWords == other.recoveryWords;
+}
+
+/// What the client read in a message waiting to be searchable, from
+/// `CryptoSession::search_pending`.
+class SearchEntry {
+  final Uint8List groupId;
+  final String messageId;
+
+  /// What it says; `None` when there is nothing in it to find (a reaction, or one the client cannot read).
+  final String? text;
+
+  /// The names of the files it carries.
+  final String files;
+
+  /// Set for an edit: the message that says `text` instead.
+  final String? editOf;
+
+  const SearchEntry({
+    required this.groupId,
+    required this.messageId,
+    this.text,
+    required this.files,
+    this.editOf,
+  });
+
+  @override
+  int get hashCode =>
+      groupId.hashCode ^
+      messageId.hashCode ^
+      text.hashCode ^
+      files.hashCode ^
+      editOf.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchEntry &&
+          runtimeType == other.runtimeType &&
+          groupId == other.groupId &&
+          messageId == other.messageId &&
+          text == other.text &&
+          files == other.files &&
+          editOf == other.editOf;
+}
+
+class SearchHit {
+  final Uint8List groupId;
+  final String messageId;
+  final String senderUserId;
+  final PlatformInt64 sentAtUnixMs;
+
+  /// The part that matched, each matching word between U+0001 and U+0002.
+  final String snippet;
+
+  const SearchHit({
+    required this.groupId,
+    required this.messageId,
+    required this.senderUserId,
+    required this.sentAtUnixMs,
+    required this.snippet,
+  });
+
+  @override
+  int get hashCode =>
+      groupId.hashCode ^
+      messageId.hashCode ^
+      senderUserId.hashCode ^
+      sentAtUnixMs.hashCode ^
+      snippet.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchHit &&
+          runtimeType == other.runtimeType &&
+          groupId == other.groupId &&
+          messageId == other.messageId &&
+          senderUserId == other.senderUserId &&
+          sentAtUnixMs == other.sentAtUnixMs &&
+          snippet == other.snippet;
 }

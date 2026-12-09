@@ -108,10 +108,12 @@ See [Background and live calls](background-and-live-calls.md).
   reports (`manage_messages`) is console-only today. [Messages & chat](messages-chat.md)
 
 ### Chat features
-- **Threads, pinned messages and search.** None of these exist on the
-  server either; they are joint work. Search cannot be the server's, which cannot read encrypted
-  messages: it is planned on the device.
+- **Threads and pinned messages.** Neither exists on the server either; they are joint work.
   [Server roadmap](../../RaindropServer/docs/roadmap.md#chat)
+- **Search, what is left.** [Search](messages-chat.md#searching) is built, on the device: it finds the
+  messages this device has decrypted. It does not find a message deleted while this device was away until
+  that page is seen again, it matches CJK text only from the start of a token, and a saved layout from
+  before the button does not get it in the top bar by itself.
 - **Notifications, what is left.** [Notifications](notifications.md) are built; these are not:
   - **Opening a Windows toast when the app is not running.** Activation is in-process only, so a toast
     is opened only while the app runs.

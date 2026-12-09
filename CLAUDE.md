@@ -212,6 +212,8 @@ features/
                 readingChannelProvider and pendingJumpProvider), notifications_binding (permission,
                 taps, registering phones with the push gateway); widgets: notification_menu (the
                 mute menu, UnreadDot)
+  search/     — searching the messages this device has read: MessageSearch (reads what the core has
+                queued and indexes it) + the search panel (a dialog, or the whole screen under 680 px)
   chat/       — ChatController (send, follow the event stream, page back), AttachmentTransfers
                 (upload/open encrypted files) + the chat pane, its composer and attachment previews
   members/    — the roster with each member's presence + the right-hand member pane (tap a member
@@ -443,6 +445,14 @@ phone's push cannot say "mentioned you" and a muted channel stays quiet. A runni
 message (`mentionsYouProvider`, 2 s at most) to word its notification. Typing is the unary `NotifyTyping`
 and the `typing` event (`typing.v1`): `typing.dart`, at most every 4 s, shown 6 s, switched by
 `AppPrefs.sendTyping` (Settings > Chat).
+
+**Search** (`docs/messages-chat.md#searching`) runs on the device, because the server cannot read messages.
+The index is an FTS5 table in the crypto store, beside the message cache (same file and key); a trigger
+queues every message that enters the cache, and `MessageSearch.catchUp` reads the queue (`searchPending`,
+`indexForSearch`) just before each search, so nothing runs in the background. What is deleted or edited
+away leaves the index in the same transaction. The button is the layout id `messages.search` (shown only
+when this device is set up for encryption there; Cmd/Ctrl+F opens it in a chat), and a result opens the
+channel at the message through `pendingJumpProvider`. Only messages this device has decrypted are found.
 
 **Deleting a message** (`ChatController.delete`) is offered by `canDeleteMessage` (`features/chat/models/
 message.dart`): **your own message always** — no permission is consulted — and somebody else's only with

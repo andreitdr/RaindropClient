@@ -197,6 +197,43 @@ The view is split across [`chat_view.dart`](../lib/features/chat/widgets/chat_vi
 `message_row.dart`, `message_body.dart`, `chat_composer.dart`, `message_reactions.dart`,
 `typing_line.dart` and `emoji_picker.dart`.
 
+## Searching
+
+The server cannot search encrypted messages, so search runs on the device, over the messages this device
+has decrypted. The index is in the crypto core's encrypted store, beside the message cache it is made
+from (see [End-to-end encryption](crypto.md#searching)).
+
+- **Reading for the index.** The core cannot read a payload, so the app does. `MessageSearch`
+  (`features/search/controllers/message_search.dart`) calls `catchUp` before each search: it takes the
+  messages the core has queued (`searchPending`, 200 at a time), turns each into a `SearchEntry` with
+  `searchEntryFor` (text, file names, or an edit of another message) and hands them back
+  (`indexForSearch`) until none are left. Calls that overlap share one run. Nothing runs in the
+  background.
+- **What is indexed.** Text, and the names of files. A reaction or a payload the app cannot read adds
+  nothing. An edit replaces a message's text only if the same user sent both, in the same channel, and
+  it is not older than the edit already applied. An edit cannot empty a message.
+- **Deleting.** A message taken out of the cache (a tombstone, or its channel's group deleted) leaves
+  the index in the same step, and a deleted edit puts the earlier text back. A word that was deleted or
+  edited away is not found.
+- **The query.** Every word must match a word or the start of one. Case and accents are ignored,
+  nothing typed is search syntax, and only the first 16 words count. Newest first.
+- **The button and the key.** The search button (`messages.search`, `canSearchProvider`) is shown only
+  when this device is set up for encryption on the server, since otherwise there is nothing to search.
+  Cmd+F on Apple platforms and Ctrl+F elsewhere open it from a chat (`ChatView._onKey`), while nothing is
+  in front of the chat.
+- **The panel** (`features/search/widgets/message_search_panel.dart`) is a dialog on wide windows and
+  the whole screen under 680 px. Its scope is this channel or all channels (the server's visible text
+  channels). It waits 250 ms after typing, needs at least two characters, and "More results" adds 50
+  at a time. Matches are bold in the snippet. Tapping a result opens the channel at that message through
+  `pendingJumpProvider`, highlighted for two seconds (see [Reading, and jumping](#reading-and-jumping)).
+  The footer says it searches the messages this device has read and that the server cannot search them.
+- **Limits.** Only messages this device has decrypted are found. A message deleted while this device was
+  away is still found until its page is seen again, since the tombstone is what removes it. CJK text
+  matches only from the start of a token.
+
+Tested in `test/integration/e2ee_updates_test.dart` (what was read is found; an edited-away or deleted
+word is not) and in the core's own tests.
+
 ## `ChatTimeline`
 
 The state shape: `messages` (confirmed, oldest first — render order), `pending` (optimistic messages
@@ -338,5 +375,6 @@ messages they wrote.
 
 - [Channels](channels.md) — where a channel's `canSendMessages` disables the composer up front, and
   where `canManageMessages` comes from.
+- [End-to-end encryption](crypto.md#searching) — the search index in the encrypted store.
 - [Network layer](network-layer.md) — `TextMessagesApi`'s exact request/response shapes.
 - [Wire format](wire-format.md) — protobuf, outside and inside the encryption.
