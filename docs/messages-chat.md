@@ -35,6 +35,9 @@ is set up, and then messages stay plaintext as before.
   4. On `stale_epoch` the group catches up and the message is encrypted once more.
   5. The server's echo can arrive before the send returns. `ChannelGroups` keeps the plaintext of
      in-flight ciphertext for exactly that case, so `_withoutEchoOf` still matches it.
+  6. In the background, once 7 days or 500 sent messages have passed since this device's last rotation in
+     the channel (never more than once a day), it rotates its own keys in the group; the send never waits
+     for it. See [Crypto](crypto.md#rotating-a-devices-own-keys).
 - **Receiving and history.** `_decode` turns every `ChannelMessage` into a `ChatMessage` with a
   `MessageSecurity`:
   - `encrypted`: decrypted, or read from the local cache (the only copy once the epoch keys are gone)

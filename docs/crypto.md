@@ -95,6 +95,26 @@ the SHA-256 of the commit's bytes (so the server must relay them unchanged): an 
 not the one still pending throws `resyncRequired`. Standalone MLS proposals are refused, and this
 device's own commits clear the proposal store first.
 
+### Rotating a device's own keys
+
+After a message it sent, a device moves its own keys on in that channel's group (`ChannelGroups.rotate`,
+a commit with `selfUpdate`), so that somebody who once copied them stops reading new messages. The rule is
+[`KeyRotation`](../lib/features/security/controllers/key_rotation.dart): rotate once **7 days** or **500
+sent messages** have passed since this device's last rotation in that channel, whichever comes first, and
+**never more than once a day**. The first message sent in a channel only starts the count, since joining
+gave the device fresh keys. Only a device that sends rotates, so an idle device makes no commits.
+
+- It runs in the background after the send (`ChannelGroups._countSent`): a send never waits for it, one
+  rotation per channel runs at a time, and one that fails is tried again after the next message.
+- The count is kept per server and channel in `AppPrefs` under `crypto.key_rotations` (a time and a
+  count, nothing secret), through `PrefsKeyRotationLog`. A last rotation in the future (the clock was put
+  back) starts the count again.
+- The limits keep it cheap. Every rotation is a commit every member processes, and a device further
+  behind than the server's commit log (1000 commits) has to rejoin and misses the messages in between.
+  One rotation a day per sending device and channel stays far inside that.
+- This is separate from the voice channel's rotation every 10 minutes during a call
+  ([Voice](voice.md)).
+
 ### Why there is a message cache
 
 MLS deletes each epoch's keys once the group moves on; that is what forward secrecy means. Ciphertext
