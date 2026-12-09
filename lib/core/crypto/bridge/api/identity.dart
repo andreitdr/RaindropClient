@@ -79,6 +79,38 @@ Future<Uint8List> openVault({
   blob: blob,
 );
 
+/// The key `root` seals its profile on the server whose identity key is `server_key` under. Every
+/// paired device derives the same one; it travels inside this person's messages to whoever reads them.
+Future<Uint8List> deriveProfileKey({
+  required List<int> root,
+  required List<int> serverKey,
+}) => RustLib.instance.api.crateApiIdentityDeriveProfileKey(
+  root: root,
+  serverKey: serverKey,
+);
+
+/// Seals a profile (the client's encoding of it) as `user_id`'s, under their profile key.
+Future<Uint8List> sealProfile({
+  required List<int> key,
+  required String userId,
+  required List<int> plaintext,
+}) => RustLib.instance.api.crateApiIdentitySealProfile(
+  key: key,
+  userId: userId,
+  plaintext: plaintext,
+);
+
+/// Opens `user_id`'s sealed profile. `Verification` when it is not theirs or not under this key.
+Future<Uint8List> openProfile({
+  required List<int> key,
+  required String userId,
+  required List<int> blob,
+}) => RustLib.instance.api.crateApiIdentityOpenProfile(
+  key: key,
+  userId: userId,
+  blob: blob,
+);
+
 /// Seals `plaintext` under the app PIN (Argon2id), for a device with no biometric or system lock.
 Future<Uint8List> sealWithPin({
   required List<int> plaintext,

@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../members/widgets/member_avatar.dart';
 import '../../notifications/controllers/message_notifier.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../controllers/chat_controller.dart';
@@ -369,16 +370,13 @@ class _MessageRowState extends ConsumerState<MessageRow> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CircleAvatar(
+            MemberAvatar(
+              serverId: widget.scope.serverId,
+              userId: message.authorId,
+              name: authorName,
               radius: 18,
-              backgroundColor: failed ? scheme.error : scheme.primary,
-              child: Text(
-                authorName.characters.first.toUpperCase(),
-                style: TextStyle(
-                  color: failed ? scheme.onError : scheme.onPrimary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              backgroundColor: failed ? scheme.error : null,
+              foregroundColor: failed ? scheme.onError : null,
             ),
             const SizedBox(width: 12),
             Expanded(

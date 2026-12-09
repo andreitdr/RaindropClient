@@ -94,6 +94,24 @@ class MemberServiceClient extends $grpc.Client {
     return $createUnaryCall(_$revokeInvite, request, options: options);
   }
 
+  /// Stores the caller's profile, sealed on their device so the server cannot read it, or removes it.
+  /// Every member is told (member_profile). Capability members.profiles.v1.
+  $grpc.ResponseFuture<$0.SetProfileResponse> setProfile(
+    $0.SetProfileRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$setProfile, request, options: options);
+  }
+
+  /// Some members' sealed profiles. Only members' own keys open them, and a member's key reaches others
+  /// inside the messages they send.
+  $grpc.ResponseFuture<$0.GetProfilesResponse> getProfiles(
+    $0.GetProfilesRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getProfiles, request, options: options);
+  }
+
   // method descriptors
 
   static final _$listMembers =
@@ -131,6 +149,16 @@ class MemberServiceClient extends $grpc.Client {
           '/raindrop.v1.MemberService/RevokeInvite',
           ($0.RevokeInviteRequest value) => value.writeToBuffer(),
           $0.RevokeInviteResponse.fromBuffer);
+  static final _$setProfile =
+      $grpc.ClientMethod<$0.SetProfileRequest, $0.SetProfileResponse>(
+          '/raindrop.v1.MemberService/SetProfile',
+          ($0.SetProfileRequest value) => value.writeToBuffer(),
+          $0.SetProfileResponse.fromBuffer);
+  static final _$getProfiles =
+      $grpc.ClientMethod<$0.GetProfilesRequest, $0.GetProfilesResponse>(
+          '/raindrop.v1.MemberService/GetProfiles',
+          ($0.GetProfilesRequest value) => value.writeToBuffer(),
+          $0.GetProfilesResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('raindrop.v1.MemberService')
@@ -199,6 +227,22 @@ abstract class MemberServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.RevokeInviteRequest.fromBuffer(value),
             ($0.RevokeInviteResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.SetProfileRequest, $0.SetProfileResponse>(
+        'SetProfile',
+        setProfile_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.SetProfileRequest.fromBuffer(value),
+        ($0.SetProfileResponse value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.GetProfilesRequest, $0.GetProfilesResponse>(
+            'GetProfiles',
+            getProfiles_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.GetProfilesRequest.fromBuffer(value),
+            ($0.GetProfilesResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.ListMembersResponse> listMembers_Pre($grpc.ServiceCall $call,
@@ -259,4 +303,20 @@ abstract class MemberServiceBase extends $grpc.Service {
 
   $async.Future<$0.RevokeInviteResponse> revokeInvite(
       $grpc.ServiceCall call, $0.RevokeInviteRequest request);
+
+  $async.Future<$0.SetProfileResponse> setProfile_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.SetProfileRequest> $request) async {
+    return setProfile($call, await $request);
+  }
+
+  $async.Future<$0.SetProfileResponse> setProfile(
+      $grpc.ServiceCall call, $0.SetProfileRequest request);
+
+  $async.Future<$0.GetProfilesResponse> getProfiles_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.GetProfilesRequest> $request) async {
+    return getProfiles($call, await $request);
+  }
+
+  $async.Future<$0.GetProfilesResponse> getProfiles(
+      $grpc.ServiceCall call, $0.GetProfilesRequest request);
 }

@@ -106,6 +106,31 @@ abstract final class IdentityCrypto {
     () => rust.openVault(root: root, serverKey: serverKey, blob: blob),
   );
 
+  /// The key [root] seals its profile on the server whose identity key is
+  /// [serverKey] under: the same on every device the person has paired.
+  static Future<Uint8List> profileKey(Uint8List root, Uint8List serverKey) =>
+      guardCrypto(
+        () => rust.deriveProfileKey(root: root, serverKey: serverKey),
+      );
+
+  /// Seals a profile's bytes as [userId]'s, under their profile [key].
+  static Future<Uint8List> sealProfile({
+    required Uint8List key,
+    required String userId,
+    required Uint8List plaintext,
+  }) => guardCrypto(
+    () => rust.sealProfile(key: key, userId: userId, plaintext: plaintext),
+  );
+
+  /// Opens [userId]'s sealed profile; a [CryptoException] when it is not
+  /// theirs or not under [key].
+  static Future<Uint8List> openProfile({
+    required Uint8List key,
+    required String userId,
+    required Uint8List blob,
+  }) =>
+      guardCrypto(() => rust.openProfile(key: key, userId: userId, blob: blob));
+
   static Future<Uint8List> sealWithPin(Uint8List plaintext, String pin) =>
       guardCrypto(() => rust.sealWithPin(plaintext: plaintext, pin: pin));
 

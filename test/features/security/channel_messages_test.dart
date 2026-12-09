@@ -29,6 +29,12 @@ class _Engine implements CryptoEngine {
   final order = <int>[];
   final forgotten = <String>[];
 
+  /// What message [n] says, when not the one byte `100 + n`.
+  final payloads = <int, Uint8List>{};
+
+  /// The profile keys kept, by member.
+  final profileKeys = <String, Uint8List>{};
+
   @override
   Future<bool> hasGroup(Uint8List groupId) async => true;
 
@@ -70,8 +76,15 @@ class _Engine implements CryptoEngine {
       senderDeviceId: 'b1',
       epoch: epoch,
       sentAt: sentAt,
-      payload: Uint8List.fromList([100 + n]),
+      payload: payloads[n] ?? Uint8List.fromList([100 + n]),
     );
+  }
+
+  @override
+  Future<bool> rememberProfileKey(String userId, Uint8List key) async {
+    final isNew = !listEquals(profileKeys[userId], key);
+    profileKeys[userId] = key;
+    return isNew;
   }
 
   @override
@@ -364,6 +377,50 @@ void main() {
     test('is compared whatever the case of the id', () async {
       sent = [1];
       expect((await open(groups(), 1, author: 'BOB')).payload, [101]);
+    });
+  });
+
+  group('a profile key', () {
+    Uint8List message(String type, Uint8List? key) => MessagePayload(
+      type: type,
+      body: 'hi',
+      clientMessageId: 'c',
+      sentAt: DateTime.utc(2026),
+      targetMessageId: type == MessagePayload.textType ? null : 'm0',
+    ).withProfileKey(key).encode();
+
+    final key = Uint8List.fromList(List.filled(32, 7));
+
+    test('in a message is kept as its proven sender\'s, once', () async {
+      sent = [1, 2];
+      engine.payloads[1] = message(MessagePayload.textType, key);
+      engine.payloads[2] = message(MessagePayload.textType, key);
+      final g = groups();
+      final learned = <String>[];
+      final subscription = g.profileKeysLearned.listen(learned.add);
+
+      await open(g, 1);
+      await open(g, 2);
+      await open(g, 1);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(engine.profileKeys['bob'], key);
+      expect(learned, ['bob']);
+      await subscription.cancel();
+    });
+
+    test('is not kept from a message the server credits to another', () async {
+      sent = [1];
+      engine.payloads[1] = message(MessagePayload.textType, key);
+      await open(groups(), 1, author: 'carol');
+      expect(engine.profileKeys, isEmpty);
+    });
+
+    test('is not taken from an update', () async {
+      sent = [1];
+      engine.payloads[1] = message(MessagePayload.reactionType, key);
+      await open(groups(), 1);
+      expect(engine.profileKeys, isEmpty);
     });
   });
 

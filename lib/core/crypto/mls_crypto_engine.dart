@@ -422,6 +422,14 @@ class MlsCryptoEngine implements CryptoEngine {
   );
 
   @override
+  Future<bool> rememberProfileKey(String userId, Uint8List key) =>
+      _guard(() => _session.rememberProfileKey(userId: userId, key: key));
+
+  @override
+  Future<Uint8List?> profileKey(String userId) =>
+      _guard(() => _session.profileKey(userId: userId));
+
+  @override
   Future<List<DecryptedMessage>> searchPending({int limit = 200}) => _guard(
     () async =>
         (await _session.searchPending(limit: limit)).map(_cached).toList(),

@@ -16,10 +16,12 @@ import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/duration.pb.dart'
     as $6;
+import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
+    as $8;
 
 import 'channels.pb.dart' as $2;
 import 'devices.pb.dart' as $7;
-import 'members.pbenum.dart' as $8;
+import 'members.pbenum.dart' as $9;
 import 'notifications.pb.dart' as $5;
 import 'roles.pb.dart' as $3;
 import 'text.pb.dart' as $1;
@@ -379,6 +381,7 @@ enum ServerEvent_Event {
   channelUpdated,
   channelLayout,
   pinsUpdated,
+  memberProfile,
   plugin,
   notSet
 }
@@ -420,6 +423,7 @@ class ServerEvent extends $pb.GeneratedMessage {
     $2.Channel? channelUpdated,
     $2.ChannelLayout? channelLayout,
     PinsEvent? pinsUpdated,
+    MemberProfileEvent? memberProfile,
     PluginEvent? plugin,
   }) {
     final result = ServerEvent._();
@@ -459,6 +463,7 @@ class ServerEvent extends $pb.GeneratedMessage {
     if (channelUpdated != null) result.channelUpdated = channelUpdated;
     if (channelLayout != null) result.channelLayout = channelLayout;
     if (pinsUpdated != null) result.pinsUpdated = pinsUpdated;
+    if (memberProfile != null) result.memberProfile = memberProfile;
     if (plugin != null) result.plugin = plugin;
     return result;
   }
@@ -508,6 +513,7 @@ class ServerEvent extends $pb.GeneratedMessage {
     32: ServerEvent_Event.channelUpdated,
     33: ServerEvent_Event.channelLayout,
     34: ServerEvent_Event.pinsUpdated,
+    35: ServerEvent_Event.memberProfile,
     100: ServerEvent_Event.plugin,
     0: ServerEvent_Event.notSet
   };
@@ -550,6 +556,7 @@ class ServerEvent extends $pb.GeneratedMessage {
       32,
       33,
       34,
+      35,
       100
     ])
     ..aOM<ReadyEvent>(1, _omitFieldNames ? '' : 'ready',
@@ -621,6 +628,8 @@ class ServerEvent extends $pb.GeneratedMessage {
         subBuilder: $2.ChannelLayout.$_createMessage)
     ..aOM<PinsEvent>(34, _omitFieldNames ? '' : 'pinsUpdated',
         subBuilder: PinsEvent.$_createMessage)
+    ..aOM<MemberProfileEvent>(35, _omitFieldNames ? '' : 'memberProfile',
+        subBuilder: MemberProfileEvent.$_createMessage)
     ..aOM<PluginEvent>(100, _omitFieldNames ? '' : 'plugin',
         subBuilder: PluginEvent.$_createMessage)
     ..hasRequiredFields = false;
@@ -681,6 +690,7 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(32)
   @$pb.TagNumber(33)
   @$pb.TagNumber(34)
+  @$pb.TagNumber(35)
   @$pb.TagNumber(100)
   ServerEvent_Event whichEvent() => _ServerEvent_EventByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
@@ -717,6 +727,7 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(32)
   @$pb.TagNumber(33)
   @$pb.TagNumber(34)
+  @$pb.TagNumber(35)
   @$pb.TagNumber(100)
   void clearEvent() => $_clearField($_whichOneof(0));
 
@@ -1118,17 +1129,29 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(34)
   PinsEvent ensurePinsUpdated() => $_ensure(33);
 
+  /// A member set or removed their profile, to every member: fetch it again (GetProfiles).
+  @$pb.TagNumber(35)
+  MemberProfileEvent get memberProfile => $_getN(34);
+  @$pb.TagNumber(35)
+  set memberProfile(MemberProfileEvent value) => $_setField(35, value);
+  @$pb.TagNumber(35)
+  $core.bool hasMemberProfile() => $_has(34);
+  @$pb.TagNumber(35)
+  void clearMemberProfile() => $_clearField(35);
+  @$pb.TagNumber(35)
+  MemberProfileEvent ensureMemberProfile() => $_ensure(34);
+
   /// An event a server plugin publishes. Built-in events never use it.
   @$pb.TagNumber(100)
-  PluginEvent get plugin => $_getN(34);
+  PluginEvent get plugin => $_getN(35);
   @$pb.TagNumber(100)
   set plugin(PluginEvent value) => $_setField(100, value);
   @$pb.TagNumber(100)
-  $core.bool hasPlugin() => $_has(34);
+  $core.bool hasPlugin() => $_has(35);
   @$pb.TagNumber(100)
   void clearPlugin() => $_clearField(100);
   @$pb.TagNumber(100)
-  PluginEvent ensurePlugin() => $_ensure(34);
+  PluginEvent ensurePlugin() => $_ensure(35);
 }
 
 /// The stream is open. Sent first, and again after a Resubscribe; a client re-reads after it.
@@ -1582,7 +1605,7 @@ class MemberEvent extends $pb.GeneratedMessage {
 class MemberPresenceEvent extends $pb.GeneratedMessage {
   factory MemberPresenceEvent({
     $core.String? userId,
-    $8.Presence? presence,
+    $9.Presence? presence,
   }) {
     final result = MemberPresenceEvent._();
     if (userId != null) result.userId = userId;
@@ -1604,8 +1627,8 @@ class MemberPresenceEvent extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
       createEmptyInstance: MemberPresenceEvent.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'userId')
-    ..aE<$8.Presence>(2, _omitFieldNames ? '' : 'presence',
-        enumValues: $8.Presence.values)
+    ..aE<$9.Presence>(2, _omitFieldNames ? '' : 'presence',
+        enumValues: $9.Presence.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1641,9 +1664,9 @@ class MemberPresenceEvent extends $pb.GeneratedMessage {
   void clearUserId() => $_clearField(1);
 
   @$pb.TagNumber(2)
-  $8.Presence get presence => $_getN(1);
+  $9.Presence get presence => $_getN(1);
   @$pb.TagNumber(2)
-  set presence($8.Presence value) => $_setField(2, value);
+  set presence($9.Presence value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPresence() => $_has(1);
   @$pb.TagNumber(2)
@@ -2494,6 +2517,79 @@ class PluginEvent extends $pb.GeneratedMessage {
   $core.bool hasData() => $_has(1);
   @$pb.TagNumber(2)
   void clearData() => $_clearField(2);
+}
+
+class MemberProfileEvent extends $pb.GeneratedMessage {
+  factory MemberProfileEvent({
+    $core.String? userId,
+    $8.Timestamp? updatedAt,
+  }) {
+    final result = MemberProfileEvent._();
+    if (userId != null) result.userId = userId;
+    if (updatedAt != null) result.updatedAt = updatedAt;
+    return result;
+  }
+
+  MemberProfileEvent._();
+
+  factory MemberProfileEvent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MemberProfileEvent()..mergeFromBuffer(data, registry);
+  factory MemberProfileEvent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MemberProfileEvent()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MemberProfileEvent',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: MemberProfileEvent.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..aOM<$8.Timestamp>(2, _omitFieldNames ? '' : 'updatedAt',
+        subBuilder: $8.Timestamp.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MemberProfileEvent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MemberProfileEvent copyWith(void Function(MemberProfileEvent) updates) =>
+      super.copyWith((message) => updates(message as MemberProfileEvent))
+          as MemberProfileEvent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MemberProfileEvent() / MemberProfileEvent.new instead')
+  static MemberProfileEvent create() => MemberProfileEvent._();
+  static $pb.GeneratedMessage $_createMessage() => MemberProfileEvent._();
+  @$core.override
+  MemberProfileEvent createEmptyInstance() => MemberProfileEvent._();
+  @$core.pragma('dart2js:noInline')
+  static MemberProfileEvent getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MemberProfileEvent>(
+          MemberProfileEvent.$_createMessage);
+  static MemberProfileEvent? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+
+  /// When it was set; absent when it was removed.
+  @$pb.TagNumber(2)
+  $8.Timestamp get updatedAt => $_getN(1);
+  @$pb.TagNumber(2)
+  set updatedAt($8.Timestamp value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUpdatedAt() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUpdatedAt() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $8.Timestamp ensureUpdatedAt() => $_ensure(1);
 }
 
 const $core.bool _omitFieldNames =

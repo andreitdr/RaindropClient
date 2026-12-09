@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/crypto/crypto_engine.dart';
 import '../../../core/crypto/message_payload.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/event_stream.dart';
 import '../../../core/network/notifications_api.dart';
 import '../../../core/network/text_messages_api.dart';
+import '../../members/controllers/profiles.dart';
 import '../../security/controllers/channel_groups.dart';
 import '../../servers/controllers/live_sync.dart';
 import '../../servers/controllers/session_controller.dart';
@@ -931,7 +933,10 @@ class ChatController
     ChannelGroups groups,
     ChatMessage optimistic,
   ) async {
-    final payload = await _attested(groups, _payloadOf(optimistic));
+    final payload = await _attested(
+      groups,
+      _payloadOf(optimistic).withProfileKey(await _ownProfileKey()),
+    );
     return _postEncrypted(
       groups,
       payload,
@@ -945,6 +950,18 @@ class ChatController
       ),
       (stored) => (id: stored.messageId, sentAt: stored.sentAtUtc),
     );
+  }
+
+  /// This person's profile key here, which every message carries so its
+  /// readers can open their profile; null when there is none to give.
+  Future<Uint8List?> _ownProfileKey() async {
+    if (!ref.read(profilesSupportedProvider(arg.serverId))) return null;
+    try {
+      return await ref.read(ownProfileKeyProvider(arg.serverId).future);
+    } on CryptoException catch (e) {
+      debugPrint('chat: no profile key to send: $e');
+      return null;
+    }
   }
 
   /// [unsigned], attested, so a recipient can prove to moderators who wrote

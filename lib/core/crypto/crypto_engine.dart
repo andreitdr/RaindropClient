@@ -520,6 +520,15 @@ abstract interface class CryptoEngine {
 
   Future<void> forgetMessage(Uint8List groupId, String messageId);
 
+  // ── Profiles ──
+
+  /// Keeps [key] as [userId]'s profile key. Only ever with a key from a
+  /// message the encryption proved [userId] sent. Returns whether it is new.
+  Future<bool> rememberProfileKey(String userId, Uint8List key);
+
+  /// [userId]'s profile key, once a message from them has carried one.
+  Future<Uint8List?> profileKey(String userId);
+
   // ── Searching ──
 
   /// Cached messages not read for searching yet. Give what is in each back to

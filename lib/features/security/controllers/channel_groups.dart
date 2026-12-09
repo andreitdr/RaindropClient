@@ -234,6 +234,11 @@ class ChannelGroups {
 
   final _epochChanges = StreamController<String>.broadcast();
   final _identityChanges = StreamController<IdentityChange>.broadcast();
+  final _profileKeys = StreamController<String>.broadcast();
+
+  /// The profile key last read for each member this run, so a message read
+  /// again does not ask the store again.
+  final _knownProfileKeys = <String, String>{};
 
   /// The channel id of every group whose epoch just changed (a commit
   /// processed or merged, or this device joining). A call follows its
@@ -245,10 +250,38 @@ class ChannelGroups {
   /// accept it ([acceptChangedIdentity]) or not.
   Stream<IdentityChange> get identityChanges => _identityChanges.stream;
 
+  /// The id of every member whose profile key a message just taught this
+  /// device, or changed: their profile is worth fetching again.
+  Stream<String> get profileKeysLearned => _profileKeys.stream;
+
   void dispose() {
     _disposed = true;
     unawaited(_epochChanges.close());
     unawaited(_identityChanges.close());
+    unawaited(_profileKeys.close());
+  }
+
+  /// Keeps the profile key a message from [senderUserId] carries. The caller
+  /// has checked that the encryption proves [senderUserId] sent [payload].
+  Future<void> _learnProfileKey(String senderUserId, Uint8List payload) async {
+    if (senderUserId == self.userId) return;
+    final decoded = MessagePayload.tryDecode(payload);
+    final key = decoded?.profileKey;
+    if (decoded == null ||
+        key == null ||
+        (decoded.type != MessagePayload.textType &&
+            decoded.type != MessagePayload.filesType)) {
+      return;
+    }
+    final encoded = base64.encode(key);
+    if (_knownProfileKeys[senderUserId] == encoded) return;
+    try {
+      final isNew = await engine.rememberProfileKey(senderUserId, key);
+      _knownProfileKeys[senderUserId] = encoded;
+      if (isNew && !_disposed) _profileKeys.add(senderUserId);
+    } on CryptoException catch (e) {
+      debugPrint('channel groups: profile key of $senderUserId: $e');
+    }
   }
 
   /// Notes [error] if it is a changed identity met in [channelId]; returns
@@ -724,7 +757,13 @@ class ChannelGroups {
         sentAt: sentAt,
         message: ciphertext,
       );
-      if (message != null) return opened(message.payload, message.senderUserId);
+      if (message != null) {
+        final result = opened(message.payload, message.senderUserId);
+        if (result.payload case final payload?) {
+          await _learnProfileKey(message.senderUserId, payload);
+        }
+        return result;
+      }
     } on CryptoException catch (e) {
       // From a member whose identity changed: held until the person decides.
       // Otherwise sent before this device joined, or not for it. Either way

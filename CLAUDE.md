@@ -87,7 +87,7 @@ and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
 (`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and how a refusal's
-`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`). Note that
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
@@ -217,8 +217,9 @@ features/
   chat/       — ChatController (send, follow the event stream, page back), AttachmentTransfers
                 (upload/open encrypted files) + the chat pane, its composer and attachment previews
   members/    — the roster with each member's presence + the right-hand member pane (tap a member
-                for their roles, and to kick or ban them), and the moderation screen (bans and
-                invites)
+                for their picture, about line and roles, and to kick or ban them), member profiles
+                (the avatar, the editor opened from the sidebar's user panel, the sealed profiles
+                this device can open), and the moderation screen (bans and invites)
   voice/      — the call, who is in each call, voice settings + per-member media, the voice view and
                 its video tiles, the camera-and-effects sheet, the share picker and share tiles,
                 member menu and call controls
@@ -577,6 +578,26 @@ to callers holding `kick_members` / `ban_members` and never on yourself. `Modera
 settings → Members links to it for a caller holding `kick_members`, `ban_members` or `create_invites`.
 `Wire.userState` maps `removed`, and `member.left` carries a `reason` (`left`, `kicked`, `banned`) the roster
 ignores. See `docs/members-presence.md`.
+
+**Profiles.** A member can set a picture (a square JPEG, 256 px, at most 60 KiB) and an "about" line (at most 190
+characters) per server; usernames stay the only names. The server cannot read them (capability
+`members.profiles.v1`, `profilesCapability`). `MembersApi.setProfile` and `profiles` (in batches of 12) carry the
+sealed blobs, `MemberSummary.profileUpdatedAtUtc` says when a member's changed, and `member.profile` is the event.
+The profile is sealed on the device (`IdentityCrypto.sealProfile` / `openProfile`) under a **profile key** derived
+from the root secret and the server's pinned identity key (`IdentityCrypto.profileKey`), so every paired device has
+the same one and nothing is synced. Others learn the key from the person's messages: `ChatController` puts it in
+`MessagePayload.profileKey` on every text and files message it sends when the server has the capability, and
+`ChannelGroups.decryptOrHeld` keeps a key (`CryptoEngine.rememberProfileKey`, announced on `profileKeysLearned`)
+only for the member MLS proves sent the message, never from an update or a message the server credits to someone
+else. Until a member has read a message from someone, they see that person's initial.
+`features/members/controllers/profiles.dart` holds `profilesSupportedProvider`, `ownProfileKeyProvider` and
+`profilesProvider` (per server: it fetches the profiles it can open after each ready or resync, on `member.profile`
+and when a key is learned; `setOwn` saves your own). `MemberProfile` (`models/member_profile.dart`) encodes
+`ProfileContent`, and `profilePictureFrom` makes the picture (middle square, run with `compute`; the photo's EXIF, its location included, is dropped). `MemberAvatar`
+shows the picture or the initial in message rows, the member list, the sidebar's user panel and the member sheet;
+tapping your own avatar in the user panel opens `showProfileEditor`. Known limits: no key rotation (someone who once
+read a message from you keeps seeing your profile changes, even after a block), profiles are per server, and
+decrypted profiles are kept in memory only and fetched again each launch. See `docs/members-presence.md#profiles`.
 
 Presence comes from the server's event streams: a member is online while their client has its stream
 open and heartbeating, so a client killed rather than closed reads as offline about a minute later, and

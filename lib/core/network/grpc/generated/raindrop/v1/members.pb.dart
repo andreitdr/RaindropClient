@@ -28,11 +28,13 @@ class Member extends $pb.GeneratedMessage {
     $core.String? userId,
     $core.String? username,
     Presence? presence,
+    $1.Timestamp? profileUpdatedAt,
   }) {
     final result = Member._();
     if (userId != null) result.userId = userId;
     if (username != null) result.username = username;
     if (presence != null) result.presence = presence;
+    if (profileUpdatedAt != null) result.profileUpdatedAt = profileUpdatedAt;
     return result;
   }
 
@@ -53,6 +55,8 @@ class Member extends $pb.GeneratedMessage {
     ..aOS(2, _omitFieldNames ? '' : 'username')
     ..aE<Presence>(3, _omitFieldNames ? '' : 'presence',
         enumValues: Presence.values)
+    ..aOM<$1.Timestamp>(4, _omitFieldNames ? '' : 'profileUpdatedAt',
+        subBuilder: $1.Timestamp.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -101,6 +105,19 @@ class Member extends $pb.GeneratedMessage {
   $core.bool hasPresence() => $_has(2);
   @$pb.TagNumber(3)
   void clearPresence() => $_clearField(3);
+
+  /// When they last set their profile; absent when they have none. A client fetches it (GetProfiles)
+  /// when its own copy is older.
+  @$pb.TagNumber(4)
+  $1.Timestamp get profileUpdatedAt => $_getN(3);
+  @$pb.TagNumber(4)
+  set profileUpdatedAt($1.Timestamp value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasProfileUpdatedAt() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearProfileUpdatedAt() => $_clearField(4);
+  @$pb.TagNumber(4)
+  $1.Timestamp ensureProfileUpdatedAt() => $_ensure(3);
 }
 
 /// Asks for the roster.
@@ -1200,6 +1217,321 @@ class RevokeInviteResponse extends $pb.GeneratedMessage {
   $core.bool hasChanged() => $_has(0);
   @$pb.TagNumber(1)
   void clearChanged() => $_clearField(1);
+}
+
+/// Sets or removes the caller's profile.
+class SetProfileRequest extends $pb.GeneratedMessage {
+  factory SetProfileRequest({
+    $core.List<$core.int>? sealedProfile,
+  }) {
+    final result = SetProfileRequest._();
+    if (sealedProfile != null) result.sealedProfile = sealedProfile;
+    return result;
+  }
+
+  SetProfileRequest._();
+
+  factory SetProfileRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetProfileRequest()..mergeFromBuffer(data, registry);
+  factory SetProfileRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetProfileRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetProfileRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: SetProfileRequest.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'sealedProfile', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetProfileRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetProfileRequest copyWith(void Function(SetProfileRequest) updates) =>
+      super.copyWith((message) => updates(message as SetProfileRequest))
+          as SetProfileRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetProfileRequest() / SetProfileRequest.new instead')
+  static SetProfileRequest create() => SetProfileRequest._();
+  static $pb.GeneratedMessage $_createMessage() => SetProfileRequest._();
+  @$core.override
+  SetProfileRequest createEmptyInstance() => SetProfileRequest._();
+  @$core.pragma('dart2js:noInline')
+  static SetProfileRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetProfileRequest>(
+          SetProfileRequest.$_createMessage);
+  static SetProfileRequest? _defaultInstance;
+
+  /// The profile, sealed under the caller's profile key (RaindropCrypto's "RDPF" blob): at most 64 KiB.
+  /// Empty removes it.
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get sealedProfile => $_getN(0);
+  @$pb.TagNumber(1)
+  set sealedProfile($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSealedProfile() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSealedProfile() => $_clearField(1);
+}
+
+/// When it was stored; absent when it was removed.
+class SetProfileResponse extends $pb.GeneratedMessage {
+  factory SetProfileResponse({
+    $1.Timestamp? updatedAt,
+  }) {
+    final result = SetProfileResponse._();
+    if (updatedAt != null) result.updatedAt = updatedAt;
+    return result;
+  }
+
+  SetProfileResponse._();
+
+  factory SetProfileResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetProfileResponse()..mergeFromBuffer(data, registry);
+  factory SetProfileResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetProfileResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetProfileResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: SetProfileResponse.$_createMessage)
+    ..aOM<$1.Timestamp>(1, _omitFieldNames ? '' : 'updatedAt',
+        subBuilder: $1.Timestamp.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetProfileResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetProfileResponse copyWith(void Function(SetProfileResponse) updates) =>
+      super.copyWith((message) => updates(message as SetProfileResponse))
+          as SetProfileResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetProfileResponse() / SetProfileResponse.new instead')
+  static SetProfileResponse create() => SetProfileResponse._();
+  static $pb.GeneratedMessage $_createMessage() => SetProfileResponse._();
+  @$core.override
+  SetProfileResponse createEmptyInstance() => SetProfileResponse._();
+  @$core.pragma('dart2js:noInline')
+  static SetProfileResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetProfileResponse>(
+          SetProfileResponse.$_createMessage);
+  static SetProfileResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $1.Timestamp get updatedAt => $_getN(0);
+  @$pb.TagNumber(1)
+  set updatedAt($1.Timestamp value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUpdatedAt() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUpdatedAt() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $1.Timestamp ensureUpdatedAt() => $_ensure(0);
+}
+
+/// Asks for some members' profiles.
+class GetProfilesRequest extends $pb.GeneratedMessage {
+  factory GetProfilesRequest({
+    $core.Iterable<$core.String>? userIds,
+  }) {
+    final result = GetProfilesRequest._();
+    if (userIds != null) result.userIds.addAll(userIds);
+    return result;
+  }
+
+  GetProfilesRequest._();
+
+  factory GetProfilesRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetProfilesRequest()..mergeFromBuffer(data, registry);
+  factory GetProfilesRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetProfilesRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetProfilesRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: GetProfilesRequest.$_createMessage)
+    ..pPS(1, _omitFieldNames ? '' : 'userIds')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetProfilesRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetProfilesRequest copyWith(void Function(GetProfilesRequest) updates) =>
+      super.copyWith((message) => updates(message as GetProfilesRequest))
+          as GetProfilesRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetProfilesRequest() / GetProfilesRequest.new instead')
+  static GetProfilesRequest create() => GetProfilesRequest._();
+  static $pb.GeneratedMessage $_createMessage() => GetProfilesRequest._();
+  @$core.override
+  GetProfilesRequest createEmptyInstance() => GetProfilesRequest._();
+  @$core.pragma('dart2js:noInline')
+  static GetProfilesRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetProfilesRequest>(
+          GetProfilesRequest.$_createMessage);
+  static GetProfilesRequest? _defaultInstance;
+
+  /// At most 12, so the answer stays within one gRPC message.
+  @$pb.TagNumber(1)
+  $pb.PbList<$core.String> get userIds => $_getList(0);
+}
+
+/// The profiles asked for that exist. A member without one, or who is not a member, is not here.
+class GetProfilesResponse extends $pb.GeneratedMessage {
+  factory GetProfilesResponse({
+    $core.Iterable<MemberProfile>? profiles,
+  }) {
+    final result = GetProfilesResponse._();
+    if (profiles != null) result.profiles.addAll(profiles);
+    return result;
+  }
+
+  GetProfilesResponse._();
+
+  factory GetProfilesResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetProfilesResponse()..mergeFromBuffer(data, registry);
+  factory GetProfilesResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetProfilesResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetProfilesResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: GetProfilesResponse.$_createMessage)
+    ..pPM<MemberProfile>(1, _omitFieldNames ? '' : 'profiles',
+        subBuilder: MemberProfile.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetProfilesResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetProfilesResponse copyWith(void Function(GetProfilesResponse) updates) =>
+      super.copyWith((message) => updates(message as GetProfilesResponse))
+          as GetProfilesResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use GetProfilesResponse() / GetProfilesResponse.new instead')
+  static GetProfilesResponse create() => GetProfilesResponse._();
+  static $pb.GeneratedMessage $_createMessage() => GetProfilesResponse._();
+  @$core.override
+  GetProfilesResponse createEmptyInstance() => GetProfilesResponse._();
+  @$core.pragma('dart2js:noInline')
+  static GetProfilesResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetProfilesResponse>(
+          GetProfilesResponse.$_createMessage);
+  static GetProfilesResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<MemberProfile> get profiles => $_getList(0);
+}
+
+/// One member's sealed profile.
+class MemberProfile extends $pb.GeneratedMessage {
+  factory MemberProfile({
+    $core.String? userId,
+    $core.List<$core.int>? sealedProfile,
+    $1.Timestamp? updatedAt,
+  }) {
+    final result = MemberProfile._();
+    if (userId != null) result.userId = userId;
+    if (sealedProfile != null) result.sealedProfile = sealedProfile;
+    if (updatedAt != null) result.updatedAt = updatedAt;
+    return result;
+  }
+
+  MemberProfile._();
+
+  factory MemberProfile.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MemberProfile()..mergeFromBuffer(data, registry);
+  factory MemberProfile.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MemberProfile()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MemberProfile',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: MemberProfile.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'sealedProfile', $pb.PbFieldType.OY)
+    ..aOM<$1.Timestamp>(3, _omitFieldNames ? '' : 'updatedAt',
+        subBuilder: $1.Timestamp.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MemberProfile clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MemberProfile copyWith(void Function(MemberProfile) updates) =>
+      super.copyWith((message) => updates(message as MemberProfile))
+          as MemberProfile;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MemberProfile() / MemberProfile.new instead')
+  static MemberProfile create() => MemberProfile._();
+  static $pb.GeneratedMessage $_createMessage() => MemberProfile._();
+  @$core.override
+  MemberProfile createEmptyInstance() => MemberProfile._();
+  @$core.pragma('dart2js:noInline')
+  static MemberProfile getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<MemberProfile>(
+          MemberProfile.$_createMessage);
+  static MemberProfile? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get sealedProfile => $_getN(1);
+  @$pb.TagNumber(2)
+  set sealedProfile($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSealedProfile() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSealedProfile() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $1.Timestamp get updatedAt => $_getN(2);
+  @$pb.TagNumber(3)
+  set updatedAt($1.Timestamp value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasUpdatedAt() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearUpdatedAt() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $1.Timestamp ensureUpdatedAt() => $_ensure(2);
 }
 
 const $core.bool _omitFieldNames =

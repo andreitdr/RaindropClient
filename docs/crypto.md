@@ -137,6 +137,13 @@ before each search. The user-facing side is in [Messages & chat](messages-chat.m
   (`pendingIdentityChangesProvider`), `IdentityChangeBanner` above the chat and, for each key, the
   dialog (below).
 - **Safety numbers.** `safetyNumber` gives the 60 digits two users compare.
+- **Member profiles.** `IdentityCrypto.profileKey(root, serverKey)` derives the key a person seals their
+  profile under (HKDF, context `raindrop/root/profile-key/v1\n`), the same on every paired device.
+  `sealProfile` and `openProfile` make and read RaindropCrypto's `RDPF` blob, bound to the owner's user id;
+  a wrong key, owner or a changed blob is a `CryptoException` of kind `verification`. The keys of other members
+  are kept by `CryptoEngine.rememberProfileKey(userId, key)` (true when new) and read by `profileKey(userId)`.
+  `ChannelGroups.decryptOrHeld` calls the first only for a text or files message whose sender MLS proves, and
+  announces it on `profileKeysLearned`. See [Members & presence](members-presence.md#profiles).
 - **Backup.** `sealBackupWithRecoveryKey` (24 words) or `sealBackupWithPassphrase` (Argon2id) seal
   the identity key and pins for the server to store. It cannot read them.
 
@@ -292,6 +299,7 @@ data-carrying enums, so there is still no `build_runner` step.
   - the encrypted store (wrong key refused, no plaintext on disk)
   - the search index (queueing, matching, edits, and that a deleted or edited-away word is not found)
   - certificates and safety numbers
+  - profile sealing (the key per server, the owner and key binding) and the profile keys of other members
   - backup sealing
   - multi-device scenarios: add, external join, removal, commit races, restart, restore from backup,
     an impostor refused, a changed key held, a commit from one refused, a standalone proposal refused
@@ -301,7 +309,8 @@ data-carrying enums, so there is still no `build_runner` step.
   `RaindropCrypto/`; without it, the test skips itself.
 - **`ChannelGroups`** (`test/features/security/channel_groups_test.dart`,
   `channel_group_generations_test.dart`, and `channel_messages_test.dart` for reading messages in order,
-  from their real author, and not once deleted, edits and reactions included) and the dialog
+  from their real author, and not once deleted, edits and reactions included, and that a profile key is kept
+  only from a text or files message its proven sender wrote) and the dialog
   (`identity_change_dialog_test.dart`): recovery, settling, generations and the safety-number dialog
   against fakes.
 - **Dart, the camera effects' C ABI** (`test/core/video/camera_effects_test.dart`): the same library,

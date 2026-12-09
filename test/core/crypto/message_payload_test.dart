@@ -38,6 +38,22 @@ void main() {
     );
   });
 
+  test(
+    'a profile key rides along, survives attesting, and is not attested',
+    () {
+      final key = Uint8List.fromList(List.generate(32, (i) => i));
+      final plain = MessagePayload.text('hi', clientMessageId: 'c');
+      final payload = plain
+          .withProfileKey(key)
+          .withAttestation(Uint8List.fromList([9]));
+      final decoded = MessagePayload.tryDecode(payload.encode())!;
+      expect(decoded.profileKey, key);
+      expect(decoded.attestation, [9]);
+      expect(payload.attestationBytes('ch'), plain.attestationBytes('ch'));
+      expect(MessagePayload.tryDecode(plain.encode())!.profileKey, isNull);
+    },
+  );
+
   test('anything else decodes to null rather than throwing', () {
     expect(MessagePayload.tryDecode(Uint8List.fromList([1, 2, 3])), isNull);
     expect(MessagePayload.tryDecode(Uint8List(0)), isNull);

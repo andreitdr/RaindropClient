@@ -49,6 +49,9 @@ abstract final class ServerEventTypes {
   static const memberLeft = 'member.left';
   static const memberPresence = 'member.presence';
   static const memberRoles = 'member.roles';
+
+  /// A member set or removed their profile (`members.profiles.v1`).
+  static const memberProfile = 'member.profile';
   static const roleCreated = 'role.created';
   static const roleUpdated = 'role.updated';
   static const roleDeleted = 'role.deleted';
@@ -104,6 +107,7 @@ class ServerEvent {
     pb.ServerEvent_Event.memberLeft => ServerEventTypes.memberLeft,
     pb.ServerEvent_Event.memberPresence => ServerEventTypes.memberPresence,
     pb.ServerEvent_Event.memberRoles => ServerEventTypes.memberRoles,
+    pb.ServerEvent_Event.memberProfile => ServerEventTypes.memberProfile,
     pb.ServerEvent_Event.roleCreated => ServerEventTypes.roleCreated,
     pb.ServerEvent_Event.roleUpdated => ServerEventTypes.roleUpdated,
     pb.ServerEvent_Event.roleDeleted => ServerEventTypes.roleDeleted,
@@ -134,6 +138,7 @@ class ServerEvent {
     pb.ServerEvent_Event.memberLeft => proto.memberLeft.userId,
     pb.ServerEvent_Event.memberPresence => proto.memberPresence.userId,
     pb.ServerEvent_Event.memberRoles => proto.memberRoles.userId,
+    pb.ServerEvent_Event.memberProfile => proto.memberProfile.userId,
     pb.ServerEvent_Event.voiceState => proto.voiceState.userId,
     pb.ServerEvent_Event.voiceLeft => proto.voiceLeft.userId,
     pb.ServerEvent_Event.deviceAdded => proto.deviceAdded.userId,

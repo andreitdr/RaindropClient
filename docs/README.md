@@ -41,7 +41,7 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
 | [Messages & chat](messages-chat.md) | `ChatController`, pushed messages, optimistic send, editing, replying and reacting, deleting a message, tombstones, history paging, marking read, jumping to a message, searching on the device |
 | [Attachments](attachments.md) | End-to-end encrypted files: picking and dropping, the server's rules, streamed uploads, thumbnails, previews (image/video/audio), saving, what stays on disk |
 | [Roles](roles.md) | Editing roles and their permissions: the server's permission catalogue, the Roles page and editor, roles from the member list |
-| [Members & presence](members-presence.md) | The roster pane, presence grouping, pushed presence |
+| [Members & presence](members-presence.md) | The roster pane, presence grouping, pushed presence, member profiles (picture and about line) |
 | [Voice](voice.md) | Voice channels: joining a call, mute/deafen, per-member volume and mute, mute for everyone, the LiveKit engine and its pinning |
 | [Layout](layout.md) | The customizable main view: pane order/widths, buttons in slots, the layout file, the layout editor |
 | [Settings](settings.md) | Device settings (theme and its editor, the layout editor, voice & video, background, the servers on this device), Identity & devices, and each server's settings (encryption, leaving) |

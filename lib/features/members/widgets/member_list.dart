@@ -8,6 +8,7 @@ import '../../../core/widgets/panel.dart';
 import '../../roles/widgets/member_roles_sheet.dart';
 import '../controllers/members_controller.dart';
 import '../models/member.dart';
+import 'member_avatar.dart';
 
 /// The rightmost pane: everyone on this server, grouped by presence and
 /// alphabetical within each group.
@@ -159,7 +160,7 @@ class _MemberTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Row(
           children: [
-            _Avatar(member: member, dimmed: offline),
+            _Avatar(serverId: serverId, member: member, dimmed: offline),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -187,28 +188,27 @@ class _MemberTile extends StatelessWidget {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.member, required this.dimmed});
+  const _Avatar({
+    required this.serverId,
+    required this.member,
+    required this.dimmed,
+  });
 
+  final String serverId;
   final Member member;
   final bool dimmed;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Stack(
       children: [
-        CircleAvatar(
-          radius: 16,
-          backgroundColor: dimmed
-              ? scheme.primary.withValues(alpha: 0.4)
-              : scheme.primary,
-          child: Text(
-            member.username.characters.first.toUpperCase(),
-            style: TextStyle(
-              color: scheme.onPrimary,
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
-            ),
+        Opacity(
+          opacity: dimmed ? 0.5 : 1,
+          child: MemberAvatar(
+            serverId: serverId,
+            userId: member.id,
+            name: member.username,
+            fontSize: 13,
           ),
         ),
         Positioned(

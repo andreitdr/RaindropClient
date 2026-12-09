@@ -13,6 +13,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/panel.dart';
 import '../../home/layout/main_layout_ids.dart';
+import '../../members/widgets/member_avatar.dart';
+import '../../members/widgets/profile_editor.dart';
 import '../../notifications/controllers/notification_state.dart';
 import '../../notifications/widgets/notification_menu.dart';
 import '../../servers/controllers/server_permissions.dart';
@@ -177,7 +179,7 @@ class ChannelSidebar extends ConsumerWidget {
             ),
             // Whichever server the call is on: it follows the user around.
             const VoiceConnectionBar(),
-            _UserPanel(currentUser: currentUser),
+            _UserPanel(serverId: server.id, currentUser: currentUser),
           ],
         ),
       ),
@@ -1256,13 +1258,13 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
 }
 
 class _UserPanel extends StatelessWidget {
-  const _UserPanel({required this.currentUser});
+  const _UserPanel({required this.serverId, required this.currentUser});
 
+  final String serverId;
   final UserProfile currentUser;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
       left: false,
@@ -1281,14 +1283,15 @@ class _UserPanel extends StatelessWidget {
               children: [
                 Stack(
                   children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: scheme.primary,
-                      child: Text(
-                        currentUser.username.substring(0, 1).toUpperCase(),
-                        style: TextStyle(
-                          color: scheme.onPrimary,
-                          fontWeight: FontWeight.w700,
+                    Tooltip(
+                      message: 'Your profile',
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => showProfileEditor(context, serverId),
+                        child: MemberAvatar(
+                          serverId: serverId,
+                          userId: currentUser.userId,
+                          name: currentUser.username,
                           fontSize: 13,
                         ),
                       ),

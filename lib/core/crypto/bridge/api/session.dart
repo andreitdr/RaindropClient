@@ -168,10 +168,20 @@ abstract class CryptoSession implements RustOpaqueInterface {
 
   Future<ProcessedMessage> process({required List<int> message});
 
+  /// `user_id`'s profile key, once a message from them has carried one.
+  Future<Uint8List?> profileKey({required String userId});
+
   Future<CachedMessage?> receiveMessage({
     required String messageId,
     required PlatformInt64 sentAtUnixMs,
     required List<int> message,
+  });
+
+  /// Keeps `key` as `user_id`'s profile key. Call it only with a key from a message MLS proved they
+  /// sent. Returns whether it is new, so their profile is worth fetching again.
+  Future<bool> rememberProfileKey({
+    required String userId,
+    required List<int> key,
   });
 
   Future<void> rememberSent({

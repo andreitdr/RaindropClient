@@ -36,6 +36,7 @@ class MessagePayload extends $pb.GeneratedMessage {
     $core.Iterable<AttachmentDescriptor>? files,
     $core.String? targetMessageId,
     $core.Iterable<Mention>? mentions,
+    $core.List<$core.int>? profileKey,
   }) {
     final result = MessagePayload._();
     if (type != null) result.type = type;
@@ -46,6 +47,7 @@ class MessagePayload extends $pb.GeneratedMessage {
     if (files != null) result.files.addAll(files);
     if (targetMessageId != null) result.targetMessageId = targetMessageId;
     if (mentions != null) result.mentions.addAll(mentions);
+    if (profileKey != null) result.profileKey = profileKey;
     return result;
   }
 
@@ -73,6 +75,8 @@ class MessagePayload extends $pb.GeneratedMessage {
     ..aOS(7, _omitFieldNames ? '' : 'targetMessageId')
     ..pPM<Mention>(8, _omitFieldNames ? '' : 'mentions',
         subBuilder: Mention.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        9, _omitFieldNames ? '' : 'profileKey', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -171,6 +175,91 @@ class MessagePayload extends $pb.GeneratedMessage {
   /// never learns who is mentioned.
   @$pb.TagNumber(8)
   $pb.PbList<Mention> get mentions => $_getList(7);
+
+  /// The sender's profile key, 32 bytes, on a message (never an update): what opens their profile
+  /// (MemberProfile on the server). Trusted only as the key of the member MLS proves sent it.
+  @$pb.TagNumber(9)
+  $core.List<$core.int> get profileKey => $_getN(8);
+  @$pb.TagNumber(9)
+  set profileKey($core.List<$core.int> value) => $_setBytes(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasProfileKey() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearProfileKey() => $_clearField(9);
+}
+
+/// What a member's profile holds, sealed under their profile key before the server stores it
+/// (members.proto's SetProfile). Usernames stay the only names: there is no display name here.
+class ProfileContent extends $pb.GeneratedMessage {
+  factory ProfileContent({
+    $core.List<$core.int>? pictureJpeg,
+    $core.String? about,
+  }) {
+    final result = ProfileContent._();
+    if (pictureJpeg != null) result.pictureJpeg = pictureJpeg;
+    if (about != null) result.about = about;
+    return result;
+  }
+
+  ProfileContent._();
+
+  factory ProfileContent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ProfileContent()..mergeFromBuffer(data, registry);
+  factory ProfileContent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ProfileContent()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ProfileContent',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ProfileContent.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'pictureJpeg', $pb.PbFieldType.OY)
+    ..aOS(2, _omitFieldNames ? '' : 'about')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ProfileContent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ProfileContent copyWith(void Function(ProfileContent) updates) =>
+      super.copyWith((message) => updates(message as ProfileContent))
+          as ProfileContent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ProfileContent() / ProfileContent.new instead')
+  static ProfileContent create() => ProfileContent._();
+  static $pb.GeneratedMessage $_createMessage() => ProfileContent._();
+  @$core.override
+  ProfileContent createEmptyInstance() => ProfileContent._();
+  @$core.pragma('dart2js:noInline')
+  static ProfileContent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ProfileContent>(
+          ProfileContent.$_createMessage);
+  static ProfileContent? _defaultInstance;
+
+  /// A square JPEG, 256 pixels on a side (clients may accept others). Absent: no picture.
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get pictureJpeg => $_getN(0);
+  @$pb.TagNumber(1)
+  set pictureJpeg($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPictureJpeg() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPictureJpeg() => $_clearField(1);
+
+  /// A short line about them, at most 190 characters. Empty: none.
+  @$pb.TagNumber(2)
+  $core.String get about => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set about($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAbout() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAbout() => $_clearField(2);
 }
 
 /// A member mentioned in a message's body, where the sender wrote "@" and their username. Clients show

@@ -33,7 +33,7 @@ is set up, and then messages stay plaintext as before.
   cached history, and a message id seen again is served from the cache.
 - **Sending:**
   1. The text goes into a `MessagePayload` (`core/crypto/message_payload.dart`: version byte `0x02`,
-     then protobuf `raindrop.v1.MessagePayload` with type, body, client message id, send time and files;
+     then protobuf `raindrop.v1.MessagePayload` with type, body, client message id, send time and files, and, on a server with member profiles, the sender's `profile_key` ([Members](members-presence.md#profiles));
      `type` an open string). Version 1 MessagePack payloads from older clients still decode; see
      [Wire format](wire-format.md#inside-an-end-to-end-encrypted-message).
   2. It is encrypted in the channel's group and sent with `SendEncryptedMessage`.

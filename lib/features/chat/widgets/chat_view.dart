@@ -589,7 +589,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
     final column = Column(
       children: [
-        _ChatTopBar(
+        ChatTopBar(
           channel: widget.channel,
           title: channelTitle(ref, widget.serverId, widget.channel),
           leading: widget.leading,
@@ -868,8 +868,11 @@ class _Timeline extends ConsumerWidget {
   }
 }
 
-class _ChatTopBar extends StatelessWidget {
-  const _ChatTopBar({
+/// The bar above a chat: the menu button on a phone, the channel's icon, name
+/// and topic, and the layout's buttons.
+class ChatTopBar extends StatelessWidget {
+  const ChatTopBar({
+    super.key,
     required this.channel,
     required this.title,
     this.leading,
@@ -885,6 +888,13 @@ class _ChatTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final titleText = Text(
+      title,
+      style: Theme.of(context).textTheme.titleMedium,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
     return SafeArea(
       bottom: false,
       left: false,
@@ -901,19 +911,17 @@ class _ChatTopBar extends StatelessWidget {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 6),
-            Flexible(
-              flex: 0,
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium,
-                overflow: TextOverflow.ellipsis,
+            // The name gives way before the buttons do: on a phone a long
+            // one ends in an ellipsis rather than pushing them off. Beside a
+            // topic it takes what it needs, up to two fifths of the room.
+            if (channel.topic case final topic?) ...[
+              Flexible(flex: 2, child: titleText),
+              Expanded(
+                flex: 3,
+                child: _Topic(name: channel.name, topic: topic),
               ),
-            ),
-            Expanded(
-              child: channel.topic == null
-                  ? const SizedBox.shrink()
-                  : _Topic(name: channel.name, topic: channel.topic!),
-            ),
+            ] else
+              Expanded(child: titleText),
             ...actions,
             const SizedBox(width: 8),
           ],

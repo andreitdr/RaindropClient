@@ -43,6 +43,7 @@ class MessagePayload {
     this.targetMessageId,
     this.mentions = const [],
     this.attestation,
+    this.profileKey,
   });
 
   /// The version byte this build writes in front of the protobuf message.
@@ -85,6 +86,11 @@ class MessagePayload {
   /// The members [body] mentions, in order. Inside the encryption, so the
   /// server never learns who is mentioned.
   final List<MessageMention> mentions;
+
+  /// The sender's profile key, 32 bytes, on a message (never an update): what
+  /// opens their profile on the server. Trusted only as the key of the member
+  /// the encryption proves sent it. Not attested.
+  final Uint8List? profileKey;
 
   /// Whether the attestation is the v2 one, which also signs [files].
   bool get attestsFiles => type == filesType && files.isNotEmpty;
@@ -159,6 +165,20 @@ class MessagePayload {
     targetMessageId: targetMessageId,
     mentions: mentions,
     attestation: signature,
+    profileKey: profileKey,
+  );
+
+  /// This payload carrying the sender's profile [key].
+  MessagePayload withProfileKey(Uint8List? key) => MessagePayload(
+    type: type,
+    body: body,
+    clientMessageId: clientMessageId,
+    sentAt: sentAt,
+    files: files,
+    targetMessageId: targetMessageId,
+    mentions: mentions,
+    attestation: attestation,
+    profileKey: key,
   );
 
   /// A text message, replying to [replyTo] if given.
@@ -236,6 +256,7 @@ class MessagePayload {
         for (final m in mentions)
           pb.Mention(userId: m.userId, start: m.start, length: m.length),
       ],
+      profileKey: profileKey,
     );
     return Uint8List.fromList([version, ...message.writeToBuffer()]);
   }
@@ -272,6 +293,9 @@ class MessagePayload {
       mentions: MessageMention.readAll(message.body, message.mentions),
       attestation: message.hasAttestation()
           ? Uint8List.fromList(message.attestation)
+          : null,
+      profileKey: message.hasProfileKey()
+          ? Uint8List.fromList(message.profileKey)
           : null,
     );
   }

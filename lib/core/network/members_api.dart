@@ -5,6 +5,8 @@
 /// and `Channel` already use.
 library;
 
+import 'dart:typed_data';
+
 import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart';
 
 import 'grpc/protocol.dart' as pb;
@@ -25,6 +27,7 @@ class MemberSummary {
     required this.userId,
     required this.username,
     required this.presence,
+    this.profileUpdatedAtUtc,
   });
 
   /// The UUID this member is known by on this server — the same id messages
@@ -40,11 +43,36 @@ class MemberSummary {
   /// which is a different question.
   final String presence;
 
+  /// When they last set their profile; null when they have none (or the
+  /// server keeps no profiles).
+  final DateTime? profileUpdatedAtUtc;
+
   factory MemberSummary.fromProto(pb.Member m) => MemberSummary(
     userId: m.userId,
     username: m.username,
     presence: Wire.presence(m.presence),
+    profileUpdatedAtUtc: Wire.optionalTime(
+      m.hasProfileUpdatedAt(),
+      m.profileUpdatedAt,
+    ),
   );
+}
+
+/// The capability a server advertises when it keeps members' profiles.
+const profilesCapability = 'members.profiles.v1';
+
+/// One member's profile as the server keeps it: sealed under their profile
+/// key, which only reaches others inside their encrypted messages.
+class SealedProfile {
+  const SealedProfile({
+    required this.userId,
+    required this.sealed,
+    required this.updatedAtUtc,
+  });
+
+  final String userId;
+  final Uint8List sealed;
+  final DateTime updatedAtUtc;
 }
 
 /// How a member was removed: for a while, or until somebody lifts it.
@@ -222,6 +250,52 @@ class MembersApi {
       token: token,
     );
     return [for (final i in response.invites) Invite.fromProto(i)];
+  }
+
+  /// The most profiles [profiles] asks for at once; the server refuses more.
+  static const profilesPerRequest = 12;
+
+  /// Stores the caller's sealed profile, or removes it when [sealed] is
+  /// empty. Returns when it was stored; null when it was removed.
+  Future<DateTime?> setProfile(String token, Uint8List sealed) async {
+    final response = await _channel.call(
+      (o) => _members.setProfile(
+        pb.SetProfileRequest(sealedProfile: sealed),
+        options: o,
+      ),
+      token: token,
+    );
+    return Wire.optionalTime(response.hasUpdatedAt(), response.updatedAt);
+  }
+
+  /// The sealed profiles of those of [userIds] who have one, asked for
+  /// [profilesPerRequest] at a time.
+  Future<List<SealedProfile>> profiles(
+    String token,
+    Iterable<String> userIds,
+  ) async {
+    final ids = userIds.toSet().toList();
+    final result = <SealedProfile>[];
+    for (var i = 0; i < ids.length; i += profilesPerRequest) {
+      final batch = ids.skip(i).take(profilesPerRequest);
+      final response = await _channel.call(
+        (o) => _members.getProfiles(
+          pb.GetProfilesRequest(userIds: batch),
+          options: o,
+        ),
+        token: token,
+      );
+      for (final p in response.profiles) {
+        result.add(
+          SealedProfile(
+            userId: p.userId,
+            sealed: Uint8List.fromList(p.sealedProfile),
+            updatedAtUtc: Wire.time(p.updatedAt),
+          ),
+        );
+      }
+    }
+    return result;
   }
 
   /// Withdraws an invite; false when it no longer worked anyway.

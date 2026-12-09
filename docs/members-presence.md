@@ -13,6 +13,7 @@ Feature folder: [`lib/features/members/`](../lib/features/members/). Server-side
   opens its event stream;
 - `member.renamed` updates the username, `member.left` removes the row (whatever its `reason`: `left`,
   `kicked` or `banned`; the roster has no use for it, and an absent one reads as `left`);
+- `member.profile` is handled by the [profiles](#profiles) controller, not this one;
 - `member.presence` sets their presence. It is a *state*, not a toggle — the server re-announces
   `online` when a second device opens its stream — so it is always applied as "set". On the wire it
   is the enum `raindrop.v1.Presence`; `Wire.presence` turns it into the name `PresenceStatus.parse`
@@ -79,8 +80,43 @@ text — which is what makes the two groups readable at a glance without needing
 Only `online` gets a dedicated color (`AppSurfaces.onlineIndicator`, see [Theming](theming.md));
 `offline` borrows `colorScheme.onSurfaceVariant` at reduced opacity.
 
-Tapping a member opens a sheet with their roles, which a caller holding `manage_roles` can change; see
+Tapping a member opens a sheet with their picture and about line at the top (see [Profiles](#profiles)) and their roles, which a caller holding `manage_roles` can change; see
 [Roles](roles.md#roles-from-the-member-list).
+
+## Profiles
+
+A member can set a picture and an "about" line on a server. Usernames stay the only names: there is no display
+name. The server cannot read a profile; see [Members](../../RaindropServer/docs/members.md#profiles) for its
+side. Needs the capability `members.profiles.v1` (`profilesCapability`, `profilesSupportedProvider`); without it
+nothing here shows.
+
+- **Content.** [`MemberProfile`](../lib/features/members/models/member_profile.dart): an optional square JPEG
+  and an `about` line of at most 190 characters (`ProfileContent` in `payload.proto`). `profilePictureFrom`
+  takes the middle square of a chosen image and makes it 256 px, as a JPEG of at most 60 KiB, with `compute`
+  because a large photo is slow. It keeps only the pixels: a photo's EXIF (where and when it was taken, the
+  camera) would otherwise survive the resize and be written back out. `tryDecode` gives null for bytes that are
+  not a profile.
+- **Sealing.** The profile is sealed on the device under a profile key derived from the person's root secret
+  and the server's pinned identity key (`ownProfileKeyProvider`, `IdentityCrypto.profileKey`, `sealProfile`,
+  `openProfile`; see [Crypto](crypto.md#member-profiles)). Every paired device has the same key, so nothing
+  is synced.
+- **Learning others' keys.** `ChatController` adds the key to every text and files message it sends
+  ([Messages & chat](messages-chat.md)). When a message is read, `ChannelGroups.decryptOrHeld` keeps its
+  sender's key, and announces it on `profileKeysLearned`, only for the member MLS proves sent it. Until a
+  member has read a message from someone, they see that person's initial.
+- **Fetching.** [`profilesProvider`](../lib/features/members/controllers/profiles.dart) (per server) holds the
+  profiles this device can open, in memory only. After each ready and resync it reads the roster
+  (`MemberSummary.profileUpdatedAtUtc`) and fetches those that changed and whose key it has
+  (`MembersApi.profiles`, 12 at a time). It fetches again on `member.profile` (an event without a time means
+  the profile was removed) and when a key is learned. They are fetched again on every launch.
+- **Showing.** [`MemberAvatar`](../lib/features/members/widgets/member_avatar.dart) shows the picture, or the
+  initial, in message rows, the member list, the sidebar's user panel and the member sheet.
+- **Editing.** Tapping your own avatar in the sidebar's user panel opens
+  [`showProfileEditor`](../lib/features/members/widgets/profile_editor.dart): choose, change or remove the
+  picture, write *About you*, and *Save* (`ProfilesController.setOwn`, `MembersApi.setProfile`). An empty profile
+  removes it.
+- **Known limits.** There is no key rotation: someone who once read a message from you can keep seeing your
+  profile changes, even after you block them. Profiles are per server; there is no "set on all servers".
 
 ## Messaging and blocking
 
