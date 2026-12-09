@@ -206,7 +206,7 @@ features/
   roles/      — editing roles: the server's permission catalogue, the roles list and editor, roles
                 from the member list (`docs/roles.md`)
   channels/   — the server's channel list + the sidebar that renders it (unread dot, muted bell, the
-                channel menu)
+                channel menu, categories and arranging)
   notifications/ — controllers: notification_state (per server: read markers and mutes, unread),
                 message_notifier (shows and takes down the OS notification, and holds
                 readingChannelProvider and pendingJumpProvider), notifications_binding (permission,
@@ -446,6 +446,15 @@ message (`mentionsYouProvider`, 2 s at most) to word its notification. Typing is
 and the `typing` event (`typing.v1`): `typing.dart`, at most every 4 s, shown 6 s, switched by
 `AppPrefs.sendTyping` (Settings > Chat).
 
+**Pinned messages** (`docs/messages-chat.md#pinned-messages`, capability `messages.pins.v1`): the server knows
+which message is pinned, never its text. `features/chat/controllers/pins.dart` has `pinsProvider` (the pins as
+the server gives them, re-read on `pins.updated`), `pinnedIdsProvider` and `pinsSupportedProvider`.
+`pins_panel.dart` decrypts them through the timeline's ordering (`ChatController.describe`): a dialog on wide
+windows, full screen under 680 px; unpin for moderators; a tap jumps through `pendingJumpProvider`. `message_row.dart`
+offers Pin / Unpin (toolbar and long-press sheet) with `manage_messages`, and a pin mark beside the time. The
+button is the layout id `messages.pins`; the default top bar is search, pins, members, and a layout customised
+before does not get it by itself.
+
 **Search** (`docs/messages-chat.md#searching`) runs on the device, because the server cannot read messages.
 The index is an FTS5 table in the crypto store, beside the message cache (same file and key); a trigger
 queues every message that enters the cache, and `MessageSearch.catchUp` reads the queue (`searchPending`,
@@ -467,6 +476,18 @@ confirm dialog says the server owner keeps a copy — the server archives delete
 role events). The "+" and the per-channel menu (hover "…"/right-click on desktop, long-press on touch) appear
 only when allowed; `channel_name_dialog.dart` pre-checks names with a copy of the server's policy and shows
 server errors such as `channel_name_taken` inline.
+
+**Order, categories and topics** (`docs/channels.md#order-categories-and-topics`, capability
+`channels.layout.v1`). `ChannelList` carries `CategorySummary`s beside the channels; `Channel` has `position`,
+`categoryId` and `topic`. `arrangeChannels` puts them in the server's order and `sectionsOf` (which replaced
+`groupByType`) makes the sidebar's `ChannelSection`s: channels in no category grouped by type, then each
+category. `ChannelsController` adds `setTopic`, `move` (optimistic, reverted on failure), `createCategory`,
+`renameCategory`, `deleteCategory` and `moveCategory`, with `channelCategoriesProvider`; `channel.updated`
+and `channel.layout` events feed it. It is all `rename_channels` server-wide (`canArrangeChannels`) plus the
+capability. In the sidebar: drag a channel onto another or onto a heading (desktop only, since a long press
+opens the menu on a phone), and the menus (Edit topic…, Move up/down, Move to category…, and rename, move,
+delete on a category). The topic shows beside the name in the chat's top bar. Older servers have no
+categories and order by name.
 
 History pages backwards through the server's opaque cursor — pass `nextCursor` back untouched, never
 parse it (`next_cursor` on the wire; absent at the beginning of the channel). The chat pane exposes that as a "Load earlier messages" row at the top of the list.

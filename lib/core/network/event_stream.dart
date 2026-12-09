@@ -34,6 +34,16 @@ abstract final class ServerEventTypes {
   static const channelCreated = 'channel.created';
   static const channelRenamed = 'channel.renamed';
   static const channelDeleted = 'channel.deleted';
+
+  /// A channel's topic changed (`channels.layout.v1`).
+  static const channelUpdated = 'channel.updated';
+
+  /// Channels or categories moved, or a category was added, renamed or
+  /// removed: the whole arrangement as this account sees it.
+  static const channelLayout = 'channel.layout';
+
+  /// A channel's pinned messages changed: all of them.
+  static const pinsUpdated = 'pins.updated';
   static const memberJoined = 'member.joined';
   static const memberRenamed = 'member.renamed';
   static const memberLeft = 'member.left';
@@ -86,6 +96,9 @@ class ServerEvent {
     pb.ServerEvent_Event.channelCreated => ServerEventTypes.channelCreated,
     pb.ServerEvent_Event.channelRenamed => ServerEventTypes.channelRenamed,
     pb.ServerEvent_Event.channelDeleted => ServerEventTypes.channelDeleted,
+    pb.ServerEvent_Event.channelUpdated => ServerEventTypes.channelUpdated,
+    pb.ServerEvent_Event.channelLayout => ServerEventTypes.channelLayout,
+    pb.ServerEvent_Event.pinsUpdated => ServerEventTypes.pinsUpdated,
     pb.ServerEvent_Event.memberJoined => ServerEventTypes.memberJoined,
     pb.ServerEvent_Event.memberRenamed => ServerEventTypes.memberRenamed,
     pb.ServerEvent_Event.memberLeft => ServerEventTypes.memberLeft,
@@ -143,6 +156,8 @@ class ServerEvent {
     pb.ServerEvent_Event.channelCreated => proto.channelCreated.channelId,
     pb.ServerEvent_Event.channelRenamed => proto.channelRenamed.channelId,
     pb.ServerEvent_Event.channelDeleted => proto.channelDeleted.channelId,
+    pb.ServerEvent_Event.channelUpdated => proto.channelUpdated.channelId,
+    pb.ServerEvent_Event.pinsUpdated => proto.pinsUpdated.channelId,
     pb.ServerEvent_Event.voiceState => proto.voiceState.channelId,
     pb.ServerEvent_Event.voiceLeft => proto.voiceLeft.channelId,
     pb.ServerEvent_Event.handshake => proto.handshake.channelId,

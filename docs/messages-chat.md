@@ -197,6 +197,26 @@ The view is split across [`chat_view.dart`](../lib/features/chat/widgets/chat_vi
 `message_row.dart`, `message_body.dart`, `chat_composer.dart`, `message_reactions.dart`,
 `typing_line.dart` and `emoji_picker.dart`.
 
+## Pinned messages
+
+A moderator pins a message so that everyone can find it again. Capability `messages.pins.v1`
+(`pinsCapability`); see the server's [Pinned messages](../../RaindropServer/docs/messages.md#pinned-messages).
+The server knows which message is pinned, never what it says, so the client decrypts the pins itself.
+
+- **State.** [`pins.dart`](../lib/features/chat/controllers/pins.dart): `pinsProvider` (per server and
+  channel) holds the pins as the server gives them, still encrypted, most recently pinned first, and re-reads
+  on `pins.updated` and after a reconnect. `pinnedIdsProvider` is just the ids, for the timeline.
+  `pinsSupportedProvider` says whether the server has the capability.
+- **Pinning.** With `manage_messages` in the channel, a message's hover toolbar (desktop) and long-press
+  sheet (touch) offer **Pin** or **Unpin**. A pinned message shows a pin mark beside its time. A channel holds
+  50; the server answers `too_many_pins` past that.
+- **The panel.** `PinsPanel` ([`pins_panel.dart`](../lib/features/chat/widgets/pins_panel.dart)) is a dialog
+  on wide windows and a full screen under 680 px. It decrypts the pins through the timeline's own ordering
+  (`ChatController.describe`), so a pin reads as the message does. Moderators can unpin from it. Tapping a pin
+  closes the panel and jumps to the message through `pendingJumpProvider`.
+- **The button** is the layout id `messages.pins`, shown only when the server has the capability. See
+  [Layout](layout.md).
+
 ## Searching
 
 The server cannot search encrypted messages, so search runs on the device, over the messages this device

@@ -16,8 +16,8 @@ the **app**; the other two projects keep their own, and a gap here is often a ga
 | Platforms | macOS, Windows, Linux, iOS and Android, with per-platform adaptive chrome (web is not a target) | [Native feel per platform](native-feel-per-platform.md) |
 | Servers | Several independent servers in one install, each with its own GUID, pinned certificate and session; add, switch, forget; cold-start session resolution and reauth | [Servers & sessions](servers-and-sessions.md) |
 | Connecting | `ConnectServerFlow`: register, log in, rejoin a preserved account, trust-on-first-use fingerprint pinning, pinned-key changes surfaced | [Connecting to a server](connecting-to-a-server.md) |
-| Channels | The channel list and sidebar, create/rename/delete, each gated on `yourPermissions` | [Channels](channels.md) |
-| Messages | `ChatController`: history paging, optimistic send, deleting your own (or others' with the permission), tombstones, reporting an encrypted message, editing your own, replying, reacting, mentions, typing indicators | [Messages & chat](messages-chat.md) |
+| Channels | The channel list and sidebar, create/rename/delete, each gated on `yourPermissions`; channel order, categories and topics (drag on desktop, a menu everywhere) with `rename_channels` | [Channels](channels.md), [order and categories](channels.md#order-categories-and-topics) |
+| Messages | `ChatController`: history paging, optimistic send, deleting your own (or others' with the permission), tombstones, reporting an encrypted message, editing your own, replying, reacting, mentions, typing indicators, pinned messages | [Messages & chat](messages-chat.md) |
 | Encryption | Device setup, first-device identity, linking by code or QR, recovery key, revocation, session binding; every channel's MLS group driven through the server's delivery service, so messages are **encrypted end to end** today | [Crypto](crypto.md), [Messages & chat](messages-chat.md#end-to-end-encryption) |
 | Attachments | Picking, dropping, streamed encrypted upload with progress and resume, inline image/video/audio previews, thumbnails, saving, cache on disk | [Attachments](attachments.md) |
 | Voice | Joining a call, mute, deafen, per-member volume and local mute, mute for everyone, the LiveKit engine over the server's relay with the same pinning, **media end-to-end encrypted** from the channel's MLS group | [Voice](voice.md) |
@@ -108,7 +108,7 @@ See [Background and live calls](background-and-live-calls.md).
   reports (`manage_messages`) is console-only today. [Messages & chat](messages-chat.md)
 
 ### Chat features
-- **Threads and pinned messages.** Neither exists on the server either; they are joint work.
+- **Threads.** They do not exist on the server either; they are joint work.
   [Server roadmap](../../RaindropServer/docs/roadmap.md#chat)
 - **Search, what is left.** [Search](messages-chat.md#searching) is built, on the device: it finds the
   messages this device has decrypted. It does not find a message deleted while this device was away until

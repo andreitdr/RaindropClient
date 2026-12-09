@@ -11,6 +11,7 @@ import '../../../core/widgets/adaptive.dart';
 import '../../notifications/controllers/message_notifier.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../controllers/chat_controller.dart';
+import '../controllers/pins.dart';
 import '../models/message.dart';
 import '../models/message_updates.dart';
 import 'attachments/attachment_previews.dart';
@@ -28,6 +29,7 @@ class MessageRow extends ConsumerStatefulWidget {
     required this.currentUserId,
     required this.canDelete,
     this.canReact = false,
+    this.canPin = false,
     this.onReply,
     this.onEdit,
     this.repliedTo,
@@ -46,6 +48,9 @@ class MessageRow extends ConsumerStatefulWidget {
   /// Whether this account may react to it.
   final bool canReact;
 
+  /// Whether this account may pin and unpin it.
+  final bool canPin;
+
   /// Starts a reply to it, or an edit of it; null where this account may not.
   final VoidCallback? onReply;
   final VoidCallback? onEdit;
@@ -60,7 +65,7 @@ class MessageRow extends ConsumerStatefulWidget {
   ConsumerState<MessageRow> createState() => _MessageRowState();
 }
 
-enum _MessageAction { react, reply, edit, copy, delete, report }
+enum _MessageAction { react, reply, edit, copy, pin, unpin, delete, report }
 
 class _MessageRowState extends ConsumerState<MessageRow> {
   bool _hovered = false;
@@ -77,7 +82,22 @@ class _MessageRowState extends ConsumerState<MessageRow> {
   bool get _canReport =>
       _message.reportable && _message.authorId != widget.currentUserId;
 
+  /// For build only: it watches.
+  bool get _pinned => ref.watch(
+    pinnedIdsProvider(widget.scope).select((ids) => ids.contains(_message.id)),
+  );
+
+  Future<void> _setPinned(bool pinned) async {
+    final pins = ref.read(pinsProvider(widget.scope).notifier);
+    try {
+      pinned ? await pins.pin(_message.id) : await pins.unpin(_message.id);
+    } on ApiException catch (e) {
+      if (mounted) _showError(e.message);
+    }
+  }
+
   bool get _hasActions =>
+      widget.canPin ||
       widget.canDelete ||
       widget.canReact ||
       widget.onReply != null ||
@@ -97,6 +117,9 @@ class _MessageRowState extends ConsumerState<MessageRow> {
           .showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _openSheet() async {
+    final pinned = ref
+        .read(pinnedIdsProvider(widget.scope))
+        .contains(_message.id);
     final picked = await showModalBottomSheet<Object>(
       context: context,
       showDragHandle: true,
@@ -139,6 +162,18 @@ class _MessageRowState extends ConsumerState<MessageRow> {
                 tile(Icons.edit_outlined, 'Edit message', _MessageAction.edit),
               if (_message.text != null)
                 tile(Icons.copy_outlined, 'Copy text', _MessageAction.copy),
+              if (widget.canPin)
+                pinned
+                    ? tile(
+                        Icons.push_pin,
+                        'Unpin message',
+                        _MessageAction.unpin,
+                      )
+                    : tile(
+                        Icons.push_pin_outlined,
+                        'Pin message',
+                        _MessageAction.pin,
+                      ),
               if (_canReport)
                 tile(
                   Icons.flag_outlined,
@@ -171,6 +206,10 @@ class _MessageRowState extends ConsumerState<MessageRow> {
         widget.onEdit?.call();
       case _MessageAction.copy:
         await Clipboard.setData(ClipboardData(text: _message.text ?? ''));
+      case _MessageAction.pin:
+        await _setPinned(true);
+      case _MessageAction.unpin:
+        await _setPinned(false);
       case _MessageAction.delete:
         await _delete();
       case _MessageAction.report:
@@ -366,6 +405,17 @@ class _MessageRowState extends ConsumerState<MessageRow> {
                         DateFormat.Hm().format(message.sentAt.toLocal()),
                         style: small,
                       ),
+                      if (_pinned && !message.deleted) ...[
+                        const SizedBox(width: 6),
+                        Tooltip(
+                          message: 'Pinned',
+                          child: Icon(
+                            Icons.push_pin,
+                            size: 13,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                       if (message.edited) ...[
                         const SizedBox(width: 6),
                         InkWell(
@@ -489,6 +539,18 @@ class _MessageRowState extends ConsumerState<MessageRow> {
             button(Icons.reply, 'Reply', onReply),
           if (widget.onEdit case final onEdit?)
             button(Icons.edit_outlined, 'Edit message', onEdit),
+          if (widget.canPin)
+            _pinned
+                ? button(
+                    Icons.push_pin,
+                    'Unpin message',
+                    () => unawaited(_setPinned(false)),
+                  )
+                : button(
+                    Icons.push_pin_outlined,
+                    'Pin message',
+                    () => unawaited(_setPinned(true)),
+                  ),
           if (_canReport)
             button(
               Icons.flag_outlined,

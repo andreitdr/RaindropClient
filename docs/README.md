@@ -35,7 +35,7 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
 | [Background and live calls](background-and-live-calls.md) | Showing the ongoing call outside the app and running with the window closed: what exists (the call description, its controls, the residency seam, the Background settings), the notch and menu bar on a Mac, the notification-area icon on Windows, the tray on Linux, the Live Activity on an iPhone or iPad, the call notification on Android, and what is left (macOS 27.3) |
 | [Connecting to a server](connecting-to-a-server.md) | `ConnectServerFlow`, registration/login/rejoin, fingerprint pinning |
 | [Servers & sessions](servers-and-sessions.md) | The local server list, `ServerSession`, cold-start session resolution, reauth |
-| [Channels](channels.md) | The channel list, creating/renaming/deleting channels, the sidebar |
+| [Channels](channels.md) | The channel list, creating/renaming/deleting channels, order, categories and topics, the sidebar |
 | [Live updates](live-updates.md) | The event stream: `EventStream`, `serverEventsProvider`, `LiveSync`, reconnects and fallback polling, hidden streams for servers not on screen |
 | [Notifications](notifications.md) | Unread dots, mute and "Mark as read", desktop notifications, encrypted phone pushes through the push gateway each server names, `NotificationHost`, and building with pushes |
 | [Messages & chat](messages-chat.md) | `ChatController`, pushed messages, optimistic send, editing, replying and reacting, deleting a message, tombstones, history paging, marking read, jumping to a message, searching on the device |

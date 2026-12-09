@@ -376,6 +376,9 @@ enum ServerEvent_Event {
   messageUpdated,
   messageUpdateRemoved,
   typing,
+  channelUpdated,
+  channelLayout,
+  pinsUpdated,
   plugin,
   notSet
 }
@@ -414,6 +417,9 @@ class ServerEvent extends $pb.GeneratedMessage {
     $1.MessageUpdate? messageUpdated,
     MessageUpdateRemovedEvent? messageUpdateRemoved,
     TypingEvent? typing,
+    $2.Channel? channelUpdated,
+    $2.ChannelLayout? channelLayout,
+    PinsEvent? pinsUpdated,
     PluginEvent? plugin,
   }) {
     final result = ServerEvent._();
@@ -450,6 +456,9 @@ class ServerEvent extends $pb.GeneratedMessage {
     if (messageUpdateRemoved != null)
       result.messageUpdateRemoved = messageUpdateRemoved;
     if (typing != null) result.typing = typing;
+    if (channelUpdated != null) result.channelUpdated = channelUpdated;
+    if (channelLayout != null) result.channelLayout = channelLayout;
+    if (pinsUpdated != null) result.pinsUpdated = pinsUpdated;
     if (plugin != null) result.plugin = plugin;
     return result;
   }
@@ -496,6 +505,9 @@ class ServerEvent extends $pb.GeneratedMessage {
     29: ServerEvent_Event.messageUpdated,
     30: ServerEvent_Event.messageUpdateRemoved,
     31: ServerEvent_Event.typing,
+    32: ServerEvent_Event.channelUpdated,
+    33: ServerEvent_Event.channelLayout,
+    34: ServerEvent_Event.pinsUpdated,
     100: ServerEvent_Event.plugin,
     0: ServerEvent_Event.notSet
   };
@@ -535,6 +547,9 @@ class ServerEvent extends $pb.GeneratedMessage {
       29,
       30,
       31,
+      32,
+      33,
+      34,
       100
     ])
     ..aOM<ReadyEvent>(1, _omitFieldNames ? '' : 'ready',
@@ -600,6 +615,12 @@ class ServerEvent extends $pb.GeneratedMessage {
         subBuilder: MessageUpdateRemovedEvent.$_createMessage)
     ..aOM<TypingEvent>(31, _omitFieldNames ? '' : 'typing',
         subBuilder: TypingEvent.$_createMessage)
+    ..aOM<$2.Channel>(32, _omitFieldNames ? '' : 'channelUpdated',
+        subBuilder: $2.Channel.$_createMessage)
+    ..aOM<$2.ChannelLayout>(33, _omitFieldNames ? '' : 'channelLayout',
+        subBuilder: $2.ChannelLayout.$_createMessage)
+    ..aOM<PinsEvent>(34, _omitFieldNames ? '' : 'pinsUpdated',
+        subBuilder: PinsEvent.$_createMessage)
     ..aOM<PluginEvent>(100, _omitFieldNames ? '' : 'plugin',
         subBuilder: PluginEvent.$_createMessage)
     ..hasRequiredFields = false;
@@ -657,6 +678,9 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
+  @$pb.TagNumber(34)
   @$pb.TagNumber(100)
   ServerEvent_Event whichEvent() => _ServerEvent_EventByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
@@ -690,6 +714,9 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
+  @$pb.TagNumber(34)
   @$pb.TagNumber(100)
   void clearEvent() => $_clearField($_whichOneof(0));
 
@@ -1054,17 +1081,54 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(31)
   TypingEvent ensureTyping() => $_ensure(30);
 
+  /// A channel's topic changed, with the recipient's own permissions.
+  @$pb.TagNumber(32)
+  $2.Channel get channelUpdated => $_getN(31);
+  @$pb.TagNumber(32)
+  set channelUpdated($2.Channel value) => $_setField(32, value);
+  @$pb.TagNumber(32)
+  $core.bool hasChannelUpdated() => $_has(31);
+  @$pb.TagNumber(32)
+  void clearChannelUpdated() => $_clearField(32);
+  @$pb.TagNumber(32)
+  $2.Channel ensureChannelUpdated() => $_ensure(31);
+
+  /// Channels or categories were moved, added, renamed or removed: the whole arrangement, as the recipient
+  /// sees it.
+  @$pb.TagNumber(33)
+  $2.ChannelLayout get channelLayout => $_getN(32);
+  @$pb.TagNumber(33)
+  set channelLayout($2.ChannelLayout value) => $_setField(33, value);
+  @$pb.TagNumber(33)
+  $core.bool hasChannelLayout() => $_has(32);
+  @$pb.TagNumber(33)
+  void clearChannelLayout() => $_clearField(33);
+  @$pb.TagNumber(33)
+  $2.ChannelLayout ensureChannelLayout() => $_ensure(32);
+
+  /// A channel's pins changed: all of them, most recently pinned first.
+  @$pb.TagNumber(34)
+  PinsEvent get pinsUpdated => $_getN(33);
+  @$pb.TagNumber(34)
+  set pinsUpdated(PinsEvent value) => $_setField(34, value);
+  @$pb.TagNumber(34)
+  $core.bool hasPinsUpdated() => $_has(33);
+  @$pb.TagNumber(34)
+  void clearPinsUpdated() => $_clearField(34);
+  @$pb.TagNumber(34)
+  PinsEvent ensurePinsUpdated() => $_ensure(33);
+
   /// An event a server plugin publishes. Built-in events never use it.
   @$pb.TagNumber(100)
-  PluginEvent get plugin => $_getN(31);
+  PluginEvent get plugin => $_getN(34);
   @$pb.TagNumber(100)
   set plugin(PluginEvent value) => $_setField(100, value);
   @$pb.TagNumber(100)
-  $core.bool hasPlugin() => $_has(31);
+  $core.bool hasPlugin() => $_has(34);
   @$pb.TagNumber(100)
   void clearPlugin() => $_clearField(100);
   @$pb.TagNumber(100)
-  PluginEvent ensurePlugin() => $_ensure(31);
+  PluginEvent ensurePlugin() => $_ensure(34);
 }
 
 /// The stream is open. Sent first, and again after a Resubscribe; a client re-reads after it.
@@ -1306,6 +1370,68 @@ class TypingEvent extends $pb.GeneratedMessage {
   $core.bool hasUserId() => $_has(1);
   @$pb.TagNumber(2)
   void clearUserId() => $_clearField(2);
+}
+
+class PinsEvent extends $pb.GeneratedMessage {
+  factory PinsEvent({
+    $core.String? channelId,
+    $core.Iterable<$1.MessagePin>? pins,
+  }) {
+    final result = PinsEvent._();
+    if (channelId != null) result.channelId = channelId;
+    if (pins != null) result.pins.addAll(pins);
+    return result;
+  }
+
+  PinsEvent._();
+
+  factory PinsEvent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinsEvent()..mergeFromBuffer(data, registry);
+  factory PinsEvent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinsEvent()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PinsEvent',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: PinsEvent.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..pPM<$1.MessagePin>(2, _omitFieldNames ? '' : 'pins',
+        subBuilder: $1.MessagePin.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinsEvent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinsEvent copyWith(void Function(PinsEvent) updates) =>
+      super.copyWith((message) => updates(message as PinsEvent)) as PinsEvent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PinsEvent() / PinsEvent.new instead')
+  static PinsEvent create() => PinsEvent._();
+  static $pb.GeneratedMessage $_createMessage() => PinsEvent._();
+  @$core.override
+  PinsEvent createEmptyInstance() => PinsEvent._();
+  @$core.pragma('dart2js:noInline')
+  static PinsEvent getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PinsEvent>(PinsEvent.$_createMessage);
+  static PinsEvent? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get channelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set channelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannelId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<$1.MessagePin> get pins => $_getList(1);
 }
 
 /// A channel and everything in it were deleted.

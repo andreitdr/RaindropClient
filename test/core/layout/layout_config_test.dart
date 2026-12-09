@@ -37,6 +37,7 @@ void main() {
       ]);
       expect(layout.slot(MainSlots.topBar), [
         MainButtons.search,
+        MainButtons.pins,
         MainButtons.members,
       ]);
     });
@@ -227,6 +228,7 @@ void main() {
       expect(layout.slot(MainSlots.topBar), [
         MainButtons.addServer,
         MainButtons.search,
+        MainButtons.pins,
         MainButtons.members,
       ]);
     });
@@ -256,6 +258,7 @@ void main() {
       expect(copied.slot(MainSlots.topBar), [
         MainButtons.search,
         MainButtons.settings,
+        MainButtons.pins,
         MainButtons.members,
       ]);
       expect(copied.buttonCount(MainButtons.settings), 2);
@@ -268,6 +271,7 @@ void main() {
       expect(again.slot(MainSlots.topBar), [
         MainButtons.settings,
         MainButtons.search,
+        MainButtons.pins,
         MainButtons.members,
       ]);
     });

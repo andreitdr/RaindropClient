@@ -116,7 +116,7 @@ void main() {
       warnIfMissed: false,
     );
     expect(taps, 0);
-    expect(find.byType(LayoutButtonChip), findsNWidgets(4));
+    expect(find.byType(LayoutButtonChip), findsNWidgets(5));
 
     // "Add a server", the rail's first chip, onto the top bar's Members
     // chip: it lands before it.
@@ -135,6 +135,7 @@ void main() {
     expect(config().slot(MainSlots.railFooter), [MainButtons.settings]);
     expect(config().slot(MainSlots.topBar), [
       MainButtons.search,
+      MainButtons.pins,
       MainButtons.addServer,
       MainButtons.members,
     ]);

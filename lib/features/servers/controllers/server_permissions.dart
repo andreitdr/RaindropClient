@@ -26,6 +26,12 @@ final serverPermissionsProvider =
 bool canCreateChannels(MyRoles? roles) =>
     roles?.can(ChannelPermissionNames.createChannels) ?? false;
 
+/// Whether [roles] lets the account arrange the server's channels: their
+/// order, categories and topics are `rename_channels`, server-wide. The server
+/// must also offer `channels.layout.v1`, which the caller checks.
+bool canArrangeChannels(MyRoles? roles) =>
+    roles?.can(ChannelPermissionNames.renameChannels) ?? false;
+
 class ServerPermissionsController
     extends FamilyAsyncNotifier<MyRoles?, String> {
   ServerSession? _session;

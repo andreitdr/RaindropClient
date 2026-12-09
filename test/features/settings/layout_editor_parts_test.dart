@@ -138,6 +138,7 @@ void main() {
     );
     expect(config.slot(MainSlots.topBar), [
       MainButtons.search,
+      MainButtons.pins,
       MainButtons.addServer,
       MainButtons.members,
     ]);
@@ -208,6 +209,7 @@ void main() {
     await dragTo(tester, palette('Show members'), tester.getCenter(members));
     expect(config.slot(MainSlots.topBar), [
       MainButtons.search,
+      MainButtons.pins,
       MainButtons.members,
     ]);
     expect(config.slots.values.expand((s) => s), isNot(contains('members')));

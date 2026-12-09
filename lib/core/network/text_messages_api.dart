@@ -16,6 +16,9 @@ const messageUpdatesCapability = 'messages.updates.v1';
 /// Members can say they are writing on this server.
 const typingCapability = 'typing.v1';
 
+/// Messages can be pinned to their channel on this server.
+const pinsCapability = 'messages.pins.v1';
+
 /// An encrypted file a message carries, as far as the server can describe it.
 /// Its name, type and key are inside the message's ciphertext.
 class MessageAttachmentRef {
@@ -126,6 +129,37 @@ class ChannelMessage {
     ],
     updates: [for (final u in m.updates) MessageUpdate.fromProto(u)],
   );
+}
+
+/// A message pinned to its channel. The server knows which message, never
+/// what it says.
+class MessagePin {
+  const MessagePin({
+    required this.messageId,
+    required this.channelId,
+    required this.pinnedBy,
+    required this.pinnedAt,
+  });
+
+  final String messageId;
+  final String channelId;
+  final String pinnedBy;
+  final DateTime pinnedAt;
+
+  factory MessagePin.fromProto(pb.MessagePin m) => MessagePin(
+    messageId: m.messageId,
+    channelId: m.channelId,
+    pinnedBy: m.pinnedBy,
+    pinnedAt: Wire.time(m.pinnedAt),
+  );
+}
+
+/// A pin and its message, as history gives it.
+class PinnedMessage {
+  const PinnedMessage({required this.pin, required this.message});
+
+  final MessagePin pin;
+  final ChannelMessage message;
 }
 
 /// An update to a message as the server stored it: an edit or a reaction,
@@ -346,6 +380,45 @@ class TextMessagesApi {
       token: token,
     ),
   );
+
+  /// Pins a message to its channel. Needs `manage_messages`;
+  /// `too_many_pins` past 50 in a channel.
+  Future<MessagePin> pin(String token, {required String messageId}) async =>
+      MessagePin.fromProto(
+        (await _channel.call(
+          (o) => _text.pinMessage(
+            pb.PinMessageRequest(messageId: messageId),
+            options: o,
+          ),
+          token: token,
+        )).pin,
+      );
+
+  /// Unpins a message. One that is not pinned is not an error.
+  Future<void> unpin(String token, {required String messageId}) =>
+      _channel.call(
+        (o) => _text.unpinMessage(
+          pb.UnpinMessageRequest(messageId: messageId),
+          options: o,
+        ),
+        token: token,
+      );
+
+  /// A channel's pinned messages, most recently pinned first.
+  Future<List<PinnedMessage>> pins(
+    String token, {
+    required String channelId,
+  }) async => [
+    for (final p in (await _channel.call(
+      (o) =>
+          _text.listPins(pb.ListPinsRequest(channelId: channelId), options: o),
+      token: token,
+    )).pins)
+      PinnedMessage(
+        pin: MessagePin.fromProto(p.pin),
+        message: ChannelMessage.fromProto(p.message),
+      ),
+  ];
 
   /// Tells everybody else in the channel that this account is writing there.
   Future<void> notifyTyping(String token, {required String channelId}) =>

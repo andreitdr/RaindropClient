@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/network/channels_api.dart';
 
 /// The channel types this client knows how to render. [unknown] is what a
@@ -20,6 +22,9 @@ class Channel {
     this.canConnect = false,
     this.canSpeak = false,
     this.canAttachFiles = false,
+    this.position = 0,
+    this.categoryId,
+    this.topic,
   });
 
   final String id;
@@ -52,6 +57,33 @@ class Channel {
   /// hides its attach button when we may not.
   final bool canAttachFiles;
 
+  /// Its place among the channels of its category, lowest first; ties go by
+  /// name.
+  final int position;
+
+  /// The category it is in; null for none.
+  final String? categoryId;
+
+  /// What it is about; null for nothing said.
+  final String? topic;
+
+  Channel placed({required String? categoryId, required int position}) =>
+      Channel(
+        id: id,
+        name: name,
+        type: type,
+        canSendMessages: canSendMessages,
+        canRename: canRename,
+        canDelete: canDelete,
+        canManageMessages: canManageMessages,
+        canConnect: canConnect,
+        canSpeak: canSpeak,
+        canAttachFiles: canAttachFiles,
+        position: position,
+        categoryId: categoryId,
+        topic: topic,
+      );
+
   factory Channel.fromSummary(ChannelSummary summary) => Channel(
     id: summary.channelId,
     name: summary.name,
@@ -67,47 +99,177 @@ class Channel {
     canConnect: summary.can(ChannelPermissionNames.connect),
     canSpeak: summary.can(ChannelPermissionNames.speak),
     canAttachFiles: summary.can(ChannelPermissionNames.attachFiles),
+    position: summary.position,
+    categoryId: summary.categoryId,
+    topic: summary.topic,
   );
 }
 
-class ChannelCategory {
-  const ChannelCategory({
-    required this.type,
+/// One heading in the sidebar and the channels under it: either the channels
+/// of one [type] in no category, or a [category]'s channels of any type.
+class ChannelSection {
+  const ChannelSection({
     required this.title,
     required this.channels,
+    this.type,
+    this.category,
   });
 
-  final ChannelType type;
   final String title;
   final List<Channel> channels;
+
+  /// For the channels in no category: which kind these are.
+  final ChannelType? type;
+
+  /// For a category's channels: which category.
+  final CategorySummary? category;
 }
 
-/// Groups a server's channel list by type for the sidebar. The server
-/// already orders channels by name and has no concept of categories, so the
-/// grouping is entirely a client-side presentation choice; empty groups are
-/// dropped so a server with no voice channels shows no voice heading —
-/// except the text and voice groups when [alwaysShowText] and
-/// [alwaysShowVoice] are set, which is where a member who may create
-/// channels finds the button to create one of that kind.
-List<ChannelCategory> groupByType(
+const _typeTitles = {
+  ChannelType.text: 'Text Channels',
+  ChannelType.voice: 'Voice Channels',
+  ChannelType.unknown: 'Other',
+};
+
+/// [channels] in the server's arrangement: those in no category (or in one
+/// that is gone) first, then each category's in [categories]' order; within
+/// each, by position, then name.
+List<Channel> arrangeChannels(
+  Iterable<Channel> channels,
+  List<CategorySummary> categories,
+) {
+  final order = {for (final (i, c) in categories.indexed) c.categoryId: i};
+  int section(Channel c) => order[c.categoryId] ?? -1;
+  return [...channels]..sort((a, b) {
+    final bySection = section(a).compareTo(section(b));
+    if (bySection != 0) return bySection;
+    final byPosition = a.position.compareTo(b.position);
+    if (byPosition != 0) return byPosition;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
+}
+
+/// The sidebar's headings. The channels in no category come first, grouped
+/// by type — a type with none is dropped, except the text and voice headings
+/// when [alwaysShowText] and [alwaysShowVoice] are set, which is where a
+/// member who may create channels finds the button for that kind. Then every
+/// category, empty or not, with its channels of any type. [channels] must
+/// already be in the server's order ([arrangeChannels]).
+List<ChannelSection> sectionsOf(
   List<Channel> channels, {
+  List<CategorySummary> categories = const [],
   bool alwaysShowText = false,
   bool alwaysShowVoice = false,
 }) {
-  const titles = {
-    ChannelType.text: 'Text Channels',
-    ChannelType.voice: 'Voice Channels',
-    ChannelType.unknown: 'Other',
-  };
+  final known = {for (final c in categories) c.categoryId};
+  final loose = [
+    for (final c in channels)
+      if (!known.contains(c.categoryId)) c,
+  ];
   return [
     for (final type in ChannelType.values)
-      if (channels.any((c) => c.type == type) ||
+      if (loose.any((c) => c.type == type) ||
           (alwaysShowText && type == ChannelType.text) ||
           (alwaysShowVoice && type == ChannelType.voice))
-        ChannelCategory(
+        ChannelSection(
           type: type,
-          title: titles[type]!,
-          channels: channels.where((c) => c.type == type).toList(),
+          title: _typeTitles[type]!,
+          channels: [
+            for (final c in loose)
+              if (c.type == type) c,
+          ],
         ),
+    for (final category in categories)
+      ChannelSection(
+        category: category,
+        title: category.name,
+        channels: [
+          for (final c in channels)
+            if (c.categoryId == category.categoryId) c,
+        ],
+      ),
   ];
+}
+
+/// Moves [channelId] into [categoryId] (null: none), just before [beforeId],
+/// or at the end of its kind there when [beforeId] is null or not in that
+/// place. Returns the new places of every channel in the destination, numbered
+/// from 0 in the order they are shown, which is what to send to the server;
+/// empty when nothing would change.
+///
+/// Channels in no category are shown grouped by type, so one only moves among
+/// those of its own type there.
+List<ChannelPlacement> moveChannel(
+  List<Channel> channels,
+  List<CategorySummary> categories, {
+  required String channelId,
+  required String? categoryId,
+  String? beforeId,
+}) {
+  final arranged = arrangeChannels(channels, categories);
+  final moving = arranged.where((c) => c.id == channelId).firstOrNull;
+  if (moving == null) return const [];
+  final known = {for (final c in categories) c.categoryId};
+  final target = known.contains(categoryId) ? categoryId : null;
+  bool inTarget(Channel c) =>
+      (known.contains(c.categoryId) ? c.categoryId : null) == target;
+
+  // In the order shown: by type first when in no category.
+  final place = [
+    for (final c in arranged)
+      if (c.id != channelId && inTarget(c)) c,
+  ];
+  if (target == null) {
+    place.sort(
+      (a, b) => a.type.index.compareTo(b.type.index),
+    ); // stable: keeps the server's order within each type
+  }
+
+  var at = place.indexWhere(
+    (c) => c.id == beforeId && (target != null || c.type == moving.type),
+  );
+  if (at < 0) {
+    at = target == null
+        ? place.lastIndexWhere((c) => c.type.index <= moving.type.index) + 1
+        : place.length;
+  }
+  place.insert(at, moving);
+
+  final before = [
+    for (final c in arranged)
+      if (inTarget(c)) c.id,
+  ];
+  final after = [for (final c in place) c.id];
+  final wasHere = inTarget(moving);
+  if (wasHere && _sameOrder(before, after, target == null, arranged)) {
+    return const [];
+  }
+  return [
+    for (final (i, c) in place.indexed)
+      ChannelPlacement(channelId: c.id, categoryId: target, position: i),
+  ];
+}
+
+bool _sameOrder(
+  List<String> before,
+  List<String> after,
+  bool byType,
+  List<Channel> arranged,
+) {
+  if (!byType) return listEquals(before, after);
+  // In no category the server's order across types does not show; compare
+  // within each type.
+  final types = {for (final c in arranged) c.id: c.type};
+  for (final type in ChannelType.values) {
+    final a = [
+      for (final id in before)
+        if (types[id] == type) id,
+    ];
+    final b = [
+      for (final id in after)
+        if (types[id] == type) id,
+    ];
+    if (!listEquals(a, b)) return false;
+  }
+  return true;
 }

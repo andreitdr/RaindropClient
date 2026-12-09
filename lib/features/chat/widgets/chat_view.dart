@@ -25,6 +25,7 @@ import '../../servers/controllers/session_controller.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../controllers/attachment_transfers.dart';
 import '../controllers/chat_controller.dart';
+import '../controllers/pins.dart';
 import '../controllers/typing.dart';
 import '../models/mentions.dart';
 import '../models/message.dart';
@@ -830,6 +831,11 @@ class _Timeline extends ConsumerWidget {
           currentUserId: currentUserId,
           repliedTo: byId[message.replyTo],
           canReact: canUpdate && canUpdateMessage(message),
+          canPin:
+              canManageMessages &&
+              ref.watch(pinsSupportedProvider(scope.serverId)) &&
+              !message.deleted &&
+              message.status == MessageStatus.sent,
           onReply: onReply != null && canUpdateMessage(message)
               ? () => onReply!(message)
               : null,
@@ -883,10 +889,72 @@ class _ChatTopBar extends StatelessWidget {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 6),
-            Text(channel.name, style: Theme.of(context).textTheme.titleMedium),
-            const Spacer(),
+            Flexible(
+              flex: 0,
+              child: Text(
+                channel.name,
+                style: Theme.of(context).textTheme.titleMedium,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Expanded(
+              child: channel.topic == null
+                  ? const SizedBox.shrink()
+                  : _Topic(name: channel.name, topic: channel.topic!),
+            ),
             ...actions,
             const SizedBox(width: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A channel's topic beside its name, on one line; the whole of it on a tap.
+class _Topic extends StatelessWidget {
+  const _Topic({required this.name, required this.topic});
+
+  final String name;
+  final String topic;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('#$name'),
+          content: SelectableText(topic),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          children: [
+            Container(
+              width: 1,
+              height: 18,
+              color: muted.withValues(alpha: 0.4),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                topic,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              ),
+            ),
           ],
         ),
       ),

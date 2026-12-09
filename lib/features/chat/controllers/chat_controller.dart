@@ -1013,6 +1013,12 @@ class ChatController
           );
   }
 
+  /// [messages] as the timeline would show them, with their edits: for those
+  /// found another way than paging (pins). Decrypting goes through the same
+  /// ordering as the timeline's, so it never reads one out of turn.
+  Future<List<ChatMessage>> describe(List<ChannelMessage> messages) =>
+      _decodeAll(messages);
+
   /// The messages of a page, with their updates: a page is where those are
   /// read from.
   Future<List<ChatMessage>> _decodeAll(List<ChannelMessage> messages) async {

@@ -8,9 +8,9 @@ Feature folder: [`lib/features/channels/`](../lib/features/channels/). Server-si
 [`ChannelsController`](../lib/features/channels/controllers/channels_controller.dart)
 (`channelsProvider`, `AsyncNotifierProvider.family<..., List<Channel>, String>` keyed by `serverId`)
 fetches `ChannelService.ListChannels` once per server and then follows the [event stream](live-updates.md):
-`channel.created` and `channel.renamed` upsert the channel (the server sends each member the channel
+`channel.created`, `channel.renamed` and `channel.updated` (a new topic) upsert the channel (the server sends each member the channel
 with *their own* `your_permissions`, so it is exactly the row a re-read would give), `channel.deleted`
-removes it, and any `role.*` or `member.roles` event re-reads the list — a role change can change which
+removes it, `channel.layout` replaces the categories and every channel's place, and any `role.*` or `member.roles` event re-reads the list — a role change can change which
 channels this account sees and what it may do in them, and working that out here would mean
 re-deriving the server's resolver. The list is re-read after every reconnect; it has no fallback poll,
 since it changes rarely and never polled before. It also re-fetches whenever the underlying
@@ -54,13 +54,35 @@ down to what the sidebar and chat pane actually need:
 - `canConnect`, `canSpeak` — for a voice channel, whether we may join its call and whether we would be
   heard in it (`connect`, `speak`). See [Voice](voice.md).
 
+- `position`, `categoryId` and `topic` — where the server puts it, the category it is in (null for none)
+  and what it is about (null for none).
+
 `ChannelType.unknown` is what a type added to a newer server than this build arrives as — it's listed
-and greyed out in the sidebar rather than crashing it. `groupByType()` buckets a channel list into
-`ChannelCategory` sections (`Text Channels`, `Voice Channels`, `Other`) purely as a client-side
-presentation choice — the server has no concept of categories, and drops empty groups so a server with
-no voice channels shows no voice heading at all — unless `alwaysShowText` / `alwaysShowVoice` is set,
-which the sidebar does for a member who may create channels, so the "+" for each kind has a heading to
-sit on.
+and greyed out in the sidebar rather than crashing it. `arrangeChannels` puts a list in the server's order:
+channels in no category first, then each category's, each by position, then name. `sectionsOf` turns that
+into the sidebar's `ChannelSection`s. First come the channels in no category, grouped by type (`Text
+Channels`, `Voice Channels`, `Other`); a type with none is dropped, unless `alwaysShowText` /
+`alwaysShowVoice` is set, which the sidebar does for a member who may create channels, so the "+" for each
+kind has a heading to sit on. Then every category, empty or not, with its channels of any type.
+
+## Order, categories and topics
+
+Capability `channels.layout.v1` (`channelLayoutCapability`); see the server's
+[Channels](../../RaindropServer/docs/channels.md#order-categories-and-topics). The client has `ChannelsApi.setTopic`,
+`arrange`, `createCategory`, `renameCategory` and `deleteCategory`, and `ChannelList` carries the categories
+beside the channels. `channelCategoriesProvider` (per server) gives them in order.
+
+- **Who.** All of it needs `rename_channels` server-wide, read from `serverPermissionsProvider`
+  (`canArrangeChannels`), and the capability. Without either the sidebar offers none of it. There is no
+  permission of its own.
+- **Controller.** `ChannelsController` has `setTopic`, `move` (a channel to a category and place),
+  `createCategory`, `renameCategory`, `deleteCategory` and `moveCategory` (up or down by one). A move
+  is optimistic: the list changes at once and goes back if the server refuses. The `channel.layout` event
+  and the re-read after a reconnect settle the rest.
+- **Older servers.** Without the capability there are no categories and channels are ordered by name, and
+  the app works as before.
+- **Topics.** The topic shows beside the channel name in the chat's top bar, on one line. Tapping it shows
+  all of it. Topics and category names are readable by the server, like channel names.
 
 Selecting a voice channel opens the [voice view](voice.md#ui) in place of the chat pane; it never joins
 the call by itself.
@@ -78,7 +100,7 @@ every build (see [Architecture overview](architecture-overview.md)).
 ## `ChannelSidebar`
 
 [`channel_sidebar.dart`](../lib/features/channels/widgets/channel_sidebar.dart) — the second pane of
-the shell: the active server's name (tapping it opens `/settings`), the grouped channel list, and a
+the shell: the active server's name (tapping it opens `/settings`), the channel list in its sections, and a
 persistent footer showing the signed-in user (avatar with an online dot, username, a settings
 shortcut).
 
@@ -106,6 +128,13 @@ shortcut).
   Delete confirms with `showAdaptiveConfirm`. For a text channel it says the server owner keeps a copy
   of any messages sent before end-to-end encryption; encrypted ones leave nothing readable behind. For
   a voice channel it says that deleting it ends its call (see the server's [deleted-message archive](../../RaindropServer/docs/messages.md#the-deleted-message-archive)).
+- **Arranging.** For a member with `rename_channels` on a server with `channels.layout.v1`, the channel menu
+  also has **Edit topic…**, **Move up** / **Move down** and **Move to category…**. A category heading has a
+  menu with rename, move up / down and delete (its channels stay, in no category), and a **New category**
+  button adds one. On desktop a channel can also be dragged onto another channel, or onto a heading, to put
+  it there. On a phone a long press opens the channel menu, so dragging is desktop only and phones use the
+  menu. In no category channels are grouped by type, so a channel there moves only among its own type.
+  Names and topics are typed in [`text_entry_dialog.dart`](../lib/features/channels/widgets/text_entry_dialog.dart).
 - **The name dialog** ([`channel_name_dialog.dart`](../lib/features/channels/widgets/channel_name_dialog.dart))
   is shared by create and rename. It pre-checks the name with `validateChannelName`
   ([`channel_name.dart`](../lib/features/channels/models/channel_name.dart), a copy of the server's

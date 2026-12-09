@@ -34,7 +34,8 @@ class ChannelServiceClient extends $grpc.Client {
 
   ChannelServiceClient(super.channel, {super.options, super.interceptors});
 
-  /// Every channel the caller may see, ordered by name, with what they may do in each.
+  /// Every channel the caller may see, in the server's arrangement, with what they may do in each, and
+  /// the server's categories.
   $grpc.ResponseFuture<$0.ListChannelsResponse> listChannels(
     $0.ListChannelsRequest request, {
     $grpc.CallOptions? options,
@@ -74,6 +75,48 @@ class ChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$deleteChannel, request, options: options);
   }
 
+  /// Set or clear what a channel is about: needs rename_channels. Capability channels.layout.v1, as for the
+  /// calls below.
+  $grpc.ResponseFuture<$0.SetChannelTopicResponse> setChannelTopic(
+    $0.SetChannelTopicRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$setChannelTopic, request, options: options);
+  }
+
+  /// Put channels and categories in order, and channels in categories: needs rename_channels. Only what
+  /// is named moves; the rest keeps its place.
+  $grpc.ResponseFuture<$0.ArrangeChannelsResponse> arrangeChannels(
+    $0.ArrangeChannelsRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$arrangeChannels, request, options: options);
+  }
+
+  /// Add a category, at the end: needs rename_channels.
+  $grpc.ResponseFuture<$0.CreateCategoryResponse> createCategory(
+    $0.CreateCategoryRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$createCategory, request, options: options);
+  }
+
+  /// Rename a category: needs rename_channels.
+  $grpc.ResponseFuture<$0.RenameCategoryResponse> renameCategory(
+    $0.RenameCategoryRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$renameCategory, request, options: options);
+  }
+
+  /// Remove a category: needs rename_channels. Its channels stay, outside any category.
+  $grpc.ResponseFuture<$0.DeleteCategoryResponse> deleteCategory(
+    $0.DeleteCategoryRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$deleteCategory, request, options: options);
+  }
+
   // method descriptors
 
   static final _$listChannels =
@@ -101,6 +144,31 @@ class ChannelServiceClient extends $grpc.Client {
           '/raindrop.v1.ChannelService/DeleteChannel',
           ($0.DeleteChannelRequest value) => value.writeToBuffer(),
           $0.DeleteChannelResponse.fromBuffer);
+  static final _$setChannelTopic =
+      $grpc.ClientMethod<$0.SetChannelTopicRequest, $0.SetChannelTopicResponse>(
+          '/raindrop.v1.ChannelService/SetChannelTopic',
+          ($0.SetChannelTopicRequest value) => value.writeToBuffer(),
+          $0.SetChannelTopicResponse.fromBuffer);
+  static final _$arrangeChannels =
+      $grpc.ClientMethod<$0.ArrangeChannelsRequest, $0.ArrangeChannelsResponse>(
+          '/raindrop.v1.ChannelService/ArrangeChannels',
+          ($0.ArrangeChannelsRequest value) => value.writeToBuffer(),
+          $0.ArrangeChannelsResponse.fromBuffer);
+  static final _$createCategory =
+      $grpc.ClientMethod<$0.CreateCategoryRequest, $0.CreateCategoryResponse>(
+          '/raindrop.v1.ChannelService/CreateCategory',
+          ($0.CreateCategoryRequest value) => value.writeToBuffer(),
+          $0.CreateCategoryResponse.fromBuffer);
+  static final _$renameCategory =
+      $grpc.ClientMethod<$0.RenameCategoryRequest, $0.RenameCategoryResponse>(
+          '/raindrop.v1.ChannelService/RenameCategory',
+          ($0.RenameCategoryRequest value) => value.writeToBuffer(),
+          $0.RenameCategoryResponse.fromBuffer);
+  static final _$deleteCategory =
+      $grpc.ClientMethod<$0.DeleteCategoryRequest, $0.DeleteCategoryResponse>(
+          '/raindrop.v1.ChannelService/DeleteCategory',
+          ($0.DeleteCategoryRequest value) => value.writeToBuffer(),
+          $0.DeleteCategoryResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('raindrop.v1.ChannelService')
@@ -151,6 +219,51 @@ abstract class ChannelServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.DeleteChannelRequest.fromBuffer(value),
             ($0.DeleteChannelResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.SetChannelTopicRequest,
+            $0.SetChannelTopicResponse>(
+        'SetChannelTopic',
+        setChannelTopic_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.SetChannelTopicRequest.fromBuffer(value),
+        ($0.SetChannelTopicResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ArrangeChannelsRequest,
+            $0.ArrangeChannelsResponse>(
+        'ArrangeChannels',
+        arrangeChannels_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.ArrangeChannelsRequest.fromBuffer(value),
+        ($0.ArrangeChannelsResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.CreateCategoryRequest,
+            $0.CreateCategoryResponse>(
+        'CreateCategory',
+        createCategory_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.CreateCategoryRequest.fromBuffer(value),
+        ($0.CreateCategoryResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.RenameCategoryRequest,
+            $0.RenameCategoryResponse>(
+        'RenameCategory',
+        renameCategory_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.RenameCategoryRequest.fromBuffer(value),
+        ($0.RenameCategoryResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.DeleteCategoryRequest,
+            $0.DeleteCategoryResponse>(
+        'DeleteCategory',
+        deleteCategory_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.DeleteCategoryRequest.fromBuffer(value),
+        ($0.DeleteCategoryResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.ListChannelsResponse> listChannels_Pre(
@@ -196,4 +309,49 @@ abstract class ChannelServiceBase extends $grpc.Service {
 
   $async.Future<$0.DeleteChannelResponse> deleteChannel(
       $grpc.ServiceCall call, $0.DeleteChannelRequest request);
+
+  $async.Future<$0.SetChannelTopicResponse> setChannelTopic_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.SetChannelTopicRequest> $request) async {
+    return setChannelTopic($call, await $request);
+  }
+
+  $async.Future<$0.SetChannelTopicResponse> setChannelTopic(
+      $grpc.ServiceCall call, $0.SetChannelTopicRequest request);
+
+  $async.Future<$0.ArrangeChannelsResponse> arrangeChannels_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.ArrangeChannelsRequest> $request) async {
+    return arrangeChannels($call, await $request);
+  }
+
+  $async.Future<$0.ArrangeChannelsResponse> arrangeChannels(
+      $grpc.ServiceCall call, $0.ArrangeChannelsRequest request);
+
+  $async.Future<$0.CreateCategoryResponse> createCategory_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.CreateCategoryRequest> $request) async {
+    return createCategory($call, await $request);
+  }
+
+  $async.Future<$0.CreateCategoryResponse> createCategory(
+      $grpc.ServiceCall call, $0.CreateCategoryRequest request);
+
+  $async.Future<$0.RenameCategoryResponse> renameCategory_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.RenameCategoryRequest> $request) async {
+    return renameCategory($call, await $request);
+  }
+
+  $async.Future<$0.RenameCategoryResponse> renameCategory(
+      $grpc.ServiceCall call, $0.RenameCategoryRequest request);
+
+  $async.Future<$0.DeleteCategoryResponse> deleteCategory_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.DeleteCategoryRequest> $request) async {
+    return deleteCategory($call, await $request);
+  }
+
+  $async.Future<$0.DeleteCategoryResponse> deleteCategory(
+      $grpc.ServiceCall call, $0.DeleteCategoryRequest request);
 }

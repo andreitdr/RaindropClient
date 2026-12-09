@@ -49,6 +49,9 @@ abstract final class ChannelPermissionNames {
   static const createInvites = 'create_invites';
 }
 
+/// The capability a server offers channel topics, order and categories under.
+const channelLayoutCapability = 'channels.layout.v1';
+
 class ChannelSummary {
   const ChannelSummary({
     required this.channelId,
@@ -57,6 +60,9 @@ class ChannelSummary {
     required this.createdBy,
     required this.createdAtUtc,
     required this.yourPermissions,
+    this.position = 0,
+    this.categoryId,
+    this.topic,
   });
 
   final String channelId;
@@ -65,6 +71,15 @@ class ChannelSummary {
   final String createdBy;
   final DateTime createdAtUtc;
   final List<String> yourPermissions;
+
+  /// Its place among the channels of its category, lowest first.
+  final int position;
+
+  /// The category it is in; null for none.
+  final String? categoryId;
+
+  /// What it is about; null for nothing said.
+  final String? topic;
 
   bool get isText => type == ChannelTypeNames.text;
 
@@ -77,7 +92,81 @@ class ChannelSummary {
     createdBy: m.createdBy,
     createdAtUtc: Wire.time(m.createdAt),
     yourPermissions: List.unmodifiable(m.yourPermissions),
+    position: m.position,
+    categoryId: m.hasCategoryId() ? m.categoryId : null,
+    topic: m.hasTopic() ? m.topic : null,
   );
+}
+
+/// A heading channels are grouped under. Every member sees every category.
+class CategorySummary {
+  const CategorySummary({
+    required this.categoryId,
+    required this.name,
+    required this.position,
+  });
+
+  final String categoryId;
+  final String name;
+
+  /// Its place among the categories, lowest first.
+  final int position;
+
+  factory CategorySummary.fromProto(pb.ChannelCategory m) => CategorySummary(
+    categoryId: m.categoryId,
+    name: m.name,
+    position: m.position,
+  );
+}
+
+/// Where a channel sits.
+class ChannelPlacement {
+  const ChannelPlacement({
+    required this.channelId,
+    required this.categoryId,
+    required this.position,
+  });
+
+  final String channelId;
+
+  /// Null for no category.
+  final String? categoryId;
+  final int position;
+
+  factory ChannelPlacement.fromProto(pb.ChannelPlacement m) => ChannelPlacement(
+    channelId: m.channelId,
+    categoryId: m.hasCategoryId() ? m.categoryId : null,
+    position: m.position,
+  );
+
+  pb.ChannelPlacement toProto() => pb.ChannelPlacement(
+    channelId: channelId,
+    categoryId: categoryId,
+    position: position,
+  );
+}
+
+/// The arrangement as this account sees it: every category, in order, and
+/// where each channel it can see sits.
+class ChannelLayout {
+  const ChannelLayout({required this.categories, required this.channels});
+
+  final List<CategorySummary> categories;
+  final List<ChannelPlacement> channels;
+
+  factory ChannelLayout.fromProto(pb.ChannelLayout m) => ChannelLayout(
+    categories: [for (final c in m.categories) CategorySummary.fromProto(c)],
+    channels: [for (final c in m.channels) ChannelPlacement.fromProto(c)],
+  );
+}
+
+/// A server's channel list: the channels this account sees, in the server's
+/// order, and every category.
+class ChannelList {
+  const ChannelList({required this.channels, required this.categories});
+
+  final List<ChannelSummary> channels;
+  final List<CategorySummary> categories;
 }
 
 /// The answer to deleting a channel. The server describes what it did in
@@ -102,15 +191,100 @@ class ChannelsApi {
   final RaindropChannel _channel;
   final pb.ChannelServiceClient _channels;
 
-  /// Every channel on the server the caller may see, of every type, ordered
-  /// by name — what the channel sidebar draws from.
-  Future<List<ChannelSummary>> list(String token) async {
+  /// Every channel on the server the caller may see, of every type, in the
+  /// server's arrangement, and every category — what the channel sidebar
+  /// draws from. An older server sends no categories and orders by name.
+  Future<ChannelList> list(String token) async {
     final response = await _channel.call(
       (o) => _channels.listChannels(pb.ListChannelsRequest(), options: o),
       token: token,
     );
-    return [for (final c in response.channels) ChannelSummary.fromProto(c)];
+    return ChannelList(
+      channels: [
+        for (final c in response.channels) ChannelSummary.fromProto(c),
+      ],
+      categories: [
+        for (final c in response.categories) CategorySummary.fromProto(c),
+      ],
+    );
   }
+
+  /// Sets what a channel is about; empty clears it. Needs `rename_channels`
+  /// in it. `topic_too_long` past 1024 characters.
+  Future<ChannelSummary> setTopic(
+    String token, {
+    required String channelId,
+    required String topic,
+  }) async => ChannelSummary.fromProto(
+    (await _channel.call(
+      (o) => _channels.setChannelTopic(
+        pb.SetChannelTopicRequest(channelId: channelId, topic: topic),
+        options: o,
+      ),
+      token: token,
+    )).channel,
+  );
+
+  /// Moves channels and categories; what is not named keeps its place. Needs
+  /// the server-wide `rename_channels`.
+  Future<ChannelLayout> arrange(
+    String token, {
+    List<ChannelPlacement> channels = const [],
+    Map<String, int> categories = const {},
+  }) async => ChannelLayout.fromProto(
+    (await _channel.call(
+      (o) => _channels.arrangeChannels(
+        pb.ArrangeChannelsRequest(
+          channels: [for (final c in channels) c.toProto()],
+          categories: [
+            for (final e in categories.entries)
+              pb.CategoryPlacement(categoryId: e.key, position: e.value),
+          ],
+        ),
+        options: o,
+      ),
+      token: token,
+    )).layout,
+  );
+
+  /// Adds a category at the end. `invalid_category_name`,
+  /// `too_many_categories`.
+  Future<CategorySummary> createCategory(
+    String token, {
+    required String name,
+  }) async => CategorySummary.fromProto(
+    (await _channel.call(
+      (o) => _channels.createCategory(
+        pb.CreateCategoryRequest(name: name),
+        options: o,
+      ),
+      token: token,
+    )).category,
+  );
+
+  Future<CategorySummary> renameCategory(
+    String token, {
+    required String categoryId,
+    required String name,
+  }) async => CategorySummary.fromProto(
+    (await _channel.call(
+      (o) => _channels.renameCategory(
+        pb.RenameCategoryRequest(categoryId: categoryId, name: name),
+        options: o,
+      ),
+      token: token,
+    )).category,
+  );
+
+  /// Removes a category; its channels stay, in none.
+  Future<void> deleteCategory(String token, {required String categoryId}) =>
+      _channel.call(
+        (o) => _channels.deleteCategory(
+          pb.DeleteCategoryRequest(categoryId: categoryId),
+          options: o,
+        ),
+        token: token,
+      );
 
   /// Creates a channel and returns it as the creator sees it. Needs the
   /// server-wide `create_channels` permission. The server refuses any

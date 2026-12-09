@@ -115,6 +115,31 @@ class TextChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$reportMessage, request, options: options);
   }
 
+  /// Pin a message to its channel: needs manage_messages there. At most 50 in a channel; pinning one that
+  /// is already pinned changes nothing. Capability messages.pins.v1, as for the two calls below.
+  $grpc.ResponseFuture<$0.PinMessageResponse> pinMessage(
+    $0.PinMessageRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$pinMessage, request, options: options);
+  }
+
+  /// Unpin it: needs manage_messages. Unpinning one that is not pinned is not an error.
+  $grpc.ResponseFuture<$0.UnpinMessageResponse> unpinMessage(
+    $0.UnpinMessageRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$unpinMessage, request, options: options);
+  }
+
+  /// A channel's pinned messages, most recently pinned first, each with the message itself.
+  $grpc.ResponseFuture<$0.ListPinsResponse> listPins(
+    $0.ListPinsRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$listPins, request, options: options);
+  }
+
   /// A channel's reports: needs manage_messages.
   $grpc.ResponseFuture<$0.ListReportsResponse> listReports(
     $0.ListReportsRequest request, {
@@ -170,6 +195,21 @@ class TextChannelServiceClient extends $grpc.Client {
           '/raindrop.v1.TextChannelService/ReportMessage',
           ($0.ReportMessageRequest value) => value.writeToBuffer(),
           $0.ReportMessageResponse.fromBuffer);
+  static final _$pinMessage =
+      $grpc.ClientMethod<$0.PinMessageRequest, $0.PinMessageResponse>(
+          '/raindrop.v1.TextChannelService/PinMessage',
+          ($0.PinMessageRequest value) => value.writeToBuffer(),
+          $0.PinMessageResponse.fromBuffer);
+  static final _$unpinMessage =
+      $grpc.ClientMethod<$0.UnpinMessageRequest, $0.UnpinMessageResponse>(
+          '/raindrop.v1.TextChannelService/UnpinMessage',
+          ($0.UnpinMessageRequest value) => value.writeToBuffer(),
+          $0.UnpinMessageResponse.fromBuffer);
+  static final _$listPins =
+      $grpc.ClientMethod<$0.ListPinsRequest, $0.ListPinsResponse>(
+          '/raindrop.v1.TextChannelService/ListPins',
+          ($0.ListPinsRequest value) => value.writeToBuffer(),
+          $0.ListPinsResponse.fromBuffer);
   static final _$listReports =
       $grpc.ClientMethod<$0.ListReportsRequest, $0.ListReportsResponse>(
           '/raindrop.v1.TextChannelService/ListReports',
@@ -261,6 +301,29 @@ abstract class TextChannelServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.ReportMessageRequest.fromBuffer(value),
             ($0.ReportMessageResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.PinMessageRequest, $0.PinMessageResponse>(
+        'PinMessage',
+        pinMessage_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.PinMessageRequest.fromBuffer(value),
+        ($0.PinMessageResponse value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.UnpinMessageRequest, $0.UnpinMessageResponse>(
+            'UnpinMessage',
+            unpinMessage_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.UnpinMessageRequest.fromBuffer(value),
+            ($0.UnpinMessageResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ListPinsRequest, $0.ListPinsResponse>(
+        'ListPins',
+        listPins_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.ListPinsRequest.fromBuffer(value),
+        ($0.ListPinsResponse value) => value.writeToBuffer()));
     $addMethod(
         $grpc.ServiceMethod<$0.ListReportsRequest, $0.ListReportsResponse>(
             'ListReports',
@@ -350,6 +413,31 @@ abstract class TextChannelServiceBase extends $grpc.Service {
 
   $async.Future<$0.ReportMessageResponse> reportMessage(
       $grpc.ServiceCall call, $0.ReportMessageRequest request);
+
+  $async.Future<$0.PinMessageResponse> pinMessage_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.PinMessageRequest> $request) async {
+    return pinMessage($call, await $request);
+  }
+
+  $async.Future<$0.PinMessageResponse> pinMessage(
+      $grpc.ServiceCall call, $0.PinMessageRequest request);
+
+  $async.Future<$0.UnpinMessageResponse> unpinMessage_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.UnpinMessageRequest> $request) async {
+    return unpinMessage($call, await $request);
+  }
+
+  $async.Future<$0.UnpinMessageResponse> unpinMessage(
+      $grpc.ServiceCall call, $0.UnpinMessageRequest request);
+
+  $async.Future<$0.ListPinsResponse> listPins_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.ListPinsRequest> $request) async {
+    return listPins($call, await $request);
+  }
+
+  $async.Future<$0.ListPinsResponse> listPins(
+      $grpc.ServiceCall call, $0.ListPinsRequest request);
 
   $async.Future<$0.ListReportsResponse> listReports_Pre($grpc.ServiceCall $call,
       $async.Future<$0.ListReportsRequest> $request) async {

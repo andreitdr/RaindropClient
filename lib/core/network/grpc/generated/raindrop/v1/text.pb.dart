@@ -2270,6 +2270,525 @@ class ListReportsResponse extends $pb.GeneratedMessage {
   $pb.PbList<MessageReport> get reports => $_getList(0);
 }
 
+/// A message pinned to its channel. Deleting the message unpins it.
+class MessagePin extends $pb.GeneratedMessage {
+  factory MessagePin({
+    $core.String? messageId,
+    $core.String? channelId,
+    $core.String? pinnedBy,
+    $1.Timestamp? pinnedAt,
+  }) {
+    final result = MessagePin._();
+    if (messageId != null) result.messageId = messageId;
+    if (channelId != null) result.channelId = channelId;
+    if (pinnedBy != null) result.pinnedBy = pinnedBy;
+    if (pinnedAt != null) result.pinnedAt = pinnedAt;
+    return result;
+  }
+
+  MessagePin._();
+
+  factory MessagePin.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MessagePin()..mergeFromBuffer(data, registry);
+  factory MessagePin.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MessagePin()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MessagePin',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: MessagePin.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'messageId')
+    ..aOS(2, _omitFieldNames ? '' : 'channelId')
+    ..aOS(3, _omitFieldNames ? '' : 'pinnedBy')
+    ..aOM<$1.Timestamp>(4, _omitFieldNames ? '' : 'pinnedAt',
+        subBuilder: $1.Timestamp.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MessagePin clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MessagePin copyWith(void Function(MessagePin) updates) =>
+      super.copyWith((message) => updates(message as MessagePin)) as MessagePin;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MessagePin() / MessagePin.new instead')
+  static MessagePin create() => MessagePin._();
+  static $pb.GeneratedMessage $_createMessage() => MessagePin._();
+  @$core.override
+  MessagePin createEmptyInstance() => MessagePin._();
+  @$core.pragma('dart2js:noInline')
+  static MessagePin getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MessagePin>(MessagePin.$_createMessage);
+  static MessagePin? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get messageId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set messageId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMessageId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMessageId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get channelId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set channelId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasChannelId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearChannelId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get pinnedBy => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set pinnedBy($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPinnedBy() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPinnedBy() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $1.Timestamp get pinnedAt => $_getN(3);
+  @$pb.TagNumber(4)
+  set pinnedAt($1.Timestamp value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPinnedAt() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPinnedAt() => $_clearField(4);
+  @$pb.TagNumber(4)
+  $1.Timestamp ensurePinnedAt() => $_ensure(3);
+}
+
+/// A pin and its message, as history gives it (with its files and updates).
+class PinnedMessage extends $pb.GeneratedMessage {
+  factory PinnedMessage({
+    MessagePin? pin,
+    ChannelMessage? message,
+  }) {
+    final result = PinnedMessage._();
+    if (pin != null) result.pin = pin;
+    if (message != null) result.message = message;
+    return result;
+  }
+
+  PinnedMessage._();
+
+  factory PinnedMessage.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinnedMessage()..mergeFromBuffer(data, registry);
+  factory PinnedMessage.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinnedMessage()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PinnedMessage',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: PinnedMessage.$_createMessage)
+    ..aOM<MessagePin>(1, _omitFieldNames ? '' : 'pin',
+        subBuilder: MessagePin.$_createMessage)
+    ..aOM<ChannelMessage>(2, _omitFieldNames ? '' : 'message',
+        subBuilder: ChannelMessage.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinnedMessage clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinnedMessage copyWith(void Function(PinnedMessage) updates) =>
+      super.copyWith((message) => updates(message as PinnedMessage))
+          as PinnedMessage;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PinnedMessage() / PinnedMessage.new instead')
+  static PinnedMessage create() => PinnedMessage._();
+  static $pb.GeneratedMessage $_createMessage() => PinnedMessage._();
+  @$core.override
+  PinnedMessage createEmptyInstance() => PinnedMessage._();
+  @$core.pragma('dart2js:noInline')
+  static PinnedMessage getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PinnedMessage>(
+          PinnedMessage.$_createMessage);
+  static PinnedMessage? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  MessagePin get pin => $_getN(0);
+  @$pb.TagNumber(1)
+  set pin(MessagePin value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPin() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPin() => $_clearField(1);
+  @$pb.TagNumber(1)
+  MessagePin ensurePin() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  ChannelMessage get message => $_getN(1);
+  @$pb.TagNumber(2)
+  set message(ChannelMessage value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMessage() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMessage() => $_clearField(2);
+  @$pb.TagNumber(2)
+  ChannelMessage ensureMessage() => $_ensure(1);
+}
+
+/// Pins a message.
+class PinMessageRequest extends $pb.GeneratedMessage {
+  factory PinMessageRequest({
+    $core.String? messageId,
+  }) {
+    final result = PinMessageRequest._();
+    if (messageId != null) result.messageId = messageId;
+    return result;
+  }
+
+  PinMessageRequest._();
+
+  factory PinMessageRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinMessageRequest()..mergeFromBuffer(data, registry);
+  factory PinMessageRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinMessageRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PinMessageRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: PinMessageRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'messageId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinMessageRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinMessageRequest copyWith(void Function(PinMessageRequest) updates) =>
+      super.copyWith((message) => updates(message as PinMessageRequest))
+          as PinMessageRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PinMessageRequest() / PinMessageRequest.new instead')
+  static PinMessageRequest create() => PinMessageRequest._();
+  static $pb.GeneratedMessage $_createMessage() => PinMessageRequest._();
+  @$core.override
+  PinMessageRequest createEmptyInstance() => PinMessageRequest._();
+  @$core.pragma('dart2js:noInline')
+  static PinMessageRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PinMessageRequest>(
+          PinMessageRequest.$_createMessage);
+  static PinMessageRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get messageId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set messageId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMessageId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMessageId() => $_clearField(1);
+}
+
+/// The pin.
+class PinMessageResponse extends $pb.GeneratedMessage {
+  factory PinMessageResponse({
+    MessagePin? pin,
+  }) {
+    final result = PinMessageResponse._();
+    if (pin != null) result.pin = pin;
+    return result;
+  }
+
+  PinMessageResponse._();
+
+  factory PinMessageResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinMessageResponse()..mergeFromBuffer(data, registry);
+  factory PinMessageResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PinMessageResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PinMessageResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: PinMessageResponse.$_createMessage)
+    ..aOM<MessagePin>(1, _omitFieldNames ? '' : 'pin',
+        subBuilder: MessagePin.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinMessageResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PinMessageResponse copyWith(void Function(PinMessageResponse) updates) =>
+      super.copyWith((message) => updates(message as PinMessageResponse))
+          as PinMessageResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PinMessageResponse() / PinMessageResponse.new instead')
+  static PinMessageResponse create() => PinMessageResponse._();
+  static $pb.GeneratedMessage $_createMessage() => PinMessageResponse._();
+  @$core.override
+  PinMessageResponse createEmptyInstance() => PinMessageResponse._();
+  @$core.pragma('dart2js:noInline')
+  static PinMessageResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PinMessageResponse>(
+          PinMessageResponse.$_createMessage);
+  static PinMessageResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  MessagePin get pin => $_getN(0);
+  @$pb.TagNumber(1)
+  set pin(MessagePin value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPin() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPin() => $_clearField(1);
+  @$pb.TagNumber(1)
+  MessagePin ensurePin() => $_ensure(0);
+}
+
+/// Unpins a message.
+class UnpinMessageRequest extends $pb.GeneratedMessage {
+  factory UnpinMessageRequest({
+    $core.String? messageId,
+  }) {
+    final result = UnpinMessageRequest._();
+    if (messageId != null) result.messageId = messageId;
+    return result;
+  }
+
+  UnpinMessageRequest._();
+
+  factory UnpinMessageRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnpinMessageRequest()..mergeFromBuffer(data, registry);
+  factory UnpinMessageRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnpinMessageRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UnpinMessageRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: UnpinMessageRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'messageId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnpinMessageRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnpinMessageRequest copyWith(void Function(UnpinMessageRequest) updates) =>
+      super.copyWith((message) => updates(message as UnpinMessageRequest))
+          as UnpinMessageRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use UnpinMessageRequest() / UnpinMessageRequest.new instead')
+  static UnpinMessageRequest create() => UnpinMessageRequest._();
+  static $pb.GeneratedMessage $_createMessage() => UnpinMessageRequest._();
+  @$core.override
+  UnpinMessageRequest createEmptyInstance() => UnpinMessageRequest._();
+  @$core.pragma('dart2js:noInline')
+  static UnpinMessageRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<UnpinMessageRequest>(
+          UnpinMessageRequest.$_createMessage);
+  static UnpinMessageRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get messageId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set messageId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMessageId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMessageId() => $_clearField(1);
+}
+
+/// Whether it was pinned.
+class UnpinMessageResponse extends $pb.GeneratedMessage {
+  factory UnpinMessageResponse({
+    $core.bool? changed,
+  }) {
+    final result = UnpinMessageResponse._();
+    if (changed != null) result.changed = changed;
+    return result;
+  }
+
+  UnpinMessageResponse._();
+
+  factory UnpinMessageResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnpinMessageResponse()..mergeFromBuffer(data, registry);
+  factory UnpinMessageResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnpinMessageResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UnpinMessageResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: UnpinMessageResponse.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'changed')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnpinMessageResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnpinMessageResponse copyWith(void Function(UnpinMessageResponse) updates) =>
+      super.copyWith((message) => updates(message as UnpinMessageResponse))
+          as UnpinMessageResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use UnpinMessageResponse() / UnpinMessageResponse.new instead')
+  static UnpinMessageResponse create() => UnpinMessageResponse._();
+  static $pb.GeneratedMessage $_createMessage() => UnpinMessageResponse._();
+  @$core.override
+  UnpinMessageResponse createEmptyInstance() => UnpinMessageResponse._();
+  @$core.pragma('dart2js:noInline')
+  static UnpinMessageResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<UnpinMessageResponse>(
+          UnpinMessageResponse.$_createMessage);
+  static UnpinMessageResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get changed => $_getBF(0);
+  @$pb.TagNumber(1)
+  set changed($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChanged() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChanged() => $_clearField(1);
+}
+
+/// Asks for a channel's pins.
+class ListPinsRequest extends $pb.GeneratedMessage {
+  factory ListPinsRequest({
+    $core.String? channelId,
+  }) {
+    final result = ListPinsRequest._();
+    if (channelId != null) result.channelId = channelId;
+    return result;
+  }
+
+  ListPinsRequest._();
+
+  factory ListPinsRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListPinsRequest()..mergeFromBuffer(data, registry);
+  factory ListPinsRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListPinsRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListPinsRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ListPinsRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListPinsRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListPinsRequest copyWith(void Function(ListPinsRequest) updates) =>
+      super.copyWith((message) => updates(message as ListPinsRequest))
+          as ListPinsRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListPinsRequest() / ListPinsRequest.new instead')
+  static ListPinsRequest create() => ListPinsRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ListPinsRequest._();
+  @$core.override
+  ListPinsRequest createEmptyInstance() => ListPinsRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ListPinsRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ListPinsRequest>(
+          ListPinsRequest.$_createMessage);
+  static ListPinsRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get channelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set channelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannelId() => $_clearField(1);
+}
+
+/// The channel's pins.
+class ListPinsResponse extends $pb.GeneratedMessage {
+  factory ListPinsResponse({
+    $core.Iterable<PinnedMessage>? pins,
+  }) {
+    final result = ListPinsResponse._();
+    if (pins != null) result.pins.addAll(pins);
+    return result;
+  }
+
+  ListPinsResponse._();
+
+  factory ListPinsResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListPinsResponse()..mergeFromBuffer(data, registry);
+  factory ListPinsResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListPinsResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListPinsResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ListPinsResponse.$_createMessage)
+    ..pPM<PinnedMessage>(1, _omitFieldNames ? '' : 'pins',
+        subBuilder: PinnedMessage.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListPinsResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListPinsResponse copyWith(void Function(ListPinsResponse) updates) =>
+      super.copyWith((message) => updates(message as ListPinsResponse))
+          as ListPinsResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListPinsResponse() / ListPinsResponse.new instead')
+  static ListPinsResponse create() => ListPinsResponse._();
+  static $pb.GeneratedMessage $_createMessage() => ListPinsResponse._();
+  @$core.override
+  ListPinsResponse createEmptyInstance() => ListPinsResponse._();
+  @$core.pragma('dart2js:noInline')
+  static ListPinsResponse getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ListPinsResponse>(
+          ListPinsResponse.$_createMessage);
+  static ListPinsResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<PinnedMessage> get pins => $_getList(0);
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =

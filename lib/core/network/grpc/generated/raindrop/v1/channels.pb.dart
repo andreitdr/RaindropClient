@@ -27,6 +27,9 @@ class Channel extends $pb.GeneratedMessage {
     $core.String? createdBy,
     $1.Timestamp? createdAt,
     $core.Iterable<$core.String>? yourPermissions,
+    $core.int? position,
+    $core.String? categoryId,
+    $core.String? topic,
   }) {
     final result = Channel._();
     if (channelId != null) result.channelId = channelId;
@@ -35,6 +38,9 @@ class Channel extends $pb.GeneratedMessage {
     if (createdBy != null) result.createdBy = createdBy;
     if (createdAt != null) result.createdAt = createdAt;
     if (yourPermissions != null) result.yourPermissions.addAll(yourPermissions);
+    if (position != null) result.position = position;
+    if (categoryId != null) result.categoryId = categoryId;
+    if (topic != null) result.topic = topic;
     return result;
   }
 
@@ -58,6 +64,9 @@ class Channel extends $pb.GeneratedMessage {
     ..aOM<$1.Timestamp>(5, _omitFieldNames ? '' : 'createdAt',
         subBuilder: $1.Timestamp.$_createMessage)
     ..pPS(6, _omitFieldNames ? '' : 'yourPermissions')
+    ..aI(7, _omitFieldNames ? '' : 'position')
+    ..aOS(8, _omitFieldNames ? '' : 'categoryId')
+    ..aOS(9, _omitFieldNames ? '' : 'topic')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -131,6 +140,334 @@ class Channel extends $pb.GeneratedMessage {
   /// What the calling member may do here, as permission names.
   @$pb.TagNumber(6)
   $pb.PbList<$core.String> get yourPermissions => $_getList(5);
+
+  /// Its place among the channels of its category (or of those in none), lowest first; channels in the
+  /// same place go by name.
+  @$pb.TagNumber(7)
+  $core.int get position => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set position($core.int value) => $_setSignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasPosition() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearPosition() => $_clearField(7);
+
+  /// The category it is in; absent for none.
+  @$pb.TagNumber(8)
+  $core.String get categoryId => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set categoryId($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasCategoryId() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearCategoryId() => $_clearField(8);
+
+  /// What it is about, as its managers wrote it; absent for none. Like the name, the server can read it.
+  @$pb.TagNumber(9)
+  $core.String get topic => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set topic($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasTopic() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearTopic() => $_clearField(9);
+}
+
+/// A heading channels are grouped under. Every member sees every category, whatever channels they see.
+class ChannelCategory extends $pb.GeneratedMessage {
+  factory ChannelCategory({
+    $core.String? categoryId,
+    $core.String? name,
+    $core.int? position,
+  }) {
+    final result = ChannelCategory._();
+    if (categoryId != null) result.categoryId = categoryId;
+    if (name != null) result.name = name;
+    if (position != null) result.position = position;
+    return result;
+  }
+
+  ChannelCategory._();
+
+  factory ChannelCategory.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChannelCategory()..mergeFromBuffer(data, registry);
+  factory ChannelCategory.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChannelCategory()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChannelCategory',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ChannelCategory.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'categoryId')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..aI(3, _omitFieldNames ? '' : 'position')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChannelCategory clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChannelCategory copyWith(void Function(ChannelCategory) updates) =>
+      super.copyWith((message) => updates(message as ChannelCategory))
+          as ChannelCategory;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ChannelCategory() / ChannelCategory.new instead')
+  static ChannelCategory create() => ChannelCategory._();
+  static $pb.GeneratedMessage $_createMessage() => ChannelCategory._();
+  @$core.override
+  ChannelCategory createEmptyInstance() => ChannelCategory._();
+  @$core.pragma('dart2js:noInline')
+  static ChannelCategory getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ChannelCategory>(
+          ChannelCategory.$_createMessage);
+  static ChannelCategory? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get categoryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set categoryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCategoryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCategoryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+
+  /// Its place among the categories, lowest first; categories in the same place go by name. Channels in no
+  /// category come before every category.
+  @$pb.TagNumber(3)
+  $core.int get position => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set position($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPosition() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPosition() => $_clearField(3);
+}
+
+/// Where one channel sits.
+class ChannelPlacement extends $pb.GeneratedMessage {
+  factory ChannelPlacement({
+    $core.String? channelId,
+    $core.String? categoryId,
+    $core.int? position,
+  }) {
+    final result = ChannelPlacement._();
+    if (channelId != null) result.channelId = channelId;
+    if (categoryId != null) result.categoryId = categoryId;
+    if (position != null) result.position = position;
+    return result;
+  }
+
+  ChannelPlacement._();
+
+  factory ChannelPlacement.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChannelPlacement()..mergeFromBuffer(data, registry);
+  factory ChannelPlacement.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChannelPlacement()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChannelPlacement',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ChannelPlacement.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..aOS(2, _omitFieldNames ? '' : 'categoryId')
+    ..aI(3, _omitFieldNames ? '' : 'position')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChannelPlacement clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChannelPlacement copyWith(void Function(ChannelPlacement) updates) =>
+      super.copyWith((message) => updates(message as ChannelPlacement))
+          as ChannelPlacement;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ChannelPlacement() / ChannelPlacement.new instead')
+  static ChannelPlacement create() => ChannelPlacement._();
+  static $pb.GeneratedMessage $_createMessage() => ChannelPlacement._();
+  @$core.override
+  ChannelPlacement createEmptyInstance() => ChannelPlacement._();
+  @$core.pragma('dart2js:noInline')
+  static ChannelPlacement getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ChannelPlacement>(
+          ChannelPlacement.$_createMessage);
+  static ChannelPlacement? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get channelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set channelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannelId() => $_clearField(1);
+
+  /// Absent for no category.
+  @$pb.TagNumber(2)
+  $core.String get categoryId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set categoryId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCategoryId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCategoryId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get position => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set position($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPosition() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPosition() => $_clearField(3);
+}
+
+/// Where one category sits.
+class CategoryPlacement extends $pb.GeneratedMessage {
+  factory CategoryPlacement({
+    $core.String? categoryId,
+    $core.int? position,
+  }) {
+    final result = CategoryPlacement._();
+    if (categoryId != null) result.categoryId = categoryId;
+    if (position != null) result.position = position;
+    return result;
+  }
+
+  CategoryPlacement._();
+
+  factory CategoryPlacement.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CategoryPlacement()..mergeFromBuffer(data, registry);
+  factory CategoryPlacement.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CategoryPlacement()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CategoryPlacement',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: CategoryPlacement.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'categoryId')
+    ..aI(2, _omitFieldNames ? '' : 'position')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CategoryPlacement clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CategoryPlacement copyWith(void Function(CategoryPlacement) updates) =>
+      super.copyWith((message) => updates(message as CategoryPlacement))
+          as CategoryPlacement;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CategoryPlacement() / CategoryPlacement.new instead')
+  static CategoryPlacement create() => CategoryPlacement._();
+  static $pb.GeneratedMessage $_createMessage() => CategoryPlacement._();
+  @$core.override
+  CategoryPlacement createEmptyInstance() => CategoryPlacement._();
+  @$core.pragma('dart2js:noInline')
+  static CategoryPlacement getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CategoryPlacement>(
+          CategoryPlacement.$_createMessage);
+  static CategoryPlacement? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get categoryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set categoryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCategoryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCategoryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get position => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set position($core.int value) => $_setSignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPosition() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPosition() => $_clearField(2);
+}
+
+/// The whole arrangement as one member sees it: every category, and where each channel they can see sits.
+class ChannelLayout extends $pb.GeneratedMessage {
+  factory ChannelLayout({
+    $core.Iterable<ChannelCategory>? categories,
+    $core.Iterable<ChannelPlacement>? channels,
+  }) {
+    final result = ChannelLayout._();
+    if (categories != null) result.categories.addAll(categories);
+    if (channels != null) result.channels.addAll(channels);
+    return result;
+  }
+
+  ChannelLayout._();
+
+  factory ChannelLayout.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChannelLayout()..mergeFromBuffer(data, registry);
+  factory ChannelLayout.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChannelLayout()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChannelLayout',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ChannelLayout.$_createMessage)
+    ..pPM<ChannelCategory>(1, _omitFieldNames ? '' : 'categories',
+        subBuilder: ChannelCategory.$_createMessage)
+    ..pPM<ChannelPlacement>(2, _omitFieldNames ? '' : 'channels',
+        subBuilder: ChannelPlacement.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChannelLayout clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChannelLayout copyWith(void Function(ChannelLayout) updates) =>
+      super.copyWith((message) => updates(message as ChannelLayout))
+          as ChannelLayout;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ChannelLayout() / ChannelLayout.new instead')
+  static ChannelLayout create() => ChannelLayout._();
+  static $pb.GeneratedMessage $_createMessage() => ChannelLayout._();
+  @$core.override
+  ChannelLayout createEmptyInstance() => ChannelLayout._();
+  @$core.pragma('dart2js:noInline')
+  static ChannelLayout getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ChannelLayout>(
+          ChannelLayout.$_createMessage);
+  static ChannelLayout? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<ChannelCategory> get categories => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<ChannelPlacement> get channels => $_getList(1);
 }
 
 /// Asks for every visible channel.
@@ -176,13 +513,15 @@ class ListChannelsRequest extends $pb.GeneratedMessage {
   static ListChannelsRequest? _defaultInstance;
 }
 
-/// Every visible channel, by name.
+/// Every visible channel, ordered by category, then position, then name.
 class ListChannelsResponse extends $pb.GeneratedMessage {
   factory ListChannelsResponse({
     $core.Iterable<Channel>? channels,
+    $core.Iterable<ChannelCategory>? categories,
   }) {
     final result = ListChannelsResponse._();
     if (channels != null) result.channels.addAll(channels);
+    if (categories != null) result.categories.addAll(categories);
     return result;
   }
 
@@ -201,6 +540,8 @@ class ListChannelsResponse extends $pb.GeneratedMessage {
       createEmptyInstance: ListChannelsResponse.$_createMessage)
     ..pPM<Channel>(1, _omitFieldNames ? '' : 'channels',
         subBuilder: Channel.$_createMessage)
+    ..pPM<ChannelCategory>(2, _omitFieldNames ? '' : 'categories',
+        subBuilder: ChannelCategory.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -228,6 +569,10 @@ class ListChannelsResponse extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   $pb.PbList<Channel> get channels => $_getList(0);
+
+  /// Every category, in order. Empty from a server without channels.layout.v1.
+  @$pb.TagNumber(2)
+  $pb.PbList<ChannelCategory> get categories => $_getList(1);
 }
 
 /// Asks about one channel.
@@ -746,6 +1091,646 @@ class DeleteChannelResponse extends $pb.GeneratedMessage {
   $core.bool hasMessage() => $_has(1);
   @$pb.TagNumber(2)
   void clearMessage() => $_clearField(2);
+}
+
+/// Sets a channel's topic.
+class SetChannelTopicRequest extends $pb.GeneratedMessage {
+  factory SetChannelTopicRequest({
+    $core.String? channelId,
+    $core.String? topic,
+  }) {
+    final result = SetChannelTopicRequest._();
+    if (channelId != null) result.channelId = channelId;
+    if (topic != null) result.topic = topic;
+    return result;
+  }
+
+  SetChannelTopicRequest._();
+
+  factory SetChannelTopicRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetChannelTopicRequest()..mergeFromBuffer(data, registry);
+  factory SetChannelTopicRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetChannelTopicRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetChannelTopicRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: SetChannelTopicRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..aOS(2, _omitFieldNames ? '' : 'topic')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetChannelTopicRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetChannelTopicRequest copyWith(
+          void Function(SetChannelTopicRequest) updates) =>
+      super.copyWith((message) => updates(message as SetChannelTopicRequest))
+          as SetChannelTopicRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetChannelTopicRequest() / SetChannelTopicRequest.new instead')
+  static SetChannelTopicRequest create() => SetChannelTopicRequest._();
+  static $pb.GeneratedMessage $_createMessage() => SetChannelTopicRequest._();
+  @$core.override
+  SetChannelTopicRequest createEmptyInstance() => SetChannelTopicRequest._();
+  @$core.pragma('dart2js:noInline')
+  static SetChannelTopicRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetChannelTopicRequest>(
+          SetChannelTopicRequest.$_createMessage);
+  static SetChannelTopicRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get channelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set channelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannelId() => $_clearField(1);
+
+  /// At most 1024 characters; empty clears it.
+  @$pb.TagNumber(2)
+  $core.String get topic => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set topic($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTopic() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTopic() => $_clearField(2);
+}
+
+/// The channel with its new topic.
+class SetChannelTopicResponse extends $pb.GeneratedMessage {
+  factory SetChannelTopicResponse({
+    Channel? channel,
+  }) {
+    final result = SetChannelTopicResponse._();
+    if (channel != null) result.channel = channel;
+    return result;
+  }
+
+  SetChannelTopicResponse._();
+
+  factory SetChannelTopicResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetChannelTopicResponse()..mergeFromBuffer(data, registry);
+  factory SetChannelTopicResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetChannelTopicResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetChannelTopicResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: SetChannelTopicResponse.$_createMessage)
+    ..aOM<Channel>(1, _omitFieldNames ? '' : 'channel',
+        subBuilder: Channel.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetChannelTopicResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetChannelTopicResponse copyWith(
+          void Function(SetChannelTopicResponse) updates) =>
+      super.copyWith((message) => updates(message as SetChannelTopicResponse))
+          as SetChannelTopicResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetChannelTopicResponse() / SetChannelTopicResponse.new instead')
+  static SetChannelTopicResponse create() => SetChannelTopicResponse._();
+  static $pb.GeneratedMessage $_createMessage() => SetChannelTopicResponse._();
+  @$core.override
+  SetChannelTopicResponse createEmptyInstance() => SetChannelTopicResponse._();
+  @$core.pragma('dart2js:noInline')
+  static SetChannelTopicResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetChannelTopicResponse>(
+          SetChannelTopicResponse.$_createMessage);
+  static SetChannelTopicResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  Channel get channel => $_getN(0);
+  @$pb.TagNumber(1)
+  set channel(Channel value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannel() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannel() => $_clearField(1);
+  @$pb.TagNumber(1)
+  Channel ensureChannel() => $_ensure(0);
+}
+
+/// Moves channels and categories. At most 500 of each in one call; every position from 0 to 100000.
+class ArrangeChannelsRequest extends $pb.GeneratedMessage {
+  factory ArrangeChannelsRequest({
+    $core.Iterable<ChannelPlacement>? channels,
+    $core.Iterable<CategoryPlacement>? categories,
+  }) {
+    final result = ArrangeChannelsRequest._();
+    if (channels != null) result.channels.addAll(channels);
+    if (categories != null) result.categories.addAll(categories);
+    return result;
+  }
+
+  ArrangeChannelsRequest._();
+
+  factory ArrangeChannelsRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ArrangeChannelsRequest()..mergeFromBuffer(data, registry);
+  factory ArrangeChannelsRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ArrangeChannelsRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ArrangeChannelsRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ArrangeChannelsRequest.$_createMessage)
+    ..pPM<ChannelPlacement>(1, _omitFieldNames ? '' : 'channels',
+        subBuilder: ChannelPlacement.$_createMessage)
+    ..pPM<CategoryPlacement>(2, _omitFieldNames ? '' : 'categories',
+        subBuilder: CategoryPlacement.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArrangeChannelsRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArrangeChannelsRequest copyWith(
+          void Function(ArrangeChannelsRequest) updates) =>
+      super.copyWith((message) => updates(message as ArrangeChannelsRequest))
+          as ArrangeChannelsRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ArrangeChannelsRequest() / ArrangeChannelsRequest.new instead')
+  static ArrangeChannelsRequest create() => ArrangeChannelsRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ArrangeChannelsRequest._();
+  @$core.override
+  ArrangeChannelsRequest createEmptyInstance() => ArrangeChannelsRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ArrangeChannelsRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ArrangeChannelsRequest>(
+          ArrangeChannelsRequest.$_createMessage);
+  static ArrangeChannelsRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<ChannelPlacement> get channels => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<CategoryPlacement> get categories => $_getList(1);
+}
+
+/// The arrangement afterwards.
+class ArrangeChannelsResponse extends $pb.GeneratedMessage {
+  factory ArrangeChannelsResponse({
+    ChannelLayout? layout,
+  }) {
+    final result = ArrangeChannelsResponse._();
+    if (layout != null) result.layout = layout;
+    return result;
+  }
+
+  ArrangeChannelsResponse._();
+
+  factory ArrangeChannelsResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ArrangeChannelsResponse()..mergeFromBuffer(data, registry);
+  factory ArrangeChannelsResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ArrangeChannelsResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ArrangeChannelsResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ArrangeChannelsResponse.$_createMessage)
+    ..aOM<ChannelLayout>(1, _omitFieldNames ? '' : 'layout',
+        subBuilder: ChannelLayout.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArrangeChannelsResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArrangeChannelsResponse copyWith(
+          void Function(ArrangeChannelsResponse) updates) =>
+      super.copyWith((message) => updates(message as ArrangeChannelsResponse))
+          as ArrangeChannelsResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ArrangeChannelsResponse() / ArrangeChannelsResponse.new instead')
+  static ArrangeChannelsResponse create() => ArrangeChannelsResponse._();
+  static $pb.GeneratedMessage $_createMessage() => ArrangeChannelsResponse._();
+  @$core.override
+  ArrangeChannelsResponse createEmptyInstance() => ArrangeChannelsResponse._();
+  @$core.pragma('dart2js:noInline')
+  static ArrangeChannelsResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ArrangeChannelsResponse>(
+          ArrangeChannelsResponse.$_createMessage);
+  static ArrangeChannelsResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ChannelLayout get layout => $_getN(0);
+  @$pb.TagNumber(1)
+  set layout(ChannelLayout value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLayout() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLayout() => $_clearField(1);
+  @$pb.TagNumber(1)
+  ChannelLayout ensureLayout() => $_ensure(0);
+}
+
+/// Adds a category.
+class CreateCategoryRequest extends $pb.GeneratedMessage {
+  factory CreateCategoryRequest({
+    $core.String? name,
+  }) {
+    final result = CreateCategoryRequest._();
+    if (name != null) result.name = name;
+    return result;
+  }
+
+  CreateCategoryRequest._();
+
+  factory CreateCategoryRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CreateCategoryRequest()..mergeFromBuffer(data, registry);
+  factory CreateCategoryRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CreateCategoryRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CreateCategoryRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: CreateCategoryRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateCategoryRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateCategoryRequest copyWith(
+          void Function(CreateCategoryRequest) updates) =>
+      super.copyWith((message) => updates(message as CreateCategoryRequest))
+          as CreateCategoryRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use CreateCategoryRequest() / CreateCategoryRequest.new instead')
+  static CreateCategoryRequest create() => CreateCategoryRequest._();
+  static $pb.GeneratedMessage $_createMessage() => CreateCategoryRequest._();
+  @$core.override
+  CreateCategoryRequest createEmptyInstance() => CreateCategoryRequest._();
+  @$core.pragma('dart2js:noInline')
+  static CreateCategoryRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CreateCategoryRequest>(
+          CreateCategoryRequest.$_createMessage);
+  static CreateCategoryRequest? _defaultInstance;
+
+  /// 1 to 64 characters.
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+}
+
+/// The new category.
+class CreateCategoryResponse extends $pb.GeneratedMessage {
+  factory CreateCategoryResponse({
+    ChannelCategory? category,
+  }) {
+    final result = CreateCategoryResponse._();
+    if (category != null) result.category = category;
+    return result;
+  }
+
+  CreateCategoryResponse._();
+
+  factory CreateCategoryResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CreateCategoryResponse()..mergeFromBuffer(data, registry);
+  factory CreateCategoryResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CreateCategoryResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CreateCategoryResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: CreateCategoryResponse.$_createMessage)
+    ..aOM<ChannelCategory>(1, _omitFieldNames ? '' : 'category',
+        subBuilder: ChannelCategory.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateCategoryResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateCategoryResponse copyWith(
+          void Function(CreateCategoryResponse) updates) =>
+      super.copyWith((message) => updates(message as CreateCategoryResponse))
+          as CreateCategoryResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use CreateCategoryResponse() / CreateCategoryResponse.new instead')
+  static CreateCategoryResponse create() => CreateCategoryResponse._();
+  static $pb.GeneratedMessage $_createMessage() => CreateCategoryResponse._();
+  @$core.override
+  CreateCategoryResponse createEmptyInstance() => CreateCategoryResponse._();
+  @$core.pragma('dart2js:noInline')
+  static CreateCategoryResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CreateCategoryResponse>(
+          CreateCategoryResponse.$_createMessage);
+  static CreateCategoryResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ChannelCategory get category => $_getN(0);
+  @$pb.TagNumber(1)
+  set category(ChannelCategory value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCategory() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCategory() => $_clearField(1);
+  @$pb.TagNumber(1)
+  ChannelCategory ensureCategory() => $_ensure(0);
+}
+
+/// Renames a category.
+class RenameCategoryRequest extends $pb.GeneratedMessage {
+  factory RenameCategoryRequest({
+    $core.String? categoryId,
+    $core.String? name,
+  }) {
+    final result = RenameCategoryRequest._();
+    if (categoryId != null) result.categoryId = categoryId;
+    if (name != null) result.name = name;
+    return result;
+  }
+
+  RenameCategoryRequest._();
+
+  factory RenameCategoryRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameCategoryRequest()..mergeFromBuffer(data, registry);
+  factory RenameCategoryRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameCategoryRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RenameCategoryRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: RenameCategoryRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'categoryId')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameCategoryRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameCategoryRequest copyWith(
+          void Function(RenameCategoryRequest) updates) =>
+      super.copyWith((message) => updates(message as RenameCategoryRequest))
+          as RenameCategoryRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use RenameCategoryRequest() / RenameCategoryRequest.new instead')
+  static RenameCategoryRequest create() => RenameCategoryRequest._();
+  static $pb.GeneratedMessage $_createMessage() => RenameCategoryRequest._();
+  @$core.override
+  RenameCategoryRequest createEmptyInstance() => RenameCategoryRequest._();
+  @$core.pragma('dart2js:noInline')
+  static RenameCategoryRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RenameCategoryRequest>(
+          RenameCategoryRequest.$_createMessage);
+  static RenameCategoryRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get categoryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set categoryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCategoryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCategoryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+}
+
+/// The category under its new name.
+class RenameCategoryResponse extends $pb.GeneratedMessage {
+  factory RenameCategoryResponse({
+    ChannelCategory? category,
+  }) {
+    final result = RenameCategoryResponse._();
+    if (category != null) result.category = category;
+    return result;
+  }
+
+  RenameCategoryResponse._();
+
+  factory RenameCategoryResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameCategoryResponse()..mergeFromBuffer(data, registry);
+  factory RenameCategoryResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameCategoryResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RenameCategoryResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: RenameCategoryResponse.$_createMessage)
+    ..aOM<ChannelCategory>(1, _omitFieldNames ? '' : 'category',
+        subBuilder: ChannelCategory.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameCategoryResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameCategoryResponse copyWith(
+          void Function(RenameCategoryResponse) updates) =>
+      super.copyWith((message) => updates(message as RenameCategoryResponse))
+          as RenameCategoryResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use RenameCategoryResponse() / RenameCategoryResponse.new instead')
+  static RenameCategoryResponse create() => RenameCategoryResponse._();
+  static $pb.GeneratedMessage $_createMessage() => RenameCategoryResponse._();
+  @$core.override
+  RenameCategoryResponse createEmptyInstance() => RenameCategoryResponse._();
+  @$core.pragma('dart2js:noInline')
+  static RenameCategoryResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RenameCategoryResponse>(
+          RenameCategoryResponse.$_createMessage);
+  static RenameCategoryResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ChannelCategory get category => $_getN(0);
+  @$pb.TagNumber(1)
+  set category(ChannelCategory value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCategory() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCategory() => $_clearField(1);
+  @$pb.TagNumber(1)
+  ChannelCategory ensureCategory() => $_ensure(0);
+}
+
+/// Removes a category.
+class DeleteCategoryRequest extends $pb.GeneratedMessage {
+  factory DeleteCategoryRequest({
+    $core.String? categoryId,
+  }) {
+    final result = DeleteCategoryRequest._();
+    if (categoryId != null) result.categoryId = categoryId;
+    return result;
+  }
+
+  DeleteCategoryRequest._();
+
+  factory DeleteCategoryRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteCategoryRequest()..mergeFromBuffer(data, registry);
+  factory DeleteCategoryRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteCategoryRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteCategoryRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: DeleteCategoryRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'categoryId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteCategoryRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteCategoryRequest copyWith(
+          void Function(DeleteCategoryRequest) updates) =>
+      super.copyWith((message) => updates(message as DeleteCategoryRequest))
+          as DeleteCategoryRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteCategoryRequest() / DeleteCategoryRequest.new instead')
+  static DeleteCategoryRequest create() => DeleteCategoryRequest._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteCategoryRequest._();
+  @$core.override
+  DeleteCategoryRequest createEmptyInstance() => DeleteCategoryRequest._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteCategoryRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeleteCategoryRequest>(
+          DeleteCategoryRequest.$_createMessage);
+  static DeleteCategoryRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get categoryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set categoryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCategoryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCategoryId() => $_clearField(1);
+}
+
+/// Whether there was one to remove.
+class DeleteCategoryResponse extends $pb.GeneratedMessage {
+  factory DeleteCategoryResponse({
+    $core.bool? changed,
+  }) {
+    final result = DeleteCategoryResponse._();
+    if (changed != null) result.changed = changed;
+    return result;
+  }
+
+  DeleteCategoryResponse._();
+
+  factory DeleteCategoryResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteCategoryResponse()..mergeFromBuffer(data, registry);
+  factory DeleteCategoryResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteCategoryResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteCategoryResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: DeleteCategoryResponse.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'changed')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteCategoryResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteCategoryResponse copyWith(
+          void Function(DeleteCategoryResponse) updates) =>
+      super.copyWith((message) => updates(message as DeleteCategoryResponse))
+          as DeleteCategoryResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteCategoryResponse() / DeleteCategoryResponse.new instead')
+  static DeleteCategoryResponse create() => DeleteCategoryResponse._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteCategoryResponse._();
+  @$core.override
+  DeleteCategoryResponse createEmptyInstance() => DeleteCategoryResponse._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteCategoryResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeleteCategoryResponse>(
+          DeleteCategoryResponse.$_createMessage);
+  static DeleteCategoryResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get changed => $_getBF(0);
+  @$pb.TagNumber(1)
+  set changed($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChanged() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChanged() => $_clearField(1);
 }
 
 const $core.bool _omitFieldNames =
