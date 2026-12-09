@@ -29,7 +29,8 @@ The plaintext the MLS layer encrypts, `MessagePayload`
 
 - **Version 2**, which this build writes, is the byte `0x02` followed by a `raindrop.v1.MessagePayload`:
   type, body, client message id, send time, attestation, the files of a `files` message, and
-  `target_message_id`: the message a reply is to, or the one an `edit` or `reaction` update changes.
+  `target_message_id`: the message a reply is to, or the one an `edit` or `reaction` update changes, and `mentions`: the members the body mentions (user id,
+  start and length in UTF-16 code units), which the server never sees.
 - **Version 1** was MessagePack (`{v: 1, t, b, c, s, x: {f}, a}`). Its first byte is always a map
   marker, never `0x02`, so `tryDecode` tells the two apart from that one byte. It still reads v1, which
   means history and cached messages from before the switch decrypt as they did. `msgpack_dart` stays a

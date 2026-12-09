@@ -515,11 +515,13 @@ class ChatController
   /// progress in the pending message. Files need end-to-end encryption, since
   /// their keys travel inside the message: without it they are refused.
   ///
-  /// [replyTo] is the id of the message it answers, if any.
+  /// [replyTo] is the id of the message it answers, if any, and [mentions] the
+  /// members [content] mentions (as it is, with nothing to trim).
   Future<void> send(
     String content, {
     List<ChatAttachment> files = const [],
     String? replyTo,
+    List<MessageMention> mentions = const [],
   }) async {
     final session = _session;
     final current = state.valueOrNull;
@@ -545,6 +547,7 @@ class ChatController
           : MessagePayload.filesType,
       // Without encryption there is nowhere to say it.
       replyTo: _groups == null ? null : replyTo,
+      mentions: mentions,
     );
     state = AsyncData(
       current.copyWith(pending: [...current.pending, optimistic]),
@@ -735,9 +738,13 @@ class ChatController
 
   // ── Editing and reacting ─────────────────────────────────────────────────
 
-  /// Changes what this account's [message] says to [text], at once; a failure
-  /// changes it back and throws.
-  Future<void> edit(ChatMessage message, String text) async {
+  /// Changes what this account's [message] says to [text], which mentions
+  /// [mentions], at once; a failure changes it back and throws.
+  Future<void> edit(
+    ChatMessage message,
+    String text, {
+    List<MessageMention> mentions = const [],
+  }) async {
     final body = text.trim();
     if (body == message.text) return;
     if (body.isEmpty && message.attachments.isEmpty) return;
@@ -746,6 +753,7 @@ class ChatController
         message.id,
         body,
         clientMessageId: 'local-${_uuid.v4()}',
+        mentions: mentions,
       ),
       ChatUpdateKind.edit,
       message,
@@ -848,6 +856,7 @@ class ChatController
           : now,
       kind: kind,
       body: unsigned.body,
+      mentions: unsigned.mentions,
     );
     _updates.add(local);
     _updateMessage(message.id, [local]);
@@ -993,12 +1002,14 @@ class ChatController
             message.content ?? '',
             clientMessageId: message.id,
             replyTo: message.replyTo,
+            mentions: message.mentions,
           )
         : MessagePayload.files(
             message.content ?? '',
             files,
             clientMessageId: message.id,
             replyTo: message.replyTo,
+            mentions: message.mentions,
           );
   }
 
@@ -1098,6 +1109,7 @@ class ChatController
       clientSentAt: readable ? payload.sentAt : null,
       payloadType: readable ? payload.type : null,
       replyTo: readable ? payload.targetMessageId : null,
+      mentions: readable ? payload.mentions : const [],
       attachments: readable ? _attachmentsOf(payload, m.attachments) : const [],
     );
   }

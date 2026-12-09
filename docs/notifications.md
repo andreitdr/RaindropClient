@@ -154,6 +154,19 @@ here. When the account reads a channel elsewhere, the server sends a quiet "clea
 channel's notifications down. Clearing is best effort. The platform parts are in
 [Android and iOS](mobile.md#notifications).
 
+### Mentions
+
+A notification for a message that mentions you says "Mentioned you in #channel · Server" instead of
+"#channel · Server" (`MessageNotification.mentionsYou`). Only this device can know, because the mention is
+inside the encryption and the server is deliberately not told: `mentionsYouProvider` decrypts the arriving
+message here. Two consequences:
+
+- **A phone's push cannot say it.** The server writes the push while the app is suspended, and knows of no
+  mention. Pushes keep the ordinary wording; the mention wording is for a running app.
+- **It costs a decryption.** It is not done while the app is locked (the notification is concealed anyway),
+  and `MessageNotifier` waits at most 2 s for the answer before showing the ordinary one. It starts
+  `ChannelGroups` for a server not opened this run. See [Messages & chat](messages-chat.md#mentions).
+
 ## Tests
 
 `test/core/network/notifications_api_test.dart` (the calls, and `MessagePosition`) and

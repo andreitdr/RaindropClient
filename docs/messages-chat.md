@@ -152,9 +152,50 @@ older app shows it as a normal message.
 - **The composer** shows a reply or edit bar above the field. An Up arrow in an empty composer edits your
   last message, and Esc cancels. Switching channel cancels an edit.
 
+## Mentions
+
+A mention is part of the encrypted `MessagePayload`, `repeated Mention mentions` (a `user_id`, and where in
+the body: `start` and `length` in UTF-16 code units, the `@` included). **The server is deliberately told
+nothing of who is mentioned.** The cost is that a phone's push, which the server writes while the app is
+suspended, cannot say "mentioned you", and a muted channel stays quiet however many mentions it holds. There
+is no `@everyone` either, because the server could not enforce who may use it. Mentions are not covered by
+the attestation.
+
+- **Reading them.** `MessageMention.readAll`
+  ([`message_payload.dart`](../lib/core/crypto/message_payload.dart)) keeps only the ranges that fit the
+  body, start with `@`, do not overlap an earlier one and are at most 50; the rest are plain text.
+- **Finding them.** [`mentions.dart`](../lib/features/chat/models/mentions.dart): `findMentions` matches whole
+  usernames after an `@`, case-insensitively, leaves trailing punctuation out and ignores an `@` inside an
+  email address. `MentionQuery` is the mention being written at the caret, and `suggestMentions` the members
+  whose username starts with it, online first, never yourself.
+- **The composer** offers those members after an `@`: arrows choose, Enter or Tab or a tap takes one, Esc
+  dismisses. `ChatView` keeps `membersProvider` alive for this without rebuilding on every change. A send or
+  an edit finds its mentions in the text; an edit carries its own, apart from the message's.
+- **Showing them.** `message_body.dart` shows a mention as the name that user goes by **now**, not what the
+  sender typed, so a mention cannot impersonate somebody. `message_row.dart` tints a message that mentions you
+  (`ChatMessage.mentionsUser`; `mentions` and `textMentions` are the original's, or the latest honoured
+  edit's).
+- **Notifications.** See [Notifications](notifications.md#mentions).
+
+## Typing
+
+[`typing.dart`](../lib/features/chat/controllers/typing.dart). Writing is announced with the unary
+`TextChannelService.NotifyTyping` and heard as the `typing` event (see the server's
+[Typing](../../RaindropServer/docs/messages.md#typing)); the capability is `typing.v1`.
+
+- **Saying it.** `TypingNotifier.typed` is called as the person writes and says so at most every 4 s per
+  channel, only if `sendTypingProvider` is on and the server has `typing.v1`. A failed call is dropped.
+  Sending a message resets it. Nothing is said while editing a message.
+- **Hearing it.** `typingProvider` (per server and channel) lists who is writing: each is shown for 6 s after
+  last heard of, a little more than the 4 s between announcements, and gone as soon as their message
+  arrives. `TypingLine` ([`typing_line.dart`](../lib/features/chat/widgets/typing_line.dart)) is a
+  fixed-height line above the composer, so the timeline does not jump as it fills and empties.
+- **The choice** is `AppPrefs.sendTyping` (`chat.send_typing`, on by default), set in
+  [Settings](settings.md#chat) ("Show when I am typing").
+
 The view is split across [`chat_view.dart`](../lib/features/chat/widgets/chat_view.dart) and, beside it,
-`message_row.dart`, `message_body.dart`, `chat_composer.dart`, `message_reactions.dart` and
-`emoji_picker.dart`.
+`message_row.dart`, `message_body.dart`, `chat_composer.dart`, `message_reactions.dart`,
+`typing_line.dart` and `emoji_picker.dart`.
 
 ## `ChatTimeline`
 

@@ -6,13 +6,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raindrop_client/core/crypto/message_payload.dart';
+import 'package:raindrop_client/core/network/users_api.dart';
+import 'package:raindrop_client/core/theme/app_colors.dart';
 import 'package:raindrop_client/features/channels/models/channel.dart';
 import 'package:raindrop_client/features/chat/controllers/chat_controller.dart';
 import 'package:raindrop_client/features/chat/models/message.dart';
 import 'package:raindrop_client/features/chat/models/message_updates.dart';
 import 'package:raindrop_client/features/chat/widgets/chat_composer.dart';
 import 'package:raindrop_client/features/chat/widgets/message_row.dart';
+import 'package:raindrop_client/features/members/models/member.dart';
 import 'package:raindrop_client/features/notifications/controllers/message_notifier.dart';
+import 'package:raindrop_client/features/servers/controllers/session_controller.dart';
 import 'package:raindrop_client/features/servers/controllers/user_lookup.dart';
 
 const _scope = (serverId: 's1', channelId: 'c1');
@@ -27,6 +32,12 @@ class _FakeChat extends ChatController {
   @override
   Future<void> toggleReaction(ChatMessage message, String emoji) async =>
       _toggled.add((message.id, emoji));
+}
+
+/// Nobody is signed in: nothing here needs it.
+class _NoSession extends ServerSessionController {
+  @override
+  Future<ServerSession?> build(String serverId) async => null;
 }
 
 ChatUpdate _update(
@@ -48,6 +59,7 @@ ChatMessage _message({
   String content = 'hello there',
   List<ChatUpdate> updates = const [],
   String? replyTo,
+  List<MessageMention> mentions = const [],
 }) => ChatMessage(
   id: id,
   authorId: 'alice',
@@ -55,6 +67,7 @@ ChatMessage _message({
   sentAt: DateTime.utc(2026),
   updates: updates,
   replyTo: replyTo,
+  mentions: mentions,
 );
 
 void main() {
@@ -63,9 +76,19 @@ void main() {
   Widget app(Widget child) => ProviderScope(
     overrides: [
       chatProvider.overrideWith(_FakeChat.new),
-      userLookupProvider.overrideWith((ref, who) async => null),
+      userLookupProvider.overrideWith(
+        (ref, who) async => PublicUserProfile(
+          userId: who.userId,
+          username: 'Name of ${who.userId}',
+          state: 'active',
+        ),
+      ),
+      serverSessionProvider.overrideWith(_NoSession.new),
     ],
-    child: MaterialApp(home: Scaffold(body: child)),
+    child: MaterialApp(
+      theme: ThemeData(extensions: const [AppSurfaces.light]),
+      home: Scaffold(body: child),
+    ),
   );
 
   MessageRow row(
@@ -112,6 +135,56 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit history'), findsOneWidget);
       expect(find.text('hello there'), findsOneWidget);
+    });
+
+    testWidgets('shows a mention as the name the member goes by', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        app(
+          row(
+            _message(
+              content: 'hi @mallory, ok?',
+              mentions: const [
+                MessageMention(userId: 'carol', start: 3, length: 8),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('hi @Name of carol, ok?', findRichText: true),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('stands out to whom it mentions, and only to them', (
+      tester,
+    ) async {
+      Future<double> tint(String userId) async {
+        await tester.pumpWidget(
+          app(
+            row(
+              _message(
+                content: '@x',
+                mentions: [MessageMention(userId: userId, start: 0, length: 2)],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final box = tester.firstWidget<AnimatedContainer>(
+          find.descendant(
+            of: find.byType(MessageRow),
+            matching: find.byType(AnimatedContainer),
+          ),
+        );
+        return (box.decoration! as BoxDecoration).color!.a;
+      }
+
+      expect(await tint('bob'), greaterThan(0));
+      expect(await tint('carol'), 0);
     });
 
     testWidgets('counts reactions, and tapping one toggles it', (tester) async {
@@ -257,6 +330,11 @@ void main() {
       did = [];
     });
 
+    const people = [
+      Member(id: '1', username: 'alice', presence: PresenceStatus.online),
+      Member(id: '2', username: 'alan', presence: PresenceStatus.offline),
+    ];
+
     Future<void> show(WidgetTester tester, {Widget? about}) async {
       await tester.pumpWidget(
         app(
@@ -278,6 +356,11 @@ void main() {
             onCancelAbout: () => did.add('cancel'),
             onEditLast: () => did.add('edit last'),
             editing: about != null,
+            onChanged: (text) => did.add('typed $text'),
+            suggest: (prefix) => [
+              for (final m in people)
+                if (m.username.startsWith(prefix)) m,
+            ],
           ),
         ),
       );
@@ -293,6 +376,7 @@ void main() {
       expect(did, ['edit last']);
 
       controller.text = 'half a thought';
+      await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       expect(did, ['edit last']);
     });
@@ -321,6 +405,71 @@ void main() {
       expect(did, isEmpty);
       await tester.enterText(find.byType(TextField), 'hi');
       expect(controller.text, 'hi');
+      expect(did, ['typed hi']);
+    });
+
+    testWidgets(
+      'says nothing was typed when text is put there for the person',
+      (tester) async {
+        await show(tester);
+        controller.text = 'a draft';
+        await tester.pump();
+        expect(did, isEmpty);
+      },
+    );
+
+    testWidgets('offers members after an at sign, and takes the one tapped', (
+      tester,
+    ) async {
+      await show(tester);
+      await tester.enterText(find.byType(TextField), 'hi @al');
+      await tester.pump();
+      expect(find.text('alice'), findsOneWidget);
+      expect(find.text('alan'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'hi @ali');
+      await tester.pump();
+      expect(find.text('alan'), findsNothing);
+
+      await tester.tap(find.text('alice'));
+      await tester.pump();
+      expect(controller.text, 'hi @alice ');
+      expect(find.text('alice'), findsNothing);
+    });
+
+    testWidgets('takes the one the arrows chose on enter, without sending', (
+      tester,
+    ) async {
+      await show(tester);
+      await tester.enterText(find.byType(TextField), '@al');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(controller.text, '@alan ');
+      expect(did, isNot(contains('send')));
+      expect(did, isNot(contains('edit last')));
+    });
+
+    testWidgets('stops offering on escape, until the next at sign', (
+      tester,
+    ) async {
+      await show(tester, about: const Text('Replying'));
+      await tester.enterText(find.byType(TextField), '@a');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.text('alice'), findsNothing);
+      expect(did, isNot(contains('cancel')), reason: 'only the offers go');
+
+      await tester.enterText(find.byType(TextField), '@al');
+      await tester.pump();
+      expect(find.text('alice'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), '@al @a');
+      await tester.pump();
+      expect(find.text('alice'), findsOneWidget);
     });
   });
 }

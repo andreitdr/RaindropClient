@@ -13,6 +13,8 @@ import '../../../core/platform/platform_info.dart';
 import '../../../core/storage/attachment_cache.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../channels/models/channel.dart';
+import '../../members/controllers/members_controller.dart';
+import '../../members/models/member.dart';
 import '../../notifications/controllers/message_notifier.dart';
 import '../../notifications/controllers/notification_state.dart';
 import '../../security/controllers/channel_groups.dart';
@@ -21,9 +23,12 @@ import '../../servers/controllers/session_controller.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../controllers/attachment_transfers.dart';
 import '../controllers/chat_controller.dart';
+import '../controllers/typing.dart';
+import '../models/mentions.dart';
 import '../models/message.dart';
 import 'chat_composer.dart';
 import 'message_row.dart';
+import 'typing_line.dart';
 
 class ChatView extends ConsumerStatefulWidget {
   const ChatView({
@@ -336,6 +341,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
         selection: TextSelection.collapsed(offset: text.length),
       );
 
+  /// The server's members as far as they are known, to mention.
+  List<Member> get _members =>
+      ref.read(membersProvider(widget.serverId)).valueOrNull ?? const [];
+
+  /// The person is writing. Editing something said already is not it.
+  void _typed(String text) {
+    if (_editing != null || text.trim().isEmpty) return;
+    ref.read(typingNotifierProvider(widget.serverId)).typed(widget.channel.id);
+  }
+
   /// The up arrow: the last message this account wrote, if it can be edited.
   void _editLast(String? currentUserId) {
     final last = ref
@@ -356,7 +371,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final scope = _scope;
     setState(_stopAbout);
     try {
-      await ref.read(chatProvider(scope).notifier).edit(message, text);
+      await ref
+          .read(chatProvider(scope).notifier)
+          .edit(message, text, mentions: findMentions(text, _members));
     } on ApiException catch (e) {
       if (!mounted) return;
       _showError(e.message);
@@ -385,6 +402,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     }
 
     final replyTo = _replyingTo?.id;
+    final mentions = findMentions(text, _members);
+    ref.read(typingNotifierProvider(widget.serverId)).sent();
     _composerController.clear();
     setState(() {
       _stopAbout();
@@ -397,7 +416,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     try {
       await ref
           .read(chatProvider(_scope).notifier)
-          .send(text, files: files, replyTo: replyTo);
+          .send(text, files: files, replyTo: replyTo, mentions: mentions);
     } on ApiException catch (e) {
       if (mounted) _showError(e.message);
     } on AttachmentRefused catch (e) {
@@ -520,6 +539,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
       if (next != null) _checkJump();
     });
 
+    // Kept, for whom to mention, without redrawing for everybody who comes and
+    // goes.
+    ref.listen(membersProvider(widget.serverId), (_, _) {});
+
     // Watched so the attach button appears once both are known.
     ref.watch(attachmentPolicyProvider(widget.serverId));
     ref.watch(channelGroupsProvider(widget.serverId));
@@ -588,6 +611,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
             ),
           ),
         ),
+        TypingLine(scope: _scope),
         ChatComposer(
           controller: _composerController,
           focusNode: _composerFocus,
@@ -595,6 +619,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
           onCancelAbout: () => setState(_stopAbout),
           onEditLast: canUpdate ? () => _editLast(currentUserId) : null,
           editing: _editing != null,
+          onChanged: _typed,
+          suggest: canReply
+              ? (prefix) => suggestMentions(
+                  prefix,
+                  _members,
+                  currentUserId: currentUserId,
+                )
+              : null,
           channel: widget.channel,
           sending: _sending,
           onSend: _send,

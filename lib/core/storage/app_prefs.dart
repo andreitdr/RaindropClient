@@ -96,6 +96,13 @@ class AppPrefs {
   Future<void> setBackgroundSettingsJson(Map<String, dynamic> settings) =>
       _prefs.setString(_kBackgroundSettings, jsonEncode(settings));
 
+  /// Whether others are told when the person is writing a message.
+  bool get sendTyping => _prefs.getBool(_kSendTyping) ?? true;
+
+  Future<void> setSendTyping(bool send) => _prefs.setBool(_kSendTyping, send);
+
+  static const _kSendTyping = 'chat.send_typing';
+
   /// Per-member volume, local mute and hidden camera, keyed `serverId/userId`
   /// — a member's UUID only means something on one server.
   Map<String, dynamic> get memberAudioJson {

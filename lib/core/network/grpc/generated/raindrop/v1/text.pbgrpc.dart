@@ -97,6 +97,16 @@ class TextChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$listMessageUpdates, request, options: options);
   }
 
+  /// Say that the caller is writing a message, to everyone else who can see the channel. Needs
+  /// send_messages, and the capability "typing.v1". Nothing is stored; repeat it every few seconds while it
+  /// stays true. Calls closer together than the server cares for are ignored, not refused.
+  $grpc.ResponseFuture<$0.NotifyTypingResponse> notifyTyping(
+    $0.NotifyTypingRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$notifyTyping, request, options: options);
+  }
+
   /// Report an encrypted message, revealing its text together with the author device's attestation.
   $grpc.ResponseFuture<$0.ReportMessageResponse> reportMessage(
     $0.ReportMessageRequest request, {
@@ -150,6 +160,11 @@ class TextChannelServiceClient extends $grpc.Client {
       '/raindrop.v1.TextChannelService/ListMessageUpdates',
       ($0.ListMessageUpdatesRequest value) => value.writeToBuffer(),
       $0.ListMessageUpdatesResponse.fromBuffer);
+  static final _$notifyTyping =
+      $grpc.ClientMethod<$0.NotifyTypingRequest, $0.NotifyTypingResponse>(
+          '/raindrop.v1.TextChannelService/NotifyTyping',
+          ($0.NotifyTypingRequest value) => value.writeToBuffer(),
+          $0.NotifyTypingResponse.fromBuffer);
   static final _$reportMessage =
       $grpc.ClientMethod<$0.ReportMessageRequest, $0.ReportMessageResponse>(
           '/raindrop.v1.TextChannelService/ReportMessage',
@@ -228,6 +243,15 @@ abstract class TextChannelServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $0.ListMessageUpdatesRequest.fromBuffer(value),
         ($0.ListMessageUpdatesResponse value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.NotifyTypingRequest, $0.NotifyTypingResponse>(
+            'NotifyTyping',
+            notifyTyping_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.NotifyTypingRequest.fromBuffer(value),
+            ($0.NotifyTypingResponse value) => value.writeToBuffer()));
     $addMethod(
         $grpc.ServiceMethod<$0.ReportMessageRequest, $0.ReportMessageResponse>(
             'ReportMessage',
@@ -308,6 +332,15 @@ abstract class TextChannelServiceBase extends $grpc.Service {
 
   $async.Future<$0.ListMessageUpdatesResponse> listMessageUpdates(
       $grpc.ServiceCall call, $0.ListMessageUpdatesRequest request);
+
+  $async.Future<$0.NotifyTypingResponse> notifyTyping_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.NotifyTypingRequest> $request) async {
+    return notifyTyping($call, await $request);
+  }
+
+  $async.Future<$0.NotifyTypingResponse> notifyTyping(
+      $grpc.ServiceCall call, $0.NotifyTypingRequest request);
 
   $async.Future<$0.ReportMessageResponse> reportMessage_Pre(
       $grpc.ServiceCall $call,

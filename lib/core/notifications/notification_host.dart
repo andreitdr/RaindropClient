@@ -28,6 +28,7 @@ class MessageNotification {
     required this.channelName,
     required this.messageId,
     required this.authorName,
+    this.mentionsYou = false,
     this.concealed = false,
   });
 
@@ -39,12 +40,19 @@ class MessageNotification {
   final String messageId;
   final String authorName;
 
+  /// The message mentions the person, which is all a notification says of it.
+  final bool mentionsYou;
+
   /// The app is locked: say only that something arrived.
   final bool concealed;
 
   String get title => concealed ? 'Raindrop' : authorName;
 
-  String get body => concealed ? 'New message' : '#$channelName · $serverName';
+  String get body => concealed
+      ? 'New message'
+      : mentionsYou
+      ? 'Mentioned you in #$channelName · $serverName'
+      : '#$channelName · $serverName';
 
   Map<String, Object?> toMap() => {
     'serverTag': serverTag,

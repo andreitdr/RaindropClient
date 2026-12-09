@@ -35,6 +35,7 @@ class MessagePayload extends $pb.GeneratedMessage {
     $core.List<$core.int>? attestation,
     $core.Iterable<AttachmentDescriptor>? files,
     $core.String? targetMessageId,
+    $core.Iterable<Mention>? mentions,
   }) {
     final result = MessagePayload._();
     if (type != null) result.type = type;
@@ -44,6 +45,7 @@ class MessagePayload extends $pb.GeneratedMessage {
     if (attestation != null) result.attestation = attestation;
     if (files != null) result.files.addAll(files);
     if (targetMessageId != null) result.targetMessageId = targetMessageId;
+    if (mentions != null) result.mentions.addAll(mentions);
     return result;
   }
 
@@ -69,6 +71,8 @@ class MessagePayload extends $pb.GeneratedMessage {
     ..pPM<AttachmentDescriptor>(6, _omitFieldNames ? '' : 'files',
         subBuilder: AttachmentDescriptor.$_createMessage)
     ..aOS(7, _omitFieldNames ? '' : 'targetMessageId')
+    ..pPM<Mention>(8, _omitFieldNames ? '' : 'mentions',
+        subBuilder: Mention.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -162,6 +166,93 @@ class MessagePayload extends $pb.GeneratedMessage {
   $core.bool hasTargetMessageId() => $_has(6);
   @$pb.TagNumber(7)
   void clearTargetMessageId() => $_clearField(7);
+
+  /// The members the body mentions, in order and not overlapping. Inside the encryption, so the server
+  /// never learns who is mentioned.
+  @$pb.TagNumber(8)
+  $pb.PbList<Mention> get mentions => $_getList(7);
+}
+
+/// A member mentioned in a message's body, where the sender wrote "@" and their username. Clients show
+/// the name user_id goes by now instead, so a mention cannot claim to be of somebody it is not.
+class Mention extends $pb.GeneratedMessage {
+  factory Mention({
+    $core.String? userId,
+    $core.int? start,
+    $core.int? length,
+  }) {
+    final result = Mention._();
+    if (userId != null) result.userId = userId;
+    if (start != null) result.start = start;
+    if (length != null) result.length = length;
+    return result;
+  }
+
+  Mention._();
+
+  factory Mention.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Mention()..mergeFromBuffer(data, registry);
+  factory Mention.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Mention()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Mention',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: Mention.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..aI(2, _omitFieldNames ? '' : 'start', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'length', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Mention clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Mention copyWith(void Function(Mention) updates) =>
+      super.copyWith((message) => updates(message as Mention)) as Mention;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Mention() / Mention.new instead')
+  static Mention create() => Mention._();
+  static $pb.GeneratedMessage $_createMessage() => Mention._();
+  @$core.override
+  Mention createEmptyInstance() => Mention._();
+  @$core.pragma('dart2js:noInline')
+  static Mention getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Mention>(Mention.$_createMessage);
+  static Mention? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+
+  /// Where in the body it is, the "@" included, in UTF-16 code units.
+  @$pb.TagNumber(2)
+  $core.int get start => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set start($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasStart() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearStart() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get length => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set length($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasLength() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLength() => $_clearField(3);
 }
 
 /// One encrypted file as a files message describes it: everything a recipient needs to fetch and open

@@ -297,6 +297,56 @@ void main() {
   );
 
   test(
+    'a mention arrives inside the encryption, and typing outside it',
+    () async {
+      final info = await users.serverInfo();
+      expect(info.capabilities, contains(typingCapability));
+
+      final (alice, bob, channelId) = await pair();
+      final sent = await post(
+        alice,
+        channelId,
+        MessagePayload.text(
+          'hi @bob',
+          clientMessageId: _uuid.v4(),
+          mentions: const [MessageMention(userId: 'bob', start: 3, length: 4)],
+        ),
+        (c) => messages.sendEncrypted(
+          alice.token,
+          channelId: channelId,
+          message: c,
+        ),
+        (m) => (m.messageId, m.sentAtUtc),
+      );
+      await bob.groups.ensureJoined(channelId);
+      final bytes = await bob.groups.decrypt(
+        channelId: channelId,
+        messageId: sent.messageId,
+        sentAt: sent.sentAtUtc,
+        ciphertext: sent.ciphertext!,
+        epoch: sent.epoch!,
+        authorId: sent.authorId,
+        senderDeviceId: sent.senderDeviceId,
+      );
+      expect(MessagePayload.tryDecode(bytes!)!.mentions.single.userId, 'bob');
+
+      await messages.notifyTyping(alice.token, channelId: channelId);
+      await expectLater(
+        messages.notifyTyping(bob.token, channelId: _uuid.v4()),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.code,
+            'code',
+            'channel_not_found',
+          ),
+        ),
+      );
+    },
+    skip: _skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
     'an edit is reported with the signature of the device that made it',
     () async {
       final (alice, bob, channelId) = await pair();

@@ -41,6 +41,7 @@ class MessagePayload {
     required this.sentAt,
     this.files = const [],
     this.targetMessageId,
+    this.mentions = const [],
     this.attestation,
   });
 
@@ -80,6 +81,10 @@ class MessagePayload {
   /// to, or the one an update changes. Inside the encryption, so the server can
   /// neither read a reply's nor point an update somewhere else.
   final String? targetMessageId;
+
+  /// The members [body] mentions, in order. Inside the encryption, so the
+  /// server never learns who is mentioned.
+  final List<MessageMention> mentions;
 
   /// Whether the attestation is the v2 one, which also signs [files].
   bool get attestsFiles => type == filesType && files.isNotEmpty;
@@ -152,6 +157,7 @@ class MessagePayload {
     sentAt: sentAt,
     files: files,
     targetMessageId: targetMessageId,
+    mentions: mentions,
     attestation: signature,
   );
 
@@ -160,12 +166,14 @@ class MessagePayload {
     String body, {
     required String clientMessageId,
     String? replyTo,
+    List<MessageMention> mentions = const [],
   }) => MessagePayload(
     type: textType,
     body: body,
     clientMessageId: clientMessageId,
     sentAt: DateTime.now().toUtc(),
     targetMessageId: replyTo,
+    mentions: mentions,
   );
 
   /// An edit of [messageId] to say [body].
@@ -173,12 +181,14 @@ class MessagePayload {
     String messageId,
     String body, {
     required String clientMessageId,
+    List<MessageMention> mentions = const [],
   }) => MessagePayload(
     type: editType,
     body: body,
     clientMessageId: clientMessageId,
     sentAt: DateTime.now().toUtc(),
     targetMessageId: messageId,
+    mentions: mentions,
   );
 
   /// A reaction to [messageId] with [emoji].
@@ -201,6 +211,7 @@ class MessagePayload {
     List<AttachmentDescriptor> files, {
     required String clientMessageId,
     String? replyTo,
+    List<MessageMention> mentions = const [],
   }) => MessagePayload(
     type: filesType,
     body: caption,
@@ -208,6 +219,7 @@ class MessagePayload {
     sentAt: DateTime.now().toUtc(),
     files: files,
     targetMessageId: replyTo,
+    mentions: mentions,
   );
 
   /// The bytes to encrypt: [version], then the protobuf message.
@@ -220,6 +232,10 @@ class MessagePayload {
       attestation: attestation,
       files: [for (final file in files) file.toProto()],
       targetMessageId: targetMessageId,
+      mentions: [
+        for (final m in mentions)
+          pb.Mention(userId: m.userId, start: m.start, length: m.length),
+      ],
     );
     return Uint8List.fromList([version, ...message.writeToBuffer()]);
   }
@@ -253,6 +269,7 @@ class MessagePayload {
       targetMessageId: message.hasTargetMessageId()
           ? message.targetMessageId
           : null,
+      mentions: MessageMention.readAll(message.body, message.mentions),
       attestation: message.hasAttestation()
           ? Uint8List.fromList(message.attestation)
           : null,
@@ -292,6 +309,49 @@ class MessagePayload {
     } on Object {
       return null;
     }
+  }
+}
+
+/// A member mentioned in a message: [length] UTF-16 code units of its body from
+/// [start], the `@` included. What the sender wrote there is only where it
+/// goes: a client shows the name [userId] goes by.
+class MessageMention {
+  const MessageMention({
+    required this.userId,
+    required this.start,
+    required this.length,
+  });
+
+  final String userId;
+  final int start;
+  final int length;
+
+  /// More than this in one message and the rest are just text.
+  static const maximum = 50;
+
+  /// The [mentions] a sender claims [body] has that it does: each an `@` and
+  /// something after it, none running into another, in order.
+  static List<MessageMention> readAll(
+    String body,
+    Iterable<pb.Mention> mentions,
+  ) {
+    final sorted = [...mentions]..sort((a, b) => a.start.compareTo(b.start));
+    final read = <MessageMention>[];
+    var end = 0;
+    for (final m in sorted) {
+      if (read.length == maximum) break;
+      if (m.start < end ||
+          m.length < 2 ||
+          m.start + m.length > body.length ||
+          body[m.start] != '@') {
+        continue;
+      }
+      end = m.start + m.length;
+      read.add(
+        MessageMention(userId: m.userId, start: m.start, length: m.length),
+      );
+    }
+    return read;
   }
 }
 

@@ -410,9 +410,14 @@ class _MessageRowState extends ConsumerState<MessageRow> {
       curve: Curves.easeOut,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
-        color: widget.highlighted
-            ? scheme.primary.withValues(alpha: 0.18)
-            : scheme.primary.withValues(alpha: 0),
+        // Fainter, and for good: it mentions the person.
+        color: scheme.primary.withValues(
+          alpha: widget.highlighted
+              ? 0.18
+              : message.mentionsUser(widget.currentUserId)
+              ? 0.08
+              : 0,
+        ),
         borderRadius: BorderRadius.circular(8),
       ),
       child: row,

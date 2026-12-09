@@ -23,6 +23,7 @@ class ChatUpdate {
     required this.sentAt,
     required this.kind,
     required this.body,
+    this.mentions = const [],
     this.clientMessageId,
     this.clientSentAt,
     this.attestation,
@@ -36,6 +37,9 @@ class ChatUpdate {
 
   /// An edit's new text, or a reaction's emoji.
   final String body;
+
+  /// The members an edit's text mentions.
+  final List<MessageMention> mentions;
 
   /// What reporting an edit needs to prove who wrote it, as for a message.
   final String? clientMessageId;
@@ -65,6 +69,7 @@ class ChatUpdate {
       sentAt: wire.sentAtUtc,
       kind: kind,
       body: payload.body,
+      mentions: payload.mentions,
       clientMessageId: payload.clientMessageId,
       clientSentAt: payload.sentAt,
       attestation: payload.attestation,

@@ -375,6 +375,7 @@ enum ServerEvent_Event {
   muteUpdated,
   messageUpdated,
   messageUpdateRemoved,
+  typing,
   plugin,
   notSet
 }
@@ -412,6 +413,7 @@ class ServerEvent extends $pb.GeneratedMessage {
     $5.MuteEvent? muteUpdated,
     $1.MessageUpdate? messageUpdated,
     MessageUpdateRemovedEvent? messageUpdateRemoved,
+    TypingEvent? typing,
     PluginEvent? plugin,
   }) {
     final result = ServerEvent._();
@@ -447,6 +449,7 @@ class ServerEvent extends $pb.GeneratedMessage {
     if (messageUpdated != null) result.messageUpdated = messageUpdated;
     if (messageUpdateRemoved != null)
       result.messageUpdateRemoved = messageUpdateRemoved;
+    if (typing != null) result.typing = typing;
     if (plugin != null) result.plugin = plugin;
     return result;
   }
@@ -492,6 +495,7 @@ class ServerEvent extends $pb.GeneratedMessage {
     28: ServerEvent_Event.muteUpdated,
     29: ServerEvent_Event.messageUpdated,
     30: ServerEvent_Event.messageUpdateRemoved,
+    31: ServerEvent_Event.typing,
     100: ServerEvent_Event.plugin,
     0: ServerEvent_Event.notSet
   };
@@ -530,6 +534,7 @@ class ServerEvent extends $pb.GeneratedMessage {
       28,
       29,
       30,
+      31,
       100
     ])
     ..aOM<ReadyEvent>(1, _omitFieldNames ? '' : 'ready',
@@ -593,6 +598,8 @@ class ServerEvent extends $pb.GeneratedMessage {
     ..aOM<MessageUpdateRemovedEvent>(
         30, _omitFieldNames ? '' : 'messageUpdateRemoved',
         subBuilder: MessageUpdateRemovedEvent.$_createMessage)
+    ..aOM<TypingEvent>(31, _omitFieldNames ? '' : 'typing',
+        subBuilder: TypingEvent.$_createMessage)
     ..aOM<PluginEvent>(100, _omitFieldNames ? '' : 'plugin',
         subBuilder: PluginEvent.$_createMessage)
     ..hasRequiredFields = false;
@@ -649,6 +656,7 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(28)
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
   @$pb.TagNumber(100)
   ServerEvent_Event whichEvent() => _ServerEvent_EventByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
@@ -681,6 +689,7 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(28)
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
   @$pb.TagNumber(100)
   void clearEvent() => $_clearField($_whichOneof(0));
 
@@ -1033,17 +1042,29 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(30)
   MessageUpdateRemovedEvent ensureMessageUpdateRemoved() => $_ensure(29);
 
+  /// Somebody is writing a message, to everyone else who can see the channel. True for a few seconds.
+  @$pb.TagNumber(31)
+  TypingEvent get typing => $_getN(30);
+  @$pb.TagNumber(31)
+  set typing(TypingEvent value) => $_setField(31, value);
+  @$pb.TagNumber(31)
+  $core.bool hasTyping() => $_has(30);
+  @$pb.TagNumber(31)
+  void clearTyping() => $_clearField(31);
+  @$pb.TagNumber(31)
+  TypingEvent ensureTyping() => $_ensure(30);
+
   /// An event a server plugin publishes. Built-in events never use it.
   @$pb.TagNumber(100)
-  PluginEvent get plugin => $_getN(30);
+  PluginEvent get plugin => $_getN(31);
   @$pb.TagNumber(100)
   set plugin(PluginEvent value) => $_setField(100, value);
   @$pb.TagNumber(100)
-  $core.bool hasPlugin() => $_has(30);
+  $core.bool hasPlugin() => $_has(31);
   @$pb.TagNumber(100)
   void clearPlugin() => $_clearField(100);
   @$pb.TagNumber(100)
-  PluginEvent ensurePlugin() => $_ensure(30);
+  PluginEvent ensurePlugin() => $_ensure(31);
 }
 
 /// The stream is open. Sent first, and again after a Resubscribe; a client re-reads after it.
@@ -1215,6 +1236,76 @@ class MessageUpdateRemovedEvent extends $pb.GeneratedMessage {
   $core.bool hasUpdateId() => $_has(2);
   @$pb.TagNumber(3)
   void clearUpdateId() => $_clearField(3);
+}
+
+/// Somebody is writing in a channel.
+class TypingEvent extends $pb.GeneratedMessage {
+  factory TypingEvent({
+    $core.String? channelId,
+    $core.String? userId,
+  }) {
+    final result = TypingEvent._();
+    if (channelId != null) result.channelId = channelId;
+    if (userId != null) result.userId = userId;
+    return result;
+  }
+
+  TypingEvent._();
+
+  factory TypingEvent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TypingEvent()..mergeFromBuffer(data, registry);
+  factory TypingEvent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TypingEvent()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TypingEvent',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: TypingEvent.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..aOS(2, _omitFieldNames ? '' : 'userId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TypingEvent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TypingEvent copyWith(void Function(TypingEvent) updates) =>
+      super.copyWith((message) => updates(message as TypingEvent))
+          as TypingEvent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TypingEvent() / TypingEvent.new instead')
+  static TypingEvent create() => TypingEvent._();
+  static $pb.GeneratedMessage $_createMessage() => TypingEvent._();
+  @$core.override
+  TypingEvent createEmptyInstance() => TypingEvent._();
+  @$core.pragma('dart2js:noInline')
+  static TypingEvent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TypingEvent>(
+          TypingEvent.$_createMessage);
+  static TypingEvent? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get channelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set channelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannelId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get userId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set userId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUserId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUserId() => $_clearField(2);
 }
 
 /// A channel and everything in it were deleted.

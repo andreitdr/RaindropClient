@@ -13,6 +13,9 @@ import 'raindrop_channel.dart';
 /// Messages can be edited and reacted to on this server.
 const messageUpdatesCapability = 'messages.updates.v1';
 
+/// Members can say they are writing on this server.
+const typingCapability = 'typing.v1';
+
 /// An encrypted file a message carries, as far as the server can describe it.
 /// Its name, type and key are inside the message's ciphertext.
 class MessageAttachmentRef {
@@ -343,6 +346,16 @@ class TextMessagesApi {
       token: token,
     ),
   );
+
+  /// Tells everybody else in the channel that this account is writing there.
+  Future<void> notifyTyping(String token, {required String channelId}) =>
+      _channel.call(
+        (o) => _text.notifyTyping(
+          pb.NotifyTypingRequest(channelId: channelId),
+          options: o,
+        ),
+        token: token,
+      );
 
   /// Reports an end-to-end encrypted message to the channel's moderators,
   /// revealing its text. [attestation] is the author's device signature from

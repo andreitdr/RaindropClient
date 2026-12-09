@@ -126,6 +126,7 @@ class ChatMessage {
     this.payloadType,
     this.unsupported = false,
     this.replyTo,
+    this.mentions = const [],
     this.updates,
   });
 
@@ -167,6 +168,9 @@ class ChatMessage {
   /// The id of the message this one replies to, or null.
   final String? replyTo;
 
+  /// The members [content] mentions ([textMentions] for [text]).
+  final List<MessageMention> mentions;
+
   /// The edits of and reactions to this message, in order, or null when where
   /// it came from does not say: a message that was just sent, or pushed.
   final List<ChatUpdate>? updates;
@@ -190,6 +194,14 @@ class ChatMessage {
 
   /// What the message says now: its last edit, or what was first written.
   String? get text => edits.lastOrNull?.body ?? content;
+
+  /// The members [text] mentions.
+  List<MessageMention> get textMentions =>
+      edits.lastOrNull?.mentions ?? mentions;
+
+  /// Whether the message, as it reads now, mentions [userId].
+  bool mentionsUser(String? userId) =>
+      !deleted && textMentions.any((m) => m.userId == userId);
 
   /// Who reacted with what, in the order each emoji was first used.
   List<MessageReaction> get reactions {
@@ -231,6 +243,7 @@ class ChatMessage {
     payloadType: payloadType,
     unsupported: unsupported,
     replyTo: replyTo,
+    mentions: mentions,
     updates: updates ?? this.updates,
   );
 }

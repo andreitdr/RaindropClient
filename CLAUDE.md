@@ -437,6 +437,13 @@ Two server rules the client has to honour rather than work around:
   "message deleted" in place; dropping it would misrepresent the conversation and break the paging
   cursor that points at it.
 
+**Mentions and typing** (`docs/messages-chat.md#mentions`): mentions are in the encrypted payload
+(`MessagePayload.mentions`, read by `MessageMention.readAll`); the server is deliberately never told, so a
+phone's push cannot say "mentioned you" and a muted channel stays quiet. A running app decrypts the arriving
+message (`mentionsYouProvider`, 2 s at most) to word its notification. Typing is the unary `NotifyTyping`
+and the `typing` event (`typing.v1`): `typing.dart`, at most every 4 s, shown 6 s, switched by
+`AppPrefs.sendTyping` (Settings > Chat).
+
 **Deleting a message** (`ChatController.delete`) is offered by `canDeleteMessage` (`features/chat/models/
 message.dart`): **your own message always** — no permission is consulted — and somebody else's only with
 `manage_messages` (`Channel.canManageMessages`). Not optimistic; the server's tombstone is merged in, and

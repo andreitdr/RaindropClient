@@ -74,7 +74,10 @@ void main() {
 
   late _RecordingHost host;
 
-  ProviderContainer container({bool unlocked = true}) {
+  ProviderContainer container({
+    bool unlocked = true,
+    Future<bool> Function()? mentionsYou,
+  }) {
     host = _RecordingHost();
     final container = ProviderContainer(
       overrides: [
@@ -83,13 +86,16 @@ void main() {
         channelsProvider.overrideWith(_Channels.new),
         userLookupProvider.overrideWith((ref, who) async => null),
         appLockProvider.overrideWith(() => _Lock(unlocked)),
+        mentionsYouProvider.overrideWithValue(
+          (_, _) => mentionsYou?.call() ?? Future.value(false),
+        ),
       ],
     );
     addTearDown(container.dispose);
     return container;
   }
 
-  Future<void> settle() => Future<void>.delayed(Duration.zero);
+  Future<void> settle() => pumpEventQueue();
 
   test('a message nobody is reading is shown: who wrote where', () async {
     final c = container();
@@ -102,6 +108,37 @@ void main() {
     expect(shown.messageId, 'm1');
     expect(shown.title, 'aaaaaaaa');
     expect(shown.body, '#general · Home');
+  });
+
+  test('a message that mentions the person says so', () async {
+    final c = container(mentionsYou: () async => true);
+    c.read(messageNotifierProvider).onMessage('s1', message(), _state);
+    await pumpEventQueue();
+
+    expect(host.shown.single.body, 'Mentioned you in #general · Home');
+  });
+
+  test('one that cannot be read is shown all the same', () async {
+    final c = container(
+      mentionsYou: () => Future<bool>.error(StateError('no key')),
+    );
+    c.read(messageNotifierProvider).onMessage('s1', message(), _state);
+    await pumpEventQueue();
+
+    expect(host.shown.single.body, '#general · Home');
+  });
+
+  test('locked, nobody looks whether it is a mention', () async {
+    var looked = false;
+    final c = container(
+      unlocked: false,
+      mentionsYou: () async => looked = true,
+    );
+    c.read(messageNotifierProvider).onMessage('s1', message(), _state);
+    await pumpEventQueue();
+
+    expect(looked, isFalse);
+    expect(host.shown.single.body, 'New message');
   });
 
   test('a message in the channel being read is not', () async {

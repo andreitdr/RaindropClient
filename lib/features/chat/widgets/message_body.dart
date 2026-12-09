@@ -4,20 +4,57 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../security/controllers/identity_changes.dart';
 import '../../security/widgets/identity_change_dialog.dart';
+import '../../servers/controllers/session_controller.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../controllers/chat_controller.dart';
 import '../models/message.dart';
 
 /// A deleted message keeps its place with no text — the server sends the
 /// tombstone deliberately, so dropping it here would misrepresent history.
-class MessageBody extends StatelessWidget {
+class MessageBody extends ConsumerWidget {
   const MessageBody({super.key, required this.scope, required this.message});
 
   final ChatScope scope;
   final ChatMessage message;
 
+  /// [text], with each mention as the name the member goes by now: what the
+  /// sender wrote there is not taken at its word.
+  TextSpan _spans(BuildContext context, WidgetRef ref, String text) {
+    final scheme = Theme.of(context).colorScheme;
+    final me = ref
+        .watch(serverSessionProvider(scope.serverId))
+        .valueOrNull
+        ?.currentUser
+        .userId;
+    final spans = <InlineSpan>[];
+    var at = 0;
+    for (final mention in message.textMentions) {
+      final name = displayNameFor(ref, (
+        serverId: scope.serverId,
+        userId: mention.userId,
+      ));
+      spans
+        ..add(TextSpan(text: text.substring(at, mention.start)))
+        ..add(
+          TextSpan(
+            text: '@$name',
+            style: TextStyle(
+              color: scheme.primary,
+              fontWeight: FontWeight.w600,
+              backgroundColor: scheme.primary.withValues(
+                alpha: mention.userId == me ? 0.22 : 0.10,
+              ),
+            ),
+          ),
+        );
+      at = mention.start + mention.length;
+    }
+    spans.add(TextSpan(text: text.substring(at)));
+    return TextSpan(children: spans);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final muted = Theme.of(context).textTheme.bodyMedium
         ?.copyWith(color: scheme.onSurfaceVariant, fontStyle: FontStyle.italic);
@@ -96,7 +133,13 @@ class MessageBody extends StatelessWidget {
     // the very gestures the row uses for its own actions. On touch the row's
     // sheet (which has "Copy text") takes them over, so the text is plain
     // there; on desktop selection keeps them and delete is a hover button.
-    final words = isDesktopPlatform ? SelectableText(text) : Text(text);
+    final Widget words;
+    if (message.textMentions.isEmpty) {
+      words = isDesktopPlatform ? SelectableText(text) : Text(text);
+    } else {
+      final spans = _spans(context, ref, text);
+      words = isDesktopPlatform ? SelectableText.rich(spans) : Text.rich(spans);
+    }
 
     // Posted before the server required end-to-end encryption: the server
     // could (and can still) read it, which the reader should know.

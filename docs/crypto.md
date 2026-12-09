@@ -332,7 +332,7 @@ data-carrying enums, so there is still no `build_runner` step.
   that was away.
 - **Edits and reactions against a live server** (`test/integration/e2ee_updates_test.dart`): updates
   sent through the app's own `ChannelGroups` and message API, read by the other members and by a device
-  that was away.
+  that was away, and mentions surviving the round trip.
 - **Reports against a live server** (`test/integration/e2ee_reports_test.dart`). It checks that the
   Dart attestation and the C# verification agree byte for byte, with non-ASCII text, that altered text
   is refused, and that only the channel's moderators can list reports.

@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../../channels/models/channel.dart';
+import '../../members/models/member.dart';
+import '../models/mentions.dart';
 import '../models/message.dart';
 import 'attachments/file_card.dart';
 
 /// Where a message is written: the text, the files that go with it, and the
-/// message it replies to or edits.
-class ChatComposer extends StatelessWidget {
+/// message it replies to or edits. Writing an `@` offers the members whose name
+/// starts with what follows.
+class ChatComposer extends StatefulWidget {
   const ChatComposer({
     super.key,
     required this.controller,
@@ -22,6 +26,8 @@ class ChatComposer extends StatelessWidget {
     this.onCancelAbout,
     this.onEditLast,
     this.editing = false,
+    this.onChanged,
+    this.suggest,
   });
 
   final TextEditingController controller;
@@ -51,8 +57,104 @@ class ChatComposer extends StatelessWidget {
   /// The text is a message being edited rather than a new one.
   final bool editing;
 
+  /// The person wrote something, rather than it being put there for them.
+  final ValueChanged<String>? onChanged;
+
+  /// The members to offer for a mention that starts with this; null to offer
+  /// none.
+  final List<Member> Function(String prefix)? suggest;
+
+  @override
+  State<ChatComposer> createState() => _ChatComposerState();
+}
+
+class _ChatComposerState extends State<ChatComposer> {
+  MentionQuery? _query;
+  List<Member> _offered = const [];
+  int _selected = 0;
+
+  /// Where the `@` is that the person waved the offers away for.
+  int? _dismissed;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_look);
+  }
+
+  @override
+  void didUpdateWidget(ChatComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_look);
+      widget.controller.addListener(_look);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_look);
+    super.dispose();
+  }
+
+  /// Offers members for the mention at the caret, if there is one.
+  void _look() {
+    final query = MentionQuery.of(widget.controller.value);
+    if (query?.start != _dismissed) _dismissed = null;
+    final offered =
+        query == null || query.start == _dismissed || widget.suggest == null
+        ? const <Member>[]
+        : widget.suggest!(query.prefix);
+    if (offered.isEmpty && _offered.isEmpty) {
+      _query = query;
+      return;
+    }
+    // Moving through the offers does not change the text, so anything that
+    // does starts them over.
+    setState(() {
+      if (query?.start != _query?.start || query?.prefix != _query?.prefix) {
+        _selected = 0;
+      }
+      _query = query;
+      _offered = offered;
+      if (_selected >= offered.length) _selected = 0;
+    });
+  }
+
+  void _pick(Member member) {
+    final query = _query;
+    if (query == null) return;
+    widget.controller.value = query.complete(member.username);
+    widget.focusNode.requestFocus();
+    widget.onChanged?.call(widget.controller.text);
+  }
+
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (_offered.isNotEmpty) {
+      switch (event.logicalKey) {
+        case LogicalKeyboardKey.arrowDown:
+          setState(() => _selected = (_selected + 1) % _offered.length);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.arrowUp:
+          setState(() => _selected = (_selected - 1) % _offered.length);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.enter ||
+            LogicalKeyboardKey.numpadEnter ||
+            LogicalKeyboardKey.tab:
+          _pick(_offered[_selected]);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.escape:
+          setState(() {
+            _dismissed = _query?.start;
+            _offered = const [];
+          });
+          return KeyEventResult.handled;
+      }
+    }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final ChatComposer(:about, :onCancelAbout, :onEditLast, :controller) =
+        widget;
     if (event.logicalKey == LogicalKeyboardKey.escape && about != null) {
       onCancelAbout?.call();
       return KeyEventResult.handled;
@@ -61,7 +163,7 @@ class ChatComposer extends StatelessWidget {
         about == null &&
         onEditLast != null &&
         controller.text.isEmpty) {
-      onEditLast!();
+      onEditLast();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -69,6 +171,20 @@ class ChatComposer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ChatComposer(
+      :controller,
+      :channel,
+      :sending,
+      :onSend,
+      :files,
+      :onAttach,
+      :onRemoveFile,
+      :focusNode,
+      :about,
+      :onCancelAbout,
+      :editing,
+    ) = widget;
+
     // The server answers 403 for a channel we may not post in, so ask the
     // permissions it already sent rather than finding out by being refused.
     final canSend = channel.type == ChannelType.text && channel.canSendMessages;
@@ -86,7 +202,8 @@ class ChatComposer extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (about case final about?)
+                if (_offered.isNotEmpty) _offers(context),
+                if (about != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Row(
@@ -146,6 +263,7 @@ class ChatComposer extends StatelessWidget {
                                 ? "You can't post in #${channel.name}"
                                 : 'Only text channels carry messages',
                           ),
+                          onChanged: widget.onChanged,
                           onSubmitted: (_) => onSend(),
                           textInputAction: TextInputAction.send,
                         ),
@@ -165,6 +283,55 @@ class ChatComposer extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _offers(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        children: [
+          for (final (index, member) in _offered.indexed)
+            InkWell(
+              key: ValueKey(member.id),
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _pick(member),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: index == _selected
+                      ? scheme.primary.withValues(alpha: 0.12)
+                      : null,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.alternate_email,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        member.username,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (member.presence == PresenceStatus.online)
+                      Icon(
+                        Icons.circle,
+                        size: 8,
+                        color: context.surfaces.onlineIndicator,
+                        semanticLabel: 'Online',
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

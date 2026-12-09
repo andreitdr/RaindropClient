@@ -1993,6 +1993,108 @@ class ListMessageUpdatesResponse extends $pb.GeneratedMessage {
   void clearNextCursor() => $_clearField(2);
 }
 
+/// Says the caller is writing in a channel.
+class NotifyTypingRequest extends $pb.GeneratedMessage {
+  factory NotifyTypingRequest({
+    $core.String? channelId,
+  }) {
+    final result = NotifyTypingRequest._();
+    if (channelId != null) result.channelId = channelId;
+    return result;
+  }
+
+  NotifyTypingRequest._();
+
+  factory NotifyTypingRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NotifyTypingRequest()..mergeFromBuffer(data, registry);
+  factory NotifyTypingRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NotifyTypingRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NotifyTypingRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: NotifyTypingRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NotifyTypingRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NotifyTypingRequest copyWith(void Function(NotifyTypingRequest) updates) =>
+      super.copyWith((message) => updates(message as NotifyTypingRequest))
+          as NotifyTypingRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use NotifyTypingRequest() / NotifyTypingRequest.new instead')
+  static NotifyTypingRequest create() => NotifyTypingRequest._();
+  static $pb.GeneratedMessage $_createMessage() => NotifyTypingRequest._();
+  @$core.override
+  NotifyTypingRequest createEmptyInstance() => NotifyTypingRequest._();
+  @$core.pragma('dart2js:noInline')
+  static NotifyTypingRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NotifyTypingRequest>(
+          NotifyTypingRequest.$_createMessage);
+  static NotifyTypingRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get channelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set channelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannelId() => $_clearField(1);
+}
+
+/// Said, or ignored.
+class NotifyTypingResponse extends $pb.GeneratedMessage {
+  factory NotifyTypingResponse() => NotifyTypingResponse._();
+
+  NotifyTypingResponse._();
+
+  factory NotifyTypingResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NotifyTypingResponse()..mergeFromBuffer(data, registry);
+  factory NotifyTypingResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NotifyTypingResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NotifyTypingResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: NotifyTypingResponse.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NotifyTypingResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NotifyTypingResponse copyWith(void Function(NotifyTypingResponse) updates) =>
+      super.copyWith((message) => updates(message as NotifyTypingResponse))
+          as NotifyTypingResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use NotifyTypingResponse() / NotifyTypingResponse.new instead')
+  static NotifyTypingResponse create() => NotifyTypingResponse._();
+  static $pb.GeneratedMessage $_createMessage() => NotifyTypingResponse._();
+  @$core.override
+  NotifyTypingResponse createEmptyInstance() => NotifyTypingResponse._();
+  @$core.pragma('dart2js:noInline')
+  static NotifyTypingResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NotifyTypingResponse>(
+          NotifyTypingResponse.$_createMessage);
+  static NotifyTypingResponse? _defaultInstance;
+}
+
 /// The stored report.
 class ReportMessageResponse extends $pb.GeneratedMessage {
   factory ReportMessageResponse({

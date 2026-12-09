@@ -38,6 +38,13 @@ and hide the main view's panes and buttons, reset, import and export. Disabled u
 narrow layout that the saved layout does not arrange is shown; the subtitle says whether a custom
 layout is in use.
 
+### Chat
+
+[`ChatSettingsSection`](../lib/features/settings/widgets/chat_settings_section.dart), between Layout and
+Voice & video: one switch, **Show when I am typing** (`sendTypingProvider`, saved in `AppPrefs` as
+`chat.send_typing`, on by default). Off, others never hear that you are writing; you still see them. See
+[Messages & chat](messages-chat.md#typing).
+
 ### Voice & video
 
 [`VoiceSettingsSection`](../lib/features/voice/widgets/voice_settings_section.dart), reading and writing
