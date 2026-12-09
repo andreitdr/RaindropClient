@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/roles_api.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../channels/widgets/direct_actions.dart';
 import '../../members/widgets/member_removal.dart';
 import '../../servers/controllers/server_permissions.dart';
 import '../controllers/roles_controller.dart';
@@ -17,13 +18,24 @@ Future<void> showMemberRolesSheet(
   required String serverId,
   required String userId,
   required String username,
-}) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  builder: (_) =>
-      MemberRolesSheet(serverId: serverId, userId: userId, username: username),
-);
+}) {
+  // On a phone the member list is a drawer, which would stay over the direct
+  // channel just opened.
+  final scaffold = Scaffold.maybeOf(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (_) => MemberRolesSheet(
+      serverId: serverId,
+      userId: userId,
+      username: username,
+      onOpenedDirect: () {
+        if (scaffold?.isEndDrawerOpen ?? false) scaffold!.closeEndDrawer();
+      },
+    ),
+  );
+}
 
 class MemberRolesSheet extends ConsumerStatefulWidget {
   const MemberRolesSheet({
@@ -31,11 +43,15 @@ class MemberRolesSheet extends ConsumerStatefulWidget {
     required this.serverId,
     required this.userId,
     required this.username,
+    this.onOpenedDirect,
   });
 
   final String serverId;
   final String userId;
   final String username;
+
+  /// Called after "Message" opened the direct channel with them.
+  final VoidCallback? onOpenedDirect;
 
   @override
   ConsumerState<MemberRolesSheet> createState() => _MemberRolesSheetState();
@@ -90,6 +106,12 @@ class _MemberRolesSheetState extends ConsumerState<MemberRolesSheet> {
                 '${widget.username}’s roles',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
+            ),
+            DirectMessageActions(
+              serverId: serverId,
+              userId: widget.userId,
+              username: widget.username,
+              onOpened: widget.onOpenedDirect,
             ),
             Flexible(child: body),
             MemberRemovalActions(

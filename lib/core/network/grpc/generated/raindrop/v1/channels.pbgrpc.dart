@@ -117,6 +117,42 @@ class ChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$deleteCategory, request, options: options);
   }
 
+  /// The direct channel between the caller and another member, made the first time it is asked for: one
+  /// per pair. Needs send_messages, and the capability channels.direct.v1, which a server whose owner turned
+  /// direct messages off does not offer (direct_messages_disabled). Only its two members can see it, read it
+  /// or join its encryption group; holding administrator or owning the server does not let anybody else in.
+  $grpc.ResponseFuture<$0.OpenDirectResponse> openDirect(
+    $0.OpenDirectRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$openDirect, request, options: options);
+  }
+
+  /// Stop a member writing to the caller in direct messages, and the caller to them. Their direct channel
+  /// stays, readable; neither can post in it while either has blocked the other. Says nothing to them.
+  $grpc.ResponseFuture<$0.BlockMemberResponse> blockMember(
+    $0.BlockMemberRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$blockMember, request, options: options);
+  }
+
+  /// Lift a block. Lifting one that is not there is not an error.
+  $grpc.ResponseFuture<$0.UnblockMemberResponse> unblockMember(
+    $0.UnblockMemberRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$unblockMember, request, options: options);
+  }
+
+  /// Whom the caller has blocked.
+  $grpc.ResponseFuture<$0.ListBlockedResponse> listBlocked(
+    $0.ListBlockedRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$listBlocked, request, options: options);
+  }
+
   // method descriptors
 
   static final _$listChannels =
@@ -169,6 +205,26 @@ class ChannelServiceClient extends $grpc.Client {
           '/raindrop.v1.ChannelService/DeleteCategory',
           ($0.DeleteCategoryRequest value) => value.writeToBuffer(),
           $0.DeleteCategoryResponse.fromBuffer);
+  static final _$openDirect =
+      $grpc.ClientMethod<$0.OpenDirectRequest, $0.OpenDirectResponse>(
+          '/raindrop.v1.ChannelService/OpenDirect',
+          ($0.OpenDirectRequest value) => value.writeToBuffer(),
+          $0.OpenDirectResponse.fromBuffer);
+  static final _$blockMember =
+      $grpc.ClientMethod<$0.BlockMemberRequest, $0.BlockMemberResponse>(
+          '/raindrop.v1.ChannelService/BlockMember',
+          ($0.BlockMemberRequest value) => value.writeToBuffer(),
+          $0.BlockMemberResponse.fromBuffer);
+  static final _$unblockMember =
+      $grpc.ClientMethod<$0.UnblockMemberRequest, $0.UnblockMemberResponse>(
+          '/raindrop.v1.ChannelService/UnblockMember',
+          ($0.UnblockMemberRequest value) => value.writeToBuffer(),
+          $0.UnblockMemberResponse.fromBuffer);
+  static final _$listBlocked =
+      $grpc.ClientMethod<$0.ListBlockedRequest, $0.ListBlockedResponse>(
+          '/raindrop.v1.ChannelService/ListBlocked',
+          ($0.ListBlockedRequest value) => value.writeToBuffer(),
+          $0.ListBlockedResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('raindrop.v1.ChannelService')
@@ -264,6 +320,40 @@ abstract class ChannelServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $0.DeleteCategoryRequest.fromBuffer(value),
         ($0.DeleteCategoryResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.OpenDirectRequest, $0.OpenDirectResponse>(
+        'OpenDirect',
+        openDirect_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.OpenDirectRequest.fromBuffer(value),
+        ($0.OpenDirectResponse value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.BlockMemberRequest, $0.BlockMemberResponse>(
+            'BlockMember',
+            blockMember_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.BlockMemberRequest.fromBuffer(value),
+            ($0.BlockMemberResponse value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.UnblockMemberRequest, $0.UnblockMemberResponse>(
+            'UnblockMember',
+            unblockMember_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.UnblockMemberRequest.fromBuffer(value),
+            ($0.UnblockMemberResponse value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.ListBlockedRequest, $0.ListBlockedResponse>(
+            'ListBlocked',
+            listBlocked_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.ListBlockedRequest.fromBuffer(value),
+            ($0.ListBlockedResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.ListChannelsResponse> listChannels_Pre(
@@ -354,4 +444,37 @@ abstract class ChannelServiceBase extends $grpc.Service {
 
   $async.Future<$0.DeleteCategoryResponse> deleteCategory(
       $grpc.ServiceCall call, $0.DeleteCategoryRequest request);
+
+  $async.Future<$0.OpenDirectResponse> openDirect_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.OpenDirectRequest> $request) async {
+    return openDirect($call, await $request);
+  }
+
+  $async.Future<$0.OpenDirectResponse> openDirect(
+      $grpc.ServiceCall call, $0.OpenDirectRequest request);
+
+  $async.Future<$0.BlockMemberResponse> blockMember_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.BlockMemberRequest> $request) async {
+    return blockMember($call, await $request);
+  }
+
+  $async.Future<$0.BlockMemberResponse> blockMember(
+      $grpc.ServiceCall call, $0.BlockMemberRequest request);
+
+  $async.Future<$0.UnblockMemberResponse> unblockMember_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.UnblockMemberRequest> $request) async {
+    return unblockMember($call, await $request);
+  }
+
+  $async.Future<$0.UnblockMemberResponse> unblockMember(
+      $grpc.ServiceCall call, $0.UnblockMemberRequest request);
+
+  $async.Future<$0.ListBlockedResponse> listBlocked_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.ListBlockedRequest> $request) async {
+    return listBlocked($call, await $request);
+  }
+
+  $async.Future<$0.ListBlockedResponse> listBlocked(
+      $grpc.ServiceCall call, $0.ListBlockedRequest request);
 }

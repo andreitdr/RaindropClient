@@ -210,6 +210,15 @@ with it, because the server forgets session bindings when sessions end. The serv
 
 The engine's key packages are `MLSMessage`-wrapped, which the server requires.
 
+### Groups run from the start
+
+`channelGroupsProvider(serverId)` is watched for every server by `notifications_binding.dart`, so a server's
+`ChannelGroups` runs once the app does, not only after a chat is opened. It uploads this device's key packages
+and takes its Welcomes. A member who had opened nothing used to have neither: they could not be added to a new
+group, and could not read the first message sent to them. A first direct message showed it most.
+[Direct channels](channels.md#direct-messages) are also not opened by themselves, for a related reason: one
+that has just appeared is still being set up by its opener.
+
 ### Recovering a group
 
 The server cannot read a commit, so it can hold one no member can process. `ChannelGroups` handles

@@ -15,6 +15,9 @@ import 'raindrop_channel.dart';
 abstract final class ChannelTypeNames {
   static const text = 'text';
   static const voice = 'voice';
+
+  /// A text channel between two members, and nobody else.
+  static const direct = 'direct';
 }
 
 /// The permission names `ChannelSummary.yourPermissions` is drawn from, so
@@ -52,6 +55,10 @@ abstract final class ChannelPermissionNames {
 /// The capability a server offers channel topics, order and categories under.
 const channelLayoutCapability = 'channels.layout.v1';
 
+/// The capability a server offers direct messages under; a server whose owner
+/// turned them off leaves it out.
+const directMessagesCapability = 'channels.direct.v1';
+
 class ChannelSummary {
   const ChannelSummary({
     required this.channelId,
@@ -63,6 +70,7 @@ class ChannelSummary {
     this.position = 0,
     this.categoryId,
     this.topic,
+    this.participantIds = const [],
   });
 
   final String channelId;
@@ -81,7 +89,15 @@ class ChannelSummary {
   /// What it is about; null for nothing said.
   final String? topic;
 
-  bool get isText => type == ChannelTypeNames.text;
+  /// For a direct channel, its two members.
+  final List<String> participantIds;
+
+  /// Messages go here: a text channel, or a direct one, which is a text
+  /// channel only two members can see.
+  bool get isText =>
+      type == ChannelTypeNames.text || type == ChannelTypeNames.direct;
+
+  bool get isDirect => type == ChannelTypeNames.direct;
 
   bool can(String permission) => yourPermissions.contains(permission);
 
@@ -95,6 +111,7 @@ class ChannelSummary {
     position: m.position,
     categoryId: m.hasCategoryId() ? m.categoryId : null,
     topic: m.hasTopic() ? m.topic : null,
+    participantIds: List.unmodifiable(m.participantIds),
   );
 }
 
@@ -274,6 +291,47 @@ class ChannelsApi {
       ),
       token: token,
     )).category,
+  );
+
+  /// The direct channel with [userId], made the first time it is asked for.
+  /// `direct_messages_disabled`, `member_not_found`.
+  Future<ChannelSummary> openDirect(
+    String token, {
+    required String userId,
+  }) async => ChannelSummary.fromProto(
+    (await _channel.call(
+      (o) => _channels.openDirect(
+        pb.OpenDirectRequest(userId: userId),
+        options: o,
+      ),
+      token: token,
+    )).channel,
+  );
+
+  /// Stops [userId] and this account writing to each other in direct
+  /// messages. Says nothing to them.
+  Future<void> block(String token, {required String userId}) => _channel.call(
+    (o) => _channels.blockMember(
+      pb.BlockMemberRequest(userId: userId),
+      options: o,
+    ),
+    token: token,
+  );
+
+  Future<void> unblock(String token, {required String userId}) => _channel.call(
+    (o) => _channels.unblockMember(
+      pb.UnblockMemberRequest(userId: userId),
+      options: o,
+    ),
+    token: token,
+  );
+
+  /// Whom this account has blocked.
+  Future<List<String>> blocked(String token) async => List.unmodifiable(
+    (await _channel.call(
+      (o) => _channels.listBlocked(pb.ListBlockedRequest(), options: o),
+      token: token,
+    )).userIds,
   );
 
   /// Removes a category; its channels stay, in none.

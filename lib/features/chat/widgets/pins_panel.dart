@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/network/text_messages_api.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../channels/models/channel.dart';
+import '../../channels/widgets/channel_label.dart';
 import '../../notifications/controllers/message_notifier.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../controllers/chat_controller.dart';
@@ -118,7 +119,7 @@ class _PinsPanelState extends ConsumerState<PinsPanel> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Pinned in #${widget.channel.name}',
+                      'Pinned in ${channelLabel(ref, widget.serverId, widget.channel)}',
                       style: theme.textTheme.titleMedium,
                       overflow: TextOverflow.ellipsis,
                     ),

@@ -32,7 +32,9 @@ class RaindropMessagingService : FirebaseMessagingService() {
                 channelId = channelId,
                 messageId = said.optString("messageId"),
                 title = said.optString("authorName", "Raindrop"),
-                body = "#${said.optString("channelName")} · " +
+                // A direct channel's name is reserved and means nothing to a person.
+                body = (if (said.optBoolean("direct")) "Direct message" else "#${said.optString("channelName")}") +
+                    " · " +
                     MessageNotifications.serverName(applicationContext, tag),
             )
             return

@@ -24,6 +24,7 @@ import '../../voice/widgets/voice_participant_tile.dart';
 import '../controllers/channels_controller.dart';
 import '../controllers/selected_channel_controller.dart';
 import '../models/channel.dart';
+import 'channel_label.dart';
 import 'channel_name_dialog.dart';
 import 'text_entry_dialog.dart';
 
@@ -140,6 +141,19 @@ class ChannelSidebar extends ConsumerWidget {
                                 server.id,
                                 channel,
                               ),
+                            ),
+                          if (directChannels(channels) case final direct
+                              when direct.isNotEmpty)
+                            _DirectSection(
+                              serverId: server.id,
+                              channels: direct,
+                              selectedChannelId: resolveChannel(
+                                channels,
+                                selectedChannelId,
+                              )?.id,
+                              onSelect: (id) => ref
+                                  .read(selectedChannelIdProvider.notifier)
+                                  .select(id),
                             ),
                           if (mayArrange)
                             Padding(
@@ -740,6 +754,51 @@ class _CategorySection extends ConsumerWidget {
   }
 }
 
+/// The direct channels, under a heading of their own: each is named after the
+/// other member, and has only the menu every text channel has (mark as read,
+/// mute) — nobody renames, moves or deletes one.
+class _DirectSection extends StatelessWidget {
+  const _DirectSection({
+    required this.serverId,
+    required this.channels,
+    required this.selectedChannelId,
+    required this.onSelect,
+  });
+
+  final String serverId;
+  final List<Channel> channels;
+  final String? selectedChannelId;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+          child: Text(
+            'DIRECT MESSAGES',
+            style: textTheme.labelSmall?.copyWith(
+              letterSpacing: 0.6,
+              color: textTheme.bodySmall?.color?.withValues(alpha: 0.7),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        for (final channel in channels)
+          _ChannelTile(
+            serverId: serverId,
+            channel: channel,
+            selected: channel.id == selectedChannelId,
+            onTap: () => onSelect(channel.id),
+          ),
+      ],
+    );
+  }
+}
+
 /// A line above what a dragged channel would land before.
 class _DropHighlight extends StatelessWidget {
   const _DropHighlight({required this.active, required this.child});
@@ -1089,9 +1148,7 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
             child: Row(
               children: [
                 Icon(
-                  channel.type == ChannelType.voice
-                      ? Icons.volume_up_outlined
-                      : Icons.tag,
+                  channelIcon(channel),
                   size: 18,
                   color: selected
                       ? scheme.primary
@@ -1102,7 +1159,7 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    channel.name,
+                    channelTitle(ref, widget.serverId, channel),
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontWeight: selected || unread

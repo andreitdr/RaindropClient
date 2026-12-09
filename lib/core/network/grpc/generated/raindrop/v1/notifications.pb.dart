@@ -1352,6 +1352,7 @@ class PushMessage extends $pb.GeneratedMessage {
     $core.String? authorId,
     $core.String? authorName,
     $1.Timestamp? sentAt,
+    $core.bool? direct,
   }) {
     final result = PushMessage._();
     if (channelId != null) result.channelId = channelId;
@@ -1360,6 +1361,7 @@ class PushMessage extends $pb.GeneratedMessage {
     if (authorId != null) result.authorId = authorId;
     if (authorName != null) result.authorName = authorName;
     if (sentAt != null) result.sentAt = sentAt;
+    if (direct != null) result.direct = direct;
     return result;
   }
 
@@ -1383,6 +1385,7 @@ class PushMessage extends $pb.GeneratedMessage {
     ..aOS(5, _omitFieldNames ? '' : 'authorName')
     ..aOM<$1.Timestamp>(6, _omitFieldNames ? '' : 'sentAt',
         subBuilder: $1.Timestamp.$_createMessage)
+    ..aOB(7, _omitFieldNames ? '' : 'direct')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1462,6 +1465,16 @@ class PushMessage extends $pb.GeneratedMessage {
   void clearSentAt() => $_clearField(6);
   @$pb.TagNumber(6)
   $1.Timestamp ensureSentAt() => $_ensure(5);
+
+  /// A direct message: channel_name is reserved and means nothing; say it is to the device's user.
+  @$pb.TagNumber(7)
+  $core.bool get direct => $_getBF(6);
+  @$pb.TagNumber(7)
+  set direct($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasDirect() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearDirect() => $_clearField(7);
 }
 
 /// A channel was read on another device.

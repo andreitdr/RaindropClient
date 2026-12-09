@@ -9,6 +9,7 @@ import '../../../core/widgets/adaptive.dart';
 import '../../channels/controllers/channels_controller.dart';
 import '../../channels/controllers/selected_channel_controller.dart';
 import '../../channels/models/channel.dart';
+import '../../channels/widgets/channel_label.dart';
 import '../../notifications/controllers/message_notifier.dart';
 import '../../security/controllers/device_setup_controller.dart';
 import '../../servers/controllers/servers_controller.dart';
@@ -208,7 +209,7 @@ class _MessageSearchPanelState extends ConsumerState<MessageSearchPanel> {
                     ButtonSegment(
                       value: true,
                       label: Text(
-                        '#${here.name}',
+                        channelLabel(ref, widget.serverId, here),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -332,7 +333,8 @@ class _Result extends ConsumerWidget {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             TextSpan(
-              text: '  ${channel == null ? '' : '#${channel!.name} · '}$when',
+              text:
+                  '  ${channel == null ? '' : '${channelLabel(ref, serverId, channel!)} · '}$when',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

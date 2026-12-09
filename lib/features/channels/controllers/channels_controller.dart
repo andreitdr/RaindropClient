@@ -20,6 +20,42 @@ final channelsProvider =
 /// A server's channel categories, in order: empty on a server without
 /// `channels.layout.v1`, and on one that has none yet. Kept by the
 /// [ChannelsController], which reads them with the channels.
+/// Whom this account has blocked on a server, in direct messages.
+final blockedMembersProvider =
+    AsyncNotifierProvider.family<BlockedMembersController, Set<String>, String>(
+      BlockedMembersController.new,
+    );
+
+class BlockedMembersController
+    extends FamilyAsyncNotifier<Set<String>, String> {
+  ServerSession? _session;
+
+  @override
+  Future<Set<String>> build(String serverId) async {
+    final session = await ref.watch(serverSessionProvider(serverId).future);
+    _session = session;
+    final info = await ref.watch(serverInfoProvider(serverId).future);
+    if (session == null ||
+        !(info?.capabilities.contains(directMessagesCapability) ?? false)) {
+      return const {};
+    }
+    return {...await session.channelsApi.blocked(session.token)};
+  }
+
+  /// Blocks or unblocks [userId]. The direct channel's composer follows by
+  /// itself: the server sends the channel again with what may be done in it.
+  Future<void> setBlocked(String userId, bool blocked) async {
+    final session = _session ?? (throw StateError('Not signed in.'));
+    blocked
+        ? await session.channelsApi.block(session.token, userId: userId)
+        : await session.channelsApi.unblock(session.token, userId: userId);
+    final current = state.valueOrNull ?? const <String>{};
+    state = AsyncData(
+      blocked ? {...current, userId} : ({...current}..remove(userId)),
+    );
+  }
+}
+
 final channelCategoriesProvider =
     Provider.family<List<CategorySummary>, String>((ref, serverId) {
       ref.watch(channelsProvider(serverId));
@@ -129,6 +165,16 @@ class ChannelsController extends FamilyAsyncNotifier<List<Channel>, String> {
       for (final c in current)
         if (c.id != channelId) c,
     ]);
+  }
+
+  /// The direct channel with [userId], made the first time; shown at once.
+  Future<Channel> openDirect(String userId) async {
+    final session = _requireSession();
+    final channel = Channel.fromSummary(
+      await session.channelsApi.openDirect(session.token, userId: userId),
+    );
+    _upsert(channel);
+    return channel;
   }
 
   /// Sets what a channel is about; empty clears it. Needs `rename_channels`

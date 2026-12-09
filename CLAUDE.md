@@ -206,7 +206,7 @@ features/
   roles/      — editing roles: the server's permission catalogue, the roles list and editor, roles
                 from the member list (`docs/roles.md`)
   channels/   — the server's channel list + the sidebar that renders it (unread dot, muted bell, the
-                channel menu, categories and arranging)
+                channel menu, categories and arranging, direct messages and blocking)
   notifications/ — controllers: notification_state (per server: read markers and mutes, unread),
                 message_notifier (shows and takes down the OS notification, and holds
                 readingChannelProvider and pendingJumpProvider), notifications_binding (permission,
@@ -488,6 +488,24 @@ capability. In the sidebar: drag a channel onto another or onto a heading (deskt
 opens the menu on a phone), and the menus (Edit topic…, Move up/down, Move to category…, and rename, move,
 delete on a category). The topic shows beside the name in the chat's top bar. Older servers have no
 categories and order by name.
+
+**Direct messages** (`docs/channels.md#direct-messages`, capability `channels.direct.v1`). The server's type
+`direct` becomes `ChannelType.text` with `participantIds` (`Channel.isDirect`, `otherParticipant`), so the chat
+pane, composer and encryption treat it as any text channel. `ChannelsController.openDirect` makes or finds one;
+`ChannelsApi` has `openDirect`, `block`, `unblock` and `blocked`, and `blockedMembersProvider` holds the
+blocks. `sectionsOf` and `moveChannel` leave direct channels out; `directChannels` lists them for the sidebar's
+**Direct messages** section, where each is named after the other member (`channel_label.dart`: `@name`). The
+member sheet shows `DirectMessageActions` (`widgets/direct_actions.dart`): **Message** and **Block** / **Unblock**
+(with a confirmation), hidden without the capability or on yourself. `resolveChannel` never opens a direct
+channel by itself: one that has just appeared is still being set up by whoever opened it, and joining its
+encryption before they add this device would leave their first message unreadable. The owner and
+administrators cannot see other people's; the server decides (`yourPermissions`). A direct channel has no pins
+button. Notifications say "Direct message · server" instead of a channel name.
+
+**Encryption groups run from the start.** `notifications_binding.dart` watches `channelGroupsProvider` for every
+server, so each server's groups are running once the app is, not only after a chat is opened: this device's key
+packages go up and Welcomes are taken. Without it, a member who had opened nothing could not be added to a new
+group and could not read the first message sent to them, most visibly a first direct message.
 
 History pages backwards through the server's opaque cursor — pass `nextCursor` back untouched, never
 parse it (`next_cursor` on the wire; absent at the beginning of the channel). The chat pane exposes that as a "Load earlier messages" row at the top of the list.

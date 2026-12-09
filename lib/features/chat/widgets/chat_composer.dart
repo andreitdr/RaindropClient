@@ -16,6 +16,7 @@ class ChatComposer extends StatefulWidget {
     super.key,
     required this.controller,
     required this.channel,
+    required this.label,
     required this.sending,
     required this.onSend,
     required this.files,
@@ -32,6 +33,9 @@ class ChatComposer extends StatefulWidget {
 
   final TextEditingController controller;
   final Channel channel;
+
+  /// The channel as the person knows it: `#general`, `@alice`.
+  final String label;
   final bool sending;
   final VoidCallback onSend;
 
@@ -258,9 +262,9 @@ class _ChatComposerState extends State<ChatComposer> {
                           decoration: InputDecoration(
                             border: InputBorder.none,
                             hintText: canSend
-                                ? 'Message #${channel.name}'
+                                ? 'Message ${widget.label}'
                                 : channel.type == ChannelType.text
-                                ? "You can't post in #${channel.name}"
+                                ? "You can't post in ${widget.label}"
                                 : 'Only text channels carry messages',
                           ),
                           onChanged: widget.onChanged,

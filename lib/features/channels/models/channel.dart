@@ -25,6 +25,7 @@ class Channel {
     this.position = 0,
     this.categoryId,
     this.topic,
+    this.participantIds = const [],
   });
 
   final String id;
@@ -67,6 +68,20 @@ class Channel {
   /// What it is about; null for nothing said.
   final String? topic;
 
+  /// For a direct channel (a [ChannelType.text] one only its two members can
+  /// see), those two; empty for any other.
+  final List<String> participantIds;
+
+  bool get isDirect => participantIds.isNotEmpty;
+
+  /// The member a direct channel is with, seen by [me]; null for any other.
+  String? otherParticipant(String? me) => !isDirect
+      ? null
+      : participantIds.firstWhere(
+          (id) => id.toLowerCase() != me?.toLowerCase(),
+          orElse: () => participantIds.first,
+        );
+
   Channel placed({required String? categoryId, required int position}) =>
       Channel(
         id: id,
@@ -82,6 +97,7 @@ class Channel {
         position: position,
         categoryId: categoryId,
         topic: topic,
+        participantIds: participantIds,
       );
 
   factory Channel.fromSummary(ChannelSummary summary) => Channel(
@@ -90,6 +106,8 @@ class Channel {
     type: switch (summary.type) {
       ChannelTypeNames.text => ChannelType.text,
       ChannelTypeNames.voice => ChannelType.voice,
+      // Everything a text channel does, between two members.
+      ChannelTypeNames.direct => ChannelType.text,
       _ => ChannelType.unknown,
     },
     canSendMessages: summary.can(ChannelPermissionNames.sendMessages),
@@ -102,6 +120,7 @@ class Channel {
     position: summary.position,
     categoryId: summary.categoryId,
     topic: summary.topic,
+    participantIds: summary.isDirect ? summary.participantIds : const [],
   );
 }
 
@@ -161,10 +180,11 @@ List<ChannelSection> sectionsOf(
   bool alwaysShowText = false,
   bool alwaysShowVoice = false,
 }) {
+  // Direct channels are listed apart: see [directChannels].
   final known = {for (final c in categories) c.categoryId};
   final loose = [
     for (final c in channels)
-      if (!known.contains(c.categoryId)) c,
+      if (!c.isDirect && !known.contains(c.categoryId)) c,
   ];
   return [
     for (final type in ChannelType.values)
@@ -185,11 +205,17 @@ List<ChannelSection> sectionsOf(
         title: category.name,
         channels: [
           for (final c in channels)
-            if (c.categoryId == category.categoryId) c,
+            if (!c.isDirect && c.categoryId == category.categoryId) c,
         ],
       ),
   ];
 }
+
+/// The direct channels among [channels], in the order given.
+List<Channel> directChannels(List<Channel> channels) => [
+  for (final c in channels)
+    if (c.isDirect) c,
+];
 
 /// Moves [channelId] into [categoryId] (null: none), just before [beforeId],
 /// or at the end of its kind there when [beforeId] is null or not in that
@@ -206,7 +232,11 @@ List<ChannelPlacement> moveChannel(
   required String? categoryId,
   String? beforeId,
 }) {
-  final arranged = arrangeChannels(channels, categories);
+  // Direct channels sit in no arrangement.
+  final arranged = arrangeChannels([
+    for (final c in channels)
+      if (!c.isDirect) c,
+  ], categories);
   final moving = arranged.where((c) => c.id == channelId).firstOrNull;
   if (moving == null) return const [];
   final known = {for (final c in categories) c.categoryId};

@@ -283,7 +283,7 @@ class _SearchButton extends ConsumerWidget {
 }
 
 /// Opens the pinned messages of the text channel on screen. Draws nothing on a
-/// server without pins, or in a voice channel.
+/// server without pins, in a voice channel, or in a direct one.
 class _PinsButton extends ConsumerWidget {
   const _PinsButton({required this.style});
 
@@ -299,7 +299,10 @@ class _PinsButton extends ConsumerWidget {
       ref.watch(channelsProvider(serverId)).valueOrNull ?? const [],
       ref.watch(selectedChannelIdProvider),
     );
-    if (channel == null || channel.type != ChannelType.text) {
+    // Nobody moderates a direct channel, so nothing is pinned there.
+    if (channel == null ||
+        channel.type != ChannelType.text ||
+        channel.isDirect) {
       return const SizedBox.shrink();
     }
     void open() => showPinsPanel(context, serverId: serverId, channel: channel);

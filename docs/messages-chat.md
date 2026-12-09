@@ -23,6 +23,11 @@ Messages are end-to-end encrypted (server side: [Messages](../../RaindropServer/
 `channelGroupsProvider`). It is null against a server without `e2ee.delivery.v1` or before this device
 is set up, and then messages stay plaintext as before.
 
+- **Groups run from the start.** `notifications_binding.dart` watches `channelGroupsProvider` for every
+  server, so each server's groups are running as soon as the app is, not only once a chat is opened: this
+  device's key packages go up and Welcomes are taken. Before, a member who had opened nothing could not be
+  added to a new group and could not read the first message sent to them, most visibly a first
+  [direct message](channels.md#direct-messages).
 - **Opening a channel** joins its MLS group before the first page is decoded (`ensureJoined`). A device
   that cannot join still sees the timeline, with placeholders. Rejoining after a resync keeps the
   cached history, and a message id seen again is served from the cache.

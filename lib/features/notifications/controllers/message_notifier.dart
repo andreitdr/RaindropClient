@@ -137,6 +137,7 @@ class MessageNotifier {
     // better than none.
     String authorName = message.authorId.split('-').first;
     String channelName = 'channel';
+    var direct = false;
     try {
       final author = await _ref.read(
         userLookupProvider((serverId: serverId, userId: message.authorId))
@@ -144,9 +145,11 @@ class MessageNotifier {
       );
       authorName = author?.username ?? authorName;
       final channels = await _ref.read(channelsProvider(serverId).future);
-      channelName =
-          channels.where((c) => c.id == message.channelId).firstOrNull?.name ??
-          channelName;
+      final channel = channels
+          .where((c) => c.id == message.channelId)
+          .firstOrNull;
+      channelName = channel?.name ?? channelName;
+      direct = channel?.isDirect ?? false;
     } on Object catch (e) {
       debugPrint('notifications: names for a notification: $e');
     }
@@ -162,6 +165,7 @@ class MessageNotifier {
         serverName: server.displayName,
         channelId: message.channelId,
         channelName: channelName,
+        direct: direct,
         messageId: message.messageId,
         authorName: authorName,
         mentionsYou: mentionsYou,

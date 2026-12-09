@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raindrop_client/core/network/channels_api.dart';
+import 'package:raindrop_client/features/channels/controllers/selected_channel_controller.dart';
 import 'package:raindrop_client/features/channels/models/channel.dart';
 
 Channel channel(
@@ -187,6 +188,45 @@ void main() {
         )['a'],
         (null, 2),
       );
+    });
+  });
+
+  group('direct channels', () {
+    const dm = Channel(
+      id: 'dm',
+      name: '@dm:00',
+      type: ChannelType.text,
+      participantIds: ['me', 'them'],
+    );
+    final channels = [
+      dm,
+      channel('general'),
+      channel('food1', category: 'food'),
+    ];
+
+    test('are listed apart, not in any section or arrangement', () {
+      final sections = sectionsOf(
+        arrangeChannels(channels, categories),
+        categories: categories,
+      );
+      expect(
+        sections.expand((s) => s.channels).map((c) => c.id),
+        isNot(contains('dm')),
+      );
+      expect(ids(directChannels(channels)), ['dm']);
+      expect(
+        moveChannel(channels, categories, channelId: 'dm', categoryId: 'food'),
+        isEmpty,
+      );
+    });
+
+    test('are with the other member, and never where a server opens', () {
+      expect(dm.otherParticipant('me'), 'them');
+      expect(dm.otherParticipant('ME'), 'them');
+      expect(channel('general').otherParticipant('me'), isNull);
+      expect(resolveChannel(channels, null)!.id, 'general');
+      expect(resolveChannel([dm], null), isNull);
+      expect(resolveChannel(channels, 'dm')!.id, 'dm');
     });
   });
 }

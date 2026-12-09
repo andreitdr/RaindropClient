@@ -30,6 +30,7 @@ class Channel extends $pb.GeneratedMessage {
     $core.int? position,
     $core.String? categoryId,
     $core.String? topic,
+    $core.Iterable<$core.String>? participantIds,
   }) {
     final result = Channel._();
     if (channelId != null) result.channelId = channelId;
@@ -41,6 +42,7 @@ class Channel extends $pb.GeneratedMessage {
     if (position != null) result.position = position;
     if (categoryId != null) result.categoryId = categoryId;
     if (topic != null) result.topic = topic;
+    if (participantIds != null) result.participantIds.addAll(participantIds);
     return result;
   }
 
@@ -67,6 +69,7 @@ class Channel extends $pb.GeneratedMessage {
     ..aI(7, _omitFieldNames ? '' : 'position')
     ..aOS(8, _omitFieldNames ? '' : 'categoryId')
     ..aOS(9, _omitFieldNames ? '' : 'topic')
+    ..pPS(10, _omitFieldNames ? '' : 'participantIds')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -98,7 +101,8 @@ class Channel extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearChannelId() => $_clearField(1);
 
-  /// "text" or "voice". An open set: a server may host types a client does not know, which it hides.
+  /// "text", "voice" or "direct" (a text channel between two members; see participant_ids). An open set: a
+  /// server may host types a client does not know, which it hides.
   @$pb.TagNumber(2)
   $core.String get type => $_getSZ(1);
   @$pb.TagNumber(2)
@@ -171,6 +175,10 @@ class Channel extends $pb.GeneratedMessage {
   $core.bool hasTopic() => $_has(8);
   @$pb.TagNumber(9)
   void clearTopic() => $_clearField(9);
+
+  /// For a direct channel, its two members. Its name is reserved and means nothing: show the other one's.
+  @$pb.TagNumber(10)
+  $pb.PbList<$core.String> get participantIds => $_getList(9);
 }
 
 /// A heading channels are grouped under. Every member sees every category, whatever channels they see.
@@ -1731,6 +1739,456 @@ class DeleteCategoryResponse extends $pb.GeneratedMessage {
   $core.bool hasChanged() => $_has(0);
   @$pb.TagNumber(1)
   void clearChanged() => $_clearField(1);
+}
+
+/// Asks for the direct channel with a member.
+class OpenDirectRequest extends $pb.GeneratedMessage {
+  factory OpenDirectRequest({
+    $core.String? userId,
+  }) {
+    final result = OpenDirectRequest._();
+    if (userId != null) result.userId = userId;
+    return result;
+  }
+
+  OpenDirectRequest._();
+
+  factory OpenDirectRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      OpenDirectRequest()..mergeFromBuffer(data, registry);
+  factory OpenDirectRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      OpenDirectRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'OpenDirectRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: OpenDirectRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OpenDirectRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OpenDirectRequest copyWith(void Function(OpenDirectRequest) updates) =>
+      super.copyWith((message) => updates(message as OpenDirectRequest))
+          as OpenDirectRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use OpenDirectRequest() / OpenDirectRequest.new instead')
+  static OpenDirectRequest create() => OpenDirectRequest._();
+  static $pb.GeneratedMessage $_createMessage() => OpenDirectRequest._();
+  @$core.override
+  OpenDirectRequest createEmptyInstance() => OpenDirectRequest._();
+  @$core.pragma('dart2js:noInline')
+  static OpenDirectRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<OpenDirectRequest>(
+          OpenDirectRequest.$_createMessage);
+  static OpenDirectRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+}
+
+/// The direct channel, new or not.
+class OpenDirectResponse extends $pb.GeneratedMessage {
+  factory OpenDirectResponse({
+    Channel? channel,
+  }) {
+    final result = OpenDirectResponse._();
+    if (channel != null) result.channel = channel;
+    return result;
+  }
+
+  OpenDirectResponse._();
+
+  factory OpenDirectResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      OpenDirectResponse()..mergeFromBuffer(data, registry);
+  factory OpenDirectResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      OpenDirectResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'OpenDirectResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: OpenDirectResponse.$_createMessage)
+    ..aOM<Channel>(1, _omitFieldNames ? '' : 'channel',
+        subBuilder: Channel.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OpenDirectResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OpenDirectResponse copyWith(void Function(OpenDirectResponse) updates) =>
+      super.copyWith((message) => updates(message as OpenDirectResponse))
+          as OpenDirectResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use OpenDirectResponse() / OpenDirectResponse.new instead')
+  static OpenDirectResponse create() => OpenDirectResponse._();
+  static $pb.GeneratedMessage $_createMessage() => OpenDirectResponse._();
+  @$core.override
+  OpenDirectResponse createEmptyInstance() => OpenDirectResponse._();
+  @$core.pragma('dart2js:noInline')
+  static OpenDirectResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<OpenDirectResponse>(
+          OpenDirectResponse.$_createMessage);
+  static OpenDirectResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  Channel get channel => $_getN(0);
+  @$pb.TagNumber(1)
+  set channel(Channel value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannel() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannel() => $_clearField(1);
+  @$pb.TagNumber(1)
+  Channel ensureChannel() => $_ensure(0);
+}
+
+/// Blocks a member.
+class BlockMemberRequest extends $pb.GeneratedMessage {
+  factory BlockMemberRequest({
+    $core.String? userId,
+  }) {
+    final result = BlockMemberRequest._();
+    if (userId != null) result.userId = userId;
+    return result;
+  }
+
+  BlockMemberRequest._();
+
+  factory BlockMemberRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BlockMemberRequest()..mergeFromBuffer(data, registry);
+  factory BlockMemberRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BlockMemberRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BlockMemberRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: BlockMemberRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BlockMemberRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BlockMemberRequest copyWith(void Function(BlockMemberRequest) updates) =>
+      super.copyWith((message) => updates(message as BlockMemberRequest))
+          as BlockMemberRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BlockMemberRequest() / BlockMemberRequest.new instead')
+  static BlockMemberRequest create() => BlockMemberRequest._();
+  static $pb.GeneratedMessage $_createMessage() => BlockMemberRequest._();
+  @$core.override
+  BlockMemberRequest createEmptyInstance() => BlockMemberRequest._();
+  @$core.pragma('dart2js:noInline')
+  static BlockMemberRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BlockMemberRequest>(
+          BlockMemberRequest.$_createMessage);
+  static BlockMemberRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+}
+
+/// Whether they were not blocked already.
+class BlockMemberResponse extends $pb.GeneratedMessage {
+  factory BlockMemberResponse({
+    $core.bool? changed,
+  }) {
+    final result = BlockMemberResponse._();
+    if (changed != null) result.changed = changed;
+    return result;
+  }
+
+  BlockMemberResponse._();
+
+  factory BlockMemberResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BlockMemberResponse()..mergeFromBuffer(data, registry);
+  factory BlockMemberResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BlockMemberResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BlockMemberResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: BlockMemberResponse.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'changed')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BlockMemberResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BlockMemberResponse copyWith(void Function(BlockMemberResponse) updates) =>
+      super.copyWith((message) => updates(message as BlockMemberResponse))
+          as BlockMemberResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use BlockMemberResponse() / BlockMemberResponse.new instead')
+  static BlockMemberResponse create() => BlockMemberResponse._();
+  static $pb.GeneratedMessage $_createMessage() => BlockMemberResponse._();
+  @$core.override
+  BlockMemberResponse createEmptyInstance() => BlockMemberResponse._();
+  @$core.pragma('dart2js:noInline')
+  static BlockMemberResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BlockMemberResponse>(
+          BlockMemberResponse.$_createMessage);
+  static BlockMemberResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get changed => $_getBF(0);
+  @$pb.TagNumber(1)
+  set changed($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChanged() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChanged() => $_clearField(1);
+}
+
+/// Lifts a block.
+class UnblockMemberRequest extends $pb.GeneratedMessage {
+  factory UnblockMemberRequest({
+    $core.String? userId,
+  }) {
+    final result = UnblockMemberRequest._();
+    if (userId != null) result.userId = userId;
+    return result;
+  }
+
+  UnblockMemberRequest._();
+
+  factory UnblockMemberRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnblockMemberRequest()..mergeFromBuffer(data, registry);
+  factory UnblockMemberRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnblockMemberRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UnblockMemberRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: UnblockMemberRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnblockMemberRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnblockMemberRequest copyWith(void Function(UnblockMemberRequest) updates) =>
+      super.copyWith((message) => updates(message as UnblockMemberRequest))
+          as UnblockMemberRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use UnblockMemberRequest() / UnblockMemberRequest.new instead')
+  static UnblockMemberRequest create() => UnblockMemberRequest._();
+  static $pb.GeneratedMessage $_createMessage() => UnblockMemberRequest._();
+  @$core.override
+  UnblockMemberRequest createEmptyInstance() => UnblockMemberRequest._();
+  @$core.pragma('dart2js:noInline')
+  static UnblockMemberRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<UnblockMemberRequest>(
+          UnblockMemberRequest.$_createMessage);
+  static UnblockMemberRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+}
+
+/// Whether there was one.
+class UnblockMemberResponse extends $pb.GeneratedMessage {
+  factory UnblockMemberResponse({
+    $core.bool? changed,
+  }) {
+    final result = UnblockMemberResponse._();
+    if (changed != null) result.changed = changed;
+    return result;
+  }
+
+  UnblockMemberResponse._();
+
+  factory UnblockMemberResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnblockMemberResponse()..mergeFromBuffer(data, registry);
+  factory UnblockMemberResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnblockMemberResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UnblockMemberResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: UnblockMemberResponse.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'changed')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnblockMemberResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnblockMemberResponse copyWith(
+          void Function(UnblockMemberResponse) updates) =>
+      super.copyWith((message) => updates(message as UnblockMemberResponse))
+          as UnblockMemberResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use UnblockMemberResponse() / UnblockMemberResponse.new instead')
+  static UnblockMemberResponse create() => UnblockMemberResponse._();
+  static $pb.GeneratedMessage $_createMessage() => UnblockMemberResponse._();
+  @$core.override
+  UnblockMemberResponse createEmptyInstance() => UnblockMemberResponse._();
+  @$core.pragma('dart2js:noInline')
+  static UnblockMemberResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<UnblockMemberResponse>(
+          UnblockMemberResponse.$_createMessage);
+  static UnblockMemberResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get changed => $_getBF(0);
+  @$pb.TagNumber(1)
+  set changed($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChanged() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChanged() => $_clearField(1);
+}
+
+/// Asks whom the caller has blocked.
+class ListBlockedRequest extends $pb.GeneratedMessage {
+  factory ListBlockedRequest() => ListBlockedRequest._();
+
+  ListBlockedRequest._();
+
+  factory ListBlockedRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListBlockedRequest()..mergeFromBuffer(data, registry);
+  factory ListBlockedRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListBlockedRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListBlockedRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ListBlockedRequest.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListBlockedRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListBlockedRequest copyWith(void Function(ListBlockedRequest) updates) =>
+      super.copyWith((message) => updates(message as ListBlockedRequest))
+          as ListBlockedRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListBlockedRequest() / ListBlockedRequest.new instead')
+  static ListBlockedRequest create() => ListBlockedRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ListBlockedRequest._();
+  @$core.override
+  ListBlockedRequest createEmptyInstance() => ListBlockedRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ListBlockedRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListBlockedRequest>(
+          ListBlockedRequest.$_createMessage);
+  static ListBlockedRequest? _defaultInstance;
+}
+
+/// Their ids.
+class ListBlockedResponse extends $pb.GeneratedMessage {
+  factory ListBlockedResponse({
+    $core.Iterable<$core.String>? userIds,
+  }) {
+    final result = ListBlockedResponse._();
+    if (userIds != null) result.userIds.addAll(userIds);
+    return result;
+  }
+
+  ListBlockedResponse._();
+
+  factory ListBlockedResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListBlockedResponse()..mergeFromBuffer(data, registry);
+  factory ListBlockedResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListBlockedResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListBlockedResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ListBlockedResponse.$_createMessage)
+    ..pPS(1, _omitFieldNames ? '' : 'userIds')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListBlockedResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListBlockedResponse copyWith(void Function(ListBlockedResponse) updates) =>
+      super.copyWith((message) => updates(message as ListBlockedResponse))
+          as ListBlockedResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use ListBlockedResponse() / ListBlockedResponse.new instead')
+  static ListBlockedResponse create() => ListBlockedResponse._();
+  static $pb.GeneratedMessage $_createMessage() => ListBlockedResponse._();
+  @$core.override
+  ListBlockedResponse createEmptyInstance() => ListBlockedResponse._();
+  @$core.pragma('dart2js:noInline')
+  static ListBlockedResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListBlockedResponse>(
+          ListBlockedResponse.$_createMessage);
+  static ListBlockedResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<$core.String> get userIds => $_getList(0);
 }
 
 const $core.bool _omitFieldNames =

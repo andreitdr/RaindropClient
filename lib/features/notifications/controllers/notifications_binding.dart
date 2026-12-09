@@ -12,6 +12,7 @@ import '../../../core/notifications/notification_host.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/storage/secure_store.dart';
 import '../../channels/controllers/selected_channel_controller.dart';
+import '../../security/controllers/channel_groups.dart';
 import '../../servers/controllers/servers_controller.dart';
 import '../../servers/controllers/session_controller.dart';
 import 'message_notifier.dart';
@@ -37,7 +38,12 @@ Uri? pushGatewayOf(String? named) {
 ///   so its dot and its notifications arrive;
 /// - the platform is asked once for permission to notify;
 /// - opening a notification opens its channel at its message;
-/// - phones register with each server's push gateway.
+/// - phones register with each server's push gateway;
+/// - each server's encryption groups run ([channelGroupsProvider]) from the
+///   start, not only once a channel is opened: this device's key packages go
+///   up and Welcomes are taken, so a member who has opened nothing yet can
+///   still be added to a new group, and read the first direct message sent
+///   to them.
 final notificationsBindingProvider = Provider<void>((ref) {
   final host = ref.read(notificationHostProvider);
   final binding = _NotificationsBinding(ref, host);
@@ -49,6 +55,7 @@ final notificationsBindingProvider = Provider<void>((ref) {
       notificationStateProvider(server.id).select((state) => state.supported),
     );
     if (supported) binding.serverSupported(server.id);
+    ref.watch(channelGroupsProvider(server.id));
   }
   binding.forgetRemoved({for (final server in servers) server.id});
 

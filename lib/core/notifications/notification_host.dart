@@ -28,6 +28,7 @@ class MessageNotification {
     required this.channelName,
     required this.messageId,
     required this.authorName,
+    this.direct = false,
     this.mentionsYou = false,
     this.concealed = false,
   });
@@ -40,6 +41,9 @@ class MessageNotification {
   final String messageId;
   final String authorName;
 
+  /// Written to the person in a direct channel: [channelName] means nothing.
+  final bool direct;
+
   /// The message mentions the person, which is all a notification says of it.
   final bool mentionsYou;
 
@@ -50,6 +54,8 @@ class MessageNotification {
 
   String get body => concealed
       ? 'New message'
+      : direct
+      ? 'Direct message · $serverName'
       : mentionsYou
       ? 'Mentioned you in #$channelName · $serverName'
       : '#$channelName · $serverName';

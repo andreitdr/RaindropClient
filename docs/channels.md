@@ -56,6 +56,8 @@ down to what the sidebar and chat pane actually need:
 
 - `position`, `categoryId` and `topic` — where the server puts it, the category it is in (null for none)
   and what it is about (null for none).
+- `participantIds`, `isDirect` and `otherParticipant` — for a [direct message](#direct-messages), its two
+  members and which is the other one. The server's type `direct` arrives as `ChannelType.text`.
 
 `ChannelType.unknown` is what a type added to a newer server than this build arrives as — it's listed
 and greyed out in the sidebar rather than crashing it. `arrangeChannels` puts a list in the server's order:
@@ -63,7 +65,8 @@ channels in no category first, then each category's, each by position, then name
 into the sidebar's `ChannelSection`s. First come the channels in no category, grouped by type (`Text
 Channels`, `Voice Channels`, `Other`); a type with none is dropped, unless `alwaysShowText` /
 `alwaysShowVoice` is set, which the sidebar does for a member who may create channels, so the "+" for each
-kind has a heading to sit on. Then every category, empty or not, with its channels of any type.
+kind has a heading to sit on. Then every category, empty or not, with its channels of any type. Direct channels are in none of
+these: `sectionsOf` and `moveChannel` leave them out, and `directChannels` lists them.
 
 ## Order, categories and topics
 
@@ -94,7 +97,10 @@ the call by itself.
 resolved `Channel` object — that id might belong to another server, or point at a channel that's since
 been deleted. `resolveChannel(channels, selectedId)` is what turns a raw id into the channel to
 actually render: the selected one if it's still present, otherwise the first text channel, otherwise
-the first channel of any kind, or `null` if the server has no channels at all. `HomeShell` calls this
+the first channel of any kind, or `null` if there is no channel but direct messages. It never picks a
+[direct channel](#direct-messages) itself: one that has just appeared is still being set up by whoever
+opened it, and joining its encryption before they add this device would leave their first message
+unreadable here. `HomeShell` calls this
 every build (see [Architecture overview](architecture-overview.md)).
 
 ## `ChannelSidebar`
@@ -135,12 +141,40 @@ shortcut).
   it there. On a phone a long press opens the channel menu, so dragging is desktop only and phones use the
   menu. In no category channels are grouped by type, so a channel there moves only among its own type.
   Names and topics are typed in [`text_entry_dialog.dart`](../lib/features/channels/widgets/text_entry_dialog.dart).
+- **Direct messages.** Listed under their own heading, below the sections; their menu is only **Mark as read**
+  and **Mute…**. See [Direct messages](#direct-messages).
 - **The name dialog** ([`channel_name_dialog.dart`](../lib/features/channels/widgets/channel_name_dialog.dart))
   is shared by create and rename. It pre-checks the name with `validateChannelName`
   ([`channel_name.dart`](../lib/features/channels/models/channel_name.dart), a copy of the server's
   `ChannelNamePolicy` for UX only), and shows whatever the server refuses — `channel_name_taken` is the
   usual one, and only the server can know it — under the field, keeping the dialog open so the name can be
   corrected.
+
+## Direct messages
+
+On a server with `channels.direct.v1` (not advertised when its owner has turned direct messages off), a member
+can write privately to another. Code: [`channel_label.dart`](../lib/features/channels/widgets/channel_label.dart),
+[`direct_actions.dart`](../lib/features/channels/widgets/direct_actions.dart).
+
+- **Opening one.** The member sheet ([Members & presence](members-presence.md#messaging-and-blocking)) has
+  **Message**, which calls `ChannelsController.openDirect` (`ChannelService.OpenDirect`), selects the channel
+  and closes the member drawer. The channel is made the first time and is the same one after.
+- **In the sidebar.** A **Direct messages** section, under the other channels. Each tile is named after the
+  other member (`@name`), never the reserved channel name. Its menu has only **Mark as read** and **Mute…**:
+  nobody renames, deletes or arranges one. Unread dots and mutes work as for any text channel.
+- **In the chat.** The title, composer hint, search and pins panel say `@name` (`channelTitle`, `channelLabel`
+  and `channelIcon`). There is no pins button in a direct message, since nobody moderates it. A blocked pair, or
+  a server with direct messages off, gets a disabled composer from `canSendMessages`, as any channel without
+  `send_messages`.
+- **Who can see it.** Only its two members. The server's owner and administrators cannot list, read, send to or
+  join it, and are not pushed it: the server decides, and the app only shows what it is sent.
+- **A server with only direct messages** shows "There are no channels on this server yet. Your direct messages
+  are in the list.", since none is opened by itself.
+- **Older apps** list a direct channel as an unknown type.
+- **Blocking.** `ChannelsApi.block`, `unblock` and `blocked`; `blockedMembersProvider` holds the list. Neither
+  can post in their direct channel while either has blocked the other. The other is not told.
+
+The server's side: [Channels](../../RaindropServer/docs/channels.md#direct-messages).
 
 ## Related
 

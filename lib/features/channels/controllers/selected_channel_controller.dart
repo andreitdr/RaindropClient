@@ -21,15 +21,18 @@ class SelectedChannelController extends Notifier<String?> {
 }
 
 /// The channel to actually show: the selected one if it is in [channels],
-/// otherwise the first text channel, otherwise the first channel of any
-/// kind. Null only when the server has no channels at all.
+/// otherwise the first text channel, otherwise the first channel of any kind.
+/// A direct channel is opened only when chosen: it is somebody's conversation,
+/// not where a server opens, and one that has just appeared is still being set
+/// up by whoever opened it — joining its encryption before they add this device
+/// would leave their first message unreadable here. Null when there is no
+/// other channel.
 Channel? resolveChannel(List<Channel> channels, String? selectedId) {
-  if (channels.isEmpty) return null;
   for (final channel in channels) {
     if (channel.id == selectedId) return channel;
   }
-  return channels.firstWhere(
-    (c) => c.type == ChannelType.text,
-    orElse: () => channels.first,
-  );
+  return channels
+          .where((c) => c.type == ChannelType.text && !c.isDirect)
+          .firstOrNull ??
+      channels.where((c) => !c.isDirect).firstOrNull;
 }

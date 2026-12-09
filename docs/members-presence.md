@@ -82,6 +82,14 @@ Only `online` gets a dedicated color (`AppSurfaces.onlineIndicator`, see [Themin
 Tapping a member opens a sheet with their roles, which a caller holding `manage_roles` can change; see
 [Roles](roles.md#roles-from-the-member-list).
 
+## Messaging and blocking
+
+On a server with `channels.direct.v1`, the member's sheet ([Roles](roles.md#roles-from-the-member-list)) also
+has [`DirectMessageActions`](../lib/features/channels/widgets/direct_actions.dart), for anyone but yourself:
+**Message** opens the [direct message](channels.md#direct-messages) with them, made the first time, and closes
+the member drawer; **Block** (after a confirmation) or **Unblock** stops either of you writing to the other
+there. They are not told. The actions are hidden when the server does not offer direct messages.
+
 ## Removing a member
 
 A caller holding `kick_members` or `ban_members` sees

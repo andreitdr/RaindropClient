@@ -29,6 +29,7 @@ import '../controllers/pins.dart';
 import '../controllers/typing.dart';
 import '../models/mentions.dart';
 import '../models/message.dart';
+import '../../channels/widgets/channel_label.dart';
 import 'chat_composer.dart';
 import 'message_row.dart';
 import 'typing_line.dart';
@@ -590,6 +591,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       children: [
         _ChatTopBar(
           channel: widget.channel,
+          title: channelTitle(ref, widget.serverId, widget.channel),
           leading: widget.leading,
           actions: widget.trailingActions,
         ),
@@ -611,7 +613,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 _Timeline(
                   scope: _scope,
                   timeline: timeline,
-                  channelName: widget.channel.name,
+                  channelName: channelLabel(
+                    ref,
+                    widget.serverId,
+                    widget.channel,
+                  ),
+                  direct: widget.channel.isDirect,
                   currentUserId: currentUserId,
                   canManageMessages: widget.channel.canManageMessages,
                   canUpdate: canUpdate,
@@ -645,6 +652,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         ),
         TypingLine(scope: _scope),
         ChatComposer(
+          label: channelLabel(ref, widget.serverId, widget.channel),
           controller: _composerController,
           focusNode: _composerFocus,
           about: _about(),
@@ -756,6 +764,7 @@ class _Timeline extends ConsumerWidget {
     required this.scope,
     required this.timeline,
     required this.channelName,
+    required this.direct,
     required this.currentUserId,
     required this.canManageMessages,
     required this.canUpdate,
@@ -769,6 +778,7 @@ class _Timeline extends ConsumerWidget {
   final ChatScope scope;
   final ChatTimeline timeline;
   final String channelName;
+  final bool direct;
 
   /// The message lit up after opening the channel at it, whose row carries
   /// [targetKey] so it can be scrolled to.
@@ -793,7 +803,7 @@ class _Timeline extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = timeline.all;
     if (messages.isEmpty && !timeline.hasOlder) {
-      return _EmptyChannelState(channelName: channelName);
+      return _EmptyChannelState(channelName: channelName, direct: direct);
     }
 
     final byId = {for (final m in messages) m.id: m};
@@ -861,11 +871,15 @@ class _Timeline extends ConsumerWidget {
 class _ChatTopBar extends StatelessWidget {
   const _ChatTopBar({
     required this.channel,
+    required this.title,
     this.leading,
     required this.actions,
   });
 
   final Channel channel;
+
+  /// Its name, or for a direct channel the other member's.
+  final String title;
   final Widget? leading;
   final List<Widget> actions;
 
@@ -882,9 +896,7 @@ class _ChatTopBar extends StatelessWidget {
             ?leading,
             const SizedBox(width: 8),
             Icon(
-              channel.type == ChannelType.voice
-                  ? Icons.volume_up_outlined
-                  : Icons.tag,
+              channelIcon(channel),
               size: 20,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -892,7 +904,7 @@ class _ChatTopBar extends StatelessWidget {
             Flexible(
               flex: 0,
               child: Text(
-                channel.name,
+                title,
                 style: Theme.of(context).textTheme.titleMedium,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -1024,9 +1036,11 @@ class _TimelineError extends StatelessWidget {
 }
 
 class _EmptyChannelState extends StatelessWidget {
-  const _EmptyChannelState({required this.channelName});
+  const _EmptyChannelState({required this.channelName, required this.direct});
 
+  /// With its mark: `#general`, `@alice`.
   final String channelName;
+  final bool direct;
 
   @override
   Widget build(BuildContext context) {
@@ -1038,18 +1052,21 @@ class _EmptyChannelState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.tag,
+              direct ? Icons.alternate_email : Icons.tag,
               size: 44,
               color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
             ),
             const SizedBox(height: 12),
             Text(
-              'Welcome to #$channelName',
+              direct ? channelName : 'Welcome to $channelName',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
             Text(
-              'This is the beginning of the channel. Say something.',
+              direct
+                  ? 'Only the two of you can read what is said here: not the '
+                        'server, and not its owner.'
+                  : 'This is the beginning of the channel. Say something.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: scheme.onSurfaceVariant),

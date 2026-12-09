@@ -339,6 +339,7 @@ void main() {
       await tester.pumpWidget(
         app(
           ChatComposer(
+            label: '#general',
             controller: controller,
             focusNode: focus,
             channel: const Channel(
