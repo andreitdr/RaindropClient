@@ -25,7 +25,7 @@ class UserState extends $pb.ProtobufEnum {
   static const UserState USER_STATE_ACTIVE =
       UserState._(2, _omitEnumNames ? '' : 'USER_STATE_ACTIVE');
 
-  /// Left, keeping username and password until the retention window closes.
+  /// Left, keeping the username until the retention window closes.
   static const UserState USER_STATE_LEFT_PRESERVED =
       UserState._(3, _omitEnumNames ? '' : 'USER_STATE_LEFT_PRESERVED');
 

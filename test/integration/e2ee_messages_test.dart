@@ -3,10 +3,9 @@
 // delivery service. Same setup as e2ee_devices_test.dart.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:raindrop_client/core/crypto/bridge/frb_generated.dart';
 import 'package:raindrop_client/core/crypto/crypto_engine.dart';
 import 'package:raindrop_client/core/crypto/message_payload.dart';
 import 'package:raindrop_client/core/crypto/mls_crypto_engine.dart';
@@ -21,13 +20,8 @@ import 'package:raindrop_client/core/network/users_api.dart';
 import 'package:raindrop_client/features/security/controllers/channel_groups.dart';
 import 'package:uuid/uuid.dart';
 
-const _library = '../RaindropCrypto/target/debug/libraindrop_crypto_ffi.dylib';
-final _server = Platform.environment['RAINDROP_TEST_SERVER'];
-final _skip = _server == null
-    ? 'set RAINDROP_TEST_SERVER'
-    : !File(_library).existsSync()
-    ? 'build RaindropCrypto first'
-    : null;
+import 'support/sign_up.dart';
+
 
 const _uuid = Uuid();
 
@@ -54,11 +48,9 @@ void main() {
   late E2eeApi api;
 
   setUpAll(() async {
-    if (_skip != null) return;
-    await RustLib.init(
-      externalLibrary: ExternalLibrary.open(File(_library).absolute.path),
-    );
-    final parts = _server!.split(':');
+    if (integrationSkip != null) return;
+    await loadCrypto();
+    final parts = testServer!.split(':');
     final client = RaindropChannel.forServer(
       host: parts[0],
       port: int.parse(parts[1]),
@@ -72,26 +64,12 @@ void main() {
   tearDown(() => dir.deleteSync(recursive: true));
 
   Future<_Member> member(String name) async {
-    final account = await users.register(
-      userId: _uuid.v4(),
-      username: '$name${DateTime.now().microsecondsSinceEpoch}',
-      password: 'correct horse battery',
-    );
     final engine = await MlsCryptoEngine.open(
       path: '${dir.path}/$name.db',
       key: Uint8List(32)..fillRange(0, 32, name.length + 3),
     );
-    final keys = await engine.createIdentity(
-      userId: account.user.userId,
-      deviceId: _uuid.v4(),
-    );
-    await api.registerDevice(account.token, keys.certificate);
-    final nonce = await api.sessionChallenge(account.token);
-    await api.bindSession(
-      account.token,
-      deviceId: keys.deviceId,
-      signature: await engine.signSessionChallenge(nonce),
-    );
+    final account = await signUp(users, engine, username: freshName(name));
+    final keys = (await engine.device())!;
     final groups = ChannelGroups(
       engine: engine,
       api: api,
@@ -238,23 +216,9 @@ void main() {
       expect(tombstone.ciphertext, isNull);
       expect(tombstone.encrypted, isTrue);
 
-      // A password session cannot post encrypted messages either.
-      final passwordOnly = await users.login(
-        userId: (await users.me(alice.token)).userId,
-        password: 'correct horse battery',
-      );
-      await expectLater(
-        messages.sendEncrypted(
-          passwordOnly.token,
-          channelId: channelId,
-          message: old,
-        ),
-        _apiError('device_required'),
-      );
-
       expect(utf8.encode(secret), isNotEmpty);
     },
-    skip: _skip,
+    skip: integrationSkip,
     timeout: const Timeout(Duration(minutes: 2)),
   );
 }

@@ -20,7 +20,8 @@ import 'devices.pb.dart' as $0;
 
 export 'devices.pb.dart';
 
-/// End-to-end encryption's identity layer: devices, session binding, key backup and device linking.
+/// End-to-end encryption's identity layer: devices, session binding, the identity vault, the
+/// authenticator and pairing.
 /// The server holds public keys and opaque blobs only; every bytes field here is produced and checked
 /// by the clients' Rust core (see RaindropCrypto/docs/wire-contracts.md).
 @$pb.GrpcServiceName('raindrop.v1.DeviceService')
@@ -35,7 +36,8 @@ class DeviceServiceClient extends $grpc.Client {
 
   DeviceServiceClient(super.channel, {super.options, super.interceptors});
 
-  /// Register a device from its certificate. The first one sets the user's identity key.
+  /// Confirm this session's own device from its certificate, which catches one that was revoked. A new
+  /// device is added by signing in (UserService.CompleteAuth).
   $grpc.ResponseFuture<$0.RegisterDeviceResponse> registerDevice(
     $0.RegisterDeviceRequest request, {
     $grpc.CallOptions? options,
@@ -59,14 +61,6 @@ class DeviceServiceClient extends $grpc.Client {
     return $createUnaryCall(_$revokeDevice, request, options: options);
   }
 
-  /// With the password: forget the identity key and backup, and revoke every device.
-  $grpc.ResponseFuture<$0.ResetIdentityResponse> resetIdentity(
-    $0.ResetIdentityRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$resetIdentity, request, options: options);
-  }
-
   /// A one-time nonce for a device key to sign.
   $grpc.ResponseFuture<$0.CreateSessionChallengeResponse>
       createSessionChallenge(
@@ -83,56 +77,6 @@ class DeviceServiceClient extends $grpc.Client {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$bindSession, request, options: options);
-  }
-
-  /// The sealed key backup.
-  $grpc.ResponseFuture<$0.GetKeyBackupResponse> getKeyBackup(
-    $0.GetKeyBackupRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$getKeyBackup, request, options: options);
-  }
-
-  /// Replace the backup: needs a bound session.
-  $grpc.ResponseFuture<$0.PutKeyBackupResponse> putKeyBackup(
-    $0.PutKeyBackupRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$putKeyBackup, request, options: options);
-  }
-
-  /// A new device posts its link offer and gets the id its link code shows.
-  $grpc.ResponseFuture<$0.StartDeviceLinkResponse> startDeviceLink(
-    $0.StartDeviceLinkRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$startDeviceLink, request, options: options);
-  }
-
-  /// An existing device fetches the offer, to check it against the link code.
-  $grpc.ResponseFuture<$0.GetDeviceLinkOfferResponse> getDeviceLinkOffer(
-    $0.GetDeviceLinkOfferRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$getDeviceLinkOffer, request, options: options);
-  }
-
-  /// An existing device posts its encrypted approval: needs a bound session.
-  $grpc.ResponseFuture<$0.ApproveDeviceLinkResponse> approveDeviceLink(
-    $0.ApproveDeviceLinkRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$approveDeviceLink, request, options: options);
-  }
-
-  /// The new device collects the approval once it is there.
-  $grpc.ResponseFuture<$0.TakeDeviceLinkApprovalResponse>
-      takeDeviceLinkApproval(
-    $0.TakeDeviceLinkApprovalRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$takeDeviceLinkApproval, request,
-        options: options);
   }
 
   /// Replace the caller's identity vault and sealed root: needs a bound session.
@@ -253,11 +197,6 @@ class DeviceServiceClient extends $grpc.Client {
           '/raindrop.v1.DeviceService/RevokeDevice',
           ($0.RevokeDeviceRequest value) => value.writeToBuffer(),
           $0.RevokeDeviceResponse.fromBuffer);
-  static final _$resetIdentity =
-      $grpc.ClientMethod<$0.ResetIdentityRequest, $0.ResetIdentityResponse>(
-          '/raindrop.v1.DeviceService/ResetIdentity',
-          ($0.ResetIdentityRequest value) => value.writeToBuffer(),
-          $0.ResetIdentityResponse.fromBuffer);
   static final _$createSessionChallenge = $grpc.ClientMethod<
           $0.CreateSessionChallengeRequest, $0.CreateSessionChallengeResponse>(
       '/raindrop.v1.DeviceService/CreateSessionChallenge',
@@ -268,36 +207,6 @@ class DeviceServiceClient extends $grpc.Client {
           '/raindrop.v1.DeviceService/BindSession',
           ($0.BindSessionRequest value) => value.writeToBuffer(),
           $0.BindSessionResponse.fromBuffer);
-  static final _$getKeyBackup =
-      $grpc.ClientMethod<$0.GetKeyBackupRequest, $0.GetKeyBackupResponse>(
-          '/raindrop.v1.DeviceService/GetKeyBackup',
-          ($0.GetKeyBackupRequest value) => value.writeToBuffer(),
-          $0.GetKeyBackupResponse.fromBuffer);
-  static final _$putKeyBackup =
-      $grpc.ClientMethod<$0.PutKeyBackupRequest, $0.PutKeyBackupResponse>(
-          '/raindrop.v1.DeviceService/PutKeyBackup',
-          ($0.PutKeyBackupRequest value) => value.writeToBuffer(),
-          $0.PutKeyBackupResponse.fromBuffer);
-  static final _$startDeviceLink =
-      $grpc.ClientMethod<$0.StartDeviceLinkRequest, $0.StartDeviceLinkResponse>(
-          '/raindrop.v1.DeviceService/StartDeviceLink',
-          ($0.StartDeviceLinkRequest value) => value.writeToBuffer(),
-          $0.StartDeviceLinkResponse.fromBuffer);
-  static final _$getDeviceLinkOffer = $grpc.ClientMethod<
-          $0.GetDeviceLinkOfferRequest, $0.GetDeviceLinkOfferResponse>(
-      '/raindrop.v1.DeviceService/GetDeviceLinkOffer',
-      ($0.GetDeviceLinkOfferRequest value) => value.writeToBuffer(),
-      $0.GetDeviceLinkOfferResponse.fromBuffer);
-  static final _$approveDeviceLink = $grpc.ClientMethod<
-          $0.ApproveDeviceLinkRequest, $0.ApproveDeviceLinkResponse>(
-      '/raindrop.v1.DeviceService/ApproveDeviceLink',
-      ($0.ApproveDeviceLinkRequest value) => value.writeToBuffer(),
-      $0.ApproveDeviceLinkResponse.fromBuffer);
-  static final _$takeDeviceLinkApproval = $grpc.ClientMethod<
-          $0.TakeDeviceLinkApprovalRequest, $0.TakeDeviceLinkApprovalResponse>(
-      '/raindrop.v1.DeviceService/TakeDeviceLinkApproval',
-      ($0.TakeDeviceLinkApprovalRequest value) => value.writeToBuffer(),
-      $0.TakeDeviceLinkApprovalResponse.fromBuffer);
   static final _$putIdentityVault = $grpc.ClientMethod<
           $0.PutIdentityVaultRequest, $0.PutIdentityVaultResponse>(
       '/raindrop.v1.DeviceService/PutIdentityVault',
@@ -392,15 +301,6 @@ abstract class DeviceServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.RevokeDeviceRequest.fromBuffer(value),
             ($0.RevokeDeviceResponse value) => value.writeToBuffer()));
-    $addMethod(
-        $grpc.ServiceMethod<$0.ResetIdentityRequest, $0.ResetIdentityResponse>(
-            'ResetIdentity',
-            resetIdentity_Pre,
-            false,
-            false,
-            ($core.List<$core.int> value) =>
-                $0.ResetIdentityRequest.fromBuffer(value),
-            ($0.ResetIdentityResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.CreateSessionChallengeRequest,
             $0.CreateSessionChallengeResponse>(
         'CreateSessionChallenge',
@@ -419,60 +319,6 @@ abstract class DeviceServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.BindSessionRequest.fromBuffer(value),
             ($0.BindSessionResponse value) => value.writeToBuffer()));
-    $addMethod(
-        $grpc.ServiceMethod<$0.GetKeyBackupRequest, $0.GetKeyBackupResponse>(
-            'GetKeyBackup',
-            getKeyBackup_Pre,
-            false,
-            false,
-            ($core.List<$core.int> value) =>
-                $0.GetKeyBackupRequest.fromBuffer(value),
-            ($0.GetKeyBackupResponse value) => value.writeToBuffer()));
-    $addMethod(
-        $grpc.ServiceMethod<$0.PutKeyBackupRequest, $0.PutKeyBackupResponse>(
-            'PutKeyBackup',
-            putKeyBackup_Pre,
-            false,
-            false,
-            ($core.List<$core.int> value) =>
-                $0.PutKeyBackupRequest.fromBuffer(value),
-            ($0.PutKeyBackupResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.StartDeviceLinkRequest,
-            $0.StartDeviceLinkResponse>(
-        'StartDeviceLink',
-        startDeviceLink_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.StartDeviceLinkRequest.fromBuffer(value),
-        ($0.StartDeviceLinkResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.GetDeviceLinkOfferRequest,
-            $0.GetDeviceLinkOfferResponse>(
-        'GetDeviceLinkOffer',
-        getDeviceLinkOffer_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.GetDeviceLinkOfferRequest.fromBuffer(value),
-        ($0.GetDeviceLinkOfferResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.ApproveDeviceLinkRequest,
-            $0.ApproveDeviceLinkResponse>(
-        'ApproveDeviceLink',
-        approveDeviceLink_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.ApproveDeviceLinkRequest.fromBuffer(value),
-        ($0.ApproveDeviceLinkResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.TakeDeviceLinkApprovalRequest,
-            $0.TakeDeviceLinkApprovalResponse>(
-        'TakeDeviceLinkApproval',
-        takeDeviceLinkApproval_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.TakeDeviceLinkApprovalRequest.fromBuffer(value),
-        ($0.TakeDeviceLinkApprovalResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.PutIdentityVaultRequest,
             $0.PutIdentityVaultResponse>(
         'PutIdentityVault',
@@ -609,15 +455,6 @@ abstract class DeviceServiceBase extends $grpc.Service {
   $async.Future<$0.RevokeDeviceResponse> revokeDevice(
       $grpc.ServiceCall call, $0.RevokeDeviceRequest request);
 
-  $async.Future<$0.ResetIdentityResponse> resetIdentity_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.ResetIdentityRequest> $request) async {
-    return resetIdentity($call, await $request);
-  }
-
-  $async.Future<$0.ResetIdentityResponse> resetIdentity(
-      $grpc.ServiceCall call, $0.ResetIdentityRequest request);
-
   $async.Future<$0.CreateSessionChallengeResponse> createSessionChallenge_Pre(
       $grpc.ServiceCall $call,
       $async.Future<$0.CreateSessionChallengeRequest> $request) async {
@@ -634,60 +471,6 @@ abstract class DeviceServiceBase extends $grpc.Service {
 
   $async.Future<$0.BindSessionResponse> bindSession(
       $grpc.ServiceCall call, $0.BindSessionRequest request);
-
-  $async.Future<$0.GetKeyBackupResponse> getKeyBackup_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.GetKeyBackupRequest> $request) async {
-    return getKeyBackup($call, await $request);
-  }
-
-  $async.Future<$0.GetKeyBackupResponse> getKeyBackup(
-      $grpc.ServiceCall call, $0.GetKeyBackupRequest request);
-
-  $async.Future<$0.PutKeyBackupResponse> putKeyBackup_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.PutKeyBackupRequest> $request) async {
-    return putKeyBackup($call, await $request);
-  }
-
-  $async.Future<$0.PutKeyBackupResponse> putKeyBackup(
-      $grpc.ServiceCall call, $0.PutKeyBackupRequest request);
-
-  $async.Future<$0.StartDeviceLinkResponse> startDeviceLink_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.StartDeviceLinkRequest> $request) async {
-    return startDeviceLink($call, await $request);
-  }
-
-  $async.Future<$0.StartDeviceLinkResponse> startDeviceLink(
-      $grpc.ServiceCall call, $0.StartDeviceLinkRequest request);
-
-  $async.Future<$0.GetDeviceLinkOfferResponse> getDeviceLinkOffer_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.GetDeviceLinkOfferRequest> $request) async {
-    return getDeviceLinkOffer($call, await $request);
-  }
-
-  $async.Future<$0.GetDeviceLinkOfferResponse> getDeviceLinkOffer(
-      $grpc.ServiceCall call, $0.GetDeviceLinkOfferRequest request);
-
-  $async.Future<$0.ApproveDeviceLinkResponse> approveDeviceLink_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.ApproveDeviceLinkRequest> $request) async {
-    return approveDeviceLink($call, await $request);
-  }
-
-  $async.Future<$0.ApproveDeviceLinkResponse> approveDeviceLink(
-      $grpc.ServiceCall call, $0.ApproveDeviceLinkRequest request);
-
-  $async.Future<$0.TakeDeviceLinkApprovalResponse> takeDeviceLinkApproval_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.TakeDeviceLinkApprovalRequest> $request) async {
-    return takeDeviceLinkApproval($call, await $request);
-  }
-
-  $async.Future<$0.TakeDeviceLinkApprovalResponse> takeDeviceLinkApproval(
-      $grpc.ServiceCall call, $0.TakeDeviceLinkApprovalRequest request);
 
   $async.Future<$0.PutIdentityVaultResponse> putIdentityVault_Pre(
       $grpc.ServiceCall $call,

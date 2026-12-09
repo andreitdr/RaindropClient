@@ -140,8 +140,6 @@ void main() {
       ),
     );
 
-    final words = (await alice.sealBackupWithRecoveryKey()).recoveryWords!;
-    expect(words.split(' '), hasLength(24));
     expect(
       safetyNumber(
         userA: 'alice',
@@ -244,53 +242,6 @@ void main() {
     },
     skip: library == null ? 'build RaindropCrypto first' : false,
   );
-
-  test('a link approval opens only with the code secret', () async {
-    final laptop = await engine('laptop', 8);
-    await laptop.createIdentity(userId: 'alice', deviceId: 'a1');
-    // The server's own identity for the same user; it has the phone's offer
-    // but never the code secret.
-    final server = await engine('server', 9);
-    await server.createIdentity(userId: 'alice', deviceId: 'forged');
-    final phone = await engine('phone', 10);
-
-    final offer = await phone.beginDeviceLink(userId: 'alice', deviceId: 'a2');
-    final code = DeviceLinkCode.tryParse(
-      DeviceLinkCode(
-        linkId: 'LINK',
-        commitment: offer.commitment,
-        codeSecret: offer.codeSecret,
-      ).toString(),
-    )!;
-
-    final forged = await server.approveDeviceLink(
-      offer.offer,
-      offer.commitment,
-      Uint8List(16),
-    );
-    await expectLater(
-      phone.completeDeviceLink(forged),
-      throwsA(
-        isA<CryptoException>().having(
-          (e) => e.kind,
-          'kind',
-          CryptoErrorKind.verification,
-        ),
-      ),
-    );
-
-    final approval = await laptop.approveDeviceLink(
-      offer.offer,
-      code.commitment,
-      code.codeSecret,
-    );
-    final keys = await phone.completeDeviceLink(approval);
-    expect(keys.userIdentityKey, (await laptop.device())!.userIdentityKey);
-
-    laptop.dispose();
-    server.dispose();
-    phone.dispose();
-  }, skip: library == null ? 'build RaindropCrypto first' : false);
 
   test('a pairing approval opens only with the code secret', () async {
     final begun = await IdentityCrypto.beginPairing(

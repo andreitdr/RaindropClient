@@ -228,15 +228,6 @@ class PendingIdentityChange {
           .every((same) => same);
 }
 
-/// A sealed key backup for the server to store. [recoveryWords] is set for a
-/// recovery-key backup: show it once, then let it go.
-class SealedKeyBackup {
-  const SealedKeyBackup({required this.blob, this.recoveryWords});
-
-  final Uint8List blob;
-  final String? recoveryWords;
-}
-
 enum CryptoErrorKind {
   /// The local store's key is wrong or missing.
   storeLocked,
@@ -245,7 +236,7 @@ enum CryptoErrorKind {
   /// resolved silently. See [CryptoException.userId].
   identityChanged,
 
-  /// Wrong recovery words or passphrase.
+  /// Wrong recovery words or PIN.
   backupLocked,
 
   /// A signature, certificate or credential did not verify.
@@ -293,7 +284,7 @@ class CryptoException implements Exception {
 abstract interface class CryptoEngine {
   // ── Identity ──
 
-  /// This device's identity, or null before one was created or restored.
+  /// This device's identity, or null before one was created.
   Future<DeviceKeys?> device();
 
   /// A new user's identity key and first device, at registration.
@@ -301,23 +292,6 @@ abstract interface class CryptoEngine {
     required String userId,
     required String deviceId,
   });
-
-  /// A new device for a user whose every device is gone, from their backup.
-  Future<DeviceKeys> restoreWithRecoveryWords({
-    required Uint8List backup,
-    required String words,
-    required String deviceId,
-  });
-
-  Future<DeviceKeys> restoreWithPassphrase({
-    required Uint8List backup,
-    required String passphrase,
-    required String deviceId,
-  });
-
-  Future<SealedKeyBackup> sealBackupWithRecoveryKey();
-
-  Future<SealedKeyBackup> sealBackupWithPassphrase(String passphrase);
 
   /// Signs the server's session-binding challenge with this device's key.
   Future<Uint8List> signSessionChallenge(Uint8List nonce);
@@ -332,28 +306,6 @@ abstract interface class CryptoEngine {
   /// (`raindrop/message-attestation/v2`), so a reporter cannot pair the words
   /// with another file.
   Future<Uint8List> signMessageAttestationV2(Uint8List canonical);
-
-  /// New device, before it has an identity: makes its key and a link offer
-  /// for one of the user's existing devices to approve. Upload [offer]; put
-  /// [commitment] and [codeSecret] in the [DeviceLinkCode] the user carries
-  /// across. The code secret is never uploaded; the store keeps it until
-  /// [completeDeviceLink].
-  Future<({Uint8List offer, Uint8List commitment, Uint8List codeSecret})>
-  beginDeviceLink({required String userId, required String deviceId});
-
-  /// Existing device: checks [offer] against the commitment from the link
-  /// code (throws [CryptoErrorKind.verification] if the server swapped it),
-  /// and returns the approval to upload, sealed to the code's [codeSecret].
-  Future<Uint8List> approveDeviceLink(
-    Uint8List offer,
-    Uint8List commitment,
-    Uint8List codeSecret,
-  );
-
-  /// New device: opens the approval and becomes a full device of the user.
-  /// Throws [CryptoErrorKind.verification] for an approval not sealed to the
-  /// link code's secret — one the server made itself.
-  Future<DeviceKeys> completeDeviceLink(Uint8List approval);
 
   Future<PinnedUser?> pinnedUser(String userId);
 
@@ -507,82 +459,4 @@ String? channelIdForGroup(Uint8List groupId) {
   ].join();
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
-}
-
-/// What the user carries from a new device to an existing one to link it:
-/// the server's link id, a 128-bit commitment to the new device's offer and a
-/// 128-bit code secret. The commitment is what stops the server from swapping
-/// in keys of its own; the code secret, which never goes to the server, is
-/// what stops it from sealing an identity of its own to the new device.
-///
-/// Written as `RDL2-<link id>-<commitment>-<code secret>`, both in base32,
-/// which fits a QR code and can be typed; parsing forgives case, spaces and
-/// line breaks.
-class DeviceLinkCode {
-  const DeviceLinkCode({
-    required this.linkId,
-    required this.commitment,
-    required this.codeSecret,
-  });
-
-  final String linkId;
-  final Uint8List commitment;
-  final Uint8List codeSecret;
-
-  static const _prefix = 'RDL2';
-  static const _alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-
-  @override
-  String toString() =>
-      '$_prefix-$linkId-${_base32(commitment)}-${_base32(codeSecret)}';
-
-  /// Parses a code, or returns null when it is not one.
-  static DeviceLinkCode? tryParse(String text) {
-    final parts = text.toUpperCase().replaceAll(RegExp(r'\s'), '').split('-');
-    if (parts.length != 4 || parts[0] != _prefix || parts[1].isEmpty) {
-      return null;
-    }
-    final commitment = _unbase32(parts[2]);
-    if (commitment == null || commitment.length != 16) return null;
-    final codeSecret = _unbase32(parts[3]);
-    if (codeSecret == null || codeSecret.length != 16) return null;
-    return DeviceLinkCode(
-      linkId: parts[1],
-      commitment: commitment,
-      codeSecret: codeSecret,
-    );
-  }
-
-  static String _base32(Uint8List bytes) {
-    final out = StringBuffer();
-    var buffer = 0;
-    var bits = 0;
-    for (final byte in bytes) {
-      buffer = (buffer << 8) | byte;
-      bits += 8;
-      while (bits >= 5) {
-        out.write(_alphabet[(buffer >> (bits - 5)) & 31]);
-        bits -= 5;
-      }
-    }
-    if (bits > 0) out.write(_alphabet[(buffer << (5 - bits)) & 31]);
-    return out.toString();
-  }
-
-  static Uint8List? _unbase32(String text) {
-    final out = <int>[];
-    var buffer = 0;
-    var bits = 0;
-    for (final char in text.split('')) {
-      final value = _alphabet.indexOf(char);
-      if (value < 0) return null;
-      buffer = ((buffer << 5) | value) & 0xFFFF;
-      bits += 5;
-      if (bits >= 8) {
-        out.add((buffer >> (bits - 8)) & 0xFF);
-        bits -= 8;
-      }
-    }
-    return Uint8List.fromList(out);
-  }
 }

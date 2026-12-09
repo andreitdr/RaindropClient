@@ -361,7 +361,7 @@ Declared up front, asked for when first used, and every one of them optional exc
 | Permission | Why | Without it |
 |---|---|---|
 | Microphone | Talking in a voice channel | Join and listen; you are silent |
-| Camera | Scanning another device's [link code](crypto.md) | Type the code instead |
+| Camera | Scanning another device's pairing code (see [Identity](identity.md)) | Type the code instead |
 | Photos (iOS) | Attaching a photo to a message | Attach from Files instead |
 | Notifications (Android 13+; iOS asks too) | New-message notifications and pushes, and the ongoing-call notification | No notifications for messages, and the call still runs, unshown |
 | Promoted notifications (Android 16, `POST_PROMOTED_NOTIFICATIONS`; not asked at runtime) | The call as a Live Update | The ordinary call notification; the person can also turn it off per app |

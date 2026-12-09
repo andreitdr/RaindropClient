@@ -23,10 +23,6 @@ String safetyNumber({
   keyB: keyB,
 );
 
-/// Whether a backup needs a passphrase (rather than recovery words) to open.
-bool backupNeedsPassphrase({required List<int> blob}) =>
-    RustLib.instance.api.crateApiSessionBackupNeedsPassphrase(blob: blob);
-
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CryptoSession>>
 abstract class CryptoSession implements RustOpaqueInterface {
   /// The user looked at the new safety number and accepts `user_id`'s changed identity key.
@@ -44,28 +40,11 @@ abstract class CryptoSession implements RustOpaqueInterface {
     required List<Uint8List> keyPackages,
   });
 
-  /// Existing device: checks the offer against the link code's commitment and approves it, sealed
-  /// to the link code's secret.
-  Future<Uint8List> approveDeviceLink({
-    required List<int> offer,
-    required List<int> commitment,
-    required List<int> codeSecret,
-  });
-
-  /// New device: makes its key and a link offer for an existing device to approve.
-  Future<LinkOffer> beginDeviceLink({
-    required String userId,
-    required String deviceId,
-  });
-
   Future<List<CachedMessage>> cachedMessages({
     required List<int> groupId,
     PlatformInt64? beforeUnixMs,
     required int limit,
   });
-
-  /// New device: opens the approval and becomes a full device of the user.
-  Future<DeviceIdentity> completeDeviceLink({required List<int> approval});
 
   Future<void> createGroup({required List<int> groupId});
 
@@ -187,23 +166,6 @@ abstract class CryptoSession implements RustOpaqueInterface {
   /// Drops the MLS state for a group about to be rejoined, keeping its cached and held messages.
   Future<void> resetGroup({required List<int> groupId});
 
-  Future<DeviceIdentity> restoreIdentityWithPassphrase({
-    required List<int> blob,
-    required String passphrase,
-    required String deviceId,
-  });
-
-  Future<DeviceIdentity> restoreIdentityWithRecoveryKey({
-    required List<int> blob,
-    required String recoveryWords,
-    required String deviceId,
-  });
-
-  Future<SealedBackup> sealBackupWithPassphrase({required String passphrase});
-
-  /// Seals this user's keys under a new recovery key. Show `recovery_words` once, then drop them.
-  Future<SealedBackup> sealBackupWithRecoveryKey();
-
   Future<PendingCommit> selfUpdate({required List<int> groupId});
 
   /// Signs the server's sign-in challenge (its identity key and nonce) with this device's key.
@@ -319,7 +281,7 @@ enum CryptoFailureKind {
   /// A user's identity key differs from the one pinned for them; see `user_id`.
   identityChanged,
 
-  /// Wrong recovery key or passphrase, or a damaged backup.
+  /// Wrong recovery words or PIN, or a damaged sealed secret.
   backupLocked,
   verification,
   notFound,
@@ -406,33 +368,6 @@ class GroupMember {
           leafIndex == other.leafIndex &&
           userId == other.userId &&
           deviceId == other.deviceId;
-}
-
-/// A new device's link offer (upload it), and the commitment and code secret to put in the link code.
-/// The code secret is never uploaded.
-class LinkOffer {
-  final Uint8List offer;
-  final Uint8List commitment;
-  final Uint8List codeSecret;
-
-  const LinkOffer({
-    required this.offer,
-    required this.commitment,
-    required this.codeSecret,
-  });
-
-  @override
-  int get hashCode =>
-      offer.hashCode ^ commitment.hashCode ^ codeSecret.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is LinkOffer &&
-          runtimeType == other.runtimeType &&
-          offer == other.offer &&
-          commitment == other.commitment &&
-          codeSecret == other.codeSecret;
 }
 
 class PendingCommit {
@@ -602,23 +537,4 @@ class ProcessedMessage {
           added == other.added &&
           removed == other.removed &&
           removedSelf == other.removedSelf;
-}
-
-/// A freshly sealed backup, and — for a recovery-key backup — the 24 words to show the user once.
-class SealedBackup {
-  final Uint8List blob;
-  final String? recoveryWords;
-
-  const SealedBackup({required this.blob, this.recoveryWords});
-
-  @override
-  int get hashCode => blob.hashCode ^ recoveryWords.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is SealedBackup &&
-          runtimeType == other.runtimeType &&
-          blob == other.blob &&
-          recoveryWords == other.recoveryWords;
 }

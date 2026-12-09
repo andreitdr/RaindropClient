@@ -164,8 +164,10 @@ as everything else. See [Voice](voice.md#how-a-call-is-carried).
 
 The network layer depends on `grpc`, `protobuf`, `crypto` and `pointycastle`, plus `SecureStore` for
 `ServerTrust`. [`test/integration/transport_test.dart`](../test/integration/transport_test.dart) drives
-it against a live server without the Rust core: the handshake and the pin, error codes, and the event
-stream. It is the quickest way to check a change here:
+it against a live server: the handshake and the pin, error codes, and the event stream. It signs its
+people up with a device key through `test/integration/support/sign_up.dart` (there are no passwords to
+register with), so the Rust library must be built (`cargo build -p raindrop_crypto_ffi` in
+`RaindropCrypto/`) or the test skips itself. It is the quickest way to check a change here:
 
 ```bash
 RAINDROP_TEST_SERVER=localhost:5001 flutter test test/integration/transport_test.dart

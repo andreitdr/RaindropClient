@@ -87,7 +87,7 @@ caller could not give or take that role, and a note says so when the caller lack
 - `test/features/roles/roles_test.dart` — the models and helpers: a server too old to send a title or
   category, an unknown category, who may hand out what, sorting, and the one-line summary of a role.
 - `test/integration/roles_test.dart` (live server, **fresh database** — the first account to register
-  owns it; no Rust core): the catalogue the editor is built from, creating, editing, handing out and
+  owns it; needs the Rust library built, to sign people up with device keys): the catalogue the editor is built from, creating, editing, handing out and
   deleting a role, and that nobody hands out what they do not hold.
 
   ```bash

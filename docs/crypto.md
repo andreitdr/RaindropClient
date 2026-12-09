@@ -10,7 +10,7 @@ client uses. For the Rust core itself — every module, the byte formats, what's
 | Part | State |
 |---|---|
 | Crypto core, bridge and Dart facade | Done |
-| Device identities (setup, linking, recovery, revocation, session binding) | Done and wired into the app |
+| Device identities (sign-in, pairing, recovery, revocation, session binding) | Done and wired into the app; see [Identity](identity.md) |
 | Server's MLS delivery service, and its `E2eeApi` calls | Done |
 | Encrypted text messages (`ChannelGroups`, `ChatController`) | Done — see [Messages & chat](messages-chat.md#end-to-end-encryption) |
 | Encrypted calls (media keys from the voice channel's group, LiveKit frame encryption) | Done — see [Voice](voice.md#end-to-end-encrypted-calls) |
@@ -19,7 +19,7 @@ client uses. For the Rust core itself — every module, the byte formats, what's
 
 | Where | What |
 |---|---|
-| [`../../RaindropCrypto/crates/raindrop_crypto`](../../RaindropCrypto/crates/raindrop_crypto) | The Rust core: MLS groups, identity keys and device certificates, key backup, the encrypted store. No Flutter here. |
+| [`../../RaindropCrypto/crates/raindrop_crypto`](../../RaindropCrypto/crates/raindrop_crypto) | The Rust core: MLS groups, identity keys and device certificates, the recovery key, the encrypted store. No Flutter here. |
 | [`../../RaindropCrypto/crates/raindrop_crypto_ffi`](../../RaindropCrypto/crates/raindrop_crypto_ffi) | The flutter_rust_bridge API (`src/api/`), plus the generated `frb_generated.rs` |
 | [`native/raindrop_crypto_builder`](../native/raindrop_crypto_builder) | A plain Dart package whose build hook (`hook/build.dart`) compiles the Rust crate during `flutter build` / `run` / `test` and reports the library for Flutter to bundle. No Rust here. |
 | [`lib/core/crypto/bridge/`](../lib/core/crypto/bridge) | Generated Dart bindings. Never edit by hand, and the only importers are `core/crypto/` and `core/video/camera_effects_engine.dart`. |
@@ -37,10 +37,10 @@ and the C# server.
     device trusted and the `presentedKey` they showed, and is never resolved silently. See
     [Identity and trust](#identity-and-trust).
   - `storeLocked` means a missing or wrong store key.
-  - `backupLocked` means wrong recovery words or a wrong passphrase.
+  - `backupLocked` means wrong recovery words or a wrong PIN (the name is older than the failure).
   - `resyncRequired` means the server delivered a commit claiming to be this device's own that it
     does not hold. Its copy of the group can no longer follow the server's: `resetGroup` and rejoin.
-  - `verification` also covers a link or pairing approval the relay sealed itself, and a standalone
+  - `verification` also covers a pairing approval the relay sealed itself, and a standalone
     MLS proposal (refused, not stored).
 - **`MlsCryptoEngine`** (`mls_crypto_engine.dart`) implements it over the bridge and turns the
   bridge's flat structs into sealed classes (`GroupEvent` and its subclasses).
@@ -119,58 +119,37 @@ device cannot decrypt its own ciphertext.
   (`pendingIdentityChangesProvider`), `IdentityChangeBanner` above the chat and, for each key, the
   dialog (below).
 - **Safety numbers.** `safetyNumber` gives the 60 digits two users compare.
-- **Backup.** `sealBackupWithRecoveryKey` (24 words) or `sealBackupWithPassphrase` (Argon2id) seal
-  the identity key and pins for the server to store. It cannot read them.
+- **No key backup.** The device does not keep the account's identity secret, and the engine no longer
+  restores from or seals a per-server backup, or links a device (`SealedKeyBackup`, `DeviceLinkCode`
+  and their engine methods are gone). A new device gets the identity from the person's root secret
+  (pairing or the recovery words) when it signs in; see [Identity](identity.md).
 
 ## Setting a device up (`features/security/`)
 
-`deviceSetupProvider(serverId)` (`DeviceSetupController`) runs whenever a session exists, and rebuilds
-with it, because the server forgets session bindings when sessions end. The server side is
+There is little to set up: a session only exists because this device signed in with its key
+(`signInWithDevice`, see [Identity](identity.md)), which made the keys, certified them with the identity
+derived from the person's root and registered the device. `deviceSetupProvider(serverId)`
+(`DeviceSetupController`) runs whenever a session exists, and rebuilds with it. It confirms the server
+agrees, and brings the person's vault on this server up to date. The server side is
 [`../../RaindropServer/docs/e2ee.md`](../../RaindropServer/docs/e2ee.md).
 
 | State | Meaning | UI |
 |---|---|---|
 | `DeviceSetupUnsupported` | the server lacks `e2ee.devices.v1` | nothing |
-| `DeviceSetupReady` | keys present, device registered, session bound | normal shell. On the account's **first device** it carries `recoveryWords` once: the shell shows `showRecoveryWordsDialog`, which cannot be closed until three of the words are typed back |
-| `DeviceSetupNeedsKeys` | the account has an identity elsewhere and this device has no keys | `EncryptionSetupPane` takes the chat pane: link, recovery key, or reset |
-| `DeviceSetupLinking` | waiting for an existing device to approve the shown link code (polls every 2 s, 5 min) | the code, with copy |
-| `DeviceSetupReplaced` | the identity was reset elsewhere, or this device was revoked | "Set up again", which wipes the local store |
+| `DeviceSetupReady` | keys present, device registered, session bound | normal shell |
+| `DeviceSetupReplaced` | this device was revoked, its identity no longer belongs to the account, or the store was lost under a stored session | "Set up again", which wipes the local store and signs in again |
 
-- **First device of an account.** The controller creates the identity, registers the device, binds
-  the session with a signed challenge, then seals a backup under a new recovery key and uploads it.
-  `build` reruns whenever the session does, so overlapping runs share one in-flight setup per server
-  (`_firstDeviceSetups`) instead of each calling `createIdentity` — the second would fail with "this
-  store already holds a device identity". The recovery words are kept (`_unshownRecoveryWords`) until
-  `acknowledgeRecoveryWords`, so whichever run ends up live still shows them. A run that finds keys
-  in the store while that setup is still in flight joins it too, rather than activating on its heels
-  and returning without the words.
-- **Activating** (register, then bind with a signed challenge) runs **one at a time per session
+- **Activating** (`registerDevice`, then bind with a signed challenge) runs **one at a time per session
   token** (`_activations`). The server keeps one outstanding challenge per session, so two
   activations interleaving would replace each other's nonce and both binds would fail
-  (`invalid_signature`, then `no_challenge`). That is what used to leave a first launch on Windows
-  stuck: two runs bound the same token at once, and the setup failed after creating the keys.
-- **A device with keys and no backup on the server** (a first-device setup that stopped after
-  `createIdentity`) seals one under a new recovery key when it next activates, and shows the words
-  as above (`_ensureBackup`, best-effort, retried on the next build). Every activation of a device
-  with keys therefore costs one `GetKeyBackup`.
-- **Clearing the in-flight maps** (`_firstDeviceSetups`, `_backupChecks`) happens in a
-  `whenComplete` with a block body, never `() => map.remove(id)`: `remove` returns the stored
-  future — the `whenComplete` future itself — and `whenComplete` waits on a returned future, so it
-  would wait on itself forever. That was the endless encryption spinner in v2.0.1: setup finished
-  every step and then never reported back.
-- **Linking.** The new device shows `DeviceLinkCode` (`RDL2-<link id>-<commitment>-<code secret>`) as text and as a
-  QR code (`qr_flutter`). The user enters or scans it under Settings → Encryption → *Link a new device*
-  on a device that has keys. Scanning (`mobile_scanner`, `link_code_scanner.dart`) is offered where
-  `canScanCodes` says the camera can do it: iOS, Android and macOS, each with a camera permission
-  string. The device refuses an offer that does not match the code, which is what stops a server
-  substituting keys, however the code was entered. The 16-byte code secret travels only in the code,
-  never to the server, and is the salt that seals the approval (approval version 2), so the new
-  device refuses (`verification`) an approval the relay sealed itself. v1 codes are refused.
+  (`invalid_signature`, then `no_challenge`). `registerDevice` only re-confirms this session's own device
+  (the server refuses any other certificate, `certificate_mismatch`) and answers `device_exists` for a
+  revoked one, which is how a removed device finds out. A new device is never added this way: it signs in.
+- **After activating**, in the background: the vault is synced, then the authenticator this device holds
+  is enrolled on a server that does not have it yet.
 - **Server settings → Encryption** (`EncryptionSettingsSection`, for that server — see [Settings](settings.md#serversettingsscreen)):
   - this device and the identity fingerprint
   - the account's devices, each removable
-  - *Link a new device*
-  - *New recovery key*
   - the changed keys waiting for a decision, each a `PendingIdentityChangeTile` that opens the dialog
 - **The identity-change dialog** (`identity_change_dialog.dart`) shows the safety number for the key
   trusted until now beside the one for the new key, and flags the key the server lists for the user
@@ -264,11 +243,11 @@ data-carrying enums, so there is still no `build_runner` step.
 - **Rust** (`cd ../RaindropCrypto && cargo test`):
   - the encrypted store (wrong key refused, no plaintext on disk)
   - certificates and safety numbers
-  - backup sealing
-  - multi-device scenarios: add, external join, removal, commit races, restart, restore from backup,
-    an impostor refused, a changed key held, a commit from one refused, a standalone proposal refused
+  - recovery-key words
+  - multi-device scenarios: add, external join, removal, commit races, restart, a store that still holds
+    the old identity and link secrets cleaned on opening, an impostor refused, a changed key held, a commit from one refused, a standalone proposal refused
 - **Dart** (`test/core/crypto/mls_crypto_engine_test.dart`): runs the facade against the real library
-  (including the v2 link code secret, `resetGroup` versus `deleteGroup`, `joinByExternalCommit`'s
+  (including `resetGroup` versus `deleteGroup`, `joinByExternalCommit`'s
   checks and pending identity changes). Build it first with `cargo build -p raindrop_crypto_ffi` in
   `RaindropCrypto/`; without it, the test skips itself.
 - **`ChannelGroups`** (`test/features/security/channel_groups_test.dart`,
@@ -286,13 +265,17 @@ data-carrying enums, so there is still no `build_runner` step.
   - the first device establishing the identity
   - session binding, and a signature from the wrong key
   - an impostor certificate
-  - linking a device through the relay
+  - a second device of the same person signing in for itself, and a certificate for another device
+    refused when sent through the first device's session
   - revocation ending the device's session
-  - restoring from the recovery key
-  - the unbound-session restriction
-  - an identity reset
 
-  It skips itself unless `RAINDROP_TEST_SERVER=host:port` names a server with a fresh database. The
+  Every integration test signs its people up the way the app does, through
+  `test/integration/support/sign_up.dart` (`signUp`, `signUpIn`, `newPerson`, `loadCrypto`, and
+  `integrationSkip`), so **all of them need the Rust library built** (`cargo build -p
+  raindrop_crypto_ffi` in `RaindropCrypto/`) as well as a server: they skip themselves unless
+  `RAINDROP_TEST_SERVER=host:port` names a server and the library exists. `roles_test.dart` and
+  `e2ee_reports_test.dart` still need a fresh database each, since they rely on the first account to
+  register owning the server. The
   recovery-wait case also needs `RAINDROP_TEST_SHORT_RECOVERY=1` and a server whose `raindrop.json`
   sets `users.recoveryWaitDays` to seconds' worth (`0.0002` is about 17 s).
   `test/integration/reclaim_test.dart` takes an account back with a claim code typed into the
@@ -313,7 +296,6 @@ data-carrying enums, so there is still no `build_runner` step.
   - an external join, and every member syncing to the same epoch and key
   - a fork race, where the losing commit gets `epoch_conflict`
   - a stale group info, a commit for the wrong group, and garbage input
-  - a password-only session refused
   - a revoked device leaving the roster and becoming unclaimable
 - **Encrypted messages against a live server** (`test/integration/e2ee_messages_test.dart`): the app's
   own `ChannelGroups` and message API. It covers:

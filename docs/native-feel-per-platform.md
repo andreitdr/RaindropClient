@@ -37,7 +37,7 @@ re-deriving the check:
 - `canUseSpeakerphone` — phones only: whether a call can be moved between the earpiece and the
   loudspeaker. Deliberately never offered alongside `canChooseAudioDevices`; they are each platform's
   answer to the same question. See [Android and iOS](mobile.md).
-- `canScanCodes` — whether the camera can read another device's link code.
+- `canScanCodes` — whether the camera can read another device's pairing code.
 - `isRunningOnWeb`, `operatingSystemName`
 
 Keeping every check in one file means a new target only needs updating here.

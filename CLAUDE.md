@@ -79,7 +79,10 @@ tool/icons/gen_icons.sh
 
 Integration tests against a live server (the real Rust core, the real server) are under
 `test/integration/` and skip themselves unless `RAINDROP_TEST_SERVER=host:port` names a server with a
-fresh database; see `docs/crypto.md#tests`.
+fresh database, and need the Rust library built (`cargo build -p raindrop_crypto_ffi` in
+`RaindropCrypto/`), because they sign people up with device keys through
+`test/integration/support/sign_up.dart` (`signUp`, `signUpIn`, `newPerson`, `loadCrypto`,
+`integrationSkip`); see `docs/crypto.md#tests`.
 
 Unit tests live under `test/` (`flutter test`) — pure logic only (models, merges, settings round-trips,
 the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`)
@@ -92,14 +95,14 @@ and two that stand a fake platform up behind a channel or a binding
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
 (`dotnet run --project ServerCli` from `RaindropServer/`, default `https://localhost:5001`) and run
-`test/integration/transport_test.dart`, which needs no Rust core — the handshake and the pin, error
-codes, and the event stream:
+`test/integration/transport_test.dart` — the handshake and the pin, error
+codes, and the event stream (like every integration test it needs the Rust library built, to sign in):
 
 ```bash
 RAINDROP_TEST_SERVER=localhost:5001 flutter test test/integration/transport_test.dart
 ```
 
-`test/integration/roles_test.dart` is the same kind (no Rust core) for roles and the permission
+`test/integration/roles_test.dart` is the same kind for roles and the permission
 catalogue, and needs a server with a fresh database, since the first account to register owns it.
 
 The web toolchain is not set up on the reference dev machine (`flutter doctor` will show Chrome

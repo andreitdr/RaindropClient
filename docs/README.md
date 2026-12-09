@@ -33,7 +33,7 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
 | [Building on Windows](building-on-windows.md) | Everything a Windows PC needs to build and run the app — Visual Studio, Rust, Strawberry Perl, NASM, Developer Mode — with download links, the path-length workaround, and common errors |
 | [Android and iOS](mobile.md) | What a phone needs that a desktop does not: background voice, resuming after suspension, rejoining a dropped call, the speaker, building and permissions |
 | [Background and live calls](background-and-live-calls.md) | Showing the ongoing call outside the app and running with the window closed: what exists (the call description, its controls, the residency seam, the Background settings), the notch and menu bar on a Mac, the notification-area icon on Windows, the tray on Linux, the Live Activity on an iPhone or iPad, the call notification on Android, and what is left (macOS 27.3) |
-| [Connecting to a server](connecting-to-a-server.md) | `ConnectServerFlow`, registration/login/rejoin, fingerprint pinning |
+| [Connecting to a server](connecting-to-a-server.md) | `ConnectServerFlow`, sign-in with a device key, fingerprint pinning |
 | [Servers & sessions](servers-and-sessions.md) | The local server list, `ServerSession`, cold-start session resolution, reauth |
 | [Channels](channels.md) | The channel list, creating/renaming/deleting channels, the sidebar |
 | [Live updates](live-updates.md) | The event stream: `EventStream`, `serverEventsProvider`, `LiveSync`, reconnects and fallback polling, hidden streams for servers not on screen |
@@ -63,7 +63,7 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
   [RaindropProto](../../RaindropProto/README.md) and generated into `core/network/grpc/generated/` —
   the same files the server compiles, so the two cannot disagree about a field. What a call *means*
   still has to track [RaindropServer](../../RaindropServer/docs/README.md), which has no other client.
-- **What's implemented:** connecting to a server (register/login/rejoin), reading and posting to text
+- **What's implemented:** connecting to a server (signing in with a device key), reading and posting to text
   channels with **end-to-end encrypted messages**, end-to-end encrypted file attachments with inline
   image/video/audio previews, creating/renaming/deleting channels and deleting messages (each gated on
   what the server says the account may do), viewing the member roster with presence, editing roles and who holds them, voice channels
@@ -71,7 +71,7 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
   encrypted media), live updates over the server's event stream (messages, deletions, channels, roster,
   presence and who is in which call arrive as they happen), notifications (unread dots, mute and mark as
   read, a desktop notification per new message, and encrypted pushes to phones; they say who wrote where,
-  never what), device setup and linking for encryption,
+  never what), device setup and pairing for encryption,
   theming (built-in + custom), a user-arranged main view (panes and buttons moved, resized and hidden in
   a layout editor, saved to a local file), per-platform adaptive chrome, and phones as a full target
   (calls that survive switching apps, event streams re-read on the way back, a dropped call rejoined,

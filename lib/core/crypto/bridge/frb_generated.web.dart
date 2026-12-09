@@ -103,9 +103,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
-  LinkOffer dco_decode_link_offer(dynamic raw);
-
-  @protected
   List<CachedMessage> dco_decode_list_cached_message(dynamic raw);
 
   @protected
@@ -184,9 +181,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SealedAttachmentBytes dco_decode_sealed_attachment_bytes(dynamic raw);
-
-  @protected
-  SealedBackup dco_decode_sealed_backup(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -301,9 +295,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
-  LinkOffer sse_decode_link_offer(SseDeserializer deserializer);
-
-  @protected
   List<CachedMessage> sse_decode_list_cached_message(
     SseDeserializer deserializer,
   );
@@ -400,9 +391,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SealedAttachmentBytes sse_decode_sealed_attachment_bytes(
     SseDeserializer deserializer,
   );
-
-  @protected
-  SealedBackup sse_decode_sealed_backup(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -543,9 +531,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
-  void sse_encode_link_offer(LinkOffer self, SseSerializer serializer);
-
-  @protected
   void sse_encode_list_cached_message(
     List<CachedMessage> self,
     SseSerializer serializer,
@@ -682,9 +667,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     SealedAttachmentBytes self,
     SseSerializer serializer,
   );
-
-  @protected
-  void sse_encode_sealed_backup(SealedBackup self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

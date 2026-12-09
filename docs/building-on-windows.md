@@ -126,8 +126,8 @@ and Perl don't all honour long paths.
 - **Camera effects** (background blur and replacement) are not available. Windows has no processor
   chain to insert them into, so the effect picker is hidden. See
   [Voice → Camera effects](voice.md#camera-effects).
-- **Scanning a device-link QR code** is not available, because `mobile_scanner` has no Windows
-  implementation. Type the link code instead.
+- **Scanning a pairing QR code** is not available, because `mobile_scanner` has no Windows
+  implementation. Type the pairing code instead.
 - **Sharing a window's sound** needs Windows 11, and is refused for any window that belongs to
   Raindrop itself. See [Voice → Screen sharing](voice.md#screen-sharing).
 - Secrets are kept in the **Windows Credential Manager** (`flutter_secure_storage`).

@@ -52,7 +52,8 @@ you run yourself (`dotnet run --project ServerCli` in `../RaindropServer` listen
 flutter analyze && flutter test
 ```
 
-Integration tests need a live server with a fresh database and skip themselves otherwise:
+Integration tests need a live server with a fresh database and the Rust library built (`cargo build -p
+raindrop_crypto_ffi` in `../RaindropCrypto`), and skip themselves otherwise:
 
 ```bash
 RAINDROP_TEST_SERVER=localhost:5097 flutter test test/integration

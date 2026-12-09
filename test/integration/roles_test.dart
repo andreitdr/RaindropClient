@@ -1,7 +1,8 @@
 // Roles against a live RaindropServer: the permission catalogue the editor is
 // built from, creating, editing, handing out and deleting a role, and the rule
-// that nobody hands out what they do not hold. Needs no Rust core, and a server
-// with a fresh database — the first account to register owns it:
+// that nobody hands out what they do not hold. Same setup as
+// e2ee_devices_test.dart, on a fresh database — the first account to register
+// owns it:
 //
 //   RAINDROP_TEST_SERVER=localhost:5001 flutter test test/integration/roles_test.dart
 import 'dart:io';
@@ -12,24 +13,23 @@ import 'package:raindrop_client/core/network/channels_api.dart';
 import 'package:raindrop_client/core/network/raindrop_channel.dart';
 import 'package:raindrop_client/core/network/roles_api.dart';
 import 'package:raindrop_client/core/network/users_api.dart';
-import 'package:uuid/uuid.dart';
 
-final _server = Platform.environment['RAINDROP_TEST_SERVER'];
-final _skip = _server == null ? 'set RAINDROP_TEST_SERVER' : null;
-
-const _uuid = Uuid();
+import 'support/sign_up.dart';
 
 Matcher _apiError(String code) =>
     throwsA(isA<ApiException>().having((e) => e.code, 'code', code));
 
 void main() {
   late RaindropChannel client;
+  late Directory dir;
   late UsersApi users;
   late RolesApi roles;
 
-  setUpAll(() {
-    if (_skip != null) return;
-    final parts = _server!.split(':');
+  setUpAll(() async {
+    dir = Directory.systemTemp.createTempSync('raindrop_roles');
+    if (integrationSkip != null) return;
+    await loadCrypto();
+    final parts = testServer!.split(':');
     client = RaindropChannel.forServer(
       host: parts[0],
       port: int.parse(parts[1]),
@@ -39,14 +39,12 @@ void main() {
   });
 
   tearDownAll(() async {
-    if (_skip == null) await client.close();
+    if (integrationSkip == null) await client.close();
+    dir.deleteSync(recursive: true);
   });
 
-  Future<SessionResult> register(String name) => users.register(
-    userId: _uuid.v4(),
-    username: '$name${DateTime.now().microsecondsSinceEpoch % 100000000}',
-    password: 'correct horse battery',
-  );
+  Future<SessionResult> register(String name) =>
+      signUpIn(dir, users, username: freshName(name));
 
   test(
     'a role is built from the catalogue, handed out, edited and deleted',
@@ -142,6 +140,6 @@ void main() {
         _apiError('role_not_found'),
       );
     },
-    skip: _skip,
+    skip: integrationSkip,
   );
 }

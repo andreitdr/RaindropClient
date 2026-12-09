@@ -6,10 +6,9 @@
 // server with a fresh database, and set RAINDROP_TEST_SERVER=host:port.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:raindrop_client/core/crypto/bridge/frb_generated.dart';
 import 'package:raindrop_client/core/crypto/crypto_engine.dart';
 import 'package:raindrop_client/core/crypto/mls_crypto_engine.dart';
 import 'package:raindrop_client/core/network/raindrop_channel.dart';
@@ -17,17 +16,9 @@ import 'package:raindrop_client/core/network/api_exception.dart';
 import 'package:raindrop_client/core/network/channels_api.dart';
 import 'package:raindrop_client/core/network/e2ee_api.dart';
 import 'package:raindrop_client/core/network/users_api.dart';
-import 'package:uuid/uuid.dart';
 
-const _library = '../RaindropCrypto/target/debug/libraindrop_crypto_ffi.dylib';
-final _server = Platform.environment['RAINDROP_TEST_SERVER'];
-final _skip = _server == null
-    ? 'set RAINDROP_TEST_SERVER'
-    : !File(_library).existsSync()
-    ? 'build RaindropCrypto first'
-    : null;
+import 'support/sign_up.dart';
 
-const _uuid = Uuid();
 
 /// One user with one bound device.
 class _Member {
@@ -51,11 +42,9 @@ void main() {
   late E2eeApi api;
 
   setUpAll(() async {
-    if (_skip != null) return;
-    await RustLib.init(
-      externalLibrary: ExternalLibrary.open(File(_library).absolute.path),
-    );
-    final parts = _server!.split(':');
+    if (integrationSkip != null) return;
+    await loadCrypto();
+    final parts = testServer!.split(':');
     final client = RaindropChannel.forServer(
       host: parts[0],
       port: int.parse(parts[1]),
@@ -68,26 +57,12 @@ void main() {
   tearDown(() => dir.deleteSync(recursive: true));
 
   Future<_Member> member(String name) async {
-    final account = await users.register(
-      userId: _uuid.v4(),
-      username: '$name${DateTime.now().microsecondsSinceEpoch}',
-      password: 'correct horse battery',
-    );
     final engine = await MlsCryptoEngine.open(
       path: '${dir.path}/$name.db',
       key: Uint8List(32)..fillRange(0, 32, name.length + 1),
     );
-    final keys = await engine.createIdentity(
-      userId: account.user.userId,
-      deviceId: _uuid.v4(),
-    );
-    await api.registerDevice(account.token, keys.certificate);
-    final nonce = await api.sessionChallenge(account.token);
-    await api.bindSession(
-      account.token,
-      deviceId: keys.deviceId,
-      signature: await engine.signSessionChallenge(nonce),
-    );
+    final account = await signUp(users, engine, username: freshName(name));
+    final keys = (await engine.device())!;
     return _Member(engine, account.user.userId, keys.deviceId, account.token);
   }
 
@@ -271,16 +246,6 @@ void main() {
       _apiError('invalid_mls_message'),
     );
 
-    // Only devices take part: a password session gets nothing.
-    final passwordOnly = await users.login(
-      userId: bob.userId,
-      password: 'correct horse battery',
-    );
-    await expectLater(
-      api.syncGroup(passwordOnly.token, channelId, 0),
-      _apiError('device_required'),
-    );
-
     // A revoked device is out of the roster, gets no key package handed out,
     // and its waiting key packages are gone.
     await api.revokeDevice(bob.token, bob.deviceId);
@@ -293,5 +258,5 @@ void main() {
     // The full log is still there for a device catching up from the start.
     final full = await api.syncGroup(alice.token, channelId, 0);
     expect(full.commits.map((c) => c.epoch), [0, 1, 2]);
-  }, skip: _skip);
+  }, skip: integrationSkip);
 }

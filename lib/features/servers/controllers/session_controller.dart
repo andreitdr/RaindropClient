@@ -432,7 +432,6 @@ class ServerSessionController
     if (current == null) throw StateError('Not signed in to $arg.');
     final result = await current.usersApi.leave(
       current.token,
-      password: '',
       preserveData: preserveData,
     );
     await _secureStore.clearSessionToken(current.profile.id);

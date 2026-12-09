@@ -316,15 +316,6 @@ class E2eeApi {
     token: token,
   );
 
-  /// Forgets this user's identity key and backup and revokes every device.
-  Future<void> resetIdentity(String token, String password) => _channel.call(
-    (o) => _devices.resetIdentity(
-      pb.ResetIdentityRequest(password: password),
-      options: o,
-    ),
-    token: token,
-  );
-
   // ── Session binding ──
 
   Future<Uint8List> sessionChallenge(String token) async => Wire.bytes(
@@ -346,24 +337,6 @@ class E2eeApi {
       pb.BindSessionRequest(deviceId: deviceId, signature: signature),
       options: o,
     ),
-    token: token,
-  );
-
-  // ── Key backup ──
-
-  /// The sealed backup, or null when the user has none.
-  Future<Uint8List?> getBackup(String token) async {
-    final response = await _channel.call(
-      (o) => _devices.getKeyBackup(pb.GetKeyBackupRequest(), options: o),
-      token: token,
-    );
-    return Wire.optionalBytes(response.hasBlob(), response.blob);
-  }
-
-  /// Replaces the sealed backup. Needs a bound session.
-  Future<void> putBackup(String token, Uint8List blob) => _channel.call(
-    (o) =>
-        _devices.putKeyBackup(pb.PutKeyBackupRequest(blob: blob), options: o),
     token: token,
   );
 
@@ -680,51 +653,6 @@ class E2eeApi {
         ),
         token: token,
       );
-
-  // ── Device linking ──
-
-  /// New device: opens a link. Returns the link id for the link code.
-  Future<String> startLink(String token, Uint8List offer) async =>
-      (await _channel.call(
-        (o) => _devices.startDeviceLink(
-          pb.StartDeviceLinkRequest(offer: offer),
-          options: o,
-        ),
-        token: token,
-      )).linkId;
-
-  /// Existing device: the new device's offer, to check against the code.
-  Future<Uint8List> linkOffer(String token, String linkId) async => Wire.bytes(
-    (await _channel.call(
-      (o) => _devices.getDeviceLinkOffer(
-        pb.GetDeviceLinkOfferRequest(linkId: linkId),
-        options: o,
-      ),
-      token: token,
-    )).offer,
-  );
-
-  Future<void> approveLink(String token, String linkId, Uint8List approval) =>
-      _channel.call(
-        (o) => _devices.approveDeviceLink(
-          pb.ApproveDeviceLinkRequest(linkId: linkId, approval: approval),
-          options: o,
-        ),
-        token: token,
-      );
-
-  /// New device: the approval once an existing device has given it, else
-  /// null. Delivered once.
-  Future<Uint8List?> takeLinkApproval(String token, String linkId) async {
-    final response = await _channel.call(
-      (o) => _devices.takeDeviceLinkApproval(
-        pb.TakeDeviceLinkApprovalRequest(linkId: linkId),
-        options: o,
-      ),
-      token: token,
-    );
-    return Wire.optionalBytes(response.hasApproval(), response.approval);
-  }
 
   // ── Identity vault ──
 

@@ -121,54 +121,6 @@ class MlsCryptoEngine implements CryptoEngine {
   );
 
   @override
-  Future<DeviceKeys> restoreWithRecoveryWords({
-    required Uint8List backup,
-    required String words,
-    required String deviceId,
-  }) => _guard(
-    () async => _device(
-      await _session.restoreIdentityWithRecoveryKey(
-        blob: backup,
-        recoveryWords: words,
-        deviceId: deviceId,
-      ),
-    ),
-  );
-
-  @override
-  Future<DeviceKeys> restoreWithPassphrase({
-    required Uint8List backup,
-    required String passphrase,
-    required String deviceId,
-  }) => _guard(
-    () async => _device(
-      await _session.restoreIdentityWithPassphrase(
-        blob: backup,
-        passphrase: passphrase,
-        deviceId: deviceId,
-      ),
-    ),
-  );
-
-  @override
-  Future<SealedKeyBackup> sealBackupWithRecoveryKey() => _guard(() async {
-    final sealed = await _session.sealBackupWithRecoveryKey();
-    return SealedKeyBackup(
-      blob: sealed.blob,
-      recoveryWords: sealed.recoveryWords,
-    );
-  });
-
-  @override
-  Future<SealedKeyBackup> sealBackupWithPassphrase(String passphrase) =>
-      _guard(() async {
-        final sealed = await _session.sealBackupWithPassphrase(
-          passphrase: passphrase,
-        );
-        return SealedKeyBackup(blob: sealed.blob);
-      });
-
-  @override
   Future<Uint8List> signSessionChallenge(Uint8List nonce) =>
       _guard(() => _session.signSessionChallenge(nonce: nonce));
 
@@ -179,39 +131,6 @@ class MlsCryptoEngine implements CryptoEngine {
   @override
   Future<Uint8List> signMessageAttestationV2(Uint8List canonical) =>
       _guard(() => _session.signMessageAttestationV2(canonical: canonical));
-
-  @override
-  Future<({Uint8List offer, Uint8List commitment, Uint8List codeSecret})>
-  beginDeviceLink({required String userId, required String deviceId}) =>
-      _guard(() async {
-        final link = await _session.beginDeviceLink(
-          userId: userId,
-          deviceId: deviceId,
-        );
-        return (
-          offer: link.offer,
-          commitment: link.commitment,
-          codeSecret: link.codeSecret,
-        );
-      });
-
-  @override
-  Future<Uint8List> approveDeviceLink(
-    Uint8List offer,
-    Uint8List commitment,
-    Uint8List codeSecret,
-  ) => _guard(
-    () => _session.approveDeviceLink(
-      offer: offer,
-      commitment: commitment,
-      codeSecret: codeSecret,
-    ),
-  );
-
-  @override
-  Future<DeviceKeys> completeDeviceLink(Uint8List approval) => _guard(
-    () async => _device(await _session.completeDeviceLink(approval: approval)),
-  );
 
   @override
   Future<PinnedUser?> pinnedUser(String userId) => _guard(() async {

@@ -20,8 +20,9 @@ import 'users.pb.dart' as $0;
 
 export 'users.pb.dart';
 
-/// Accounts and sessions. A client holds its own UUID per server; the first login with it is
-/// registration. Every call but the first eight needs a session: send its token as
+/// Accounts and sessions. There are no passwords: a client holds its own UUID per server and signs in
+/// with a device key that account's identity has certified. The first sign-in with a UUID is
+/// registration. Every call but the first five needs a session: send its token as
 /// `authorization: Bearer <token>` metadata.
 @$pb.GrpcServiceName('raindrop.v1.UserService')
 class UserServiceClient extends $grpc.Client {
@@ -51,31 +52,7 @@ class UserServiceClient extends $grpc.Client {
     return $createUnaryCall(_$checkUsername, request, options: options);
   }
 
-  /// First login: claim a username and set a password for this UUID, and get a session. Anonymous.
-  $grpc.ResponseFuture<$0.RegisterResponse> register(
-    $0.RegisterRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$register, request, options: options);
-  }
-
-  /// UUID (or username) and password to a session. Anonymous.
-  $grpc.ResponseFuture<$0.LoginResponse> login(
-    $0.LoginRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$login, request, options: options);
-  }
-
-  /// Restore an account that left with its data preserved. Anonymous.
-  $grpc.ResponseFuture<$0.RejoinResponse> rejoin(
-    $0.RejoinRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$rejoin, request, options: options);
-  }
-
-  /// A one-time nonce for a device key to sign, to sign in without a password. Anonymous.
+  /// A one-time nonce for a device key to sign, to sign in. Anonymous.
   $grpc.ResponseFuture<$0.BeginAuthResponse> beginAuth(
     $0.BeginAuthRequest request, {
     $grpc.CallOptions? options,
@@ -130,14 +107,6 @@ class UserServiceClient extends $grpc.Client {
     return $createUnaryCall(_$lookupUser, request, options: options);
   }
 
-  /// Change the password. Ends every session, this one included, and returns a new one.
-  $grpc.ResponseFuture<$0.ChangePasswordResponse> changePassword(
-    $0.ChangePasswordRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$changePassword, request, options: options);
-  }
-
   /// Claim a different username.
   $grpc.ResponseFuture<$0.ChangeUsernameResponse> changeUsername(
     $0.ChangeUsernameRequest request, {
@@ -166,20 +135,6 @@ class UserServiceClient extends $grpc.Client {
           '/raindrop.v1.UserService/CheckUsername',
           ($0.CheckUsernameRequest value) => value.writeToBuffer(),
           $0.CheckUsernameResponse.fromBuffer);
-  static final _$register =
-      $grpc.ClientMethod<$0.RegisterRequest, $0.RegisterResponse>(
-          '/raindrop.v1.UserService/Register',
-          ($0.RegisterRequest value) => value.writeToBuffer(),
-          $0.RegisterResponse.fromBuffer);
-  static final _$login = $grpc.ClientMethod<$0.LoginRequest, $0.LoginResponse>(
-      '/raindrop.v1.UserService/Login',
-      ($0.LoginRequest value) => value.writeToBuffer(),
-      $0.LoginResponse.fromBuffer);
-  static final _$rejoin =
-      $grpc.ClientMethod<$0.RejoinRequest, $0.RejoinResponse>(
-          '/raindrop.v1.UserService/Rejoin',
-          ($0.RejoinRequest value) => value.writeToBuffer(),
-          $0.RejoinResponse.fromBuffer);
   static final _$beginAuth =
       $grpc.ClientMethod<$0.BeginAuthRequest, $0.BeginAuthResponse>(
           '/raindrop.v1.UserService/BeginAuth',
@@ -209,11 +164,6 @@ class UserServiceClient extends $grpc.Client {
           '/raindrop.v1.UserService/LookupUser',
           ($0.LookupUserRequest value) => value.writeToBuffer(),
           $0.LookupUserResponse.fromBuffer);
-  static final _$changePassword =
-      $grpc.ClientMethod<$0.ChangePasswordRequest, $0.ChangePasswordResponse>(
-          '/raindrop.v1.UserService/ChangePassword',
-          ($0.ChangePasswordRequest value) => value.writeToBuffer(),
-          $0.ChangePasswordResponse.fromBuffer);
   static final _$changeUsername =
       $grpc.ClientMethod<$0.ChangeUsernameRequest, $0.ChangeUsernameResponse>(
           '/raindrop.v1.UserService/ChangeUsername',
@@ -249,27 +199,6 @@ abstract class UserServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.CheckUsernameRequest.fromBuffer(value),
             ($0.CheckUsernameResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.RegisterRequest, $0.RegisterResponse>(
-        'Register',
-        register_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) => $0.RegisterRequest.fromBuffer(value),
-        ($0.RegisterResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.LoginRequest, $0.LoginResponse>(
-        'Login',
-        login_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) => $0.LoginRequest.fromBuffer(value),
-        ($0.LoginResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.RejoinRequest, $0.RejoinResponse>(
-        'Rejoin',
-        rejoin_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) => $0.RejoinRequest.fromBuffer(value),
-        ($0.RejoinResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.BeginAuthRequest, $0.BeginAuthResponse>(
         'BeginAuth',
         beginAuth_Pre,
@@ -316,15 +245,6 @@ abstract class UserServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.LookupUserRequest.fromBuffer(value),
         ($0.LookupUserResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.ChangePasswordRequest,
-            $0.ChangePasswordResponse>(
-        'ChangePassword',
-        changePassword_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.ChangePasswordRequest.fromBuffer(value),
-        ($0.ChangePasswordResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.ChangeUsernameRequest,
             $0.ChangeUsernameResponse>(
         'ChangeUsername',
@@ -362,30 +282,6 @@ abstract class UserServiceBase extends $grpc.Service {
 
   $async.Future<$0.CheckUsernameResponse> checkUsername(
       $grpc.ServiceCall call, $0.CheckUsernameRequest request);
-
-  $async.Future<$0.RegisterResponse> register_Pre($grpc.ServiceCall $call,
-      $async.Future<$0.RegisterRequest> $request) async {
-    return register($call, await $request);
-  }
-
-  $async.Future<$0.RegisterResponse> register(
-      $grpc.ServiceCall call, $0.RegisterRequest request);
-
-  $async.Future<$0.LoginResponse> login_Pre(
-      $grpc.ServiceCall $call, $async.Future<$0.LoginRequest> $request) async {
-    return login($call, await $request);
-  }
-
-  $async.Future<$0.LoginResponse> login(
-      $grpc.ServiceCall call, $0.LoginRequest request);
-
-  $async.Future<$0.RejoinResponse> rejoin_Pre(
-      $grpc.ServiceCall $call, $async.Future<$0.RejoinRequest> $request) async {
-    return rejoin($call, await $request);
-  }
-
-  $async.Future<$0.RejoinResponse> rejoin(
-      $grpc.ServiceCall call, $0.RejoinRequest request);
 
   $async.Future<$0.BeginAuthResponse> beginAuth_Pre($grpc.ServiceCall $call,
       $async.Future<$0.BeginAuthRequest> $request) async {
@@ -436,15 +332,6 @@ abstract class UserServiceBase extends $grpc.Service {
 
   $async.Future<$0.LookupUserResponse> lookupUser(
       $grpc.ServiceCall call, $0.LookupUserRequest request);
-
-  $async.Future<$0.ChangePasswordResponse> changePassword_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.ChangePasswordRequest> $request) async {
-    return changePassword($call, await $request);
-  }
-
-  $async.Future<$0.ChangePasswordResponse> changePassword(
-      $grpc.ServiceCall call, $0.ChangePasswordRequest request);
 
   $async.Future<$0.ChangeUsernameResponse> changeUsername_Pre(
       $grpc.ServiceCall $call,

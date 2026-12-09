@@ -131,7 +131,7 @@ class SessionResult {
 }
 
 /// Which flow to show for a UUID before it has any credentials to offer:
-/// `unregistered`/`erased` → registration, `active` → password, `left_preserved` → rejoin offer.
+/// `unregistered`/`erased` → registration, `active` → sign in, `left_preserved` → rejoin.
 class UserStateResult {
   const UserStateResult({
     required this.userId,
@@ -233,58 +233,8 @@ class UsersApi {
         ),
       );
 
-  Future<SessionResult> register({
-    required String userId,
-    required String username,
-    required String password,
-  }) async => SessionResult.fromProto(
-    (await _channel.call(
-      (o) => _users.register(
-        pb.RegisterRequest(
-          userId: userId,
-          username: username,
-          password: password,
-        ),
-        options: o,
-      ),
-    )).session,
-  );
-
-  Future<SessionResult> login({
-    String? userId,
-    String? username,
-    required String password,
-  }) async => SessionResult.fromProto(
-    (await _channel.call(
-      (o) => _users.login(
-        pb.LoginRequest(userId: userId, username: username, password: password),
-        options: o,
-      ),
-    )).session,
-  );
-
-  /// Restores a preserved account. Like [login], the username stands in for
-  /// the UUID when the client no longer has it — it stays reserved for as
-  /// long as the account is preserved.
-  Future<SessionResult> rejoin({
-    String? userId,
-    String? username,
-    required String password,
-  }) async => SessionResult.fromProto(
-    (await _channel.call(
-      (o) => _users.rejoin(
-        pb.RejoinRequest(
-          userId: userId,
-          username: username,
-          password: password,
-        ),
-        options: o,
-      ),
-    )).session,
-  );
-
   /// A one-time nonce for one of [userId]'s devices to sign. The first half
-  /// of signing in without a password.
+  /// of signing in.
   Future<Uint8List> beginAuth(String userId) async => Wire.bytes(
     (await _channel.call(
       (o) => _users.beginAuth(pb.BeginAuthRequest(userId: userId), options: o),
@@ -381,23 +331,6 @@ class UsersApi {
         )).user,
       );
 
-  Future<SessionResult> changePassword(
-    String token, {
-    required String currentPassword,
-    required String newPassword,
-  }) async => SessionResult.fromProto(
-    (await _channel.call(
-      (o) => _users.changePassword(
-        pb.ChangePasswordRequest(
-          currentPassword: currentPassword,
-          newPassword: newPassword,
-        ),
-        options: o,
-      ),
-      token: token,
-    )).session,
-  );
-
   Future<UserProfile> changeUsername(String token, String username) async =>
       UserProfile.fromProto(
         (await _channel.call(
@@ -409,17 +342,14 @@ class UsersApi {
         )).user,
       );
 
-  Future<LeaveResult> leave(
-    String token, {
-    required String password,
-    required bool preserveData,
-  }) async => LeaveResult.fromProto(
-    await _channel.call(
-      (o) => _users.leaveServer(
-        pb.LeaveServerRequest(password: password, preserveData: preserveData),
-        options: o,
-      ),
-      token: token,
-    ),
-  );
+  Future<LeaveResult> leave(String token, {required bool preserveData}) async =>
+      LeaveResult.fromProto(
+        await _channel.call(
+          (o) => _users.leaveServer(
+            pb.LeaveServerRequest(preserveData: preserveData),
+            options: o,
+          ),
+          token: token,
+        ),
+      );
 }

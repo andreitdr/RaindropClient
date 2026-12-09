@@ -1,7 +1,7 @@
 // The gRPC transport against a live RaindropServer: the handshake and the
 // certificate pin, how a refusal arrives, and the event stream — ready, pushed
-// events, resubscribe, presence, and the session ending. Needs no Rust core, so
-// it runs wherever a server does:
+// events, resubscribe, presence, and the session ending. Same
+// setup as e2ee_devices_test.dart:
 //
 //   RAINDROP_TEST_SERVER=localhost:5001 flutter test test/integration/transport_test.dart
 import 'dart:io';
@@ -15,18 +15,14 @@ import 'package:raindrop_client/core/network/raindrop_channel.dart';
 import 'package:raindrop_client/core/network/server_trust.dart';
 import 'package:raindrop_client/core/network/users_api.dart';
 import 'package:raindrop_client/core/network/voice_api.dart';
-import 'package:uuid/uuid.dart';
 
-final _server = Platform.environment['RAINDROP_TEST_SERVER'];
-final _skip = _server == null ? 'set RAINDROP_TEST_SERVER' : null;
-
-const _uuid = Uuid();
+import 'support/sign_up.dart';
 
 Matcher _apiError(String code) =>
     throwsA(isA<ApiException>().having((e) => e.code, 'code', code));
 
 RaindropChannel _connect({String? pinned}) {
-  final parts = _server!.split(':');
+  final parts = testServer!.split(':');
   return RaindropChannel.forServer(
     host: parts[0],
     port: int.parse(parts[1]),
@@ -42,23 +38,24 @@ Future<ServerEvent> _next(
 
 void main() {
   late RaindropChannel client;
+  late Directory dir;
   late UsersApi users;
 
-  setUpAll(() {
-    if (_skip != null) return;
+  setUpAll(() async {
+    dir = Directory.systemTemp.createTempSync('raindrop_transport');
+    if (integrationSkip != null) return;
+    await loadCrypto();
     client = _connect();
     users = UsersApi(client);
   });
 
   tearDownAll(() async {
-    if (_skip == null) await client.close();
+    if (integrationSkip == null) await client.close();
+    dir.deleteSync(recursive: true);
   });
 
-  Future<SessionResult> register(String name) => users.register(
-    userId: _uuid.v4(),
-    username: '$name${DateTime.now().microsecondsSinceEpoch % 100000000}',
-    password: 'correct horse battery',
-  );
+  Future<SessionResult> register(String name) =>
+      signUpIn(dir, users, username: freshName(name));
 
   test(
     'the handshake pins the certificate it saw, and a wrong pin is refused',
@@ -90,7 +87,7 @@ void main() {
         _apiError('certificate_mismatch'),
       );
     },
-    skip: _skip,
+    skip: integrationSkip,
   );
 
   test(
@@ -99,11 +96,7 @@ void main() {
       final alice = await register('alice');
 
       await expectLater(
-        users.register(
-          userId: _uuid.v4(),
-          username: alice.user.username,
-          password: 'correct horse battery',
-        ),
+        signUpIn(dir, users, username: alice.user.username),
         _apiError('username_taken'),
       );
       await expectLater(users.me('not-a-token'), _apiError('invalid_session'));
@@ -123,7 +116,7 @@ void main() {
         isNotEmpty,
       );
     },
-    skip: _skip,
+    skip: integrationSkip,
   );
 
   test('the event stream: ready, pushed changes, resubscribe, presence and the session ending', () async {
@@ -179,5 +172,5 @@ void main() {
         .timeout(const Duration(seconds: 10));
     await users.logout(alice.token);
     await ended;
-  }, skip: _skip);
+  }, skip: integrationSkip);
 }
