@@ -208,6 +208,39 @@ class AppPrefs {
   Future<void> setAcknowledgedRecoveries(Set<String> keys) =>
       _prefs.setStringList(_kAcknowledgedRecoveries, keys.toList()..sort());
 
+  /// When this device last rotated its keys in each channel's group, and how
+  /// many messages it sent there since, by `serverId/channelId`.
+  Map<String, ({DateTime rotatedAt, int sent})> get keyRotations {
+    final raw = _prefs.getString(_kKeyRotations);
+    if (raw == null) return {};
+    return {
+      for (final entry in (jsonDecode(raw) as Map).entries)
+        entry.key as String: (
+          rotatedAt: DateTime.fromMillisecondsSinceEpoch(
+            (entry.value as List)[0] as int,
+            isUtc: true,
+          ),
+          sent: (entry.value as List)[1] as int,
+        ),
+    };
+  }
+
+  Future<void> setKeyRotation(String key, DateTime rotatedAt, int sent) {
+    final all = keyRotations
+      ..[key] = (rotatedAt: rotatedAt.toUtc(), sent: sent);
+    return _prefs.setString(
+      _kKeyRotations,
+      jsonEncode({
+        for (final entry in all.entries)
+          entry.key: [
+            entry.value.rotatedAt.millisecondsSinceEpoch,
+            entry.value.sent,
+          ],
+      }),
+    );
+  }
+
+  static const _kKeyRotations = 'crypto.key_rotations';
   static const _kRecoveryWaits = 'identity.recovery_waits';
   static const _kAcknowledgedRecoveries = 'identity.acknowledged_recoveries';
   static const _kRecoveryWordsSetAt = 'identity.recovery_words_set_at';

@@ -17,6 +17,7 @@ is the one rule to keep straight when adding any new piece of persisted state.
 | `voice.member_audio` | Per-member volume, local mute, hidden camera and share volume (`screenVolume`; absent in what older builds wrote, which reads as 1.0), as a raw JSON map keyed `serverId/userId` (`memberAudioJson`); members left at the default are not stored. The key kept its name when per-member *audio* became per-member *media* — renaming it would silently throw away every volume anybody had set |
 | `settings.background` | What Raindrop does when it is not in front, as a raw JSON map (`backgroundSettingsJson`): `keepRunningWhenClosed` (desktop) and `showCallOutsideApp` (phones), both true by default; a missing or mistyped value reads as the default, so a setting added later starts on — see [Settings](settings.md#background) |
 | `chat.send_typing` | Whether others are told when this person is writing (`sendTyping`), true by default — see [Settings](settings.md#chat) |
+| `crypto.key_rotations` | When this device last rotated its keys in each channel's group and how many messages it sent there since, as raw JSON keyed `serverId/channelId` (`keyRotations`, `setKeyRotation`) — see [Crypto](crypto.md#rotating-a-devices-own-keys) |
 
 Deliberately format-agnostic: `customThemesJson` and `serverProfilesJson` return raw
 `List<Map<String, dynamic>>` rather than `AppThemeDefinition`/`ServerProfile`, so this storage layer

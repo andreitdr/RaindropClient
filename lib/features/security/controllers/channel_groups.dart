@@ -12,9 +12,11 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/network/e2ee_api.dart';
 import '../../../core/network/event_stream.dart';
 import '../../../core/network/text_messages_api.dart';
+import '../../../core/theme/theme_controller.dart';
 import '../../servers/controllers/server_events.dart';
 import '../../servers/controllers/session_controller.dart';
 import 'device_setup_controller.dart';
+import 'key_rotation.dart';
 
 /// The channel groups for one server, once this device is set up there and
 /// the server runs the delivery service. Null otherwise — the chat then falls
@@ -55,6 +57,7 @@ final channelGroupsProvider = FutureProvider.family<ChannelGroups?, String>((
             limit: ChannelGroups.missedPageSize,
           )
         : null,
+    rotationLog: PrefsKeyRotationLog(ref.read(appPrefsProvider), serverId),
   );
 
   final stream = ref.watch(serverEventsProvider(serverId));
@@ -152,7 +155,9 @@ class ChannelGroups {
     this.generations = false,
     this.history,
     this.updates,
-  });
+    this.rotationLog,
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
 
   final CryptoEngine engine;
   final E2eeApi api;
@@ -174,6 +179,17 @@ class ChannelGroups {
   /// messages. Null on a server without them.
   final Future<MessageUpdatesPage> Function(String channelId, {String? before})?
   updates;
+
+  /// Where this device's key rotations are counted ([KeyRotation]). Null
+  /// rotates nothing on its own.
+  final KeyRotationLog? rotationLog;
+
+  /// Now, for [KeyRotation]; a test's own clock.
+  final DateTime Function() clock;
+
+  /// Channels whose rotation is running, so a second message sent meanwhile
+  /// does not start another.
+  final _rotating = <String>{};
 
   /// How many messages each page of [history] holds, and how many pages back
   /// to look for the last one this device read. No more than an ordinary page:
@@ -688,6 +704,30 @@ class ChannelGroups {
       payload: sent.payload,
     );
     await _expires(sent.group, messageId, expiresAt);
+    final log = rotationLog;
+    if (log != null) unawaited(_countSent(log, channelId));
+  }
+
+  /// Counts a message this device sent, and rotates its keys in the channel's
+  /// group when [KeyRotation] says it is time. In the background: a send never
+  /// waits for it, and a rotation that fails is tried again after the next.
+  Future<void> _countSent(KeyRotationLog log, String channelId) async {
+    try {
+      final next = KeyRotation.afterSend(await log.read(channelId), clock());
+      await log.write(channelId, next.state);
+      if (!next.rotate || _disposed || !_rotating.add(channelId)) return;
+      try {
+        await rotate(channelId);
+        await log.write(
+          channelId,
+          KeyRotationState(rotatedAt: clock(), sent: 0),
+        );
+      } finally {
+        _rotating.remove(channelId);
+      }
+    } on Object catch (e) {
+      debugPrint('channel groups: rotating keys in $channelId failed: $e');
+    }
   }
 
   /// Forgets an unsent ciphertext.
