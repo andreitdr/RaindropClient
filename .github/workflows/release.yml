@@ -114,6 +114,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Caches Gradle's downloads (~/.gradle: the wrapper, plugins and dependencies) between releases,
+      # so packaging fetches little from Maven Central, which has refused a runner with HTTP 429 before.
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.name == 'android'
 
       # Release signing for the APK. With the four ANDROID_* secrets set, the APK is signed with the
       # project's own release key, so every release installs as an update over the previous one.
