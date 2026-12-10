@@ -35,7 +35,11 @@ void main() {
         MainButtons.camera,
         MainButtons.settings,
       ]);
-      expect(layout.slot(MainSlots.topBar), [MainButtons.members]);
+      expect(layout.slot(MainSlots.topBar), [
+        MainButtons.search,
+        MainButtons.pins,
+        MainButtons.members,
+      ]);
     });
 
     test('are already normal', () {
@@ -223,6 +227,8 @@ void main() {
       expect(layout.slot(MainSlots.railFooter), isEmpty);
       expect(layout.slot(MainSlots.topBar), [
         MainButtons.addServer,
+        MainButtons.search,
+        MainButtons.pins,
         MainButtons.members,
       ]);
     });
@@ -250,8 +256,10 @@ void main() {
         index: 1,
       );
       expect(copied.slot(MainSlots.topBar), [
-        MainButtons.members,
+        MainButtons.search,
         MainButtons.settings,
+        MainButtons.pins,
+        MainButtons.members,
       ]);
       expect(copied.buttonCount(MainButtons.settings), 2);
 
@@ -262,6 +270,8 @@ void main() {
       );
       expect(again.slot(MainSlots.topBar), [
         MainButtons.settings,
+        MainButtons.search,
+        MainButtons.pins,
         MainButtons.members,
       ]);
     });

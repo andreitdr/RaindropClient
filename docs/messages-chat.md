@@ -5,7 +5,8 @@ Feature folder: [`lib/features/chat/`](../lib/features/chat/). Server-side refer
 
 Text channels are real: `ChannelsApi` fetches the channel list (see [Channels](channels.md)) and
 `TextMessagesApi` wraps `raindrop.v1.TextChannelService` (`SendEncryptedMessage`, `SendMessage`,
-`GetHistory`, `DeleteMessage`, `ReportMessage`; see
+`GetHistory`, `DeleteMessage`, `ReportMessage`, `SendMessageUpdate`, `DeleteMessageUpdate`,
+`ListMessageUpdates`; see
 [Network layer](network-layer.md)).
 [`ChatController`](../lib/features/chat/controllers/chat_controller.dart) owns one channel's timeline,
 keyed by a `(serverId, channelId)` pair — the same client can be signed into several servers at once,
@@ -22,12 +23,17 @@ Messages are end-to-end encrypted (server side: [Messages](../../RaindropServer/
 `channelGroupsProvider`). It is null against a server without `e2ee.delivery.v1` or before this device
 is set up, and then messages stay plaintext as before.
 
+- **Groups run from the start.** `notifications_binding.dart` watches `channelGroupsProvider` for every
+  server, so each server's groups are running as soon as the app is, not only once a chat is opened: this
+  device's key packages go up and Welcomes are taken. Before, a member who had opened nothing could not be
+  added to a new group and could not read the first message sent to them, most visibly a first
+  [direct message](channels.md#direct-messages).
 - **Opening a channel** joins its MLS group before the first page is decoded (`ensureJoined`). A device
   that cannot join still sees the timeline, with placeholders. Rejoining after a resync keeps the
   cached history, and a message id seen again is served from the cache.
 - **Sending:**
   1. The text goes into a `MessagePayload` (`core/crypto/message_payload.dart`: version byte `0x02`,
-     then protobuf `raindrop.v1.MessagePayload` with type, body, client message id, send time and files;
+     then protobuf `raindrop.v1.MessagePayload` with type, body, client message id, send time and files, and, on a server with member profiles, the sender's `profile_key` ([Members](members-presence.md#profiles));
      `type` an open string). Version 1 MessagePack payloads from older clients still decode; see
      [Wire format](wire-format.md#inside-an-end-to-end-encrypted-message).
   2. It is encrypted in the channel's group and sent with `SendEncryptedMessage`.
@@ -44,8 +50,32 @@ is set up, and then messages stay plaintext as before.
     person accepts the new key. The pane shows "Waiting for you to confirm <name>'s new key", with
     `IdentityChangeBanner` above the messages (the dialog compares the safety numbers). Accepting
     reads the channel again, so the held messages appear.
+  - `wrongAuthor`: the server says one member wrote it and the encryption proves another did
+    (`decryptOrHeld` compares the two). The text is hidden, with "Hidden: the server gave the wrong
+    author for this message".
   - `plaintext`: posted before the server required encryption. The pane shows an open-lock marker
     whose tooltip says the server owner can read it.
+
+**Messages are decrypted in the order they were sent**, whichever channel is open. MLS deletes a key
+once it is used, the keys before it in that sender's chain soon after, and an epoch's two commits
+later, so a message that is skipped can never be read. Reading the newest page first would lose the
+rest of a long unread stretch. So `ChannelGroups`:
+- decrypts each message as `message.created` brings it, even in a channel nobody has opened
+- after a (re)connect, and whenever a channel is opened, first reads the history back to the last
+  message in its cache (at most 2,000) and decrypts it oldest first, each message before the commit
+  that would take its key away
+- reads nothing newer while that history cannot be fetched
+
+Edits and reactions use up their sender's keys just as messages do, so they are read in the same order:
+`ChannelGroups` takes an `updates` callback (`ListMessageUpdates`, on a server with `messages.updates.v1`)
+and decrypts the updates it missed together with the messages it missed, oldest first. Missed history is
+read in pages of 50, since an older server cannot send a page of over a mebibyte and a page is cut by size
+anyway.
+
+A deleted message is erased from the local cache (`ChannelGroups.forget`) when its deletion arrives,
+or when it is found deleted in the history. `forget(channelId, {id: sentAt})` also erases the cached edits
+of a deleted message, which is why it is given when the message was sent; an update taken back is forgotten
+by its own id.
 
 `ChannelGroups` also runs everything else about the group:
 - catching up on commits (`e2ee.handshake`) and picking up Welcomes (`e2ee.welcome`, and after every
@@ -68,7 +98,8 @@ server may have taken it; the next successful sync settles it. Only a definitive
 the device's Ed25519 signature over the channel, client message id, time, type and body
 (`MessagePayload.attestationBytes`). Somebody else's decrypted, attested message offers *Report
 message* (a flag on hover on desktop, the long-press sheet on touch). The dialog says plainly that the
-text will be shown to the server's moderators. `ChatController.report` sends the text and attestation,
+text will be shown to the server's moderators. `ChatController.report` sends the text and attestation (an
+edit's, with its `update_id`, when `report(message, edit:)` is given one),
 and the server verifies them against the author's device key before accepting the report. A message
 with files is attested under v2, which also covers each file's id and hash, and its report sends those
 files too (`ChatMessage.payloadType` remembers which was signed).
@@ -91,6 +122,169 @@ roster, rather than leaving the group half-built.
 Reconciling removes any device that should not be in the group, which is the client's check on adds
 it could not verify beforehand. It also adds devices that should be, leaving out a user whose identity
 key changed. Every group operation runs one at a time, so two of them never interleave on MLS state.
+
+## Editing, replying and reacting
+
+An edit or a reaction is a **message update**: encrypted like a message (an MLS application message in the
+channel's group, `MessagePayload` type `edit` or `reaction`) but sent with `SendMessageUpdate`, stored apart
+and tied to its message. It is not a message: no history slot, no push, no unread dot, no read-marker move.
+The server cannot tell an edit from a reaction (server side:
+[Messages](../../RaindropServer/docs/messages.md#edits-reactions-and-replies)). A **reply** is an ordinary
+text or files message whose payload has `target_message_id`, so the server knows nothing of it, and an
+older app shows it as a normal message.
+
+- **What is offered** depends on `messageUpdatesProvider` (the server has `messages.updates.v1` and this
+  device can encrypt) and `repliesProvider` (this device can encrypt, since the target travels inside
+  the encryption). `canUpdateMessage` says which messages can be reacted to or replied to, and
+  `canEditMessage` that an edit is offered only on your own encrypted message.
+- **Model.** [`message_updates.dart`](../lib/features/chat/models/message_updates.dart): `ChatUpdate` is one
+  decrypted update, `MessageReaction` the reactions to a message grouped by emoji, and `UpdateLog` merges a
+  history page with the updates pushed while it was in flight. `ChatMessage` gained `replyTo`, `updates`,
+  `edits`, `text` (what to show: the latest honoured edit, else the original), `edited` and `reactions`.
+- **Which updates count.** An edit is honoured only if the sender the encryption proves is the message's
+  author **and** the encrypted `target_message_id` is the message it is attached to, so the server can
+  neither let someone else edit nor move an edit to another message. A reaction must be exactly one
+  grapheme. Anything else is ignored.
+- **Controller.** `send(replyTo:)`, `edit(message, text)` and `toggleReaction(message, emoji)`. Both of the
+  last two are optimistic and undone, with the error thrown, on failure. Tapping a reaction you already made
+  takes it back (`DeleteMessageUpdate`). `report(message, edit:)` reports an edit. The server's
+  `message.updated` and `message.update_removed` events change the message they are to, if it is held;
+  history carries a message's updates, and an event's `updates` are always empty.
+- **Desktop** shows a hover toolbar on a row (react, reply, edit, report, delete); **touch** a long-press
+  sheet with six quick reactions beside the other actions. Reactions are chips under the message that toggle
+  on tap, with a tooltip naming who reacted. A reply shows its target in a line above, and a tap jumps there
+  (`pendingJumpProvider`). "(edited)" opens the edit history, where other people's versions can be reported.
+- **The composer** shows a reply or edit bar above the field. An Up arrow in an empty composer edits your
+  last message, and Esc cancels. Switching channel cancels an edit.
+
+## Mentions
+
+A mention is part of the encrypted `MessagePayload`, `repeated Mention mentions` (a `user_id`, and where in
+the body: `start` and `length` in UTF-16 code units, the `@` included). **The server is deliberately told
+nothing of who is mentioned.** The cost is that a phone's push, which the server writes while the app is
+suspended, cannot say "mentioned you", and a muted channel stays quiet however many mentions it holds. There
+is no `@everyone` either, because the server could not enforce who may use it. Mentions are not covered by
+the attestation.
+
+- **Reading them.** `MessageMention.readAll`
+  ([`message_payload.dart`](../lib/core/crypto/message_payload.dart)) keeps only the ranges that fit the
+  body, start with `@`, do not overlap an earlier one and are at most 50; the rest are plain text.
+- **Finding them.** [`mentions.dart`](../lib/features/chat/models/mentions.dart): `findMentions` matches whole
+  usernames after an `@`, case-insensitively, leaves trailing punctuation out and ignores an `@` inside an
+  email address. `MentionQuery` is the mention being written at the caret, and `suggestMentions` the members
+  whose username starts with it, online first, never yourself.
+- **The composer** offers those members after an `@`: arrows choose, Enter or Tab or a tap takes one, Esc
+  dismisses. `ChatView` keeps `membersProvider` alive for this without rebuilding on every change. A send or
+  an edit finds its mentions in the text; an edit carries its own, apart from the message's.
+- **Showing them.** `message_body.dart` shows a mention as the name that user goes by **now**, not what the
+  sender typed, so a mention cannot impersonate somebody. `message_row.dart` tints a message that mentions you
+  (`ChatMessage.mentionsUser`; `mentions` and `textMentions` are the original's, or the latest honoured
+  edit's).
+- **Notifications.** See [Notifications](notifications.md#mentions).
+
+## Typing
+
+[`typing.dart`](../lib/features/chat/controllers/typing.dart). Writing is announced with the unary
+`TextChannelService.NotifyTyping` and heard as the `typing` event (see the server's
+[Typing](../../RaindropServer/docs/messages.md#typing)); the capability is `typing.v1`.
+
+- **Saying it.** `TypingNotifier.typed` is called as the person writes and says so at most every 4 s per
+  channel, only if `sendTypingProvider` is on and the server has `typing.v1`. A failed call is dropped.
+  Sending a message resets it. Nothing is said while editing a message.
+- **Hearing it.** `typingProvider` (per server and channel) lists who is writing: each is shown for 6 s after
+  last heard of, a little more than the 4 s between announcements, and gone as soon as their message
+  arrives. `TypingLine` ([`typing_line.dart`](../lib/features/chat/widgets/typing_line.dart)) is a
+  fixed-height line above the composer, so the timeline does not jump as it fills and empties.
+- **The choice** is `AppPrefs.sendTyping` (`chat.send_typing`, on by default), set in
+  [Settings](settings.md#chat) ("Show when I am typing").
+
+The view is split across [`chat_view.dart`](../lib/features/chat/widgets/chat_view.dart) and, beside it,
+`message_row.dart`, `message_body.dart`, `chat_composer.dart`, `message_reactions.dart`,
+`typing_line.dart` and `emoji_picker.dart`.
+
+## Pinned messages
+
+A moderator pins a message so that everyone can find it again. Capability `messages.pins.v1`
+(`pinsCapability`); see the server's [Pinned messages](../../RaindropServer/docs/messages.md#pinned-messages).
+The server knows which message is pinned, never what it says, so the client decrypts the pins itself.
+
+- **State.** [`pins.dart`](../lib/features/chat/controllers/pins.dart): `pinsProvider` (per server and
+  channel) holds the pins as the server gives them, still encrypted, most recently pinned first, and re-reads
+  on `pins.updated` and after a reconnect. `pinnedIdsProvider` is just the ids, for the timeline.
+  `pinsSupportedProvider` says whether the server has the capability.
+- **Pinning.** With `manage_messages` in the channel, a message's hover toolbar (desktop) and long-press
+  sheet (touch) offer **Pin** or **Unpin**. A pinned message shows a pin mark beside its time. A channel holds
+  50; the server answers `too_many_pins` past that.
+- **The panel.** `PinsPanel` ([`pins_panel.dart`](../lib/features/chat/widgets/pins_panel.dart)) is a dialog
+  on wide windows and a full screen under 680 px. It decrypts the pins through the timeline's own ordering
+  (`ChatController.describe`), so a pin reads as the message does. Moderators can unpin from it. Tapping a pin
+  closes the panel and jumps to the message through `pendingJumpProvider`.
+- **The button** is the layout id `messages.pins`, shown only when the server has the capability. See
+  [Layout](layout.md).
+
+## Disappearing messages
+
+A text or direct channel can make its messages disappear after 1 day, 1 week or 4 weeks. Capability
+`messages.disappearing.v1` (`disappearingMessagesCapability`); see the server's
+[Disappearing messages](../../RaindropServer/docs/messages.md#disappearing-messages).
+
+- **Setting it.** The channel menu has **Disappearing messages…** (`showDisappearingDialog`,
+  [`disappearing.dart`](../lib/features/chat/widgets/disappearing.dart)) for a member with `manage_messages`, or
+  either member of a direct channel (`Channel.canSetDisappearing`), on a server with the capability
+  (`disappearingSupportedProvider`). It calls `ChannelsController.setDisappearing`. The dialog says it applies to
+  messages sent from now on, and says plainly that people can still copy a message or take a screenshot.
+- **Seeing it.** `DisappearingBadge`, in the top bar's `status` slot, shows a timer and the length while one is on.
+  The length is `Channel.disappearAfter`.
+- **Each message has its time.** `ChannelMessage.expiresAtUtc` and `MessageUpdate.expiresAtUtc` come from the
+  server, which stamps them when the message is sent. Changing the timer never changes a message already sent.
+- **The screen.** `ChatMessage.expiresAt`; `withoutExpired` and `nextExpiry` (`models/message.dart`).
+  `ChatController` overrides its `state` setter, so every timeline it holds leaves out expired messages, with one
+  timer set for the next to go. The server sends no event when a message goes: each client uses its own clock.
+- **The device.** `ChannelGroups` records every cached message's expiry (`CryptoEngine.setMessageExpiry`) when it
+  decrypts or sends it, and when it catches up on missed history. `messageJanitorProvider(serverId)`
+  ([`message_janitor.dart`](../lib/features/chat/controllers/message_janitor.dart)), watched for every server by
+  `notifications_binding`, runs `CryptoEngine.forgetExpiredMessages` at once and then every minute. That erases the
+  message and its search entry. `MessageSearch` does the same before each search.
+- **Plaintext.** The server refuses plaintext posts while a timer is on (`encryption_required`), because deleted
+  plaintext is archived for the server's owner.
+- **Keeping less on this device.** See "Keep messages on this device" in [Settings](settings.md#chat).
+
+## Searching
+
+The server cannot search encrypted messages, so search runs on the device, over the messages this device
+has decrypted. The index is in the crypto core's encrypted store, beside the message cache it is made
+from (see [End-to-end encryption](crypto.md#searching)).
+
+- **Reading for the index.** The core cannot read a payload, so the app does. `MessageSearch`
+  (`features/search/controllers/message_search.dart`) calls `catchUp` before each search: it takes the
+  messages the core has queued (`searchPending`, 200 at a time), turns each into a `SearchEntry` with
+  `searchEntryFor` (text, file names, or an edit of another message) and hands them back
+  (`indexForSearch`) until none are left. Calls that overlap share one run. Nothing runs in the
+  background.
+- **What is indexed.** Text, and the names of files. A reaction or a payload the app cannot read adds
+  nothing. An edit replaces a message's text only if the same user sent both, in the same channel, and
+  it is not older than the edit already applied. An edit cannot empty a message.
+- **Deleting.** A message taken out of the cache (a tombstone, or its channel's group deleted) leaves
+  the index in the same step, and a deleted edit puts the earlier text back. A word that was deleted or
+  edited away is not found.
+- **The query.** Every word must match a word or the start of one. Case and accents are ignored,
+  nothing typed is search syntax, and only the first 16 words count. Newest first.
+- **The button and the key.** The search button (`messages.search`, `canSearchProvider`) is shown only
+  when this device is set up for encryption on the server, since otherwise there is nothing to search.
+  Cmd+F on Apple platforms and Ctrl+F elsewhere open it from a chat (`ChatView._onKey`), while nothing is
+  in front of the chat.
+- **The panel** (`features/search/widgets/message_search_panel.dart`) is a dialog on wide windows and
+  the whole screen under 680 px. Its scope is this channel or all channels (the server's visible text
+  channels). It waits 250 ms after typing, needs at least two characters, and "More results" adds 50
+  at a time. Matches are bold in the snippet. Tapping a result opens the channel at that message through
+  `pendingJumpProvider`, highlighted for two seconds (see [Reading, and jumping](#reading-and-jumping)).
+  The footer says it searches the messages this device has read and that the server cannot search them.
+- **Limits.** Only messages this device has decrypted are found. A message deleted while this device was
+  away is still found until its page is seen again, since the tombstone is what removes it. CJK text
+  matches only from the start of a token.
+
+Tested in `test/integration/e2ee_updates_test.dart` (what was read is found; an edited-away or deleted
+word is not) and in the core's own tests.
 
 ## `ChatTimeline`
 
@@ -166,8 +360,8 @@ view to show. The `message.deleted` event that follows carries the same tombston
 Never on a message that is already a tombstone, or one that has not reached the server (still sending, or
 failed — those are discarded, not deleted). The server checks all of it again regardless.
 
-In [`chat_view.dart`](../lib/features/chat/widgets/chat_view.dart): on desktop the row shows a
-hover-revealed trash button; on touch a long press opens a bottom sheet ("Copy text", and "Delete message"
+In [`message_row.dart`](../lib/features/chat/widgets/message_row.dart): on desktop the row's hover toolbar
+has a delete button; on touch a long press opens a bottom sheet ("Copy text", and "Delete message"
 when allowed). Both confirm with `showAdaptiveConfirm` — the server keeps a copy of a deleted message for
 its owner (see the server's [deleted-message archive](../../RaindropServer/docs/messages.md#the-deleted-message-archive)),
 so the dialog says so rather than promising the message is gone. Selecting text is a long press on touch
@@ -182,7 +376,8 @@ put back text the server has already destroyed.
 ## History paging
 
 History pages backwards through the server's opaque cursor: pass `nextCursor` back as `Before`
-untouched — **never parse it client-side**. `ChatView` exposes this as a "Load earlier messages" row
+untouched — **never parse it client-side**. A page can also be cut short by the server's size budget, so
+follow the cursors rather than counting messages. `ChatView` exposes this as a "Load earlier messages" row
 at the top of the message list, wired to `ChatController.loadOlder()`.
 
 ### Reading newer messages, and jumping
@@ -232,5 +427,6 @@ messages they wrote.
 
 - [Channels](channels.md) — where a channel's `canSendMessages` disables the composer up front, and
   where `canManageMessages` comes from.
+- [End-to-end encryption](crypto.md#searching) — the search index in the encrypted store.
 - [Network layer](network-layer.md) — `TextMessagesApi`'s exact request/response shapes.
 - [Wire format](wire-format.md) — protobuf, outside and inside the encryption.

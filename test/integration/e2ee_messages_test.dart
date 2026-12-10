@@ -118,6 +118,7 @@ void main() {
                 sentAt: m.sentAtUtc,
                 ciphertext: m.ciphertext!,
                 epoch: m.epoch!,
+                authorId: m.authorId,
                 senderDeviceId: m.senderDeviceId,
               )
               .then(

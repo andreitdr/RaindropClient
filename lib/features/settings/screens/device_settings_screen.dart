@@ -14,14 +14,15 @@ import '../../servers/controllers/servers_controller.dart';
 import '../../servers/widgets/server_actions.dart';
 import '../../voice/widgets/voice_settings_section.dart';
 import '../widgets/background_settings_section.dart';
+import '../widgets/chat_settings_section.dart';
 import '../widgets/settings_app_bar.dart';
 import '../widgets/settings_section_label.dart';
 import 'layout_editor_screen.dart';
 
 /// Settings for this device (`/settings`), opened from the button beside
-/// the person's name: the theme, the main view's layout, voice and video,
-/// what happens in the background, the way to Identity & devices, and the
-/// servers this device is in.
+/// the person's name: the theme, the main view's layout, chat, voice and
+/// video, what happens in the background, the way to Identity & devices, and
+/// the servers this device is in.
 ///
 /// What belongs to one server — its encryption, and leaving it — is that
 /// server's own settings page (`ServerSettingsScreen`).
@@ -98,6 +99,9 @@ class DeviceSettingsScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           const SettingsSectionLabel('Layout'),
           const _LayoutSection(),
+          const SizedBox(height: 16),
+          const SettingsSectionLabel('Chat'),
+          const ChatSettingsSection(),
           const SizedBox(height: 16),
           const SettingsSectionLabel('Voice & video'),
           const VoiceSettingsSection(),

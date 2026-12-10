@@ -229,6 +229,7 @@ void main() {
         sentAt: received.sentAtUtc,
         ciphertext: received.ciphertext!,
         epoch: received.epoch!,
+        authorId: received.authorId,
         senderDeviceId: received.senderDeviceId,
       );
       final decoded = MessagePayload.tryDecode(bytes!)!;

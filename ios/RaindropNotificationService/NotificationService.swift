@@ -27,7 +27,9 @@ final class NotificationService: UNNotificationServiceExtension {
 
     let channelName = message["channelName"] as? String ?? "channel"
     content.title = message["authorName"] as? String ?? "Raindrop"
-    content.body = "#\(channelName) · \(PushKeys.serverName(tag))"
+    // A direct channel's name is reserved and means nothing to a person.
+    let place = (message["direct"] as? Bool ?? false) ? "Direct message" : "#\(channelName)"
+    content.body = "\(place) · \(PushKeys.serverName(tag))"
     content.threadIdentifier = "\(tag)/\(channelId)"
     content.sound = .default
     content.userInfo = [

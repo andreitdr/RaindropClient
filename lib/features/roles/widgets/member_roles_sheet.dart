@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/roles_api.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../channels/widgets/direct_actions.dart';
+import '../../members/controllers/profiles.dart';
+import '../../members/widgets/member_avatar.dart';
 import '../../members/widgets/member_removal.dart';
 import '../../servers/controllers/server_permissions.dart';
 import '../controllers/roles_controller.dart';
@@ -17,13 +20,24 @@ Future<void> showMemberRolesSheet(
   required String serverId,
   required String userId,
   required String username,
-}) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  builder: (_) =>
-      MemberRolesSheet(serverId: serverId, userId: userId, username: username),
-);
+}) {
+  // On a phone the member list is a drawer, which would stay over the direct
+  // channel just opened.
+  final scaffold = Scaffold.maybeOf(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (_) => MemberRolesSheet(
+      serverId: serverId,
+      userId: userId,
+      username: username,
+      onOpenedDirect: () {
+        if (scaffold?.isEndDrawerOpen ?? false) scaffold!.closeEndDrawer();
+      },
+    ),
+  );
+}
 
 class MemberRolesSheet extends ConsumerStatefulWidget {
   const MemberRolesSheet({
@@ -31,11 +45,15 @@ class MemberRolesSheet extends ConsumerStatefulWidget {
     required this.serverId,
     required this.userId,
     required this.username,
+    this.onOpenedDirect,
   });
 
   final String serverId;
   final String userId;
   final String username;
+
+  /// Called after "Message" opened the direct channel with them.
+  final VoidCallback? onOpenedDirect;
 
   @override
   ConsumerState<MemberRolesSheet> createState() => _MemberRolesSheetState();
@@ -84,12 +102,23 @@ class _MemberRolesSheetState extends ConsumerState<MemberRolesSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _ProfileHeader(
+              serverId: serverId,
+              userId: widget.userId,
+              username: widget.username,
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
                 '${widget.username}’s roles',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
+            ),
+            DirectMessageActions(
+              serverId: serverId,
+              userId: widget.userId,
+              username: widget.username,
+              onOpened: widget.onOpenedDirect,
             ),
             Flexible(child: body),
             MemberRemovalActions(
@@ -156,5 +185,63 @@ class _MemberRolesSheetState extends ConsumerState<MemberRolesSheet> {
     } finally {
       if (mounted) setState(() => _changing = null);
     }
+  }
+}
+
+/// Who the sheet is about: their picture and their line about themselves,
+/// when this device can open their profile.
+class _ProfileHeader extends ConsumerWidget {
+  const _ProfileHeader({
+    required this.serverId,
+    required this.userId,
+    required this.username,
+  });
+
+  final String serverId;
+  final String userId;
+  final String username;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final about = ref
+        .watch(memberProfileProvider((serverId: serverId, userId: userId)))
+        ?.about
+        .trim();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Row(
+        children: [
+          MemberAvatar(
+            serverId: serverId,
+            userId: userId,
+            name: username,
+            radius: 28,
+            fontSize: 22,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  username,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge,
+                ),
+                if (about != null && about.isNotEmpty)
+                  Text(
+                    about,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

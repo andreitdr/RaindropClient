@@ -5,16 +5,21 @@ import 'package:go_router/go_router.dart';
 import '../../../core/layout/layout_slot.dart';
 import '../../../core/models/server_profile.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/channels_api.dart';
 import '../../../core/network/notifications_api.dart';
 import '../../../core/network/users_api.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/panel.dart';
+import '../../chat/widgets/disappearing.dart';
 import '../../home/layout/main_layout_ids.dart';
+import '../../members/widgets/member_avatar.dart';
+import '../../members/widgets/profile_editor.dart';
 import '../../notifications/controllers/notification_state.dart';
 import '../../notifications/widgets/notification_menu.dart';
 import '../../servers/controllers/server_permissions.dart';
+import '../../servers/controllers/session_controller.dart';
 import '../../servers/widgets/server_actions.dart';
 import '../../voice/controllers/voice_roster_controller.dart';
 import '../../voice/widgets/voice_controls.dart';
@@ -22,7 +27,9 @@ import '../../voice/widgets/voice_participant_tile.dart';
 import '../controllers/channels_controller.dart';
 import '../controllers/selected_channel_controller.dart';
 import '../models/channel.dart';
+import 'channel_label.dart';
 import 'channel_name_dialog.dart';
+import 'text_entry_dialog.dart';
 
 /// The second pane: the active server's name up top, its channel list in
 /// the middle, and a persistent footer showing who's signed in — the
@@ -47,9 +54,19 @@ class ChannelSidebar extends ConsumerWidget {
     final channelsAsync = ref.watch(channelsProvider(server.id));
     // Creating a channel is a server-wide permission, so it is not on any
     // channel. Unknown (still loading, or an older server) reads as "no".
-    final mayCreate = canCreateChannels(
-      ref.watch(serverPermissionsProvider(server.id)).valueOrNull,
-    );
+    final roles = ref.watch(serverPermissionsProvider(server.id)).valueOrNull;
+    final mayCreate = canCreateChannels(roles);
+    // Order, categories and topics: a server that offers them, and the
+    // server-wide permission to rename channels.
+    final layoutSupported =
+        ref
+            .watch(serverInfoProvider(server.id))
+            .valueOrNull
+            ?.capabilities
+            .contains(channelLayoutCapability) ??
+        false;
+    final mayArrange = layoutSupported && canArrangeChannels(roles);
+    final categories = ref.watch(channelCategoriesProvider(server.id));
 
     return SizedBox(
       width: width,
@@ -82,15 +99,19 @@ class ChannelSidebar extends ConsumerWidget {
                     : ListView(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         children: [
-                          for (final category in groupByType(
+                          for (final section in sectionsOf(
                             channels,
+                            categories: categories,
                             alwaysShowText: mayCreate,
                             alwaysShowVoice: mayCreate,
                           ))
                             _CategorySection(
                               serverId: server.id,
                               currentUserId: currentUser.userId,
-                              category: category,
+                              section: section,
+                              categories: categories,
+                              mayArrange: mayArrange,
+                              layoutSupported: layoutSupported,
                               selectedChannelId: resolveChannel(
                                 channels,
                                 selectedChannelId,
@@ -102,12 +123,13 @@ class ChannelSidebar extends ConsumerWidget {
                               // build does not know cannot.
                               onCreate:
                                   mayCreate &&
-                                      category.type != ChannelType.unknown
+                                      section.type != null &&
+                                      section.type != ChannelType.unknown
                                   ? () => _createChannel(
                                       context,
                                       ref,
                                       server.id,
-                                      category.type,
+                                      section.type!,
                                     )
                                   : null,
                               onRename: (channel) => _renameChannel(
@@ -123,13 +145,42 @@ class ChannelSidebar extends ConsumerWidget {
                                 channel,
                               ),
                             ),
+                          if (directChannels(channels) case final direct
+                              when direct.isNotEmpty)
+                            _DirectSection(
+                              serverId: server.id,
+                              channels: direct,
+                              selectedChannelId: resolveChannel(
+                                channels,
+                                selectedChannelId,
+                              )?.id,
+                              onSelect: (id) => ref
+                                  .read(selectedChannelIdProvider.notifier)
+                                  .select(id),
+                            ),
+                          if (mayArrange)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  onPressed: () =>
+                                      _createCategory(context, ref, server.id),
+                                  icon: const Icon(
+                                    Icons.create_new_folder_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('New category'),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
               ),
             ),
             // Whichever server the call is on: it follows the user around.
             const VoiceConnectionBar(),
-            _UserPanel(currentUser: currentUser),
+            _UserPanel(serverId: server.id, currentUser: currentUser),
           ],
         ),
       ),
@@ -221,6 +272,96 @@ Future<void> _deleteChannel(
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(e.message)));
   }
+}
+
+Future<void> _showError(
+  BuildContext context,
+  Future<void> Function() work,
+) async {
+  try {
+    await work();
+  } on ApiException catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(e.message)));
+  }
+}
+
+Future<void> _createCategory(
+  BuildContext context,
+  WidgetRef ref,
+  String serverId,
+) {
+  final channels = ref.read(channelsProvider(serverId).notifier);
+  return showTextDialog(
+    context,
+    title: 'New category',
+    label: 'Name',
+    confirmLabel: 'Create',
+    maxLength: 64,
+    onSubmit: channels.createCategory,
+  );
+}
+
+Future<void> _editTopic(
+  BuildContext context,
+  WidgetRef ref,
+  String serverId,
+  Channel channel,
+) {
+  final channels = ref.read(channelsProvider(serverId).notifier);
+  return showTextDialog(
+    context,
+    title: 'Topic of #${channel.name}',
+    label: 'What this channel is about',
+    confirmLabel: 'Save',
+    initial: channel.topic ?? '',
+    maxLength: 1024,
+    allowEmpty: true,
+    note:
+        'Everyone who can see the channel sees its topic, and so can the '
+        'server, as with its name.',
+    onSubmit: (topic) => channels.setTopic(channel.id, topic),
+  );
+}
+
+/// Asks which category to move [channel] to, and moves it there, at the end.
+Future<void> _moveToCategory(
+  BuildContext context,
+  WidgetRef ref,
+  String serverId,
+  Channel channel,
+  List<CategorySummary> categories,
+) async {
+  final channels = ref.read(channelsProvider(serverId).notifier);
+  const none = '';
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: Text('Move ${channel.name} to'),
+      children: [
+        for (final (id, name) in [
+          (none, 'No category'),
+          for (final c in categories) (c.categoryId, c.name),
+        ])
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, id),
+            child: Row(
+              children: [
+                Expanded(child: Text(name)),
+                if ((channel.categoryId ?? none) == id)
+                  const Icon(Icons.check, size: 18),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  await _showError(
+    context,
+    () => channels.move(channel.id, categoryId: choice == none ? null : choice),
+  );
 }
 
 /// A server can genuinely have no channels — nobody has created one yet. A
@@ -329,11 +470,20 @@ class _SidebarHeader extends StatelessWidget {
   }
 }
 
-class _CategorySection extends StatelessWidget {
+enum _CategoryAction { rename, up, down, delete }
+
+/// One heading and its channels: the channels of one kind in no category, or
+/// a category's. Where the account may arrange channels, a channel can be
+/// dragged onto another (it goes before it) or onto a heading (it goes at the
+/// end there) on a desktop, and a category has a menu of its own.
+class _CategorySection extends ConsumerWidget {
   const _CategorySection({
     required this.serverId,
     required this.currentUserId,
-    required this.category,
+    required this.section,
+    required this.categories,
+    required this.mayArrange,
+    required this.layoutSupported,
     required this.selectedChannelId,
     required this.onSelect,
     required this.onRename,
@@ -343,7 +493,10 @@ class _CategorySection extends StatelessWidget {
 
   final String serverId;
   final String currentUserId;
-  final ChannelCategory category;
+  final ChannelSection section;
+  final List<CategorySummary> categories;
+  final bool mayArrange;
+  final bool layoutSupported;
   final String? selectedChannelId;
   final ValueChanged<String> onSelect;
   final ValueChanged<Channel> onRename;
@@ -353,41 +506,210 @@ class _CategorySection extends StatelessWidget {
   /// create channels, or the group is a kind this build cannot create.
   final VoidCallback? onCreate;
 
+  String? get _categoryId => section.category?.categoryId;
+
+  Future<void> _move(
+    BuildContext context,
+    WidgetRef ref,
+    String channelId, {
+    String? beforeId,
+  }) => _showError(
+    context,
+    () => ref
+        .read(channelsProvider(serverId).notifier)
+        .move(channelId, categoryId: _categoryId, beforeId: beforeId),
+  );
+
+  /// One place up or down among the channels under this heading.
+  Future<void> _step(
+    BuildContext context,
+    WidgetRef ref,
+    Channel channel,
+    int by,
+  ) {
+    final list = section.channels;
+    final at = list.indexWhere((c) => c.id == channel.id);
+    // Before the one above, or before the one after the next (the end when
+    // there is none).
+    final beforeIndex = by < 0 ? at - 1 : at + 2;
+    return _move(
+      context,
+      ref,
+      channel.id,
+      beforeId: beforeIndex < list.length ? list[beforeIndex].id : null,
+    );
+  }
+
+  Future<void> _categoryMenu(
+    BuildContext context,
+    WidgetRef ref,
+    Offset at,
+  ) async {
+    final category = section.category!;
+    final index = categories.indexWhere(
+      (c) => c.categoryId == category.categoryId,
+    );
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final scheme = Theme.of(context).colorScheme;
+    final channels = ref.read(channelsProvider(serverId).notifier);
+    PopupMenuItem<_CategoryAction> item(
+      _CategoryAction value,
+      IconData icon,
+      String label, {
+      bool enabled = true,
+      Color? color,
+    }) => PopupMenuItem(
+      value: value,
+      enabled: enabled,
+      child: ListTile(
+        leading: Icon(icon, color: color),
+        title: Text(
+          label,
+          style: color == null ? null : TextStyle(color: color),
+        ),
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+      ),
+    );
+    final action = await showMenu<_CategoryAction>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        item(_CategoryAction.rename, Icons.edit_outlined, 'Rename category'),
+        item(
+          _CategoryAction.up,
+          Icons.arrow_upward,
+          'Move up',
+          enabled: index > 0,
+        ),
+        item(
+          _CategoryAction.down,
+          Icons.arrow_downward,
+          'Move down',
+          enabled: index < categories.length - 1,
+        ),
+        item(
+          _CategoryAction.delete,
+          Icons.delete_outline,
+          'Delete category',
+          color: scheme.error,
+        ),
+      ],
+    );
+    if (!context.mounted) return;
+    switch (action) {
+      case _CategoryAction.rename:
+        await showTextDialog(
+          context,
+          title: 'Rename category',
+          label: 'Name',
+          confirmLabel: 'Rename',
+          initial: category.name,
+          maxLength: 64,
+          onSubmit: (name) =>
+              channels.renameCategory(category.categoryId, name),
+        );
+      case _CategoryAction.up:
+        await _showError(
+          context,
+          () => channels.moveCategory(category.categoryId, -1),
+        );
+      case _CategoryAction.down:
+        await _showError(
+          context,
+          () => channels.moveCategory(category.categoryId, 1),
+        );
+      case _CategoryAction.delete:
+        final confirmed = await showAdaptiveConfirm(
+          context,
+          title: 'Delete ${category.name}?',
+          message: 'Its channels stay, outside any category.',
+          confirmLabel: 'Delete',
+          destructive: true,
+        );
+        if (!confirmed || !context.mounted) return;
+        await _showError(
+          context,
+          () => channels.deleteCategory(category.categoryId),
+        );
+      case null:
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
+    final category = section.category;
+    final canDrag = mayArrange && isDesktopPlatform;
+
+    Widget header = Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        onCreate == null && category == null ? 12 : 4,
+        8,
+        4,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              section.title.toUpperCase(),
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.labelSmall?.copyWith(
+                letterSpacing: 0.6,
+                color: textTheme.bodySmall?.color?.withValues(alpha: 0.7),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (onCreate != null)
+            IconButton(
+              icon: const Icon(Icons.add, size: 18),
+              tooltip: section.type == ChannelType.voice
+                  ? 'Create voice channel'
+                  : 'Create text channel',
+              visualDensity: VisualDensity.compact,
+              onPressed: onCreate,
+            )
+          else if (category != null && mayArrange)
+            Builder(
+              builder: (buttonContext) => IconButton(
+                icon: const Icon(Icons.more_horiz, size: 18),
+                tooltip: 'Category options',
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  final box = buttonContext.findRenderObject() as RenderBox;
+                  _categoryMenu(
+                    context,
+                    ref,
+                    box.localToGlobal(box.size.bottomLeft(Offset.zero)),
+                  );
+                },
+              ),
+            )
+          else
+            const SizedBox(width: 8),
+        ],
+      ),
+    );
+    if (canDrag) {
+      // Dropped on the heading: at the end here.
+      header = DragTarget<Channel>(
+        onWillAcceptWithDetails: (_) => true,
+        onAcceptWithDetails: (d) => _move(context, ref, d.data.id),
+        builder: (context, candidates, _) =>
+            _DropHighlight(active: candidates.isNotEmpty, child: header),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(16, onCreate == null ? 12 : 4, 8, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  category.title.toUpperCase(),
-                  style: textTheme.labelSmall?.copyWith(
-                    letterSpacing: 0.6,
-                    color: textTheme.bodySmall?.color?.withValues(alpha: 0.7),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (onCreate != null)
-                IconButton(
-                  icon: const Icon(Icons.add, size: 18),
-                  tooltip: category.type == ChannelType.voice
-                      ? 'Create voice channel'
-                      : 'Create text channel',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onCreate,
-                )
-              else
-                const SizedBox(width: 8),
-            ],
-          ),
-        ),
-        for (final channel in category.channels) ...[
+        header,
+        for (final (index, channel) in section.channels.indexed) ...[
           _ChannelTile(
             serverId: serverId,
             channel: channel,
@@ -396,6 +718,32 @@ class _CategorySection extends StatelessWidget {
             // Offered only what the server would allow us to do here.
             onRename: channel.canRename ? () => onRename(channel) : null,
             onDelete: channel.canDelete ? () => onDelete(channel) : null,
+            onEditTopic:
+                layoutSupported &&
+                    channel.canRename &&
+                    channel.type == ChannelType.text
+                ? () => _editTopic(context, ref, serverId, channel)
+                : null,
+            onMoveUp: mayArrange && index > 0
+                ? () => _step(context, ref, channel, -1)
+                : null,
+            onMoveDown: mayArrange && index < section.channels.length - 1
+                ? () => _step(context, ref, channel, 1)
+                : null,
+            onMoveToCategory: mayArrange && categories.isNotEmpty
+                ? () => _moveToCategory(
+                    context,
+                    ref,
+                    serverId,
+                    channel,
+                    categories,
+                  )
+                : null,
+            draggable: canDrag,
+            onDropBefore: canDrag
+                ? (dropped) =>
+                      _move(context, ref, dropped.id, beforeId: channel.id)
+                : null,
           ),
           if (channel.type == ChannelType.voice)
             _VoiceChannelParticipants(
@@ -407,6 +755,74 @@ class _CategorySection extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The direct channels, under a heading of their own: each is named after the
+/// other member, and has only the menu every text channel has (mark as read,
+/// mute) — nobody renames, moves or deletes one.
+class _DirectSection extends StatelessWidget {
+  const _DirectSection({
+    required this.serverId,
+    required this.channels,
+    required this.selectedChannelId,
+    required this.onSelect,
+  });
+
+  final String serverId;
+  final List<Channel> channels;
+  final String? selectedChannelId;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+          child: Text(
+            'DIRECT MESSAGES',
+            style: textTheme.labelSmall?.copyWith(
+              letterSpacing: 0.6,
+              color: textTheme.bodySmall?.color?.withValues(alpha: 0.7),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        for (final channel in channels)
+          _ChannelTile(
+            serverId: serverId,
+            channel: channel,
+            selected: channel.id == selectedChannelId,
+            onTap: () => onSelect(channel.id),
+          ),
+      ],
+    );
+  }
+}
+
+/// A line above what a dragged channel would land before.
+class _DropHighlight extends StatelessWidget {
+  const _DropHighlight({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(
+        top: BorderSide(
+          color: active
+              ? Theme.of(context).colorScheme.primary
+              : Colors.transparent,
+          width: 2,
+        ),
+      ),
+    ),
+    child: child,
+  );
 }
 
 /// Who is in a voice channel's call, listed under it — visible to anybody who
@@ -445,7 +861,18 @@ class _VoiceChannelParticipants extends ConsumerWidget {
   }
 }
 
-enum _ChannelAction { markAsRead, mute, unmute, rename, delete }
+enum _ChannelAction {
+  markAsRead,
+  mute,
+  unmute,
+  rename,
+  topic,
+  disappearing,
+  moveUp,
+  moveDown,
+  moveToCategory,
+  delete,
+}
 
 /// One channel in the list. Selecting is a tap; everything else is a menu
 /// reached the way each platform reaches one: a hover-revealed button and a
@@ -464,6 +891,12 @@ class _ChannelTile extends ConsumerStatefulWidget {
     required this.onTap,
     this.onRename,
     this.onDelete,
+    this.onEditTopic,
+    this.onMoveUp,
+    this.onMoveDown,
+    this.onMoveToCategory,
+    this.draggable = false,
+    this.onDropBefore,
   });
 
   final String serverId;
@@ -472,6 +905,16 @@ class _ChannelTile extends ConsumerStatefulWidget {
   final VoidCallback onTap;
   final VoidCallback? onRename;
   final VoidCallback? onDelete;
+  final VoidCallback? onEditTopic;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
+  final VoidCallback? onMoveToCategory;
+
+  /// Whether the tile can be dragged to another place (desktop only).
+  final bool draggable;
+
+  /// A channel dropped on this tile, to go just before it.
+  final ValueChanged<Channel>? onDropBefore;
 
   @override
   ConsumerState<_ChannelTile> createState() => _ChannelTileState();
@@ -487,8 +930,21 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
             .select((state) => state.supported),
       );
 
+  bool get _hasArrangeActions =>
+      widget.onEditTopic != null ||
+      widget.onMoveUp != null ||
+      widget.onMoveDown != null ||
+      widget.onMoveToCategory != null;
+
+  /// Whether this account may make the channel's messages disappear here.
+  bool get _mayDisappear =>
+      widget.channel.canSetDisappearing &&
+      ref.watch(disappearingSupportedProvider(widget.serverId));
+
   bool get _hasMenu =>
+      _mayDisappear ||
       _hasNotificationActions ||
+      _hasArrangeActions ||
       widget.onRename != null ||
       widget.onDelete != null;
 
@@ -546,15 +1002,71 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
                 dense: true,
               ),
             ),
-          if (widget.onRename != null || widget.onDelete != null)
+          if (widget.onRename != null ||
+              widget.onDelete != null ||
+              _hasArrangeActions ||
+              _mayDisappear)
             const PopupMenuDivider(),
         ],
+        if (_mayDisappear)
+          PopupMenuItem(
+            value: _ChannelAction.disappearing,
+            child: ListTile(
+              leading: const Icon(Icons.timer_outlined),
+              title: const Text('Disappearing messages…'),
+              subtitle: widget.channel.disappearAfter == null
+                  ? null
+                  : Text(disappearingLabel(widget.channel.disappearAfter!)),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          ),
         if (widget.onRename != null)
           const PopupMenuItem(
             value: _ChannelAction.rename,
             child: ListTile(
               leading: Icon(Icons.edit_outlined),
               title: Text('Rename channel'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          ),
+        if (widget.onEditTopic != null)
+          const PopupMenuItem(
+            value: _ChannelAction.topic,
+            child: ListTile(
+              leading: Icon(Icons.short_text),
+              title: Text('Edit topic…'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          ),
+        if (widget.onMoveUp != null)
+          const PopupMenuItem(
+            value: _ChannelAction.moveUp,
+            child: ListTile(
+              leading: Icon(Icons.arrow_upward),
+              title: Text('Move up'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          ),
+        if (widget.onMoveDown != null)
+          const PopupMenuItem(
+            value: _ChannelAction.moveDown,
+            child: ListTile(
+              leading: Icon(Icons.arrow_downward),
+              title: Text('Move down'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          ),
+        if (widget.onMoveToCategory != null)
+          const PopupMenuItem(
+            value: _ChannelAction.moveToCategory,
+            child: ListTile(
+              leading: Icon(Icons.drive_file_move_outline),
+              title: Text('Move to category…'),
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
@@ -593,6 +1105,21 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
         await _changeMute(controller.unmute(_scope));
       case _ChannelAction.rename:
         widget.onRename?.call();
+      case _ChannelAction.topic:
+        widget.onEditTopic?.call();
+      case _ChannelAction.disappearing:
+        await showDisappearingDialog(
+          context,
+          ref,
+          serverId: widget.serverId,
+          channel: widget.channel,
+        );
+      case _ChannelAction.moveUp:
+        widget.onMoveUp?.call();
+      case _ChannelAction.moveDown:
+        widget.onMoveDown?.call();
+      case _ChannelAction.moveToCategory:
+        widget.onMoveToCategory?.call();
       case _ChannelAction.delete:
         widget.onDelete?.call();
       case null:
@@ -652,9 +1179,7 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
             child: Row(
               children: [
                 Icon(
-                  channel.type == ChannelType.voice
-                      ? Icons.volume_up_outlined
-                      : Icons.tag,
+                  channelIcon(channel),
                   size: 18,
                   color: selected
                       ? scheme.primary
@@ -665,7 +1190,7 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    channel.name,
+                    channelTitle(ref, widget.serverId, channel),
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontWeight: selected || unread
@@ -720,6 +1245,31 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
       ),
     );
 
+    if (widget.onDropBefore case final drop?) {
+      final inner = tile;
+      tile = DragTarget<Channel>(
+        onWillAcceptWithDetails: (d) => d.data.id != channel.id,
+        onAcceptWithDetails: (d) => drop(d.data),
+        builder: (context, candidates, _) =>
+            _DropHighlight(active: candidates.isNotEmpty, child: inner),
+      );
+    }
+    if (widget.draggable) {
+      tile = Draggable<Channel>(
+        data: channel,
+        feedback: Material(
+          elevation: 4,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Text(channel.name),
+          ),
+        ),
+        childWhenDragging: Opacity(opacity: 0.4, child: tile),
+        child: tile,
+      );
+    }
+
     if (!_hasMenu) return tile;
 
     tile = GestureDetector(
@@ -737,13 +1287,13 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
 }
 
 class _UserPanel extends StatelessWidget {
-  const _UserPanel({required this.currentUser});
+  const _UserPanel({required this.serverId, required this.currentUser});
 
+  final String serverId;
   final UserProfile currentUser;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
       left: false,
@@ -762,14 +1312,15 @@ class _UserPanel extends StatelessWidget {
               children: [
                 Stack(
                   children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: scheme.primary,
-                      child: Text(
-                        currentUser.username.substring(0, 1).toUpperCase(),
-                        style: TextStyle(
-                          color: scheme.onPrimary,
-                          fontWeight: FontWeight.w700,
+                    Tooltip(
+                      message: 'Your profile',
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => showProfileEditor(context, serverId),
+                        child: MemberAvatar(
+                          serverId: serverId,
+                          userId: currentUser.userId,
+                          name: currentUser.username,
                           fontSize: 13,
                         ),
                       ),

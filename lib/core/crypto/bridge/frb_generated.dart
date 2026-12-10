@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 377868162;
+  int get rustContentHash => 1758062540;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -167,10 +167,20 @@ abstract class RustLibApi extends BaseApi {
     required int length,
   });
 
+  Future<int> crateApiSessionCryptoSessionForgetExpiredMessages({
+    required CryptoSession that,
+    required PlatformInt64 nowUnixMs,
+  });
+
   Future<void> crateApiSessionCryptoSessionForgetMessage({
     required CryptoSession that,
     required List<int> groupId,
     required String messageId,
+  });
+
+  Future<int> crateApiSessionCryptoSessionForgetMessagesSentBefore({
+    required CryptoSession that,
+    required PlatformInt64 sentBeforeUnixMs,
   });
 
   Future<List<Uint8List>> crateApiSessionCryptoSessionGenerateKeyPackages({
@@ -192,6 +202,11 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiSessionCryptoSessionImportPins({
     required CryptoSession that,
     required List<PinnedIdentity> pins,
+  });
+
+  Future<void> crateApiSessionCryptoSessionIndexForSearch({
+    required CryptoSession that,
+    required List<SearchEntry> entries,
   });
 
   Future<ExternalJoin> crateApiSessionCryptoSessionJoinByExternalCommit({
@@ -241,11 +256,22 @@ abstract class RustLibApi extends BaseApi {
     required List<int> message,
   });
 
+  Future<Uint8List?> crateApiSessionCryptoSessionProfileKey({
+    required CryptoSession that,
+    required String userId,
+  });
+
   Future<CachedMessage?> crateApiSessionCryptoSessionReceiveMessage({
     required CryptoSession that,
     required String messageId,
     required PlatformInt64 sentAtUnixMs,
     required List<int> message,
+  });
+
+  Future<bool> crateApiSessionCryptoSessionRememberProfileKey({
+    required CryptoSession that,
+    required String userId,
+    required List<int> key,
   });
 
   Future<void> crateApiSessionCryptoSessionRememberSent({
@@ -267,9 +293,29 @@ abstract class RustLibApi extends BaseApi {
     required List<int> groupId,
   });
 
+  Future<List<SearchHit>> crateApiSessionCryptoSessionSearch({
+    required CryptoSession that,
+    required String query,
+    required List<Uint8List> channels,
+    required int limit,
+    required int offset,
+  });
+
+  Future<List<CachedMessage>> crateApiSessionCryptoSessionSearchPending({
+    required CryptoSession that,
+    required int limit,
+  });
+
   Future<PendingCommit> crateApiSessionCryptoSessionSelfUpdate({
     required CryptoSession that,
     required List<int> groupId,
+  });
+
+  Future<void> crateApiSessionCryptoSessionSetMessageExpiry({
+    required CryptoSession that,
+    required List<int> groupId,
+    required String messageId,
+    required PlatformInt64 expiresAtUnixMs,
   });
 
   Future<Uint8List> crateApiSessionCryptoSessionSignAuthChallenge({
@@ -334,6 +380,11 @@ abstract class RustLibApi extends BaseApi {
     required List<int> serverKey,
   });
 
+  Future<Uint8List> crateApiIdentityDeriveProfileKey({
+    required List<int> root,
+    required List<int> serverKey,
+  });
+
   Future<SealedAttachmentBytes> crateApiAttachmentEncryptAttachmentBytes({
     required List<int> plaintext,
   });
@@ -348,6 +399,12 @@ abstract class RustLibApi extends BaseApi {
   Future<NewRecovery> crateApiIdentityNewRecoveryKey();
 
   Future<Uint8List> crateApiIdentityNewRootSecret();
+
+  Future<Uint8List> crateApiIdentityOpenProfile({
+    required List<int> key,
+    required String userId,
+    required List<int> blob,
+  });
 
   Future<Uint8List> crateApiIdentityOpenRoot({
     required List<int> seed,
@@ -385,6 +442,12 @@ abstract class RustLibApi extends BaseApi {
     required List<int> keyA,
     required String userB,
     required List<int> keyB,
+  });
+
+  Future<Uint8List> crateApiIdentitySealProfile({
+    required List<int> key,
+    required String userId,
+    required List<int> plaintext,
   });
 
   Future<Uint8List> crateApiIdentitySealRoot({
@@ -1008,6 +1071,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<int> crateApiSessionCryptoSessionForgetExpiredMessages({
+    required CryptoSession that,
+    required PlatformInt64 nowUnixMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoSession(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(nowUnixMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiSessionCryptoSessionForgetExpiredMessagesConstMeta,
+        argValues: [that, nowUnixMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiSessionCryptoSessionForgetExpiredMessagesConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoSession_forget_expired_messages",
+        argNames: ["that", "nowUnixMs"],
+      );
+
+  @override
   Future<void> crateApiSessionCryptoSessionForgetMessage({
     required CryptoSession that,
     required List<int> groupId,
@@ -1026,7 +1128,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -1048,6 +1150,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<int> crateApiSessionCryptoSessionForgetMessagesSentBefore({
+    required CryptoSession that,
+    required PlatformInt64 sentBeforeUnixMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoSession(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(sentBeforeUnixMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta:
+            kCrateApiSessionCryptoSessionForgetMessagesSentBeforeConstMeta,
+        argValues: [that, sentBeforeUnixMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiSessionCryptoSessionForgetMessagesSentBeforeConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoSession_forget_messages_sent_before",
+        argNames: ["that", "sentBeforeUnixMs"],
+      );
+
+  @override
   Future<List<Uint8List>> crateApiSessionCryptoSessionGenerateKeyPackages({
     required CryptoSession that,
     required int count,
@@ -1066,7 +1208,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 18,
             port: port_,
           );
         },
@@ -1104,7 +1246,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 19,
             port: port_,
           );
         },
@@ -1142,7 +1284,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 20,
             port: port_,
           );
         },
@@ -1180,7 +1322,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 21,
             port: port_,
           );
         },
@@ -1202,6 +1344,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiSessionCryptoSessionIndexForSearch({
+    required CryptoSession that,
+    required List<SearchEntry> entries,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoSession(
+            that,
+            serializer,
+          );
+          sse_encode_list_search_entry(entries, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiSessionCryptoSessionIndexForSearchConstMeta,
+        argValues: [that, entries],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionCryptoSessionIndexForSearchConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoSession_index_for_search",
+        argNames: ["that", "entries"],
+      );
+
+  @override
   Future<ExternalJoin> crateApiSessionCryptoSessionJoinByExternalCommit({
     required CryptoSession that,
     required List<int> expectedGroupId,
@@ -1220,7 +1400,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 23,
             port: port_,
           );
         },
@@ -1259,7 +1439,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 24,
             port: port_,
           );
         },
@@ -1299,7 +1479,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1337,7 +1517,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1375,7 +1555,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1410,7 +1590,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 28,
             port: port_,
           );
         },
@@ -1448,7 +1628,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1487,7 +1667,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1525,7 +1705,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1544,6 +1724,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "CryptoSession_process",
         argNames: ["that", "message"],
+      );
+
+  @override
+  Future<Uint8List?> crateApiSessionCryptoSessionProfileKey({
+    required CryptoSession that,
+    required String userId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(userId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 32,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiSessionCryptoSessionProfileKeyConstMeta,
+        argValues: [that, userId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionCryptoSessionProfileKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoSession_profile_key",
+        argNames: ["that", "userId"],
       );
 
   @override
@@ -1567,7 +1785,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1586,6 +1804,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "CryptoSession_receive_message",
         argNames: ["that", "messageId", "sentAtUnixMs", "message"],
+      );
+
+  @override
+  Future<bool> crateApiSessionCryptoSessionRememberProfileKey({
+    required CryptoSession that,
+    required String userId,
+    required List<int> key,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(userId, serializer);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiSessionCryptoSessionRememberProfileKeyConstMeta,
+        argValues: [that, userId, key],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionCryptoSessionRememberProfileKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoSession_remember_profile_key",
+        argNames: ["that", "userId", "key"],
       );
 
   @override
@@ -1611,7 +1869,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1651,7 +1909,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1689,7 +1947,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1711,6 +1969,88 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<SearchHit>> crateApiSessionCryptoSessionSearch({
+    required CryptoSession that,
+    required String query,
+    required List<Uint8List> channels,
+    required int limit,
+    required int offset,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoSession(
+            that,
+            serializer,
+          );
+          sse_encode_String(query, serializer);
+          sse_encode_list_list_prim_u_8_strict(channels, serializer);
+          sse_encode_u_32(limit, serializer);
+          sse_encode_u_32(offset, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 38,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_search_hit,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiSessionCryptoSessionSearchConstMeta,
+        argValues: [that, query, channels, limit, offset],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionCryptoSessionSearchConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoSession_search",
+        argNames: ["that", "query", "channels", "limit", "offset"],
+      );
+
+  @override
+  Future<List<CachedMessage>> crateApiSessionCryptoSessionSearchPending({
+    required CryptoSession that,
+    required int limit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoSession(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(limit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 39,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_cached_message,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiSessionCryptoSessionSearchPendingConstMeta,
+        argValues: [that, limit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionCryptoSessionSearchPendingConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoSession_search_pending",
+        argNames: ["that", "limit"],
+      );
+
+  @override
   Future<PendingCommit> crateApiSessionCryptoSessionSelfUpdate({
     required CryptoSession that,
     required List<int> groupId,
@@ -1727,7 +2067,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 40,
             port: port_,
           );
         },
@@ -1749,6 +2089,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiSessionCryptoSessionSetMessageExpiry({
+    required CryptoSession that,
+    required List<int> groupId,
+    required String messageId,
+    required PlatformInt64 expiresAtUnixMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoSession(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(groupId, serializer);
+          sse_encode_String(messageId, serializer);
+          sse_encode_i_64(expiresAtUnixMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 41,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiSessionCryptoSessionSetMessageExpiryConstMeta,
+        argValues: [that, groupId, messageId, expiresAtUnixMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionCryptoSessionSetMessageExpiryConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoSession_set_message_expiry",
+        argNames: ["that", "groupId", "messageId", "expiresAtUnixMs"],
+      );
+
+  @override
   Future<Uint8List> crateApiSessionCryptoSessionSignAuthChallenge({
     required CryptoSession that,
     required List<int> serverKey,
@@ -1767,7 +2149,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 42,
             port: port_,
           );
         },
@@ -1805,7 +2187,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 43,
             port: port_,
           );
         },
@@ -1844,7 +2226,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 44,
             port: port_,
           );
         },
@@ -1884,7 +2266,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 45,
             port: port_,
           );
         },
@@ -1924,7 +2306,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 38,
+            funcId: 46,
             port: port_,
           );
         },
@@ -1954,7 +2336,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_64(plaintextLength, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_64,
@@ -1987,7 +2369,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 48,
             port: port_,
           );
         },
@@ -2026,7 +2408,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 49,
             port: port_,
           );
         },
@@ -2063,7 +2445,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 42,
+            funcId: 50,
             port: port_,
           );
         },
@@ -2102,7 +2484,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 43,
+            funcId: 51,
             port: port_,
           );
         },
@@ -2137,7 +2519,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 44,
+            funcId: 52,
             port: port_,
           );
         },
@@ -2159,6 +2541,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<Uint8List> crateApiIdentityDeriveProfileKey({
+    required List<int> root,
+    required List<int> serverKey,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(root, serializer);
+          sse_encode_list_prim_u_8_loose(serverKey, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 53,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiIdentityDeriveProfileKeyConstMeta,
+        argValues: [root, serverKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIdentityDeriveProfileKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "derive_profile_key",
+        argNames: ["root", "serverKey"],
+      );
+
+  @override
   Future<SealedAttachmentBytes> crateApiAttachmentEncryptAttachmentBytes({
     required List<int> plaintext,
   }) {
@@ -2170,7 +2587,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 54,
             port: port_,
           );
         },
@@ -2205,7 +2622,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 46,
+            funcId: 55,
             port: port_,
           );
         },
@@ -2235,7 +2652,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 47,
+            funcId: 56,
             port: port_,
           );
         },
@@ -2262,7 +2679,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 48,
+            funcId: 57,
             port: port_,
           );
         },
@@ -2289,7 +2706,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 49,
+            funcId: 58,
             port: port_,
           );
         },
@@ -2308,6 +2725,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "new_root_secret", argNames: []);
 
   @override
+  Future<Uint8List> crateApiIdentityOpenProfile({
+    required List<int> key,
+    required String userId,
+    required List<int> blob,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          sse_encode_String(userId, serializer);
+          sse_encode_list_prim_u_8_loose(blob, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 59,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiIdentityOpenProfileConstMeta,
+        argValues: [key, userId, blob],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIdentityOpenProfileConstMeta =>
+      const TaskConstMeta(
+        debugName: "open_profile",
+        argNames: ["key", "userId", "blob"],
+      );
+
+  @override
   Future<Uint8List> crateApiIdentityOpenRoot({
     required List<int> seed,
     required List<int> serverKey,
@@ -2323,7 +2777,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 50,
+            funcId: 60,
             port: port_,
           );
         },
@@ -2359,7 +2813,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 51,
+            funcId: 61,
             port: port_,
           );
         },
@@ -2393,7 +2847,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 52,
+            funcId: 62,
             port: port_,
           );
         },
@@ -2428,7 +2882,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 53,
+            funcId: 63,
             port: port_,
           );
         },
@@ -2463,7 +2917,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 64,
             port: port_,
           );
         },
@@ -2496,7 +2950,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 55,
+            funcId: 65,
             port: port_,
           );
         },
@@ -2532,7 +2986,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(keyA, serializer);
           sse_encode_String(userB, serializer);
           sse_encode_list_prim_u_8_loose(keyB, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -2552,6 +3006,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<Uint8List> crateApiIdentitySealProfile({
+    required List<int> key,
+    required String userId,
+    required List<int> plaintext,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          sse_encode_String(userId, serializer);
+          sse_encode_list_prim_u_8_loose(plaintext, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 67,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_crypto_failure,
+        ),
+        constMeta: kCrateApiIdentitySealProfileConstMeta,
+        argValues: [key, userId, plaintext],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIdentitySealProfileConstMeta =>
+      const TaskConstMeta(
+        debugName: "seal_profile",
+        argNames: ["key", "userId", "plaintext"],
+      );
+
+  @override
   Future<Uint8List> crateApiIdentitySealRoot({
     required List<int> seed,
     required List<int> serverKey,
@@ -2567,7 +3058,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 57,
+            funcId: 68,
             port: port_,
           );
         },
@@ -2603,7 +3094,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 58,
+            funcId: 69,
             port: port_,
           );
         },
@@ -2637,7 +3128,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 59,
+            funcId: 70,
             port: port_,
           );
         },
@@ -2664,7 +3155,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_video_effects_capabilities,
@@ -2695,7 +3186,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 61,
+            funcId: 72,
             port: port_,
           );
         },
@@ -2726,7 +3217,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 62,
+            funcId: 73,
             port: port_,
           );
         },
@@ -2753,7 +3244,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_usize,
@@ -2786,7 +3277,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 64,
+            funcId: 75,
             port: port_,
           );
         },
@@ -2819,7 +3310,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 65,
+            funcId: 76,
             port: port_,
           );
         },
@@ -2854,7 +3345,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 66,
+            funcId: 77,
             port: port_,
           );
         },
@@ -3125,6 +3616,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<SearchEntry> dco_decode_list_search_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_search_entry).toList();
+  }
+
+  @protected
+  List<SearchHit> dco_decode_list_search_hit(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_search_hit).toList();
+  }
+
+  @protected
   NewRecovery dco_decode_new_recovery(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -3293,6 +3796,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return SealedAttachmentBytes(
       sealed: dco_decode_sealed_attachment(arr[0]),
       ciphertext: dco_decode_list_prim_u_8_strict(arr[1]),
+    );
+  }
+
+  @protected
+  SearchEntry dco_decode_search_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return SearchEntry(
+      groupId: dco_decode_list_prim_u_8_strict(arr[0]),
+      messageId: dco_decode_String(arr[1]),
+      text: dco_decode_opt_String(arr[2]),
+      files: dco_decode_String(arr[3]),
+      editOf: dco_decode_opt_String(arr[4]),
+    );
+  }
+
+  @protected
+  SearchHit dco_decode_search_hit(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return SearchHit(
+      groupId: dco_decode_list_prim_u_8_strict(arr[0]),
+      messageId: dco_decode_String(arr[1]),
+      senderUserId: dco_decode_String(arr[2]),
+      sentAtUnixMs: dco_decode_i_64(arr[3]),
+      snippet: dco_decode_String(arr[4]),
     );
   }
 
@@ -3686,6 +4219,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<SearchEntry> sse_decode_list_search_entry(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SearchEntry>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_search_entry(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SearchHit>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_search_hit(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   NewRecovery sse_decode_new_recovery(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_words = sse_decode_String(deserializer);
@@ -3903,6 +4460,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return SealedAttachmentBytes(
       sealed: var_sealed,
       ciphertext: var_ciphertext,
+    );
+  }
+
+  @protected
+  SearchEntry sse_decode_search_entry(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_groupId = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_messageId = sse_decode_String(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    var var_files = sse_decode_String(deserializer);
+    var var_editOf = sse_decode_opt_String(deserializer);
+    return SearchEntry(
+      groupId: var_groupId,
+      messageId: var_messageId,
+      text: var_text,
+      files: var_files,
+      editOf: var_editOf,
+    );
+  }
+
+  @protected
+  SearchHit sse_decode_search_hit(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_groupId = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_messageId = sse_decode_String(deserializer);
+    var var_senderUserId = sse_decode_String(deserializer);
+    var var_sentAtUnixMs = sse_decode_i_64(deserializer);
+    var var_snippet = sse_decode_String(deserializer);
+    return SearchHit(
+      groupId: var_groupId,
+      messageId: var_messageId,
+      senderUserId: var_senderUserId,
+      sentAtUnixMs: var_sentAtUnixMs,
+      snippet: var_snippet,
     );
   }
 
@@ -4292,6 +4883,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_search_entry(
+    List<SearchEntry> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_search_entry(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_search_hit(
+    List<SearchHit> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_search_hit(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_new_recovery(NewRecovery self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.words, serializer);
@@ -4480,6 +5095,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_sealed_attachment(self.sealed, serializer);
     sse_encode_list_prim_u_8_strict(self.ciphertext, serializer);
+  }
+
+  @protected
+  void sse_encode_search_entry(SearchEntry self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.groupId, serializer);
+    sse_encode_String(self.messageId, serializer);
+    sse_encode_opt_String(self.text, serializer);
+    sse_encode_String(self.files, serializer);
+    sse_encode_opt_String(self.editOf, serializer);
+  }
+
+  @protected
+  void sse_encode_search_hit(SearchHit self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.groupId, serializer);
+    sse_encode_String(self.messageId, serializer);
+    sse_encode_String(self.senderUserId, serializer);
+    sse_encode_i_64(self.sentAtUnixMs, serializer);
+    sse_encode_String(self.snippet, serializer);
   }
 
   @protected
@@ -4699,6 +5334,13 @@ class CryptoSessionImpl extends RustOpaque implements CryptoSession {
     length: length,
   );
 
+  /// Erases every message whose time has come by `now_unix_ms`, with its search entry. Returns how many.
+  Future<int> forgetExpiredMessages({required PlatformInt64 nowUnixMs}) =>
+      RustLib.instance.api.crateApiSessionCryptoSessionForgetExpiredMessages(
+        that: this,
+        nowUnixMs: nowUnixMs,
+      );
+
   Future<void> forgetMessage({
     required List<int> groupId,
     required String messageId,
@@ -4707,6 +5349,15 @@ class CryptoSessionImpl extends RustOpaque implements CryptoSession {
     groupId: groupId,
     messageId: messageId,
   );
+
+  /// Erases every message sent before `sent_before_unix_ms`, with its search entry, for good. Returns how many.
+  Future<int> forgetMessagesSentBefore({
+    required PlatformInt64 sentBeforeUnixMs,
+  }) =>
+      RustLib.instance.api.crateApiSessionCryptoSessionForgetMessagesSentBefore(
+        that: this,
+        sentBeforeUnixMs: sentBeforeUnixMs,
+      );
 
   Future<List<Uint8List>> generateKeyPackages({
     required int count,
@@ -4730,6 +5381,11 @@ class CryptoSessionImpl extends RustOpaque implements CryptoSession {
       .instance
       .api
       .crateApiSessionCryptoSessionImportPins(that: this, pins: pins);
+
+  Future<void> indexForSearch({required List<SearchEntry> entries}) => RustLib
+      .instance
+      .api
+      .crateApiSessionCryptoSessionIndexForSearch(that: this, entries: entries);
 
   Future<ExternalJoin> joinByExternalCommit({
     required List<int> expectedGroupId,
@@ -4784,6 +5440,12 @@ class CryptoSessionImpl extends RustOpaque implements CryptoSession {
       .api
       .crateApiSessionCryptoSessionProcess(that: this, message: message);
 
+  /// `user_id`'s profile key, once a message from them has carried one.
+  Future<Uint8List?> profileKey({required String userId}) => RustLib
+      .instance
+      .api
+      .crateApiSessionCryptoSessionProfileKey(that: this, userId: userId);
+
   Future<CachedMessage?> receiveMessage({
     required String messageId,
     required PlatformInt64 sentAtUnixMs,
@@ -4793,6 +5455,17 @@ class CryptoSessionImpl extends RustOpaque implements CryptoSession {
     messageId: messageId,
     sentAtUnixMs: sentAtUnixMs,
     message: message,
+  );
+
+  /// Keeps `key` as `user_id`'s profile key. Call it only with a key from a message MLS proved they
+  /// sent. Returns whether it is new, so their profile is worth fetching again.
+  Future<bool> rememberProfileKey({
+    required String userId,
+    required List<int> key,
+  }) => RustLib.instance.api.crateApiSessionCryptoSessionRememberProfileKey(
+    that: this,
+    userId: userId,
+    key: key,
   );
 
   Future<void> rememberSent({
@@ -4821,10 +5494,45 @@ class CryptoSessionImpl extends RustOpaque implements CryptoSession {
   Future<void> resetGroup({required List<int> groupId}) => RustLib.instance.api
       .crateApiSessionCryptoSessionResetGroup(that: this, groupId: groupId);
 
+  /// The indexed messages of `channels` (each one's sixteen bytes) that have every word of `query`, or
+  /// one that starts with it, newest first.
+  Future<List<SearchHit>> search({
+    required String query,
+    required List<Uint8List> channels,
+    required int limit,
+    required int offset,
+  }) => RustLib.instance.api.crateApiSessionCryptoSessionSearch(
+    that: this,
+    query: query,
+    channels: channels,
+    limit: limit,
+    offset: offset,
+  );
+
+  /// Cached messages that have not been read for searching yet. Give what is in each back to
+  /// [`Self::index_for_search`], which takes it off this list, and ask again until there are none.
+  Future<List<CachedMessage>> searchPending({required int limit}) => RustLib
+      .instance
+      .api
+      .crateApiSessionCryptoSessionSearchPending(that: this, limit: limit);
+
   Future<PendingCommit> selfUpdate({required List<int> groupId}) => RustLib
       .instance
       .api
       .crateApiSessionCryptoSessionSelfUpdate(that: this, groupId: groupId);
+
+  /// Records when a cached message, or an update, disappears (Unix milliseconds); from then on
+  /// [`Self::forget_expired_messages`] erases it.
+  Future<void> setMessageExpiry({
+    required List<int> groupId,
+    required String messageId,
+    required PlatformInt64 expiresAtUnixMs,
+  }) => RustLib.instance.api.crateApiSessionCryptoSessionSetMessageExpiry(
+    that: this,
+    groupId: groupId,
+    messageId: messageId,
+    expiresAtUnixMs: expiresAtUnixMs,
+  );
 
   /// Signs the server's sign-in challenge (its identity key and nonce) with this device's key.
   Future<Uint8List> signAuthChallenge({

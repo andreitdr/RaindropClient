@@ -260,6 +260,7 @@ class _ShellLayoutState extends ConsumerState<_ShellLayout> {
         final Widget channelPane = switch (channel) {
           null => _NoChannelSelected(
             loading: channels == null,
+            onlyDirect: channels?.isNotEmpty ?? false,
             leading: menuButton,
             trailingActions: trailingActions,
           ),
@@ -397,11 +398,16 @@ class _KeepRosterWarm extends ConsumerWidget {
 class _NoChannelSelected extends StatelessWidget {
   const _NoChannelSelected({
     required this.loading,
+    this.onlyDirect = false,
     this.leading,
     this.trailingActions = const [],
   });
 
   final bool loading;
+
+  /// The server has no channels, only direct messages, which are not opened
+  /// until chosen.
+  final bool onlyDirect;
   final Widget? leading;
   final List<Widget> trailingActions;
 
@@ -434,7 +440,10 @@ class _NoChannelSelected extends StatelessWidget {
                 : Padding(
                     padding: const EdgeInsets.all(32),
                     child: Text(
-                      'There are no channels on this server yet.',
+                      onlyDirect
+                          ? 'There are no channels on this server yet. Your '
+                                'direct messages are in the list.'
+                          : 'There are no channels on this server yet.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium
                           ?.copyWith(color: scheme.onSurfaceVariant),

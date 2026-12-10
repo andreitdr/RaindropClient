@@ -90,7 +90,7 @@ and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
 (`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and how a refusal's
-`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`). Note that
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
@@ -209,17 +209,20 @@ features/
   roles/      — editing roles: the server's permission catalogue, the roles list and editor, roles
                 from the member list (`docs/roles.md`)
   channels/   — the server's channel list + the sidebar that renders it (unread dot, muted bell, the
-                channel menu)
+                channel menu, categories and arranging, direct messages and blocking)
   notifications/ — controllers: notification_state (per server: read markers and mutes, unread),
                 message_notifier (shows and takes down the OS notification, and holds
                 readingChannelProvider and pendingJumpProvider), notifications_binding (permission,
                 taps, registering phones with the push gateway); widgets: notification_menu (the
                 mute menu, UnreadDot)
+  search/     — searching the messages this device has read: MessageSearch (reads what the core has
+                queued and indexes it) + the search panel (a dialog, or the whole screen under 680 px)
   chat/       — ChatController (send, follow the event stream, page back), AttachmentTransfers
                 (upload/open encrypted files) + the chat pane, its composer and attachment previews
   members/    — the roster with each member's presence + the right-hand member pane (tap a member
-                for their roles, and to kick or ban them), and the moderation screen (bans and
-                invites)
+                for their picture, about line and roles, and to kick or ban them), member profiles
+                (the avatar, the editor opened from the sidebar's user panel, the sealed profiles
+                this device can open), and the moderation screen (bans and invites)
   voice/      — the call, who is in each call, voice settings + per-member media, the voice view and
                 its video tiles, the camera-and-effects sheet, the share picker and share tiles,
                 member menu and call controls
@@ -405,13 +408,23 @@ Riverpod reuses the notifier instance on rebuild. A stream ended as `session_end
 `invalid_session`, e.g. after a server restart) invalidates `serverSessionProvider`, which signs in
 again with the device key.
 
+**Edits, replies and reactions** (`docs/messages-chat.md#editing-replying-and-reacting`): an edit or reaction is
+a message update (`SendMessageUpdate`, `messages.updates.v1`), encrypted like a message but stored apart and
+not a message (no unread, push or history slot); a reply is an ordinary message whose payload has
+`target_message_id`. `ChatController.edit` / `toggleReaction` are optimistic and undone on failure. An edit
+counts only if its proven sender is the message's author and its encrypted target is the message it is
+attached to. The model is `models/message_updates.dart`; `ChannelGroups` decrypts missed updates in order with
+missed messages.
+
 **Messages are end-to-end encrypted** when the server offers it (`e2ee.delivery.v1`) and this device
 is set up: `ChatController` encrypts through `ChannelGroups` (`features/security/`) and sends it with
 `SendEncryptedMessage`; received and paged messages are decrypted (or read from the local encrypted cache) in
 `_decode`, and each `ChatMessage` carries a `MessageSecurity` — `encrypted`, `undecryptable` (sent
 before this device joined; shown with a lock), `awaitingIdentity` (held until the sender's changed key is
-accepted), or `plaintext` (pre-encryption; open-lock marker). See
-`docs/messages-chat.md#end-to-end-encryption`.
+accepted), `wrongAuthor` (the server names a different author than the encryption proves; hidden), or
+`plaintext` (pre-encryption; open-lock marker). **Messages must be decrypted oldest first**: a skipped one
+loses its key for good, so `ChannelGroups` reads missed history before anything newer, and each message as
+it arrives whichever channel is open. See `docs/messages-chat.md#end-to-end-encryption`.
 
 **Sending is optimistic.** A message appears immediately with a local id, and is replaced by the
 server's copy — real id and timestamp — when the send returns; a merge on id means an event or
@@ -430,10 +443,52 @@ Two server rules the client has to honour rather than work around:
   "message deleted" in place; dropping it would misrepresent the conversation and break the paging
   cursor that points at it.
 
+**Mentions and typing** (`docs/messages-chat.md#mentions`): mentions are in the encrypted payload
+(`MessagePayload.mentions`, read by `MessageMention.readAll`); the server is deliberately never told, so a
+phone's push cannot say "mentioned you" and a muted channel stays quiet. A running app decrypts the arriving
+message (`mentionsYouProvider`, 2 s at most) to word its notification. Typing is the unary `NotifyTyping`
+and the `typing` event (`typing.v1`): `typing.dart`, at most every 4 s, shown 6 s, switched by
+`AppPrefs.sendTyping` (Settings > Chat).
+
+**Pinned messages** (`docs/messages-chat.md#pinned-messages`, capability `messages.pins.v1`): the server knows
+which message is pinned, never its text. `features/chat/controllers/pins.dart` has `pinsProvider` (the pins as
+the server gives them, re-read on `pins.updated`), `pinnedIdsProvider` and `pinsSupportedProvider`.
+`pins_panel.dart` decrypts them through the timeline's ordering (`ChatController.describe`): a dialog on wide
+windows, full screen under 680 px; unpin for moderators; a tap jumps through `pendingJumpProvider`. `message_row.dart`
+offers Pin / Unpin (toolbar and long-press sheet) with `manage_messages`, and a pin mark beside the time. The
+button is the layout id `messages.pins`; the default top bar is search, pins, members, and a layout customised
+before does not get it by itself.
+
+**Disappearing messages** (`docs/messages-chat.md#disappearing-messages`, capability `messages.disappearing.v1`,
+`disappearingMessagesCapability`): a text or direct channel can make messages go after 1 day, 1 week or 4 weeks.
+`ChannelsApi.setDisappearing` and `ChannelsController.setDisappearing` set it; `ChannelSummary.disappearAfter` and
+`Channel.disappearAfter` read it, and `Channel.canSetDisappearing` is `manage_messages` or a direct channel. It
+applies to messages sent afterwards, each carrying its own `expiresAtUtc` (`ChannelMessage`, `MessageUpdate`).
+`ChannelGroups` records every cached message's expiry (`CryptoEngine.setMessageExpiry`; `decryptOrHeld`, `decrypt`
+and `rememberSent` take `expiresAt`, and so does catching up on missed history). `ChatMessage.expiresAt`,
+`withoutExpired` and `nextExpiry` (`models/message.dart`) let `ChatController` leave expired messages out of every
+timeline it holds (it overrides its `state` setter) with one timer for the next to go. No event tells the client a
+message went; it goes by its own clock. `features/chat/controllers/message_janitor.dart` has `keepMessagesProvider`
+(`AppPrefs.keepMessagesDays`) and `messageJanitorProvider(serverId)`, which `notifications_binding` watches for
+every server: at once and every minute it runs `CryptoEngine.forgetExpiredMessages`, and
+`forgetMessagesSentBefore` when the person keeps less. `MessageSearch` forgets expired messages before each search.
+`widgets/disappearing.dart` has `disappearingSupportedProvider`, `showDisappearingDialog` (which says people can
+still copy or screenshot), `DisappearingBadge` (in `ChatTopBar.status`) and backs the channel menu's "Disappearing
+messages…" (direct channels too). Settings > Chat has "Keep messages on this device" (Forever, 1 year, 90 days,
+30 days), which asks before erasing.
+
+**Search** (`docs/messages-chat.md#searching`) runs on the device, because the server cannot read messages.
+The index is an FTS5 table in the crypto store, beside the message cache (same file and key); a trigger
+queues every message that enters the cache, and `MessageSearch.catchUp` reads the queue (`searchPending`,
+`indexForSearch`) just before each search, so nothing runs in the background. What is deleted or edited
+away leaves the index in the same transaction. The button is the layout id `messages.search` (shown only
+when this device is set up for encryption there; Cmd/Ctrl+F opens it in a chat), and a result opens the
+channel at the message through `pendingJumpProvider`. Only messages this device has decrypted are found.
+
 **Deleting a message** (`ChatController.delete`) is offered by `canDeleteMessage` (`features/chat/models/
 message.dart`): **your own message always** — no permission is consulted — and somebody else's only with
 `manage_messages` (`Channel.canManageMessages`). Not optimistic; the server's tombstone is merged in, and
-`mergeMessages` never lets a non-deleted copy overwrite a tombstone. Desktop shows a hover trash button, touch a
+`mergeMessages` never lets a non-deleted copy overwrite a tombstone. Desktop shows a hover toolbar (react, reply, edit, report, delete), touch a
 long-press sheet (message text is `SelectableText` on desktop only, since selecting uses the same gestures). The
 confirm dialog says the server owner keeps a copy — the server archives deleted text for its owner.
 
@@ -443,6 +498,36 @@ confirm dialog says the server owner keeps a copy — the server archives delete
 role events). The "+" and the per-channel menu (hover "…"/right-click on desktop, long-press on touch) appear
 only when allowed; `channel_name_dialog.dart` pre-checks names with a copy of the server's policy and shows
 server errors such as `channel_name_taken` inline.
+
+**Order, categories and topics** (`docs/channels.md#order-categories-and-topics`, capability
+`channels.layout.v1`). `ChannelList` carries `CategorySummary`s beside the channels; `Channel` has `position`,
+`categoryId` and `topic`. `arrangeChannels` puts them in the server's order and `sectionsOf` (which replaced
+`groupByType`) makes the sidebar's `ChannelSection`s: channels in no category grouped by type, then each
+category. `ChannelsController` adds `setTopic`, `move` (optimistic, reverted on failure), `createCategory`,
+`renameCategory`, `deleteCategory` and `moveCategory`, with `channelCategoriesProvider`; `channel.updated`
+and `channel.layout` events feed it. It is all `rename_channels` server-wide (`canArrangeChannels`) plus the
+capability. In the sidebar: drag a channel onto another or onto a heading (desktop only, since a long press
+opens the menu on a phone), and the menus (Edit topic…, Move up/down, Move to category…, and rename, move,
+delete on a category). The topic shows beside the name in the chat's top bar. Older servers have no
+categories and order by name.
+
+**Direct messages** (`docs/channels.md#direct-messages`, capability `channels.direct.v1`). The server's type
+`direct` becomes `ChannelType.text` with `participantIds` (`Channel.isDirect`, `otherParticipant`), so the chat
+pane, composer and encryption treat it as any text channel. `ChannelsController.openDirect` makes or finds one;
+`ChannelsApi` has `openDirect`, `block`, `unblock` and `blocked`, and `blockedMembersProvider` holds the
+blocks. `sectionsOf` and `moveChannel` leave direct channels out; `directChannels` lists them for the sidebar's
+**Direct messages** section, where each is named after the other member (`channel_label.dart`: `@name`). The
+member sheet shows `DirectMessageActions` (`widgets/direct_actions.dart`): **Message** and **Block** / **Unblock**
+(with a confirmation), hidden without the capability or on yourself. `resolveChannel` never opens a direct
+channel by itself: one that has just appeared is still being set up by whoever opened it, and joining its
+encryption before they add this device would leave their first message unreadable. The owner and
+administrators cannot see other people's; the server decides (`yourPermissions`). A direct channel has no pins
+button. Notifications say "Direct message · server" instead of a channel name.
+
+**Encryption groups run from the start.** `notifications_binding.dart` watches `channelGroupsProvider` for every
+server, so each server's groups are running once the app is, not only after a chat is opened: this device's key
+packages go up and Welcomes are taken. Without it, a member who had opened nothing could not be added to a new
+group and could not read the first message sent to them, most visibly a first direct message.
 
 History pages backwards through the server's opaque cursor — pass `nextCursor` back untouched, never
 parse it (`next_cursor` on the wire; absent at the beginning of the channel). The chat pane exposes that as a "Load earlier messages" row at the top of the list.
@@ -514,6 +599,26 @@ to callers holding `kick_members` / `ban_members` and never on yourself. `Modera
 settings → Members links to it for a caller holding `kick_members`, `ban_members` or `create_invites`.
 `Wire.userState` maps `removed`, and `member.left` carries a `reason` (`left`, `kicked`, `banned`) the roster
 ignores. See `docs/members-presence.md`.
+
+**Profiles.** A member can set a picture (a square JPEG, 256 px, at most 60 KiB) and an "about" line (at most 190
+characters) per server; usernames stay the only names. The server cannot read them (capability
+`members.profiles.v1`, `profilesCapability`). `MembersApi.setProfile` and `profiles` (in batches of 12) carry the
+sealed blobs, `MemberSummary.profileUpdatedAtUtc` says when a member's changed, and `member.profile` is the event.
+The profile is sealed on the device (`IdentityCrypto.sealProfile` / `openProfile`) under a **profile key** derived
+from the root secret and the server's pinned identity key (`IdentityCrypto.profileKey`), so every paired device has
+the same one and nothing is synced. Others learn the key from the person's messages: `ChatController` puts it in
+`MessagePayload.profileKey` on every text and files message it sends when the server has the capability, and
+`ChannelGroups.decryptOrHeld` keeps a key (`CryptoEngine.rememberProfileKey`, announced on `profileKeysLearned`)
+only for the member MLS proves sent the message, never from an update or a message the server credits to someone
+else. Until a member has read a message from someone, they see that person's initial.
+`features/members/controllers/profiles.dart` holds `profilesSupportedProvider`, `ownProfileKeyProvider` and
+`profilesProvider` (per server: it fetches the profiles it can open after each ready or resync, on `member.profile`
+and when a key is learned; `setOwn` saves your own). `MemberProfile` (`models/member_profile.dart`) encodes
+`ProfileContent`, and `profilePictureFrom` makes the picture (middle square, run with `compute`; the photo's EXIF, its location included, is dropped). `MemberAvatar`
+shows the picture or the initial in message rows, the member list, the sidebar's user panel and the member sheet;
+tapping your own avatar in the user panel opens `showProfileEditor`. Known limits: no key rotation (someone who once
+read a message from you keeps seeing your profile changes, even after a block), profiles are per server, and
+decrypted profiles are kept in memory only and fetched again each launch. See `docs/members-presence.md#profiles`.
 
 Presence comes from the server's event streams: a member is online while their client has its stream
 open and heartbeating, so a client killed rather than closed reads as offline about a minute later, and

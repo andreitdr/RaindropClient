@@ -341,6 +341,92 @@ class MlsCryptoEngine implements CryptoEngine {
   );
 
   @override
+  Future<void> setMessageExpiry(
+    Uint8List groupId,
+    String messageId,
+    DateTime expiresAt,
+  ) => _guard(
+    () => _session.setMessageExpiry(
+      groupId: groupId,
+      messageId: messageId,
+      expiresAtUnixMs: expiresAt.millisecondsSinceEpoch,
+    ),
+  );
+
+  @override
+  Future<int> forgetExpiredMessages(DateTime now) => _guard(
+    () => _session.forgetExpiredMessages(
+      nowUnixMs: now.millisecondsSinceEpoch,
+    ),
+  );
+
+  @override
+  Future<int> forgetMessagesSentBefore(DateTime cutoff) => _guard(
+    () => _session.forgetMessagesSentBefore(
+      sentBeforeUnixMs: cutoff.millisecondsSinceEpoch,
+    ),
+  );
+
+  @override
+  Future<bool> rememberProfileKey(String userId, Uint8List key) =>
+      _guard(() => _session.rememberProfileKey(userId: userId, key: key));
+
+  @override
+  Future<Uint8List?> profileKey(String userId) =>
+      _guard(() => _session.profileKey(userId: userId));
+
+  @override
+  Future<List<DecryptedMessage>> searchPending({int limit = 200}) => _guard(
+    () async =>
+        (await _session.searchPending(limit: limit)).map(_cached).toList(),
+  );
+
+  @override
+  Future<void> indexForSearch(List<SearchEntry> entries) => _guard(
+    () => _session.indexForSearch(
+      entries: [
+        for (final entry in entries)
+          rust.SearchEntry(
+            groupId: entry.message.groupId,
+            messageId: entry.message.messageId,
+            text: entry.text,
+            files: entry.files.join('\n'),
+            editOf: entry.editOf,
+          ),
+      ],
+    ),
+  );
+
+  @override
+  Future<List<SearchHit>> search(
+    String query, {
+    required List<String> channelIds,
+    int limit = 50,
+    int offset = 0,
+  }) => _guard(() async {
+    final hits = await _session.search(
+      query: query,
+      channels: [for (final id in channelIds) groupIdForChannel(id)],
+      limit: limit,
+      offset: offset,
+    );
+    return [
+      for (final hit in hits)
+        if (channelIdForGroup(hit.groupId) case final channelId?)
+          SearchHit(
+            channelId: channelId,
+            messageId: hit.messageId,
+            authorId: hit.senderUserId,
+            sentAt: DateTime.fromMillisecondsSinceEpoch(
+              hit.sentAtUnixMs.toInt(),
+              isUtc: true,
+            ),
+            snippet: hit.snippet,
+          ),
+    ];
+  });
+
+  @override
   Future<Uint8List> exportSecret(
     Uint8List groupId, {
     required String label,

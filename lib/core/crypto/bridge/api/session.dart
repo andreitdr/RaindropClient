@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `malformed`, `session`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The 60-digit safety number two users compare. Symmetric in its arguments.
 String safetyNumber({
@@ -94,9 +94,17 @@ abstract class CryptoSession implements RustOpaqueInterface {
     required int length,
   });
 
+  /// Erases every message whose time has come by `now_unix_ms`, with its search entry. Returns how many.
+  Future<int> forgetExpiredMessages({required PlatformInt64 nowUnixMs});
+
   Future<void> forgetMessage({
     required List<int> groupId,
     required String messageId,
+  });
+
+  /// Erases every message sent before `sent_before_unix_ms`, with its search entry, for good. Returns how many.
+  Future<int> forgetMessagesSentBefore({
+    required PlatformInt64 sentBeforeUnixMs,
   });
 
   Future<List<Uint8List>> generateKeyPackages({
@@ -110,6 +118,8 @@ abstract class CryptoSession implements RustOpaqueInterface {
 
   /// Takes pins from the vault; a user this device has already pinned is left as it is.
   Future<void> importPins({required List<PinnedIdentity> pins});
+
+  Future<void> indexForSearch({required List<SearchEntry> entries});
 
   Future<ExternalJoin> joinByExternalCommit({
     required List<int> expectedGroupId,
@@ -145,10 +155,20 @@ abstract class CryptoSession implements RustOpaqueInterface {
 
   Future<ProcessedMessage> process({required List<int> message});
 
+  /// `user_id`'s profile key, once a message from them has carried one.
+  Future<Uint8List?> profileKey({required String userId});
+
   Future<CachedMessage?> receiveMessage({
     required String messageId,
     required PlatformInt64 sentAtUnixMs,
     required List<int> message,
+  });
+
+  /// Keeps `key` as `user_id`'s profile key. Call it only with a key from a message MLS proved they
+  /// sent. Returns whether it is new, so their profile is worth fetching again.
+  Future<bool> rememberProfileKey({
+    required String userId,
+    required List<int> key,
   });
 
   Future<void> rememberSent({
@@ -166,7 +186,28 @@ abstract class CryptoSession implements RustOpaqueInterface {
   /// Drops the MLS state for a group about to be rejoined, keeping its cached and held messages.
   Future<void> resetGroup({required List<int> groupId});
 
+  /// The indexed messages of `channels` (each one's sixteen bytes) that have every word of `query`, or
+  /// one that starts with it, newest first.
+  Future<List<SearchHit>> search({
+    required String query,
+    required List<Uint8List> channels,
+    required int limit,
+    required int offset,
+  });
+
+  /// Cached messages that have not been read for searching yet. Give what is in each back to
+  /// [`Self::index_for_search`], which takes it off this list, and ask again until there are none.
+  Future<List<CachedMessage>> searchPending({required int limit});
+
   Future<PendingCommit> selfUpdate({required List<int> groupId});
+
+  /// Records when a cached message, or an update, disappears (Unix milliseconds); from then on
+  /// [`Self::forget_expired_messages`] erases it.
+  Future<void> setMessageExpiry({
+    required List<int> groupId,
+    required String messageId,
+    required PlatformInt64 expiresAtUnixMs,
+  });
 
   /// Signs the server's sign-in challenge (its identity key and nonce) with this device's key.
   Future<Uint8List> signAuthChallenge({
@@ -537,4 +578,84 @@ class ProcessedMessage {
           added == other.added &&
           removed == other.removed &&
           removedSelf == other.removedSelf;
+}
+
+/// What the client read in a message waiting to be searchable, from
+/// `CryptoSession::search_pending`.
+class SearchEntry {
+  final Uint8List groupId;
+  final String messageId;
+
+  /// What it says; `None` when there is nothing in it to find (a reaction, or one the client cannot read).
+  final String? text;
+
+  /// The names of the files it carries.
+  final String files;
+
+  /// Set for an edit: the message that says `text` instead.
+  final String? editOf;
+
+  const SearchEntry({
+    required this.groupId,
+    required this.messageId,
+    this.text,
+    required this.files,
+    this.editOf,
+  });
+
+  @override
+  int get hashCode =>
+      groupId.hashCode ^
+      messageId.hashCode ^
+      text.hashCode ^
+      files.hashCode ^
+      editOf.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchEntry &&
+          runtimeType == other.runtimeType &&
+          groupId == other.groupId &&
+          messageId == other.messageId &&
+          text == other.text &&
+          files == other.files &&
+          editOf == other.editOf;
+}
+
+class SearchHit {
+  final Uint8List groupId;
+  final String messageId;
+  final String senderUserId;
+  final PlatformInt64 sentAtUnixMs;
+
+  /// The part that matched, each matching word between U+0001 and U+0002.
+  final String snippet;
+
+  const SearchHit({
+    required this.groupId,
+    required this.messageId,
+    required this.senderUserId,
+    required this.sentAtUnixMs,
+    required this.snippet,
+  });
+
+  @override
+  int get hashCode =>
+      groupId.hashCode ^
+      messageId.hashCode ^
+      senderUserId.hashCode ^
+      sentAtUnixMs.hashCode ^
+      snippet.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchHit &&
+          runtimeType == other.runtimeType &&
+          groupId == other.groupId &&
+          messageId == other.messageId &&
+          senderUserId == other.senderUserId &&
+          sentAtUnixMs == other.sentAtUnixMs &&
+          snippet == other.snippet;
 }

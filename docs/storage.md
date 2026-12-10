@@ -16,6 +16,7 @@ is the one rule to keep straight when adding any new piece of persisted state.
 | `voice.settings` | Voice preferences as a raw JSON map (`voiceSettingsJson`): output volume, devices, audio processing, and whether this client is muted/deafened — see [Voice](voice.md) |
 | `voice.member_audio` | Per-member volume, local mute, hidden camera and share volume (`screenVolume`; absent in what older builds wrote, which reads as 1.0), as a raw JSON map keyed `serverId/userId` (`memberAudioJson`); members left at the default are not stored. The key kept its name when per-member *audio* became per-member *media* — renaming it would silently throw away every volume anybody had set |
 | `settings.background` | What Raindrop does when it is not in front, as a raw JSON map (`backgroundSettingsJson`): `keepRunningWhenClosed` (desktop) and `showCallOutsideApp` (phones), both true by default; a missing or mistyped value reads as the default, so a setting added later starts on — see [Settings](settings.md#background) |
+| `chat.send_typing` | Whether others are told when this person is writing (`sendTyping`), true by default — see [Settings](settings.md#chat) |
 
 Deliberately format-agnostic: `customThemesJson` and `serverProfilesJson` return raw
 `List<Map<String, dynamic>>` rather than `AppThemeDefinition`/`ServerProfile`, so this storage layer
@@ -73,6 +74,13 @@ any authenticated caller who asks (see the server's
 [Users doc](../../RaindropServer/docs/users.md#user-api)). So it lives as `ServerProfile.id` in plain
 `AppPrefs`, and doubles as that server's storage namespace key for both `AppPrefs` and `SecureStore` —
 there's no second synthetic id anywhere that needs to be kept in sync with it.
+
+## The search index
+
+The index of messages for [search](messages-chat.md#searching) is not a store of its own. It is in the
+crypto store, the SQLCipher file `<app support>/crypto/raindrop-<serverId>.db` beside the decrypted message
+cache, under the same key, and it goes when that store is deleted. See [End-to-end
+encryption](crypto.md#searching).
 
 ## Attachment files
 

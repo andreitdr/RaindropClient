@@ -16,15 +16,18 @@ the **app**; the other two projects keep their own, and a gap here is often a ga
 | Platforms | macOS, Windows, Linux, iOS and Android, with per-platform adaptive chrome (web is not a target) | [Native feel per platform](native-feel-per-platform.md) |
 | Servers | Several independent servers in one install, each with its own GUID, pinned certificate and session; add, switch, forget; cold-start session resolution and reauth | [Servers & sessions](servers-and-sessions.md) |
 | Connecting | `ConnectServerFlow`: sign in with a device key (registering a new account or returning to a preserved one), trust-on-first-use fingerprint pinning, pinned-key changes surfaced | [Connecting to a server](connecting-to-a-server.md) |
-| Channels | The channel list and sidebar, create/rename/delete, each gated on `yourPermissions` | [Channels](channels.md) |
-| Messages | `ChatController`: history paging, optimistic send, deleting your own (or others' with the permission), tombstones, reporting an encrypted message | [Messages & chat](messages-chat.md) |
+| Channels | The channel list and sidebar, create/rename/delete, each gated on `yourPermissions`; channel order, categories and topics (drag on desktop, a menu everywhere) with `rename_channels` | [Channels](channels.md), [order and categories](channels.md#order-categories-and-topics) |
+| Messages | `ChatController`: history paging, optimistic send, deleting your own (or others' with the permission), tombstones, reporting an encrypted message, editing your own, replying, reacting, mentions, typing indicators, pinned messages, disappearing messages | [Messages & chat](messages-chat.md) |
 | Encryption | Device setup, first-device identity, pairing by code or QR, recovery key, revocation, session binding; every channel's MLS group driven through the server's delivery service, so messages are **encrypted end to end** today | [Crypto](crypto.md), [Messages & chat](messages-chat.md#end-to-end-encryption) |
 | Attachments | Picking, dropping, streamed encrypted upload with progress and resume, inline image/video/audio previews, thumbnails, saving, cache on disk | [Attachments](attachments.md) |
 | Voice | Joining a call, mute, deafen, per-member volume and local mute, mute for everyone, the LiveKit engine over the server's relay with the same pinning, **media end-to-end encrypted** from the channel's MLS group | [Voice](voice.md) |
 | Camera | Showing your camera in a call (grant before track, so a refusal never leaves a camera nobody can see), the camera-and-effects sheet with a live preview, camera and quality pickers, video tiles, and hiding one person's camera locally — which really stops the stream | [Voice](voice.md#camera) |
 | Camera effects | Background blur and background replacement, applied to the frames in place on macOS, iOS and Android, with no fork of the media library and no frame ever reaching Dart | [Voice](voice.md#camera-effects) |
 | Notifications | Unread dots on servers and channels, "Mark as read" and mute (15 min to until turned back on) for channels and whole servers, a desktop notification per new message (click opens the message and highlights it), encrypted phone pushes through a push gateway (FCM, APNs with a notification service extension), everything synced across the account's devices; notifications say who wrote where, never the text | [Notifications](notifications.md) |
+| Direct messages | A **Direct messages** section named after the other member, **Message** and **Block** / **Unblock** in the member sheet, notifications that say "Direct message" (`channels.direct.v1`) | [Channels](channels.md#direct-messages) |
 | Members | The roster pane, presence grouping, pushed presence updates | [Members & presence](members-presence.md) |
+| Disappearing messages | A text or direct channel can make messages go after 1 day, 1 week or 4 weeks (**Disappearing messages…** in the channel menu, `manage_messages` or either member of a direct channel; a timer badge in the top bar). Each message carries its own time, the chat hides it then and the device erases it (also its search entry); the server removes its copy. The app says people can still copy or screenshot. A device setting, **Keep messages on this device** (Forever, 1 year, 90 days, 30 days), erases older ones. Capability `messages.disappearing.v1` | [Messages & chat](messages-chat.md#disappearing-messages), [Settings](settings.md#chat) |
+| Member profiles | A picture and an "about" line per server, sealed on the device under a key derived from the root secret and sent inside messages, so the server cannot read them. Edited from your avatar in the sidebar's user panel, shown on avatars and in the member sheet. Capability `members.profiles.v1`. Known limits: no key rotation, per server only, kept in memory and fetched again each launch | [Members & presence](members-presence.md#profiles) |
 | Moderation | Kicking (1 hour, 1 day, 7 days) and banning from the member sheet, the "Removed members and invites" screen (bans with *Let back in*, invites with *Withdraw*, *Make an invite*), an invite code asked for on an invite-only server, and a clear message when you were removed (`banned`, `removed_from_server`) | [Members & presence](members-presence.md#removing-a-member), [Connecting to a server](connecting-to-a-server.md) |
 | Roles | The server's permission catalogue, creating, editing, handing out and deleting roles, roles from the member list | [Roles](roles.md) |
 | Live updates | `EventStream` over the server's bidirectional gRPC stream with heartbeats and resubscribe on resume, `LiveSync` merging by id, reconnect with backoff and fallback polling | [Live updates](live-updates.md) |
@@ -108,9 +111,12 @@ See [Background and live calls](background-and-live-calls.md).
   reports (`manage_messages`) is console-only today. [Messages & chat](messages-chat.md)
 
 ### Chat features
-- **Message editing, reactions, threads, pinned messages, typing indicators, mentions
-  and search.** None of these exist on the server either; they are joint work.
+- **Threads.** They do not exist on the server either; they are joint work.
   [Server roadmap](../../RaindropServer/docs/roadmap.md#chat)
+- **Search, what is left.** [Search](messages-chat.md#searching) is built, on the device: it finds the
+  messages this device has decrypted. It does not find a message deleted while this device was away until
+  that page is seen again, it matches CJK text only from the start of a token, and a saved layout from
+  before the button does not get it in the top bar by itself.
 - **Notifications, what is left.** [Notifications](notifications.md) are built; these are not:
   - **Opening a Windows toast when the app is not running.** Activation is in-process only, so a toast
     is opened only while the app runs.

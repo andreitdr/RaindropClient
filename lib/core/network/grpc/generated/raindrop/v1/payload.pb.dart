@@ -34,6 +34,9 @@ class MessagePayload extends $pb.GeneratedMessage {
     $fixnum.Int64? sentAtUnixMs,
     $core.List<$core.int>? attestation,
     $core.Iterable<AttachmentDescriptor>? files,
+    $core.String? targetMessageId,
+    $core.Iterable<Mention>? mentions,
+    $core.List<$core.int>? profileKey,
   }) {
     final result = MessagePayload._();
     if (type != null) result.type = type;
@@ -42,6 +45,9 @@ class MessagePayload extends $pb.GeneratedMessage {
     if (sentAtUnixMs != null) result.sentAtUnixMs = sentAtUnixMs;
     if (attestation != null) result.attestation = attestation;
     if (files != null) result.files.addAll(files);
+    if (targetMessageId != null) result.targetMessageId = targetMessageId;
+    if (mentions != null) result.mentions.addAll(mentions);
+    if (profileKey != null) result.profileKey = profileKey;
     return result;
   }
 
@@ -66,6 +72,11 @@ class MessagePayload extends $pb.GeneratedMessage {
         5, _omitFieldNames ? '' : 'attestation', $pb.PbFieldType.OY)
     ..pPM<AttachmentDescriptor>(6, _omitFieldNames ? '' : 'files',
         subBuilder: AttachmentDescriptor.$_createMessage)
+    ..aOS(7, _omitFieldNames ? '' : 'targetMessageId')
+    ..pPM<Mention>(8, _omitFieldNames ? '' : 'mentions',
+        subBuilder: Mention.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        9, _omitFieldNames ? '' : 'profileKey', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -90,7 +101,9 @@ class MessagePayload extends $pb.GeneratedMessage {
           MessagePayload.$_createMessage);
   static MessagePayload? _defaultInstance;
 
-  /// "text" or "files". An open set: a client shows a placeholder for one it does not know.
+  /// "text" or "files", for a message. "edit" or "reaction", for an update to one (text.proto's
+  /// MessageUpdate); neither is ever sent as a message. An open set: a client shows a placeholder for a
+  /// message of a type it does not know, and ignores an update of one.
   @$pb.TagNumber(1)
   $core.String get type => $_getSZ(0);
   @$pb.TagNumber(1)
@@ -100,7 +113,8 @@ class MessagePayload extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearType() => $_clearField(1);
 
-  /// The text, or a files message's caption (possibly empty).
+  /// The text, or a files message's caption (possibly empty). An edit's new text or caption; a
+  /// reaction's emoji.
   @$pb.TagNumber(2)
   $core.String get body => $_getSZ(1);
   @$pb.TagNumber(2)
@@ -144,6 +158,190 @@ class MessagePayload extends $pb.GeneratedMessage {
   /// A files message's files, in the order they are shown.
   @$pb.TagNumber(6)
   $pb.PbList<AttachmentDescriptor> get files => $_getList(5);
+
+  /// The message_id, on the server, of the message this one is about: the one a message replies to, or
+  /// the one an update changes. An update whose target is not the message the server attached it to is
+  /// ignored, so the server cannot move one to another message.
+  @$pb.TagNumber(7)
+  $core.String get targetMessageId => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set targetMessageId($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasTargetMessageId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearTargetMessageId() => $_clearField(7);
+
+  /// The members the body mentions, in order and not overlapping. Inside the encryption, so the server
+  /// never learns who is mentioned.
+  @$pb.TagNumber(8)
+  $pb.PbList<Mention> get mentions => $_getList(7);
+
+  /// The sender's profile key, 32 bytes, on a message (never an update): what opens their profile
+  /// (MemberProfile on the server). Trusted only as the key of the member MLS proves sent it.
+  @$pb.TagNumber(9)
+  $core.List<$core.int> get profileKey => $_getN(8);
+  @$pb.TagNumber(9)
+  set profileKey($core.List<$core.int> value) => $_setBytes(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasProfileKey() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearProfileKey() => $_clearField(9);
+}
+
+/// What a member's profile holds, sealed under their profile key before the server stores it
+/// (members.proto's SetProfile). Usernames stay the only names: there is no display name here.
+class ProfileContent extends $pb.GeneratedMessage {
+  factory ProfileContent({
+    $core.List<$core.int>? pictureJpeg,
+    $core.String? about,
+  }) {
+    final result = ProfileContent._();
+    if (pictureJpeg != null) result.pictureJpeg = pictureJpeg;
+    if (about != null) result.about = about;
+    return result;
+  }
+
+  ProfileContent._();
+
+  factory ProfileContent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ProfileContent()..mergeFromBuffer(data, registry);
+  factory ProfileContent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ProfileContent()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ProfileContent',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ProfileContent.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'pictureJpeg', $pb.PbFieldType.OY)
+    ..aOS(2, _omitFieldNames ? '' : 'about')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ProfileContent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ProfileContent copyWith(void Function(ProfileContent) updates) =>
+      super.copyWith((message) => updates(message as ProfileContent))
+          as ProfileContent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ProfileContent() / ProfileContent.new instead')
+  static ProfileContent create() => ProfileContent._();
+  static $pb.GeneratedMessage $_createMessage() => ProfileContent._();
+  @$core.override
+  ProfileContent createEmptyInstance() => ProfileContent._();
+  @$core.pragma('dart2js:noInline')
+  static ProfileContent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ProfileContent>(
+          ProfileContent.$_createMessage);
+  static ProfileContent? _defaultInstance;
+
+  /// A square JPEG, 256 pixels on a side (clients may accept others). Absent: no picture.
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get pictureJpeg => $_getN(0);
+  @$pb.TagNumber(1)
+  set pictureJpeg($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPictureJpeg() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPictureJpeg() => $_clearField(1);
+
+  /// A short line about them, at most 190 characters. Empty: none.
+  @$pb.TagNumber(2)
+  $core.String get about => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set about($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAbout() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAbout() => $_clearField(2);
+}
+
+/// A member mentioned in a message's body, where the sender wrote "@" and their username. Clients show
+/// the name user_id goes by now instead, so a mention cannot claim to be of somebody it is not.
+class Mention extends $pb.GeneratedMessage {
+  factory Mention({
+    $core.String? userId,
+    $core.int? start,
+    $core.int? length,
+  }) {
+    final result = Mention._();
+    if (userId != null) result.userId = userId;
+    if (start != null) result.start = start;
+    if (length != null) result.length = length;
+    return result;
+  }
+
+  Mention._();
+
+  factory Mention.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Mention()..mergeFromBuffer(data, registry);
+  factory Mention.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Mention()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Mention',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: Mention.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..aI(2, _omitFieldNames ? '' : 'start', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'length', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Mention clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Mention copyWith(void Function(Mention) updates) =>
+      super.copyWith((message) => updates(message as Mention)) as Mention;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Mention() / Mention.new instead')
+  static Mention create() => Mention._();
+  static $pb.GeneratedMessage $_createMessage() => Mention._();
+  @$core.override
+  Mention createEmptyInstance() => Mention._();
+  @$core.pragma('dart2js:noInline')
+  static Mention getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Mention>(Mention.$_createMessage);
+  static Mention? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+
+  /// Where in the body it is, the "@" included, in UTF-16 code units.
+  @$pb.TagNumber(2)
+  $core.int get start => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set start($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasStart() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearStart() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get length => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set length($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasLength() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLength() => $_clearField(3);
 }
 
 /// One encrypted file as a files message describes it: everything a recipient needs to fetch and open

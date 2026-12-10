@@ -6,6 +6,12 @@ import '../../../core/layout/layout_config.dart';
 import '../../../core/layout/layout_controller.dart';
 import '../../../core/layout/layout_scope.dart';
 import '../../../core/widgets/rail_button.dart';
+import '../../channels/controllers/channels_controller.dart';
+import '../../channels/controllers/selected_channel_controller.dart';
+import '../../channels/models/channel.dart';
+import '../../chat/controllers/pins.dart';
+import '../../chat/widgets/pins_panel.dart';
+import '../../search/widgets/message_search_panel.dart';
 import '../../voice/widgets/voice_controls.dart';
 import 'main_layout_ids.dart';
 
@@ -35,7 +41,11 @@ const mainDefaultLayout = LayoutConfig(
       MainButtons.camera,
       MainButtons.settings,
     ],
-    MainSlots.topBar: [MainButtons.members],
+    MainSlots.topBar: [
+      MainButtons.search,
+      MainButtons.pins,
+      MainButtons.members,
+    ],
   },
 );
 
@@ -137,6 +147,18 @@ final mainLayoutButtons = <String, LayoutButtonSpec>{
     icon: Icons.volume_up,
     build: (context, style) => VoiceSpeakerphoneButton(style: style),
   ),
+  MainButtons.search: LayoutButtonSpec(
+    id: MainButtons.search,
+    label: 'Search messages',
+    icon: Icons.search,
+    build: (context, style) => _SearchButton(style: style),
+  ),
+  MainButtons.pins: LayoutButtonSpec(
+    id: MainButtons.pins,
+    label: 'Pinned messages',
+    icon: Icons.push_pin_outlined,
+    build: (context, style) => _PinsButton(style: style),
+  ),
   MainButtons.members: LayoutButtonSpec(
     id: MainButtons.members,
     label: 'Show members',
@@ -216,6 +238,84 @@ class _MembersToggleButton extends ConsumerWidget {
         icon: Icon(icon),
         tooltip: 'Members',
         onPressed: toggle,
+      ),
+    };
+  }
+}
+
+/// Opens search over the active server's messages, starting in the channel on
+/// screen. Draws nothing where this device cannot decrypt that server's
+/// messages, since it would have nothing to search.
+class _SearchButton extends ConsumerWidget {
+  const _SearchButton({required this.style});
+
+  final SlotStyle style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final serverId = ref.watch(searchableServerProvider);
+    if (serverId == null) return const SizedBox.shrink();
+    void open() {
+      final channel = resolveChannel(
+        ref.read(channelsProvider(serverId)).valueOrNull ?? const [],
+        ref.read(selectedChannelIdProvider),
+      );
+      showMessageSearch(
+        context,
+        serverId: serverId,
+        channelId: channel?.type == ChannelType.text ? channel!.id : null,
+      );
+    }
+
+    return switch (style) {
+      SlotStyle.rail => RailButton(
+        icon: Icons.search,
+        tooltip: 'Search messages',
+        onTap: open,
+      ),
+      SlotStyle.compact => IconButton(
+        icon: const Icon(Icons.search),
+        tooltip: 'Search messages',
+        onPressed: open,
+      ),
+    };
+  }
+}
+
+/// Opens the pinned messages of the text channel on screen. Draws nothing on a
+/// server without pins, in a voice channel, or in a direct one.
+class _PinsButton extends ConsumerWidget {
+  const _PinsButton({required this.style});
+
+  final SlotStyle style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final serverId = ref.watch(searchableServerProvider);
+    if (serverId == null || !ref.watch(pinsSupportedProvider(serverId))) {
+      return const SizedBox.shrink();
+    }
+    final channel = resolveChannel(
+      ref.watch(channelsProvider(serverId)).valueOrNull ?? const [],
+      ref.watch(selectedChannelIdProvider),
+    );
+    // Nobody moderates a direct channel, so nothing is pinned there.
+    if (channel == null ||
+        channel.type != ChannelType.text ||
+        channel.isDirect) {
+      return const SizedBox.shrink();
+    }
+    void open() => showPinsPanel(context, serverId: serverId, channel: channel);
+    return switch (style) {
+      SlotStyle.rail => RailButton(
+        icon: Icons.push_pin_outlined,
+        tooltip: 'Pinned messages',
+        onTap: open,
+      ),
+      SlotStyle.compact => IconButton(
+        icon: const Icon(Icons.push_pin_outlined),
+        tooltip: 'Pinned messages',
+        onPressed: open,
       ),
     };
   }

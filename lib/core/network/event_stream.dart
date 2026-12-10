@@ -24,14 +24,34 @@ abstract final class ServerEventTypes {
   static const messageCreated = 'message.created';
   static const messageDeleted = 'message.deleted';
   static const messageReported = 'message.reported';
+
+  /// A message was edited or reacted to, or that was taken back.
+  static const messageUpdated = 'message.updated';
+  static const messageUpdateRemoved = 'message.update_removed';
+
+  /// Somebody is writing in a channel: true for a few seconds.
+  static const typing = 'typing';
   static const channelCreated = 'channel.created';
   static const channelRenamed = 'channel.renamed';
   static const channelDeleted = 'channel.deleted';
+
+  /// A channel's topic changed (`channels.layout.v1`).
+  static const channelUpdated = 'channel.updated';
+
+  /// Channels or categories moved, or a category was added, renamed or
+  /// removed: the whole arrangement as this account sees it.
+  static const channelLayout = 'channel.layout';
+
+  /// A channel's pinned messages changed: all of them.
+  static const pinsUpdated = 'pins.updated';
   static const memberJoined = 'member.joined';
   static const memberRenamed = 'member.renamed';
   static const memberLeft = 'member.left';
   static const memberPresence = 'member.presence';
   static const memberRoles = 'member.roles';
+
+  /// A member set or removed their profile (`members.profiles.v1`).
+  static const memberProfile = 'member.profile';
   static const roleCreated = 'role.created';
   static const roleUpdated = 'role.updated';
   static const roleDeleted = 'role.deleted';
@@ -72,14 +92,22 @@ class ServerEvent {
     pb.ServerEvent_Event.messageCreated => ServerEventTypes.messageCreated,
     pb.ServerEvent_Event.messageDeleted => ServerEventTypes.messageDeleted,
     pb.ServerEvent_Event.messageReported => ServerEventTypes.messageReported,
+    pb.ServerEvent_Event.messageUpdated => ServerEventTypes.messageUpdated,
+    pb.ServerEvent_Event.messageUpdateRemoved =>
+      ServerEventTypes.messageUpdateRemoved,
+    pb.ServerEvent_Event.typing => ServerEventTypes.typing,
     pb.ServerEvent_Event.channelCreated => ServerEventTypes.channelCreated,
     pb.ServerEvent_Event.channelRenamed => ServerEventTypes.channelRenamed,
     pb.ServerEvent_Event.channelDeleted => ServerEventTypes.channelDeleted,
+    pb.ServerEvent_Event.channelUpdated => ServerEventTypes.channelUpdated,
+    pb.ServerEvent_Event.channelLayout => ServerEventTypes.channelLayout,
+    pb.ServerEvent_Event.pinsUpdated => ServerEventTypes.pinsUpdated,
     pb.ServerEvent_Event.memberJoined => ServerEventTypes.memberJoined,
     pb.ServerEvent_Event.memberRenamed => ServerEventTypes.memberRenamed,
     pb.ServerEvent_Event.memberLeft => ServerEventTypes.memberLeft,
     pb.ServerEvent_Event.memberPresence => ServerEventTypes.memberPresence,
     pb.ServerEvent_Event.memberRoles => ServerEventTypes.memberRoles,
+    pb.ServerEvent_Event.memberProfile => ServerEventTypes.memberProfile,
     pb.ServerEvent_Event.roleCreated => ServerEventTypes.roleCreated,
     pb.ServerEvent_Event.roleUpdated => ServerEventTypes.roleUpdated,
     pb.ServerEvent_Event.roleDeleted => ServerEventTypes.roleDeleted,
@@ -110,11 +138,13 @@ class ServerEvent {
     pb.ServerEvent_Event.memberLeft => proto.memberLeft.userId,
     pb.ServerEvent_Event.memberPresence => proto.memberPresence.userId,
     pb.ServerEvent_Event.memberRoles => proto.memberRoles.userId,
+    pb.ServerEvent_Event.memberProfile => proto.memberProfile.userId,
     pb.ServerEvent_Event.voiceState => proto.voiceState.userId,
     pb.ServerEvent_Event.voiceLeft => proto.voiceLeft.userId,
     pb.ServerEvent_Event.deviceAdded => proto.deviceAdded.userId,
     pb.ServerEvent_Event.deviceRevoked => proto.deviceRevoked.userId,
     pb.ServerEvent_Event.identityReset => proto.identityReset.userId,
+    pb.ServerEvent_Event.typing => proto.typing.userId,
     _ => null,
   };
 
@@ -124,9 +154,15 @@ class ServerEvent {
     pb.ServerEvent_Event.messageCreated => proto.messageCreated.channelId,
     pb.ServerEvent_Event.messageDeleted => proto.messageDeleted.channelId,
     pb.ServerEvent_Event.messageReported => proto.messageReported.channelId,
+    pb.ServerEvent_Event.messageUpdated => proto.messageUpdated.channelId,
+    pb.ServerEvent_Event.messageUpdateRemoved =>
+      proto.messageUpdateRemoved.channelId,
+    pb.ServerEvent_Event.typing => proto.typing.channelId,
     pb.ServerEvent_Event.channelCreated => proto.channelCreated.channelId,
     pb.ServerEvent_Event.channelRenamed => proto.channelRenamed.channelId,
     pb.ServerEvent_Event.channelDeleted => proto.channelDeleted.channelId,
+    pb.ServerEvent_Event.channelUpdated => proto.channelUpdated.channelId,
+    pb.ServerEvent_Event.pinsUpdated => proto.pinsUpdated.channelId,
     pb.ServerEvent_Event.voiceState => proto.voiceState.channelId,
     pb.ServerEvent_Event.voiceLeft => proto.voiceLeft.channelId,
     pb.ServerEvent_Event.handshake => proto.handshake.channelId,

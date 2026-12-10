@@ -6,6 +6,7 @@ import 'package:raindrop_client/core/layout/layout_scope.dart';
 import 'package:raindrop_client/core/layout/layout_slot.dart';
 import 'package:raindrop_client/features/home/layout/main_layout.dart';
 import 'package:raindrop_client/features/home/layout/main_layout_ids.dart';
+import 'package:raindrop_client/features/search/widgets/message_search_panel.dart';
 
 /// The real Members button, in the chat's top bar, under a scaffold that
 /// either has the narrow layout's member drawer or does not.
@@ -14,7 +15,9 @@ Future<ProviderContainer> pump(
   required Set<String> collapsed,
   required bool withDrawer,
 }) async {
-  final container = ProviderContainer();
+  final container = ProviderContainer(
+    overrides: [searchableServerProvider.overrideWithValue(null)],
+  );
   addTearDown(container.dispose);
   await tester.pumpWidget(
     UncontrolledProviderScope(

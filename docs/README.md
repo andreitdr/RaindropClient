@@ -35,13 +35,13 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
 | [Background and live calls](background-and-live-calls.md) | Showing the ongoing call outside the app and running with the window closed: what exists (the call description, its controls, the residency seam, the Background settings), the notch and menu bar on a Mac, the notification-area icon on Windows, the tray on Linux, the Live Activity on an iPhone or iPad, the call notification on Android, and what is left (macOS 27.3) |
 | [Connecting to a server](connecting-to-a-server.md) | `ConnectServerFlow`, sign-in with a device key, fingerprint pinning |
 | [Servers & sessions](servers-and-sessions.md) | The local server list, `ServerSession`, cold-start session resolution, reauth |
-| [Channels](channels.md) | The channel list, creating/renaming/deleting channels, the sidebar |
+| [Channels](channels.md) | The channel list, creating/renaming/deleting channels, order, categories and topics, the sidebar |
 | [Live updates](live-updates.md) | The event stream: `EventStream`, `serverEventsProvider`, `LiveSync`, reconnects and fallback polling, hidden streams for servers not on screen |
 | [Notifications](notifications.md) | Unread dots, mute and "Mark as read", desktop notifications, encrypted phone pushes through the push gateway each server names, `NotificationHost`, and building with pushes |
-| [Messages & chat](messages-chat.md) | `ChatController`, pushed messages, optimistic send, deleting a message, tombstones, history paging, marking read, jumping to a message |
+| [Messages & chat](messages-chat.md) | `ChatController`, pushed messages, optimistic send, editing, replying and reacting, deleting a message, tombstones, history paging, marking read, jumping to a message, searching on the device, disappearing messages |
 | [Attachments](attachments.md) | End-to-end encrypted files: picking and dropping, the server's rules, streamed uploads, thumbnails, previews (image/video/audio), saving, what stays on disk |
 | [Roles](roles.md) | Editing roles and their permissions: the server's permission catalogue, the Roles page and editor, roles from the member list |
-| [Members & presence](members-presence.md) | The roster pane, presence grouping, pushed presence |
+| [Members & presence](members-presence.md) | The roster pane, presence grouping, pushed presence, member profiles (picture and about line) |
 | [Voice](voice.md) | Voice channels: joining a call, mute/deafen, per-member volume and mute, mute for everyone, the LiveKit engine and its pinning |
 | [Layout](layout.md) | The customizable main view: pane order/widths, buttons in slots, the layout file, the layout editor |
 | [Settings](settings.md) | Device settings (theme and its editor, the layout editor, voice & video, background, the servers on this device), Identity & devices, and each server's settings (encryption, leaving) |

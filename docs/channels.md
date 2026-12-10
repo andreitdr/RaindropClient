@@ -8,9 +8,9 @@ Feature folder: [`lib/features/channels/`](../lib/features/channels/). Server-si
 [`ChannelsController`](../lib/features/channels/controllers/channels_controller.dart)
 (`channelsProvider`, `AsyncNotifierProvider.family<..., List<Channel>, String>` keyed by `serverId`)
 fetches `ChannelService.ListChannels` once per server and then follows the [event stream](live-updates.md):
-`channel.created` and `channel.renamed` upsert the channel (the server sends each member the channel
+`channel.created`, `channel.renamed` and `channel.updated` (a new topic) upsert the channel (the server sends each member the channel
 with *their own* `your_permissions`, so it is exactly the row a re-read would give), `channel.deleted`
-removes it, and any `role.*` or `member.roles` event re-reads the list — a role change can change which
+removes it, `channel.layout` replaces the categories and every channel's place, and any `role.*` or `member.roles` event re-reads the list — a role change can change which
 channels this account sees and what it may do in them, and working that out here would mean
 re-deriving the server's resolver. The list is re-read after every reconnect; it has no fallback poll,
 since it changes rarely and never polled before. It also re-fetches whenever the underlying
@@ -54,13 +54,41 @@ down to what the sidebar and chat pane actually need:
 - `canConnect`, `canSpeak` — for a voice channel, whether we may join its call and whether we would be
   heard in it (`connect`, `speak`). See [Voice](voice.md).
 
+- `position`, `categoryId` and `topic` — where the server puts it, the category it is in (null for none)
+  and what it is about (null for none).
+- `participantIds`, `isDirect` and `otherParticipant` — for a [direct message](#direct-messages), its two
+  members and which is the other one. The server's type `direct` arrives as `ChannelType.text`.
+- `disappearAfter` and `canSetDisappearing` — how long its messages last before they
+  [disappear](messages-chat.md#disappearing-messages) (null for as long as they last), and whether we may change
+  that: a text channel with `manage_messages`, or a direct channel we are in.
+
 `ChannelType.unknown` is what a type added to a newer server than this build arrives as — it's listed
-and greyed out in the sidebar rather than crashing it. `groupByType()` buckets a channel list into
-`ChannelCategory` sections (`Text Channels`, `Voice Channels`, `Other`) purely as a client-side
-presentation choice — the server has no concept of categories, and drops empty groups so a server with
-no voice channels shows no voice heading at all — unless `alwaysShowText` / `alwaysShowVoice` is set,
-which the sidebar does for a member who may create channels, so the "+" for each kind has a heading to
-sit on.
+and greyed out in the sidebar rather than crashing it. `arrangeChannels` puts a list in the server's order:
+channels in no category first, then each category's, each by position, then name. `sectionsOf` turns that
+into the sidebar's `ChannelSection`s. First come the channels in no category, grouped by type (`Text
+Channels`, `Voice Channels`, `Other`); a type with none is dropped, unless `alwaysShowText` /
+`alwaysShowVoice` is set, which the sidebar does for a member who may create channels, so the "+" for each
+kind has a heading to sit on. Then every category, empty or not, with its channels of any type. Direct channels are in none of
+these: `sectionsOf` and `moveChannel` leave them out, and `directChannels` lists them.
+
+## Order, categories and topics
+
+Capability `channels.layout.v1` (`channelLayoutCapability`); see the server's
+[Channels](../../RaindropServer/docs/channels.md#order-categories-and-topics). The client has `ChannelsApi.setTopic`,
+`arrange`, `createCategory`, `renameCategory` and `deleteCategory`, and `ChannelList` carries the categories
+beside the channels. `channelCategoriesProvider` (per server) gives them in order.
+
+- **Who.** All of it needs `rename_channels` server-wide, read from `serverPermissionsProvider`
+  (`canArrangeChannels`), and the capability. Without either the sidebar offers none of it. There is no
+  permission of its own.
+- **Controller.** `ChannelsController` has `setTopic`, `move` (a channel to a category and place),
+  `createCategory`, `renameCategory`, `deleteCategory` and `moveCategory` (up or down by one). A move
+  is optimistic: the list changes at once and goes back if the server refuses. The `channel.layout` event
+  and the re-read after a reconnect settle the rest.
+- **Older servers.** Without the capability there are no categories and channels are ordered by name, and
+  the app works as before.
+- **Topics.** The topic shows beside the channel name in the chat's top bar, on one line. Tapping it shows
+  all of it. Topics and category names are readable by the server, like channel names.
 
 Selecting a voice channel opens the [voice view](voice.md#ui) in place of the chat pane; it never joins
 the call by itself.
@@ -72,13 +100,16 @@ the call by itself.
 resolved `Channel` object — that id might belong to another server, or point at a channel that's since
 been deleted. `resolveChannel(channels, selectedId)` is what turns a raw id into the channel to
 actually render: the selected one if it's still present, otherwise the first text channel, otherwise
-the first channel of any kind, or `null` if the server has no channels at all. `HomeShell` calls this
+the first channel of any kind, or `null` if there is no channel but direct messages. It never picks a
+[direct channel](#direct-messages) itself: one that has just appeared is still being set up by whoever
+opened it, and joining its encryption before they add this device would leave their first message
+unreadable here. `HomeShell` calls this
 every build (see [Architecture overview](architecture-overview.md)).
 
 ## `ChannelSidebar`
 
 [`channel_sidebar.dart`](../lib/features/channels/widgets/channel_sidebar.dart) — the second pane of
-the shell: the active server's name (tapping it opens `/settings`), the grouped channel list, and a
+the shell: the active server's name (tapping it opens `/settings`), the channel list in its sections, and a
 persistent footer showing the signed-in user (avatar with an online dot, username, a settings
 shortcut).
 
@@ -106,12 +137,50 @@ shortcut).
   Delete confirms with `showAdaptiveConfirm`. For a text channel it says the server owner keeps a copy
   of any messages sent before end-to-end encryption; encrypted ones leave nothing readable behind. For
   a voice channel it says that deleting it ends its call (see the server's [deleted-message archive](../../RaindropServer/docs/messages.md#the-deleted-message-archive)).
+- **Arranging.** For a member with `rename_channels` on a server with `channels.layout.v1`, the channel menu
+  also has **Edit topic…**, **Move up** / **Move down** and **Move to category…**. A category heading has a
+  menu with rename, move up / down and delete (its channels stay, in no category), and a **New category**
+  button adds one. On desktop a channel can also be dragged onto another channel, or onto a heading, to put
+  it there. On a phone a long press opens the channel menu, so dragging is desktop only and phones use the
+  menu. In no category channels are grouped by type, so a channel there moves only among its own type.
+  Names and topics are typed in [`text_entry_dialog.dart`](../lib/features/channels/widgets/text_entry_dialog.dart).
+- **Disappearing messages.** On a server with `messages.disappearing.v1`, a member who may set it (see
+  `canSetDisappearing`) also sees **Disappearing messages…**, which opens the dialog described in
+  [Messages & chat](messages-chat.md#disappearing-messages).
+- **Direct messages.** Listed under their own heading, below the sections; their menu is **Mark as read**,
+  **Mute…** and, on a server with disappearing messages, **Disappearing messages…**. See [Direct messages](#direct-messages).
 - **The name dialog** ([`channel_name_dialog.dart`](../lib/features/channels/widgets/channel_name_dialog.dart))
   is shared by create and rename. It pre-checks the name with `validateChannelName`
   ([`channel_name.dart`](../lib/features/channels/models/channel_name.dart), a copy of the server's
   `ChannelNamePolicy` for UX only), and shows whatever the server refuses — `channel_name_taken` is the
   usual one, and only the server can know it — under the field, keeping the dialog open so the name can be
   corrected.
+
+## Direct messages
+
+On a server with `channels.direct.v1` (not advertised when its owner has turned direct messages off), a member
+can write privately to another. Code: [`channel_label.dart`](../lib/features/channels/widgets/channel_label.dart),
+[`direct_actions.dart`](../lib/features/channels/widgets/direct_actions.dart).
+
+- **Opening one.** The member sheet ([Members & presence](members-presence.md#messaging-and-blocking)) has
+  **Message**, which calls `ChannelsController.openDirect` (`ChannelService.OpenDirect`), selects the channel
+  and closes the member drawer. The channel is made the first time and is the same one after.
+- **In the sidebar.** A **Direct messages** section, under the other channels. Each tile is named after the
+  other member (`@name`), never the reserved channel name. Its menu has **Mark as read**, **Mute…** and
+  **Disappearing messages…**: nobody renames, deletes or arranges one. Unread dots and mutes work as for any text channel.
+- **In the chat.** The title, composer hint, search and pins panel say `@name` (`channelTitle`, `channelLabel`
+  and `channelIcon`). There is no pins button in a direct message, since nobody moderates it. A blocked pair, or
+  a server with direct messages off, gets a disabled composer from `canSendMessages`, as any channel without
+  `send_messages`.
+- **Who can see it.** Only its two members. The server's owner and administrators cannot list, read, send to or
+  join it, and are not pushed it: the server decides, and the app only shows what it is sent.
+- **A server with only direct messages** shows "There are no channels on this server yet. Your direct messages
+  are in the list.", since none is opened by itself.
+- **Older apps** list a direct channel as an unknown type.
+- **Blocking.** `ChannelsApi.block`, `unblock` and `blocked`; `blockedMembersProvider` holds the list. Neither
+  can post in their direct channel while either has blocked the other. The other is not told.
+
+The server's side: [Channels](../../RaindropServer/docs/channels.md#direct-messages).
 
 ## Related
 

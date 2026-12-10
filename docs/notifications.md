@@ -105,7 +105,9 @@ lights it up for two seconds. A notification the app was launched from is held u
 push token and key calls. It is written by hand in every runner, over the one method channel
 `raindrop/notifications`, like the tray and the call surfaces. Every method is safe on every platform
 and never throws; `InactiveNotificationHost` does nothing, for tests. One notification per channel is
-kept, so a channel's messages group and reading the channel takes them all down. Each runner is in
+kept, so a channel's messages group and reading the channel takes them all down. A
+[direct message](channels.md#direct-messages) says "Direct message · server" where others say "#channel ·
+server", since its channel name is reserved and means nothing. Each runner is in
 [Native feel per platform](native-feel-per-platform.md#notifications).
 
 ## Phone pushes
@@ -149,10 +151,27 @@ iOS, pushes are off unless `ios/Flutter/Push.local.xcconfig` (git-ignored) sets
 only be signed by a team in the paid Apple Developer Program, and with a free team Xcode would refuse to
 install the app at all (`ios/Flutter/Push.xcconfig`). Off, an iPhone still notifies while the app runs.
 
+A push for a direct message has `direct: true`, and the phone words it "Direct message · server" (the
+notification service extension on iOS, `RaindropMessagingService` on Android). Only the two members are ever
+pushed one.
+
 A push is sent only to a device with no open event stream, and never for a channel or server muted
 here. When the account reads a channel elsewhere, the server sends a quiet "clear" push that takes the
 channel's notifications down. Clearing is best effort. The platform parts are in
 [Android and iOS](mobile.md#notifications).
+
+### Mentions
+
+A notification for a message that mentions you says "Mentioned you in #channel · Server" instead of
+"#channel · Server" (`MessageNotification.mentionsYou`). Only this device can know, because the mention is
+inside the encryption and the server is deliberately not told: `mentionsYouProvider` decrypts the arriving
+message here. Two consequences:
+
+- **A phone's push cannot say it.** The server writes the push while the app is suspended, and knows of no
+  mention. Pushes keep the ordinary wording; the mention wording is for a running app.
+- **It costs a decryption.** It is not done while the app is locked (the notification is concealed anyway),
+  and `MessageNotifier` waits at most 2 s for the answer before showing the ordinary one. It starts
+  `ChannelGroups` for a server not opened this run. See [Messages & chat](messages-chat.md#mentions).
 
 ## Tests
 

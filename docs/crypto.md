@@ -74,6 +74,8 @@ and the C# server.
   `presentedKey`, held message count, groups held and left) from the encrypted store, so it is
   complete after a restart.
 
+- **Searching** (`searchPending`, `indexForSearch`, `search`): see [Searching](#searching).
+
 The engine never touches the network. It turns intentions into bytes to deliver, and delivered bytes
 into plaintext or group changes.
 
@@ -103,6 +105,30 @@ decrypted message into the encrypted store, and history is read from there (`cac
 cache is the only copy of the plaintext. Your own messages go in through `rememberSent`, because a
 device cannot decrypt its own ciphertext.
 
+### Forgetting on time
+
+A channel's messages can [disappear](messages-chat.md#disappearing-messages). `setMessageExpiry(group,
+messageId, expiresAt)` records when a cached message, or an update, goes; `ChannelGroups` calls it for every
+message it decrypts, sends (`rememberSent`) or reads while catching up. `forgetExpiredMessages(now)` erases every
+cached message whose time has come, with its search entry, and `forgetMessagesSentBefore(cutoff)` erases every one
+sent before a date, for the device's "Keep messages" setting. Both return how many went. `MessageJanitor` calls them.
+
+### Searching
+
+The index is in the same SQLCipher file as the message cache (`rd_search`, with a queue and side tables;
+see the core's [local store](../../RaindropCrypto/docs/local-store.md#the-search-index)). Every message
+that enters the cache is queued by the core. The core cannot read payloads, so the app reads them:
+
+- `searchPending({limit = 200})` returns queued `DecryptedMessage`s.
+- `indexForSearch(entries)` takes `SearchEntry` values (`SearchEntry.message` with text and file names,
+  `.edit` with the message it is for, `.nothing`) and takes those messages off the queue.
+- `search(query, channelIds:, limit: 50, offset: 0)` returns `SearchHit`s (group id, message id, sender,
+  time, and a snippet with matches between U+0001 and U+0002), newest first, for the channels given.
+
+`MessageSearch.catchUp` (`features/search/controllers/message_search.dart`) drives the first two just
+before each search. The user-facing side is in [Messages & chat](messages-chat.md#searching).
+`forgetMessage` and `deleteGroup` take what they delete out of the index too.
+
 ### Identity and trust
 
 - **Keys.** Each user has an Ed25519 identity key. It signs a certificate for each of their devices,
@@ -123,6 +149,13 @@ device cannot decrypt its own ciphertext.
   restores from or seals a per-server backup, or links a device (`SealedKeyBackup`, `DeviceLinkCode`
   and their engine methods are gone). A new device gets the identity from the person's root secret
   (pairing or the recovery words) when it signs in; see [Identity](identity.md).
+- **Member profiles.** `IdentityCrypto.profileKey(root, serverKey)` derives the key a person seals their
+  profile under (HKDF, context `raindrop/root/profile-key/v1\n`), the same on every paired device.
+  `sealProfile` and `openProfile` make and read RaindropCrypto's `RDPF` blob, bound to the owner's user id;
+  a wrong key, owner or a changed blob is a `CryptoException` of kind `verification`. The keys of other members
+  are kept by `CryptoEngine.rememberProfileKey(userId, key)` (true when new) and read by `profileKey(userId)`.
+  `ChannelGroups.decryptOrHeld` calls the first only for a text or files message whose sender MLS proves, and
+  announces it on `profileKeysLearned`. See [Members & presence](members-presence.md#profiles).
 
 ## Setting a device up (`features/security/`)
 
@@ -170,6 +203,15 @@ agrees, and brings the person's vault on this server up to date. The server side
 - Welcomes: `welcomes`, `ackWelcomes`
 
 The engine's key packages are `MLSMessage`-wrapped, which the server requires.
+
+### Groups run from the start
+
+`channelGroupsProvider(serverId)` is watched for every server by `notifications_binding.dart`, so a server's
+`ChannelGroups` runs once the app does, not only after a chat is opened. It uploads this device's key packages
+and takes its Welcomes. A member who had opened nothing used to have neither: they could not be added to a new
+group, and could not read the first message sent to them. A first direct message showed it most.
+[Direct channels](channels.md#direct-messages) are also not opened by themselves, for a related reason: one
+that has just appeared is still being set up by its opener.
 
 ### Recovering a group
 
@@ -242,8 +284,10 @@ data-carrying enums, so there is still no `build_runner` step.
 
 - **Rust** (`cd ../RaindropCrypto && cargo test`):
   - the encrypted store (wrong key refused, no plaintext on disk)
+  - the search index (queueing, matching, edits, and that a deleted or edited-away word is not found)
   - certificates and safety numbers
   - recovery-key words
+  - profile sealing (the key per server, the owner and key binding) and the profile keys of other members
   - multi-device scenarios: add, external join, removal, commit races, restart, a store that still holds
     the old identity and link secrets cleaned on opening, an impostor refused, a changed key held, a commit from one refused, a standalone proposal refused
 - **Dart** (`test/core/crypto/mls_crypto_engine_test.dart`): runs the facade against the real library
@@ -251,7 +295,9 @@ data-carrying enums, so there is still no `build_runner` step.
   checks and pending identity changes). Build it first with `cargo build -p raindrop_crypto_ffi` in
   `RaindropCrypto/`; without it, the test skips itself.
 - **`ChannelGroups`** (`test/features/security/channel_groups_test.dart`,
-  `channel_group_generations_test.dart`) and the dialog
+  `channel_group_generations_test.dart`, and `channel_messages_test.dart` for reading messages in order,
+  from their real author, and not once deleted, edits and reactions included, and that a profile key is kept
+  only from a text or files message its proven sender wrote) and the dialog
   (`identity_change_dialog_test.dart`): recovery, settling, generations and the safety-number dialog
   against fakes.
 - **Dart, the camera effects' C ABI** (`test/core/video/camera_effects_test.dart`): the same library,
@@ -308,9 +354,18 @@ data-carrying enums, so there is still no `build_runner` step.
   - deletion leaving a tombstone without the ciphertext
 
   After running it, grep the server's database files for the test's secret: it must not appear.
+- **Missed messages against a live server** (`test/integration/e2ee_missed_messages_test.dart`): more
+  than a page of unread messages, and messages sent across several group changes, all read by a device
+  that was away.
+- **Edits and reactions against a live server** (`test/integration/e2ee_updates_test.dart`): updates
+  sent through the app's own `ChannelGroups` and message API, read by the other members and by a device
+  that was away, and mentions surviving the round trip. It also checks search: what was read is found,
+  and an edited-away or deleted word is not.
 - **Reports against a live server** (`test/integration/e2ee_reports_test.dart`). It checks that the
   Dart attestation and the C# verification agree byte for byte, with non-ASCII text, that altered text
   is refused, and that only the channel's moderators can list reports.
+- **Disappearing messages against a live server** (`test/integration/disappearing_test.dart`): the channel's timer,
+  a message sent under it carries its time, and the device that read it forgets it then.
 - **Call keys against a live server** (`test/integration/e2ee_voice_test.dart`). It covers:
   - every member of a voice channel's group deriving the same media key and slot
   - a different exporter label giving a different key

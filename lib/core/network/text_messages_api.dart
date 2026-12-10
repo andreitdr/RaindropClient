@@ -10,6 +10,15 @@ import 'grpc/protocol.dart' as pb;
 import 'grpc/wire.dart';
 import 'raindrop_channel.dart';
 
+/// Messages can be edited and reacted to on this server.
+const messageUpdatesCapability = 'messages.updates.v1';
+
+/// Members can say they are writing on this server.
+const typingCapability = 'typing.v1';
+
+/// Messages can be pinned to their channel on this server.
+const pinsCapability = 'messages.pins.v1';
+
 /// An encrypted file a message carries, as far as the server can describe it.
 /// Its name, type and key are inside the message's ciphertext.
 class MessageAttachmentRef {
@@ -69,6 +78,8 @@ class ChannelMessage {
     this.epoch,
     this.senderDeviceId,
     this.attachments = const [],
+    this.updates = const [],
+    this.expiresAtUtc,
   });
 
   final String messageId;
@@ -95,6 +106,13 @@ class ChannelMessage {
   /// deleted.
   final List<MessageAttachmentRef> attachments;
 
+  /// The edits and reactions to it, oldest first. Only history carries them:
+  /// always empty in an event, which says nothing about them.
+  final List<MessageUpdate> updates;
+
+  /// When it disappears, in a channel whose messages do; null when it stays.
+  final DateTime? expiresAtUtc;
+
   /// Whether the message was end-to-end encrypted (deleted or not).
   bool get encrypted => epoch != null;
 
@@ -113,7 +131,99 @@ class ChannelMessage {
     attachments: [
       for (final a in m.attachments) MessageAttachmentRef.fromProto(a),
     ],
+    updates: [for (final u in m.updates) MessageUpdate.fromProto(u)],
+    expiresAtUtc: Wire.optionalTime(m.hasExpiresAt(), m.expiresAt),
   );
+}
+
+/// A message pinned to its channel. The server knows which message, never
+/// what it says.
+class MessagePin {
+  const MessagePin({
+    required this.messageId,
+    required this.channelId,
+    required this.pinnedBy,
+    required this.pinnedAt,
+  });
+
+  final String messageId;
+  final String channelId;
+  final String pinnedBy;
+  final DateTime pinnedAt;
+
+  factory MessagePin.fromProto(pb.MessagePin m) => MessagePin(
+    messageId: m.messageId,
+    channelId: m.channelId,
+    pinnedBy: m.pinnedBy,
+    pinnedAt: Wire.time(m.pinnedAt),
+  );
+}
+
+/// A pin and its message, as history gives it.
+class PinnedMessage {
+  const PinnedMessage({required this.pin, required this.message});
+
+  final MessagePin pin;
+  final ChannelMessage message;
+}
+
+/// An update to a message as the server stored it: an edit or a reaction,
+/// which only [ciphertext] says, and only to the channel's members.
+class MessageUpdate {
+  const MessageUpdate({
+    required this.updateId,
+    required this.messageId,
+    required this.channelId,
+    required this.authorId,
+    required this.sentAtUtc,
+    required this.ciphertext,
+    required this.epoch,
+    required this.senderDeviceId,
+    this.expiresAtUtc,
+  });
+
+  final String updateId;
+
+  /// The message it updates.
+  final String messageId;
+  final String channelId;
+
+  /// Who the server says sent it; the encryption proves it.
+  final String authorId;
+  final DateTime sentAtUtc;
+  final Uint8List ciphertext;
+  final int epoch;
+  final String senderDeviceId;
+
+  /// Its message's [ChannelMessage.expiresAtUtc]: it disappears with it.
+  final DateTime? expiresAtUtc;
+
+  factory MessageUpdate.fromProto(pb.MessageUpdate m) => MessageUpdate(
+    updateId: m.updateId,
+    messageId: m.messageId,
+    channelId: m.channelId,
+    authorId: m.authorId,
+    sentAtUtc: Wire.time(m.sentAt),
+    ciphertext: Uint8List.fromList(m.ciphertext),
+    epoch: m.epoch.toInt(),
+    senderDeviceId: m.senderDeviceId,
+    expiresAtUtc: Wire.optionalTime(m.hasExpiresAt(), m.expiresAt),
+  );
+}
+
+/// One page of a channel's updates by when they were sent, oldest first;
+/// [nextCursor] leads further into the past.
+class MessageUpdatesPage {
+  const MessageUpdatesPage({required this.updates, this.nextCursor});
+
+  final List<MessageUpdate> updates;
+  final String? nextCursor;
+
+  factory MessageUpdatesPage.fromProto(pb.ListMessageUpdatesResponse m) =>
+      MessageUpdatesPage(
+        updates: [for (final u in m.updates) MessageUpdate.fromProto(u)],
+        nextCursor: m.hasNextCursor() ? m.nextCursor : null,
+      );
 }
 
 /// A reported message, for moderators. [body] was revealed by the reporter
@@ -232,10 +342,110 @@ class TextMessagesApi {
     )).message,
   );
 
+  /// Edits or reacts to a message, with the MLS ciphertext that says which.
+  /// `stale_epoch` as for [sendEncrypted]; `too_many_updates` when the message
+  /// has had as many as it may.
+  Future<MessageUpdate> sendUpdate(
+    String token, {
+    required String messageId,
+    required Uint8List update,
+  }) async => MessageUpdate.fromProto(
+    (await _channel.call(
+      (o) => _text.sendMessageUpdate(
+        pb.SendMessageUpdateRequest(messageId: messageId, update: update),
+        options: o,
+      ),
+      token: token,
+    )).update,
+  );
+
+  /// Takes an update back: this account's own, or anyone's with
+  /// `manage_messages`. One already gone is not an error.
+  Future<void> deleteUpdate(String token, {required String updateId}) =>
+      _channel.call(
+        (o) => _text.deleteMessageUpdate(
+          pb.DeleteMessageUpdateRequest(updateId: updateId),
+          options: o,
+        ),
+        token: token,
+      );
+
+  /// One page of a channel's updates, whichever messages they are to, newest
+  /// page first: what a device that was away missed.
+  Future<MessageUpdatesPage> updates(
+    String token, {
+    required String channelId,
+    String? before,
+    int? limit,
+  }) async => MessageUpdatesPage.fromProto(
+    await _channel.call(
+      (o) => _text.listMessageUpdates(
+        pb.ListMessageUpdatesRequest(
+          channelId: channelId,
+          before: before,
+          limit: limit,
+        ),
+        options: o,
+      ),
+      token: token,
+    ),
+  );
+
+  /// Pins a message to its channel. Needs `manage_messages`;
+  /// `too_many_pins` past 50 in a channel.
+  Future<MessagePin> pin(String token, {required String messageId}) async =>
+      MessagePin.fromProto(
+        (await _channel.call(
+          (o) => _text.pinMessage(
+            pb.PinMessageRequest(messageId: messageId),
+            options: o,
+          ),
+          token: token,
+        )).pin,
+      );
+
+  /// Unpins a message. One that is not pinned is not an error.
+  Future<void> unpin(String token, {required String messageId}) =>
+      _channel.call(
+        (o) => _text.unpinMessage(
+          pb.UnpinMessageRequest(messageId: messageId),
+          options: o,
+        ),
+        token: token,
+      );
+
+  /// A channel's pinned messages, most recently pinned first.
+  Future<List<PinnedMessage>> pins(
+    String token, {
+    required String channelId,
+  }) async => [
+    for (final p in (await _channel.call(
+      (o) =>
+          _text.listPins(pb.ListPinsRequest(channelId: channelId), options: o),
+      token: token,
+    )).pins)
+      PinnedMessage(
+        pin: MessagePin.fromProto(p.pin),
+        message: ChannelMessage.fromProto(p.message),
+      ),
+  ];
+
+  /// Tells everybody else in the channel that this account is writing there.
+  Future<void> notifyTyping(String token, {required String channelId}) =>
+      _channel.call(
+        (o) => _text.notifyTyping(
+          pb.NotifyTypingRequest(channelId: channelId),
+          options: o,
+        ),
+        token: token,
+      );
+
   /// Reports an end-to-end encrypted message to the channel's moderators,
   /// revealing its text. [attestation] is the author's device signature from
   /// the message's payload over the other fields, which the server checks
   /// against that device's key — `invalid_attestation` if it does not match.
+  ///
+  /// [updateId]: the text is an edit's, as are the other fields.
   Future<void> report(
     String token, {
     required String messageId,
@@ -245,6 +455,7 @@ class TextMessagesApi {
     required String type,
     required Uint8List attestation,
     String? reason,
+    String? updateId,
     List<({String attachmentId, Uint8List ciphertextSha256})>? attachments,
   }) => _channel.call(
     (o) => _text.reportMessage(
@@ -256,6 +467,7 @@ class TextMessagesApi {
         type: type,
         attestation: attestation,
         reason: reason,
+        updateId: updateId,
         // Present only for a message that carries files, whose attestation is
         // the v2 one that also covers them — its presence is what says so.
         attestedFiles: attachments == null

@@ -96,6 +96,23 @@ class AppPrefs {
   Future<void> setBackgroundSettingsJson(Map<String, dynamic> settings) =>
       _prefs.setString(_kBackgroundSettings, jsonEncode(settings));
 
+  /// Whether others are told when the person is writing a message.
+  bool get sendTyping => _prefs.getBool(_kSendTyping) ?? true;
+
+  Future<void> setSendTyping(bool send) => _prefs.setBool(_kSendTyping, send);
+
+  static const _kSendTyping = 'chat.send_typing';
+
+  /// How many days this device keeps messages it has read; null for as long
+  /// as they last.
+  int? get keepMessagesDays => _prefs.getInt(_kKeepMessagesDays);
+
+  Future<void> setKeepMessagesDays(int? days) => days == null
+      ? _prefs.remove(_kKeepMessagesDays)
+      : _prefs.setInt(_kKeepMessagesDays, days);
+
+  static const _kKeepMessagesDays = 'chat.keep_messages_days';
+
   /// Per-member volume, local mute and hidden camera, keyed `serverId/userId`
   /// — a member's UUID only means something on one server.
   Map<String, dynamic> get memberAudioJson {

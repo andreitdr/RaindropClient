@@ -163,14 +163,14 @@ void main() {
     });
   });
 
-  group('groupByType', () {
+  group('sectionsOf', () {
     const text = Channel(id: '1', name: 'general', type: ChannelType.text);
 
     test(
       'shows an empty voice heading only for somebody who can create one',
       () {
-        expect(groupByType([text]).map((c) => c.type), [ChannelType.text]);
-        expect(groupByType([text], alwaysShowVoice: true).map((c) => c.type), [
+        expect(sectionsOf([text]).map((c) => c.type), [ChannelType.text]);
+        expect(sectionsOf([text], alwaysShowVoice: true).map((c) => c.type), [
           ChannelType.text,
           ChannelType.voice,
         ]);

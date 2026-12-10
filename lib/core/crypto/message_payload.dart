@@ -22,7 +22,8 @@ import '../network/grpc/protocol.dart' as pb;
 /// sent the message); it is what lets one of them *prove* it to moderators,
 /// who cannot decrypt anything, when reporting the message.
 ///
-/// [type] is an open string (`text`, `files`) so a plugin or a later build can
+/// [type] is an open string (`text`, `files`, and `edit` or `reaction` for an
+/// update to another message, its [targetMessageId]) so a plugin or a later build can
 /// send other kinds of content in the same channel; a client shows what it
 /// understands and a placeholder for the rest. MLS pads the ciphertext to a
 /// multiple of 256 bytes, so the size of this says little about the text.
@@ -39,7 +40,10 @@ class MessagePayload {
     required this.clientMessageId,
     required this.sentAt,
     this.files = const [],
+    this.targetMessageId,
+    this.mentions = const [],
     this.attestation,
+    this.profileKey,
   });
 
   /// The version byte this build writes in front of the protobuf message.
@@ -50,6 +54,14 @@ class MessagePayload {
 
   /// The [type] of a message that carries files, with an optional caption.
   static const filesType = 'files';
+
+  /// The [type] of an update that replaces its target's text or caption with
+  /// [body]. Never sent as a message.
+  static const editType = 'edit';
+
+  /// The [type] of an update that reacts to its target with the emoji [body].
+  /// Never sent as a message.
+  static const reactionType = 'reaction';
 
   final String type;
   final String body;
@@ -65,6 +77,20 @@ class MessagePayload {
   /// The files a `files` message carries, in the order they are shown; empty
   /// for any other message, and for descriptors this build cannot read.
   final List<AttachmentDescriptor> files;
+
+  /// The id on the server of the message this one is about: the one it replies
+  /// to, or the one an update changes. Inside the encryption, so the server can
+  /// neither read a reply's nor point an update somewhere else.
+  final String? targetMessageId;
+
+  /// The members [body] mentions, in order. Inside the encryption, so the
+  /// server never learns who is mentioned.
+  final List<MessageMention> mentions;
+
+  /// The sender's profile key, 32 bytes, on a message (never an update): what
+  /// opens their profile on the server. Trusted only as the key of the member
+  /// the encryption proves sent it. Not attested.
+  final Uint8List? profileKey;
 
   /// Whether the attestation is the v2 one, which also signs [files].
   bool get attestsFiles => type == filesType && files.isNotEmpty;
@@ -136,28 +162,84 @@ class MessagePayload {
     clientMessageId: clientMessageId,
     sentAt: sentAt,
     files: files,
+    targetMessageId: targetMessageId,
+    mentions: mentions,
     attestation: signature,
+    profileKey: profileKey,
   );
 
-  factory MessagePayload.text(String body, {required String clientMessageId}) =>
-      MessagePayload(
-        type: textType,
-        body: body,
-        clientMessageId: clientMessageId,
-        sentAt: DateTime.now().toUtc(),
-      );
+  /// This payload carrying the sender's profile [key].
+  MessagePayload withProfileKey(Uint8List? key) => MessagePayload(
+    type: type,
+    body: body,
+    clientMessageId: clientMessageId,
+    sentAt: sentAt,
+    files: files,
+    targetMessageId: targetMessageId,
+    mentions: mentions,
+    attestation: attestation,
+    profileKey: key,
+  );
 
-  /// A message carrying [files], with [caption] (possibly empty) as its text.
+  /// A text message, replying to [replyTo] if given.
+  factory MessagePayload.text(
+    String body, {
+    required String clientMessageId,
+    String? replyTo,
+    List<MessageMention> mentions = const [],
+  }) => MessagePayload(
+    type: textType,
+    body: body,
+    clientMessageId: clientMessageId,
+    sentAt: DateTime.now().toUtc(),
+    targetMessageId: replyTo,
+    mentions: mentions,
+  );
+
+  /// An edit of [messageId] to say [body].
+  factory MessagePayload.edit(
+    String messageId,
+    String body, {
+    required String clientMessageId,
+    List<MessageMention> mentions = const [],
+  }) => MessagePayload(
+    type: editType,
+    body: body,
+    clientMessageId: clientMessageId,
+    sentAt: DateTime.now().toUtc(),
+    targetMessageId: messageId,
+    mentions: mentions,
+  );
+
+  /// A reaction to [messageId] with [emoji].
+  factory MessagePayload.reaction(
+    String messageId,
+    String emoji, {
+    required String clientMessageId,
+  }) => MessagePayload(
+    type: reactionType,
+    body: emoji,
+    clientMessageId: clientMessageId,
+    sentAt: DateTime.now().toUtc(),
+    targetMessageId: messageId,
+  );
+
+  /// A message carrying [files], with [caption] (possibly empty) as its text,
+  /// replying to [replyTo] if given.
   factory MessagePayload.files(
     String caption,
     List<AttachmentDescriptor> files, {
     required String clientMessageId,
+    String? replyTo,
+    List<MessageMention> mentions = const [],
   }) => MessagePayload(
     type: filesType,
     body: caption,
     clientMessageId: clientMessageId,
     sentAt: DateTime.now().toUtc(),
     files: files,
+    targetMessageId: replyTo,
+    mentions: mentions,
   );
 
   /// The bytes to encrypt: [version], then the protobuf message.
@@ -169,6 +251,12 @@ class MessagePayload {
       sentAtUnixMs: Int64(sentAt.millisecondsSinceEpoch),
       attestation: attestation,
       files: [for (final file in files) file.toProto()],
+      targetMessageId: targetMessageId,
+      mentions: [
+        for (final m in mentions)
+          pb.Mention(userId: m.userId, start: m.start, length: m.length),
+      ],
+      profileKey: profileKey,
     );
     return Uint8List.fromList([version, ...message.writeToBuffer()]);
   }
@@ -199,8 +287,15 @@ class MessagePayload {
         for (final file in message.files)
           ?AttachmentDescriptor.tryFromProto(file),
       ],
+      targetMessageId: message.hasTargetMessageId()
+          ? message.targetMessageId
+          : null,
+      mentions: MessageMention.readAll(message.body, message.mentions),
       attestation: message.hasAttestation()
           ? Uint8List.fromList(message.attestation)
+          : null,
+      profileKey: message.hasProfileKey()
+          ? Uint8List.fromList(message.profileKey)
           : null,
     );
   }
@@ -238,6 +333,49 @@ class MessagePayload {
     } on Object {
       return null;
     }
+  }
+}
+
+/// A member mentioned in a message: [length] UTF-16 code units of its body from
+/// [start], the `@` included. What the sender wrote there is only where it
+/// goes: a client shows the name [userId] goes by.
+class MessageMention {
+  const MessageMention({
+    required this.userId,
+    required this.start,
+    required this.length,
+  });
+
+  final String userId;
+  final int start;
+  final int length;
+
+  /// More than this in one message and the rest are just text.
+  static const maximum = 50;
+
+  /// The [mentions] a sender claims [body] has that it does: each an `@` and
+  /// something after it, none running into another, in order.
+  static List<MessageMention> readAll(
+    String body,
+    Iterable<pb.Mention> mentions,
+  ) {
+    final sorted = [...mentions]..sort((a, b) => a.start.compareTo(b.start));
+    final read = <MessageMention>[];
+    var end = 0;
+    for (final m in sorted) {
+      if (read.length == maximum) break;
+      if (m.start < end ||
+          m.length < 2 ||
+          m.start + m.length > body.length ||
+          body[m.start] != '@') {
+        continue;
+      }
+      end = m.start + m.length;
+      read.add(
+        MessageMention(userId: m.userId, start: m.start, length: m.length),
+      );
+    }
+    return read;
   }
 }
 

@@ -34,13 +34,22 @@ saved buttons, and a member list hidden in the layout is hidden there too.
 |---|---|---|
 | `rail.footer` | Under the server list, drawn as large round rail buttons | `server.add` |
 | `user.trailing` | Under the signed-in user's name, foot of the channel list | `voice.mute`, `voice.deafen`, `voice.camera`, `app.settings` |
-| `topBar.trailing` | Right end of the chat/voice pane's top bar | `members.toggle` |
+| `topBar.trailing` | Right end of the chat/voice pane's top bar | `messages.search`, `messages.pins`, `members.toggle` |
 
 The rail, channel list and chat can move but never be hidden: they are how servers, channels and
 messages are reached. **User settings** (`app.settings`, opening [Device settings](settings.md)) must
 stay in at least one slot, since the editor is behind it; by default it is only beside the user. The
 same button may sit in several slots, but a slot never lists one twice. A server's own settings are
 not a slot button: they open from the server's name and the rail's server menu.
+
+`messages.search` opens [message search](messages-chat.md#searching). It shows only when this device is
+set up for encryption on the active server. A saved layout that has a `topBar.trailing` list from before
+this button does not get it by itself: add it in the layout editor. Cmd+F (Ctrl+F outside Apple
+platforms) in a chat works either way.
+
+`messages.pins` opens the channel's [pinned messages](messages-chat.md#pinned-messages). It shows only when the
+active server has `messages.pins.v1`. A layout customised before this button does not get it by itself, as
+with search: add it in the layout editor.
 
 Ids are open strings, defined in [`main_layout_ids.dart`](../lib/features/home/layout/main_layout_ids.dart).
 They are written to disk: add new ones, never rename these.
@@ -88,7 +97,7 @@ directory as the crypto stores), pretty-printed JSON:
   "slots": {
     "rail.footer": ["server.add"],
     "user.trailing": ["voice.mute", "voice.deafen", "app.settings"],
-    "topBar.trailing": ["members.toggle"]
+    "topBar.trailing": ["messages.search", "messages.pins", "members.toggle"]
   }
 }
 ```

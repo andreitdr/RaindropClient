@@ -513,12 +513,13 @@ void main() {
     final changes = <IdentityChange>[];
     groups.identityChanges.listen(changes.add);
 
-    Future<({Uint8List? payload, bool held})> read() => groups.decryptOrHeld(
+    Future<OpenedMessage> read() => groups.decryptOrHeld(
       channelId: _channel,
       messageId: 'm1',
       sentAt: DateTime.utc(2026),
       ciphertext: Uint8List.fromList([9]),
       epoch: 5,
+      authorId: 'bob',
       senderDeviceId: 'b1',
     );
 
@@ -561,6 +562,7 @@ void main() {
         sentAt: DateTime.utc(2026),
         ciphertext: Uint8List.fromList([9]),
         epoch: 6,
+        authorId: 'carol',
         senderDeviceId: 'c1',
       );
       expect(payload, [1, 2, 3]);
@@ -573,6 +575,7 @@ void main() {
         sentAt: DateTime.utc(2026),
         ciphertext: Uint8List.fromList([9]),
         epoch: 6,
+        authorId: 'carol',
         senderDeviceId: 'c1',
       );
       expect(api.syncs, 1);
