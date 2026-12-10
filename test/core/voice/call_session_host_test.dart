@@ -70,6 +70,7 @@ void main() {
         'reconnecting': false,
         'participants': 0,
         'sharingScreen': false,
+        'cameraOn': false,
         'encrypted': false,
         'concealed': false,
         'showOutsideApp': true,
@@ -107,14 +108,14 @@ void main() {
     test('renaming a call updates it rather than starting another', () async {
       await host.begin(call);
       await host.update(
-        const CallSessionDescription(title: 'In Lobby', body: 'Andrei’s server'),
+        const CallSessionDescription(
+          title: 'In Lobby',
+          body: 'Andrei’s server',
+        ),
       );
 
       expect(activity.methods, ['begin', 'update']);
-      expect(
-        (activity.calls.last.arguments as Map)['title'],
-        'In Lobby',
-      );
+      expect((activity.calls.last.arguments as Map)['title'], 'In Lobby');
     });
 
     // A call the OS refuses to keep alive in the background is still a
@@ -130,15 +131,18 @@ void main() {
 
     // The capture starts the moment this answers, so the answer is the
     // platform's own: a service that could not take the type must stop it.
-    test('asks before capturing the screen, and passes the answer on', () async {
-      activity.answer = true;
-      expect(await host.setScreenCapture(true), isTrue);
-      expect(activity.methods, ['capture']);
-      expect(activity.calls.single.arguments, {'capturing': true});
+    test(
+      'asks before capturing the screen, and passes the answer on',
+      () async {
+        activity.answer = true;
+        expect(await host.setScreenCapture(true), isTrue);
+        expect(activity.methods, ['capture']);
+        expect(activity.calls.single.arguments, {'capturing': true});
 
-      activity.answer = false;
-      expect(await host.setScreenCapture(true), isFalse);
-    });
+        activity.answer = false;
+        expect(await host.setScreenCapture(true), isFalse);
+      },
+    );
 
     test('says when the capture has stopped', () async {
       activity.answer = true;
@@ -147,16 +151,19 @@ void main() {
       expect(activity.calls.single.arguments, {'capturing': false});
     });
 
-    test('a capture the platform refuses or cannot answer does not start', () async {
-      activity.refuse = true;
-      expect(await host.setScreenCapture(true), isFalse);
+    test(
+      'a capture the platform refuses or cannot answer does not start',
+      () async {
+        activity.refuse = true;
+        expect(await host.setScreenCapture(true), isFalse);
 
-      // No answer at all — an older build of the activity — is not a yes.
-      activity
-        ..refuse = false
-        ..answer = null;
-      expect(await host.setScreenCapture(true), isFalse);
-    });
+        // No answer at all — an older build of the activity — is not a yes.
+        activity
+          ..refuse = false
+          ..answer = null;
+        expect(await host.setScreenCapture(true), isFalse);
+      },
+    );
 
     // The notification's Stop sharing, or the system closing the capture:
     // neither comes through the media library.
@@ -177,8 +184,8 @@ void main() {
       final subscription = host.actions.listen(heard.add);
       addTearDown(subscription.cancel);
 
-      Future<void> press(Object? name) => activity.messenger
-          .handlePlatformMessage(
+      Future<void> press(Object? name) =>
+          activity.messenger.handlePlatformMessage(
             'raindrop/call_session',
             const StandardMethodCodec().encodeMethodCall(
               MethodCall('action', name),
@@ -199,18 +206,24 @@ void main() {
     // The notification itself is the price of the call running at all; what
     // Settings offers is showing it as a call — the status bar chip and a
     // Live Update — and the choice travels with the call.
-    test('offers showing the call prominently as something to turn off', () async {
-      expect(host.showsCallOutsideApp, isTrue);
+    test(
+      'offers showing the call prominently as something to turn off',
+      () async {
+        expect(host.showsCallOutsideApp, isTrue);
 
-      await host.begin(
-        const CallSessionDescription(
-          title: 'In General',
-          body: 'A server',
-          showOutsideApp: false,
-        ),
-      );
-      expect((activity.calls.single.arguments as Map)['showOutsideApp'], false);
-    });
+        await host.begin(
+          const CallSessionDescription(
+            title: 'In General',
+            body: 'A server',
+            showOutsideApp: false,
+          ),
+        );
+        expect(
+          (activity.calls.single.arguments as Map)['showOutsideApp'],
+          false,
+        );
+      },
+    );
   });
 
   group('InactiveCallSessionHost', () {
@@ -294,6 +307,11 @@ void main() {
         const CallSessionDescription(
           title: 'In General',
           body: 'A',
+          cameraOn: true,
+        ),
+        const CallSessionDescription(
+          title: 'In General',
+          body: 'A',
           encrypted: true,
         ),
         const CallSessionDescription(
@@ -351,6 +369,49 @@ void main() {
     });
   });
 
+  group('MacCallSessionHost', () {
+    test(
+      'sends the call, the camera and the choice over the same channel',
+      () async {
+        const host = MacCallSessionHost(liveActivities: true);
+        await host.begin(
+          const CallSessionDescription(
+            title: 'In General',
+            body: 'A server',
+            cameraOn: true,
+            showOutsideApp: false,
+          ),
+        );
+        await host.end();
+
+        expect(activity.methods, ['begin', 'end']);
+        final arguments = activity.calls.first.arguments as Map;
+        expect(arguments['cameraOn'], true);
+        // Off, the shell draws the call at the notch or in the menu bar itself.
+        expect(arguments['showOutsideApp'], false);
+      },
+    );
+
+    // From macOS 27.3 the choice is between the Live Activity and the shell's
+    // own notch and menu bar; before it there is nothing to choose.
+    test('offers the Live Activity only where macOS has one', () {
+      expect(
+        const MacCallSessionHost(liveActivities: true).showsCallOutsideApp,
+        isTrue,
+      );
+      expect(
+        const MacCallSessionHost(liveActivities: false).showsCallOutsideApp,
+        isFalse,
+      );
+    });
+
+    test('lets a capture go ahead without asking the platform', () async {
+      const host = MacCallSessionHost(liveActivities: true);
+      expect(await host.setScreenCapture(true), isTrue);
+      expect(activity.calls, isEmpty);
+    });
+  });
+
   group('IosCallSessionHost', () {
     const host = IosCallSessionHost();
 
@@ -394,6 +455,11 @@ void main() {
     test('shows an iPhone or iPad call as a Live Activity', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       expect(createCallSessionHost(), isA<IosCallSessionHost>());
+    });
+
+    test('shows a Mac call through the Mac host', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      expect(createCallSessionHost(), isA<MacCallSessionHost>());
     });
 
     test('shows the call on every desktop', () {

@@ -2,7 +2,9 @@ import Cocoa
 import FlutterMacOS
 
 /// Raindrop outside its window, on the Mac: what closing the window does, the
-/// menu bar item, and the call shown at the notch or in the menu bar.
+/// menu bar item, and the call — as a Live Activity on macOS 27.3 and later
+/// ([MacCallActivity]: the Dynamic Island, or the menu bar on a Mac without
+/// one), and otherwise at the notch or in the menu bar, drawn here.
 ///
 /// Dart decides; this only carries it out. Two channels:
 ///
@@ -10,8 +12,8 @@ import FlutterMacOS
 ///   it rather than quitting) from Dart, and `command` (`openSettings`) back.
 ///   See `lib/core/platform/app_residency.dart`.
 /// * `raindrop/call_session` — `begin`/`update` with the call's description,
-///   and `end`, from Dart; `action` (`toggleMute`, `toggleDeafen`, `leave`)
-///   back. See `lib/core/voice/call_session_host.dart`.
+///   and `end`, from Dart; `action` (`toggleMute`, `toggleDeafen`, `leave`,
+///   `open`) back. See `lib/core/voice/call_session_host.dart`.
 ///
 /// **Nothing here quits or hangs up by itself.** Quit is `NSApp.terminate`,
 /// which Flutter turns into its exit request — where the call controller
@@ -31,6 +33,13 @@ final class RaindropShell: NSObject, NSWindowDelegate, NSMenuDelegate {
 
   /// The call in progress, as Dart last described it.
   private var call: CallDescription?
+
+  /// The same description as it came, for the Live Activity, which reads it
+  /// its own way (`CallActivityAttributes.ContentState`).
+  private var callArguments: [String: Any]?
+
+  /// The call as a Live Activity, where the Mac has them.
+  private let liveActivity = MacCallActivity()
 
   private var statusItem: NSStatusItem?
   private let notch = NotchController()
@@ -60,6 +69,16 @@ final class RaindropShell: NSObject, NSWindowDelegate, NSMenuDelegate {
     }
     self.callChannel = callChannel
 
+    // The Live Activity's own buttons run in this process (`LiveActivityIntent`)
+    // and come here, as the island's and the menu's do.
+    CallActivityRelay.send = { [weak self] action in
+      self?.callChannel?.invokeMethod("action", arguments: action)
+    }
+    liveActivity.onChange = { [weak self] in self?.render() }
+    liveActivity.start()
+    (NSApp.delegate as? FlutterAppDelegate)?
+      .addApplicationLifecycleDelegate(MacCallActivityLifecycle.shared)
+
     // A display plugged in or out, or the main one changed: the notch may
     // have come or gone.
     NotificationCenter.default.addObserver(
@@ -84,11 +103,15 @@ final class RaindropShell: NSObject, NSWindowDelegate, NSMenuDelegate {
   private func handleCall(_ method: FlutterMethodCall, result: FlutterResult) {
     switch method.method {
     case "begin", "update":
+      // A new call is shown, whatever happened to the last one's activity.
+      if method.method == "begin" { liveActivity.newCall() }
       call = CallDescription(method.arguments)
+      callArguments = call == nil ? nil : method.arguments as? [String: Any]
       render()
       result(nil)
     case "end":
       call = nil
+      callArguments = nil
       render()
       result(nil)
     default:
@@ -126,22 +149,29 @@ final class RaindropShell: NSObject, NSWindowDelegate, NSMenuDelegate {
   // ── What shows ────────────────────────────────────────────────────────────
 
   /// Puts everything outside the window in step with [keepRunning] and
-  /// [call]: the island at the notch when the menu bar's screen has one, the
-  /// menu bar item when the app keeps running or the call has nowhere else to
-  /// show.
+  /// [call]: the Live Activity where the Mac has them and the person wants
+  /// it; otherwise the island at the notch when the menu bar's screen has one;
+  /// and the menu bar item when the app keeps running or the call has nowhere
+  /// else to show.
   private func render() {
     let geometry = NSScreen.screens.first.flatMap(NotchGeometry.of)
 
-    if let call, let geometry {
+    var inLiveActivity = false
+    if let call, call.showOutsideApp, let callArguments {
+      inLiveActivity = liveActivity.present(callArguments)
+    }
+    if !inLiveActivity { liveActivity.end() }
+
+    if let call, !inLiveActivity, let geometry {
       notch.show(
         call, on: geometry,
         onAction: { [weak self] action in self?.send(action) },
-        onOpen: { [weak self] in self?.showWindow() })
+        onOpen: { [weak self] in self?.openCall() })
     } else {
       notch.hide()
     }
 
-    let callInMenuBar = call != nil && !notch.isShowing
+    let callInMenuBar = call != nil && !inLiveActivity && !notch.isShowing
     if keepRunning || callInMenuBar {
       let item = statusItem ?? makeStatusItem()
       statusItem = item
@@ -258,6 +288,14 @@ final class RaindropShell: NSObject, NSWindowDelegate, NSMenuDelegate {
   }
 
   @objc private func openWindow() { showWindow() }
+
+  /// Brings the window forward at the call: from the island's open button,
+  /// and from a click on the Live Activity (`raindrop://call`, see
+  /// [MacCallActivityLifecycle]).
+  func openCall() {
+    showWindow()
+    if call != nil { send(.open) }
+  }
   @objc private func toggleMute() { send(.toggleMute) }
   @objc private func toggleDeafen() { send(.toggleDeafen) }
   @objc private func leaveCall() { send(.leave) }

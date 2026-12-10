@@ -32,5 +32,24 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<!-- A call shows as a Live Activity from macOS 27.3: the Dynamic Island, or
+	     the menu bar on a Mac without one (RaindropLiveActivity,
+	     Runner/MacCallActivity.swift). -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<!-- raindrop://call: what a click on the call's Live Activity opens, so the
+	     window comes up at the call (MacCallActivityLifecycle). It names no
+	     call and the app takes no other link. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.raindrop.raindropClient.call</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>raindrop</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

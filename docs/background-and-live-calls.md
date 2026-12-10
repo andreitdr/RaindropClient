@@ -5,13 +5,12 @@ background**. A person in a call who switches to another app, locks the phone or
 should still see the call, know whether they are muted, and be able to mute or hang up from there.
 
 This is built in phases. **Phase 1, the shared foundation, phase 2, macOS, phase 3, Windows and Linux,
-phase 4, the iPhone and iPad Live Activity, and phase 5, Android, are done; only macOS 27.3's own Live
-Activities remain, waiting on that release.** So today the three desktops show the call outside the app
-and stay running with their window closed, an iPhone or iPad shows it as a Live Activity, and an Android
-phone shows it as a call notification, a status bar chip and, on Android 16, a Live Update. Everything
-marked *not built yet* below is a plan, not behaviour. **Windows and Linux have been compiled in part but
-never built or run, and neither the Live Activity nor Android's notification has been seen with a real
-call**; see their sections.
+phase 4, the iPhone and iPad Live Activity, phase 5, Android, and macOS 27.3's own Live Activity are
+done.** So today the three desktops show the call outside the app and stay running with their window
+closed (a Mac on 27.3 or later shows it as a Live Activity), an iPhone or iPad shows it as a Live
+Activity, and an Android phone shows it as a call notification, a status bar chip and, on Android 16, a
+Live Update. **Windows and Linux have been compiled in part but never built or run, and neither the
+Live Activities nor Android's notification has been seen with a real call**; see their sections.
 
 ## On a Mac
 
@@ -26,8 +25,10 @@ call**; see their sections.
   Its menu has Open Raindrop; during a call the call's title and server (greyed out), Mute / Unmute,
   Deafen / Undeafen and Leave Call; Settings... (Cmd+,), which shows the window and opens Device
   settings, but only while the app is unlocked; and Quit Raindrop (Cmd+Q).
-- **A call shows on a Mac for as long as it lasts**, and there is nothing to turn off, so the "show the
-  call outside the app" setting is not offered. On a Mac with a notch, the call is an island around the
+- **A call shows on a Mac for as long as it lasts.** On macOS 27.3 or later it is a
+  [Live Activity](#on-a-mac-with-macos-273-or-later) (below). On an older Mac there is nothing to turn
+  off, so the "show the call outside the app" setting is not offered, and the call is shown by Raindrop
+  itself, as follows (and on 27.3 whenever there is no Live Activity). On a Mac with a notch, the call is an island around the
   notch: compact it shows the microphone on the left (red when nobody can hear you) and the call's
   timer on the right, plus a reconnect symbol while reconnecting. Hovering over it grows it into the
   call's title and server, screen-share and lock icons, the participant count, round Mute, Deafen and
@@ -37,14 +38,56 @@ call**; see their sections.
 - **Quitting leaves the call.** Quit Raindrop and Cmd+Q go through Flutter's exit request, where
   `VoiceCallController.leaveNow` leaves the call first. Nothing native quits or hangs up by itself;
   Leave is sent to Dart as an action.
+- **The island's Open Raindrop button** sends the `open` action, as a click on a Live Activity does: the
+  window comes forward and the call's server and voice channel are selected.
 
-Known trade-off: the compact island's wings cover a strip of the menu bar beside the notch, so a menu bar
+Known trade-off (the notch island's): the compact island's wings cover a strip of the menu bar beside the notch, so a menu bar
 item crowded right up against the notch cannot be clicked while a call shows.
 
 **Not yet verified on a real Mac with a real call:** hover and clicks on the island, close-to-hide, App
 Nap behaviour and external displays. What has been checked is that `flutter analyze` is clean, that
 `flutter build macos --debug` is clean (Runner's Swift treats warnings as errors), and that the island's
 SwiftUI renders correctly off-screen in its compact and expanded states.
+
+### On a Mac with macOS 27.3 or later
+
+macOS 27.3 lets a Mac app show a Live Activity (ActivityKit and WidgetKit, the same API as iOS). The new
+MacBook Pro with the PROLED display has a Dynamic Island where it shows; every other Mac shows it in the
+menu bar. The app cannot tell which: the system places it.
+
+- **A call is a Live Activity** instead of Raindrop's own island or pill. Its expanded layout is tuned
+  for a Mac: one row with the microphone, the call's title and server, the participant count and
+  screen-share, camera and lock icons, and the timer, and Mute, Deafen and Leave below. Clicking it
+  opens Raindrop on the call.
+- **It falls back to the notch island or the menu bar pill** (above) whenever there is no activity:
+  macOS before 27.3, **Show calls as a Live Activity** off in [Device settings](settings.md#background)
+  (on by default; off, the call shows at the notch or in the menu bar instead), Live Activities turned
+  off for Raindrop in System Settings, the activity dismissed (it stays away for the rest of that
+  call), or the request failing.
+- **With no call nothing changes**: the menu bar item still follows **Keep running in the menu bar**.
+  During a call it stays, as a plain icon whose menu still has Mute, Deafen and Leave, beside the Live
+  Activity.
+- **Building it needs Xcode 27.3** (the macOS 27.3 SDK): the 27.2 SDK marks ActivityKit unavailable on
+  macOS. Runner's own deployment target stays 12.0.
+
+**Not yet verified on hardware**, and the macOS build has not been run (there was no Xcode 27.3 to run
+it with): whether `NSSupportsLiveActivities` is needed on a Mac, whether `Button(intent:)` and
+`Text(timerInterval:)` work in a Mac Live Activity, whether an ad-hoc-signed CI release can load the
+widget extension (if not, the request fails and the pill shows), and the whole flow with a real call.
+
+Native side:
+
+- `macos/Runner/MacCallActivity.swift`, a port of iOS's `CallActivity.swift`: starts, updates and ends
+  the activity (`pushType: nil`), behind `#available(macOS 27.3, *)`, and only when `showOutsideApp` is
+  set and Live Activities are enabled. A dismissed activity stays away until the next call. It
+  also holds `MacCallActivityLifecycle`, a `FlutterAppLifecycleDelegate` that receives the
+  `raindrop://call` URL (sending `open` to Dart) and ends activities on quit.
+- `RaindropShell.render()` asks `MacCallActivity` first and falls back to the island or the pill when it
+  reports no activity.
+- `macos/RaindropLiveActivity/` is a widget extension target (deployment target 27.3, sandboxed,
+  embedded in Runner's PlugIns) with its `Info.plist`, `LiveActivity.xcconfig` and entitlements. Its
+  Swift sources are the shared ones in `apple/RaindropLiveActivity/` (see iOS, below). Runner's
+  `Info.plist` gains `NSSupportsLiveActivities` and the `raindrop` URL scheme.
 
 ### How it is built
 
@@ -56,7 +99,11 @@ Dart side:
   swallowed, so a build without the native side behaves as if there were no host.
   `AndroidCallSessionHost` extends it (adding `capture`); so does `DesktopCallSessionHost`, whose
   `setScreenCapture` answers true without asking and whose `showsCallOutsideApp` is false.
-  `createCallSessionHost` returns it on macOS, Windows and Linux.
+  `MacCallSessionHost` extends the desktop host with `showsCallOutsideApp` set to
+  `supportsMacLiveActivities` (in `platform_info.dart`, with `macLiveActivitiesMinimum`,
+  `macOSVersionOf` and `macOSVersionHasLiveActivities`: it parses `Platform.operatingSystemVersion`),
+  which is what puts the setting in Settings on a Mac on 27.3 or later. `createCallSessionHost`
+  returns it on macOS, and `DesktopCallSessionHost` on Windows and Linux.
 - `DesktopAppResidency` (in `app_residency.dart`) is the residency over `raindrop/residency`:
   `setKeepRunning` with `{keep}` goes to native, and `command` with a name comes back
   (`ResidencyCommand.named`; an unknown name is ignored). `createAppResidency` returns it on every
@@ -74,7 +121,8 @@ Native side, in `macos/Runner/`:
 - The call surface is chosen for the menu bar's screen (`NSScreen.screens.first`) and chosen again on
   `didChangeScreenParametersNotification`. A notched screen (`safeAreaInsets.top > 0`, with
   `auxiliaryTopLeftArea` and `auxiliaryTopRightArea`; the notch's width is the screen's width minus
-  both) gets the island; any other becomes the status item pill, redrawn once a second.
+  both) gets the island; any other becomes the status item pill, redrawn once a second. This is
+  what shows whenever there is no Live Activity (see above).
 - `NotchPanel.swift`: `NotchGeometry` (a wing is 60pt each side; compact is the notch plus two wings
   wide and the menu bar's height tall; expanded is at least 380 wide and 86 taller), `NotchPanel` (a
   borderless, non-activating `NSPanel` at the main menu level plus 3, on all Spaces and over full-screen
@@ -91,7 +139,7 @@ Native side, in `macos/Runner/`:
 - **App Nap**: `ProcessInfo.beginActivity(.userInitiatedAllowingIdleSystemSleep)` is held while the
   window is hidden with keep-running on, or while a call is up, so heartbeats (presence) and call
   timers are not throttled. The Mac and its display may still sleep.
-- The three Swift files are in the Runner target of `macos/Runner.xcodeproj`. The menu bar item's icon
+- The Swift files are in the Runner target of `macos/Runner.xcodeproj`. The menu bar item's icon
   is `MenuBarIcon.imageset`, a template image generated by `tool/icons/gen_icons.sh`
   ([App icon](app-icon.md)).
 
@@ -202,7 +250,8 @@ and iOS included. So the tray is written in the runners, like the Mac's, and no 
   reconnecting), and Mute, Deafen and Leave buttons. In the island it is
   compact (the microphone on the left, the timer on the right, held to a narrow width) or, when
   pressed, expanded with the same things; minimal (another app's activity has the island too) it is the
-  microphone alone. Tapping it opens Raindrop.
+  microphone alone. The summary shows a camera icon while the camera is on. Tapping it opens Raindrop
+  on the call (`raindrop://call`): its server and voice channel are selected.
 - **Leaving it running is the point.** The call keeps going with the app off screen because of the
   `audio` background mode, as before; the activity is only how it shows. Muting, deafening or leaving
   from it does what the call bar's buttons do.
@@ -259,20 +308,25 @@ Native side, in `ios/Runner/`:
   the app away is Dart's existing `onDetach` to `leaveNow`, so the call and its activity both end.
   `applicationWillTerminate` is not guaranteed when the app is killed from the background, which is why
   the leftovers are also ended on the next launch.
-- `Info.plist`: `NSSupportsLiveActivities` is YES.
+- `CallActivityLink`, a `FlutterSceneLifeCycleDelegate` in `CallActivity.swift`: receives the
+  `raindrop://call` URL the activity's `widgetURL` opens and sends `open` to Dart. No other
+  `raindrop://` link is handled, and the URL names no call.
+- `Info.plist`: `NSSupportsLiveActivities` is YES, and `CFBundleURLTypes` registers `raindrop`.
 
-`ios/RaindropLiveActivity/` is a widget extension target (`com.apple.widgetkit-extension`), embedded in
-the app:
+`apple/RaindropLiveActivity/` holds the extension's sources, shared with the Mac's (see above); the iOS
+target is `ios/RaindropLiveActivity/`'s widget extension (`com.apple.widgetkit-extension`), embedded in
+the app, with only its `Info.plist` and `LiveActivity.xcconfig` left in `ios/RaindropLiveActivity/`:
 
 - `CallActivityAttributes.swift` (compiled into both targets): the `ContentState`, which mirrors the Dart
-  description (less `showOutsideApp`). Nothing ticks; the timer is `Text(timerInterval:)` from
+  description (less `showOutsideApp`; `cameraOn` included), and the lenient reader of the map that
+  both platforms' app code uses. Nothing ticks; the timer is `Text(timerInterval:)` from
   `connectedAt`, so the activity is updated only when the call changes.
-- `CallActivityIntents.swift` (both targets): `CallActivityRelay` and three iOS 17 `LiveActivityIntent`s,
+- `CallActivityIntents.swift` (all targets): `CallActivityRelay` and three iOS 17 `LiveActivityIntent`s,
   mute, deafen and leave. An intent runs in the app's process whichever process drew its button, so the
   app sets the relay and sends `action` to Dart; in the extension it is never reached.
 - `CallActivityViews.swift`: plain SwiftUI views of the state (the microphone, the timer, the summary,
-  the controls, the Lock Screen view). They use no ActivityKit, which is what let them be rendered
-  off-screen for checking.
+  the controls, the Lock Screen view, and on macOS `CallMacExpandedView`, under `#if os(macOS)`). They
+  use no ActivityKit, which is what let them be rendered off-screen for checking.
 - `RaindropLiveActivity.swift`: the `WidgetBundle` and the `ActivityConfiguration`: the Lock Screen
   banner, the island's expanded regions, the compact microphone and timer (the timer held to 44pt, since
   a running timer otherwise takes as much room as its longest reading), and the minimal microphone.
@@ -381,9 +435,9 @@ shows it, so a surface needs nothing else from Dart:
 | `title`, `body` | "In <channel>" and the server's name. Before the channel list loads, or while the app is locked, the title is "In a voice call" and the body is empty |
 | `connectedAt` | When the call first connected. Kept across a rejoin, so a timer does not restart. Nothing ticks from Dart; each surface draws its own clock from it |
 | `micOn` | What others hear: false when self-muted, moderator-muted, suppressed, or the microphone failed |
-| `deafened`, `reconnecting`, `participants`, `sharingScreen`, `encrypted` | State a surface may show |
+| `deafened`, `reconnecting`, `participants`, `sharingScreen`, `cameraOn`, `encrypted` | State a surface may show. `cameraOn` is drawn as a camera icon in the Live Activity's summary (iOS and Mac) and in the Mac's notch island; Android, Windows and Linux ignore it |
 | `concealed` | The app lock is engaged: generic words only, and the surface names nothing else |
-| `showOutsideApp` | The person's setting (see below) |
+| `showOutsideApp` | The person's setting (see below). On a Mac on 27.3 or later, off means the call is shown at the notch or in the menu bar instead of as a Live Activity |
 
 It is compared by value and sent over the platform channel with `toMap()`. The pure function
 `describeCall` (in `voice_call_controller.dart`) builds it, so the same call always describes the same
@@ -393,11 +447,15 @@ app lock, the background settings, the call's roster and the channel list, and a
 
 ### The controls coming back
 
-`CallSessionHost.actions` is a stream of `CallSessionAction` (`toggleMute`, `toggleDeafen`, `leave`),
-found by name; a name the build does not know is ignored. The controller applies each as the call bar's
-matching button does, so mute while the microphone has failed retries it. The channel hosts
+`CallSessionHost.actions` is a stream of `CallSessionAction` (`toggleMute`, `toggleDeafen`, `leave`,
+`open`), found by name; a name the build does not know is ignored. The controller applies each as the
+call bar's matching button does, so mute while the microphone has failed retries it. `open` is a click
+or tap on a Live Activity (or the Mac island's Open button), which has brought the window forward:
+`VoiceCallController._openCall` selects the call's server and voice channel (`activeServerIdProvider`,
+`selectedChannelIdProvider`) and goes to `/`. It names no call, since only one can be live. The channel hosts
 (`ChannelCallSessionHost`) relay a channel method `action` whose argument is the action's name. The
-desktop runners, iOS (`CallActivity.swift`) and Android (the notification's Mute and Leave, through
+desktop runners, iOS (`CallActivity.swift`, `CallActivityLink`), a Mac's Live Activity
+(`MacCallActivityLifecycle`) and Android (the notification's Mute and Leave, through
 `MainActivity`) send it.
 
 ### A rejoin keeps the session
@@ -436,29 +494,19 @@ at startup and on every change, and opens `/settings` on the icon's command only
 unlocked. `BackgroundSettingsSection` ([Settings](settings.md#background)) shows each row only where
 the residency is `available` or the host `showsCallOutsideApp`, and the whole section nowhere else.
 Today the residency is available on the three desktops and the host shows its call outside the app on
-iOS and Android, so the section shows on those five and nowhere else (on iOS it has the one row, **Show
-calls as a Live Activity**; on Android, **Show calls in the status bar**).
-`CallSessionHost.showsCallOutsideApp` is true on iOS and Android. It is false on the desktops, where the
-call always shows. On Android what the setting turns off is the promoted version (the call chip and the
+iOS, Android and a Mac on 27.3 or later, so the section shows on those five and nowhere else (on iOS it
+has the one row, **Show calls as a Live Activity**; on a Mac the same, besides **Keep running in the menu
+bar**; on Android, **Show calls in the status bar**).
+`CallSessionHost.showsCallOutsideApp` is true on iOS, Android and a Mac on 27.3 or later. It is false on
+Windows and Linux and on an older Mac, where the call always shows. On Android what the setting turns off is the promoted version (the call chip and the
 Live Update), not the notification, which is the price of the call running.
 
 Tests: `test/core/voice/call_session_host_test.dart` (the `AndroidCallSessionHost` group, the
-`DesktopCallSessionHost` group, and the `IosCallSessionHost` group, and `createCallSessionHost` on iOS and all three desktops),
+`DesktopCallSessionHost` group, and the `IosCallSessionHost` and `MacCallSessionHost` groups, and `createCallSessionHost` on iOS and all three desktops),
+`test/core/platform/mac_version_test.dart` (`macOSVersionOf`, `macOSVersionHasLiveActivities`),
 `test/core/platform/app_residency_test.dart` (`DesktopAppResidency`, and `createAppResidency` per
 platform), `test/features/voice/call_description_test.dart` and
 `test/features/settings/background_settings_test.dart`.
-
-## The plan per platform (not built yet)
-
-The desktops, iOS and Android are built (see above); one platform is left.
-
-| Platform | Showing the call | Staying running |
-|---|---|---|
-| **macOS 27.3** | Live Activities, waiting on 27.3's release | — |
-
-It implements the existing seams (`CallSessionHost`, `AppResidency`) rather than adding a branch to the
-call controller. When it lands, move it out of this table into its own section above, flip the host's
-`showsCallOutsideApp` or the residency's `available`, and update the [roadmap](roadmap.md).
 
 ## Related
 

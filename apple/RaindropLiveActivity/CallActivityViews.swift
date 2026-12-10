@@ -55,6 +55,9 @@ struct CallSummary: View {
         if state.sharingScreen {
           Image(systemName: "rectangle.on.rectangle")
         }
+        if state.cameraOn {
+          Image(systemName: "video.fill")
+        }
         if state.encrypted {
           Image(systemName: "lock.fill")
         }
@@ -66,8 +69,8 @@ struct CallSummary: View {
 }
 
 /// Mute, deafen and leave — where the system can run them from outside the
-/// app (iOS 17 and later). Before that, the activity is a way back into the
-/// app, which opens on a tap.
+/// app (iOS 17 and later, and every Mac that has Live Activities). Before
+/// that, the activity is a way back into the app, which opens on a tap.
 struct CallControls: View {
   let state: CallActivityAttributes.ContentState
 
@@ -130,3 +133,30 @@ struct CallLockScreenView: View {
     .padding(16)
   }
 }
+
+#if os(macOS)
+/// The Mac's expanded island: wider than an iPhone's, so the whole call reads
+/// on one line — how this member is heard, the call and its server with who
+/// is in it, and the timer — with the three controls side by side below it.
+/// The menu bar's Live Activity, on a Mac without an island, expands to the
+/// same view.
+struct CallMacExpandedView: View {
+  let state: CallActivityAttributes.ContentState
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .center, spacing: 10) {
+        CallMicrophone(state: state)
+          .font(.title3)
+          .frame(width: 24)
+        CallSummary(state: state)
+        Spacer(minLength: 8)
+        CallTimer(state: state)
+          .font(.title3.weight(.semibold))
+          .frame(maxWidth: 90, alignment: .trailing)
+      }
+      CallControls(state: state)
+    }
+  }
+}
+#endif

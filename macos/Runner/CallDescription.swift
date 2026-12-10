@@ -2,6 +2,8 @@ import Foundation
 
 /// The call as Dart describes it — `CallSessionDescription.toMap()` in
 /// `lib/core/voice/call_session_host.dart` — for the notch and the menu bar.
+/// The Live Activity reads the same map its own way
+/// (`apple/RaindropLiveActivity/CallActivityAttributes.swift`).
 ///
 /// Read leniently: a key this build does not know is ignored, and a missing
 /// one reads as the quiet default, so a newer Dart side never breaks an older
@@ -23,11 +25,16 @@ struct CallDescription: Equatable {
   var reconnecting: Bool
   var participants: Int
   var sharingScreen: Bool
+  var cameraOn: Bool
   var encrypted: Bool
 
   /// The app is locked: [title] and [body] are already generic, and nothing
   /// else that names anybody may be shown.
   var concealed: Bool
+
+  /// The person wants the call as a Live Activity where the Mac has them.
+  /// Off, the call shows at the notch or in the menu bar as on older Macs.
+  var showOutsideApp: Bool
 
   init?(_ arguments: Any?) {
     guard let map = arguments as? [String: Any] else { return nil }
@@ -43,8 +50,10 @@ struct CallDescription: Equatable {
     reconnecting = map["reconnecting"] as? Bool ?? false
     participants = (map["participants"] as? NSNumber)?.intValue ?? 0
     sharingScreen = map["sharingScreen"] as? Bool ?? false
+    cameraOn = map["cameraOn"] as? Bool ?? false
     encrypted = map["encrypted"] as? Bool ?? false
     concealed = map["concealed"] as? Bool ?? false
+    showOutsideApp = map["showOutsideApp"] as? Bool ?? true
   }
 
   /// The SF Symbol for whether this member is heard: the strongest of
@@ -74,4 +83,7 @@ enum CallAction: String {
   case toggleMute
   case toggleDeafen
   case leave
+
+  /// Show the call in the app: its server and voice channel.
+  case open
 }

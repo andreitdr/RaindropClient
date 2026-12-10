@@ -42,8 +42,8 @@ the **app**; the other two projects keep their own, and a gap here is often a ga
 
 ### Background and live calls (in progress)
 The shared foundation, macOS, Windows, Linux, iOS and Android are done: the call session describes the whole call
-and carries its controls back, a rejoin keeps the session, a Mac shows the call in the notch or the menu
-bar, Windows in its notification-area icon, Linux in its tray, an iPhone or iPad as a Live Activity and an Android phone as a call notification,
+and carries its controls back, a rejoin keeps the session, a Mac shows the call as a Live Activity (macOS 27.3
+and later) or in the notch or the menu bar, Windows in its notification-area icon, Linux in its tray, an iPhone or iPad as a Live Activity and an Android phone as a call notification,
 and each desktop stays running with the window closed. Still to do, each on its own platform:
 
 - **macOS, to verify:** none of it has been tried on a real Mac with a real call yet: hover and clicks
@@ -69,7 +69,13 @@ and each desktop stays running with the window closed. Still to do, each on its 
   (Samsung's Now Bar, Xiaomi's Super Island, OPPO's Fluid Cloud) are reached only through Live Updates:
   no maker SDK exists, and whether a maker shows a given app's is up to the maker. No
   Telecom/ConnectionService (the service stays `microphone`; `phoneCall` would need Telecom).
-- **macOS 27.3:** Live Activities, waiting on 27.3's release.
+- **macOS 27.3, to verify:** the Live Activity is built (`MacCallActivity.swift`, the shared
+  `apple/RaindropLiveActivity/` sources and a macOS widget extension) but the macOS build has not been run: it
+  needs Xcode 27.3 (the 27.2 SDK marks ActivityKit unavailable on macOS), and CI uses the latest stable Xcode, so
+  this merges into `internal` only once that is 27.3 or later. Unverified on hardware: whether
+  `NSSupportsLiveActivities` is needed on a Mac, whether `Button(intent:)` and `Text(timerInterval:)` work in
+  it, whether an ad-hoc-signed CI release can load the widget extension (if not, the pill shows), and the whole
+  flow with a real call.
 
 See [Background and live calls](background-and-live-calls.md).
 

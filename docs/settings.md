@@ -78,13 +78,13 @@ Voice & video, reading and writing `backgroundSettingsProvider` (`BackgroundSett
 
 - **Keep running when closed** (desktops; titled per platform by `keepRunningSettingTitle` — menu bar,
   notification area or tray): closing the window hides it instead of quitting.
-- **Show calls outside the app** (phones; `showCallSettingTitle`, "Show calls as a Live Activity" on
-  iOS, "Show calls in the status bar" on Android; the subtitle is `showCallSettingDetail`, per phone):
+- **Show calls outside the app** (phones, and a Mac on macOS 27.3 or later; `showCallSettingTitle`,
+  "Show calls as a Live Activity" on iOS and macOS, "Show calls in the status bar" on Android; the subtitle is `showCallSettingDetail`, per phone):
   the call on the Lock Screen and the Dynamic Island, or in the status bar and as a Live Update.
 
 Each row appears only where it can be honoured — the first where `AppResidency.available`, the second
 where `CallSessionHost.showsCallOutsideApp` — and the whole section, heading included, is not drawn
-where neither is. **Today that is the three desktops, iOS and Android.** An iPhone or iPad has the one switch,
+where neither is. **Today that is the three desktops, iOS and Android** (on a Mac, the call row only on macOS 27.3 or later). An iPhone or iPad has the one switch,
 **Show calls as a Live Activity** (Apple's own name: the Lock Screen on every iPhone, the Dynamic Island
 on those with one). An Android phone has the one switch **Show calls in the status bar**: the call as a
 chip with its time (Android 12+) and a Live Update (Android 16; on Samsung phones, the Now Bar). Off, the
@@ -92,7 +92,9 @@ call stays in the notification shade, which it needs to keep running. The deskto
 bar" on a Mac, "…in the notification area" on Windows and "…in the tray" on Linux. Its on-state subtitle
 is `keepRunningSettingDetail`: the same on Mac and Windows apart from where to quit from, and on Linux
 it adds that a desktop with no tray minimises the window instead while you are in a call. The call
-setting is not offered on a desktop, which always shows its call. It does not yet say when the person
+setting is not offered on Windows, Linux or a Mac before 27.3, which always show their call; on a Mac
+on 27.3 or later it is the same **Show calls as a Live Activity**, and off means the call is shown at
+the notch or in the menu bar instead. It does not yet say when the person
 has turned promoted notifications off for Raindrop in Android's own settings. See
 [Background and live calls](background-and-live-calls.md).
 

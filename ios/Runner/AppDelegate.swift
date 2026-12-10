@@ -42,6 +42,8 @@ import UIKit
     // The call as a Live Activity — see CallActivity.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "RaindropCallActivity") {
       CallActivity.shared.attach(messenger: registrar.messenger())
+      // A tap on the activity opens the app at `raindrop://call`.
+      registrar.addSceneDelegate(CallActivityLink.shared)
     }
 
     // Message notifications and pushes — see MessageNotifications.
