@@ -31,6 +31,7 @@ class Channel extends $pb.GeneratedMessage {
     $core.String? categoryId,
     $core.String? topic,
     $core.Iterable<$core.String>? participantIds,
+    $core.int? disappearAfterSeconds,
   }) {
     final result = Channel._();
     if (channelId != null) result.channelId = channelId;
@@ -43,6 +44,8 @@ class Channel extends $pb.GeneratedMessage {
     if (categoryId != null) result.categoryId = categoryId;
     if (topic != null) result.topic = topic;
     if (participantIds != null) result.participantIds.addAll(participantIds);
+    if (disappearAfterSeconds != null)
+      result.disappearAfterSeconds = disappearAfterSeconds;
     return result;
   }
 
@@ -70,6 +73,8 @@ class Channel extends $pb.GeneratedMessage {
     ..aOS(8, _omitFieldNames ? '' : 'categoryId')
     ..aOS(9, _omitFieldNames ? '' : 'topic')
     ..pPS(10, _omitFieldNames ? '' : 'participantIds')
+    ..aI(11, _omitFieldNames ? '' : 'disappearAfterSeconds',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -179,6 +184,17 @@ class Channel extends $pb.GeneratedMessage {
   /// For a direct channel, its two members. Its name is reserved and means nothing: show the other one's.
   @$pb.TagNumber(10)
   $pb.PbList<$core.String> get participantIds => $_getList(9);
+
+  /// How long a message sent here now lasts, in seconds; absent when messages stay. One of 86400 (a day),
+  /// 604800 (a week) or 2419200 (four weeks).
+  @$pb.TagNumber(11)
+  $core.int get disappearAfterSeconds => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set disappearAfterSeconds($core.int value) => $_setUnsignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasDisappearAfterSeconds() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearDisappearAfterSeconds() => $_clearField(11);
 }
 
 /// A heading channels are grouped under. Every member sees every category, whatever channels they see.
@@ -2189,6 +2205,150 @@ class ListBlockedResponse extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   $pb.PbList<$core.String> get userIds => $_getList(0);
+}
+
+/// Sets or clears how long a channel's messages last.
+class SetDisappearingMessagesRequest extends $pb.GeneratedMessage {
+  factory SetDisappearingMessagesRequest({
+    $core.String? channelId,
+    $core.int? seconds,
+  }) {
+    final result = SetDisappearingMessagesRequest._();
+    if (channelId != null) result.channelId = channelId;
+    if (seconds != null) result.seconds = seconds;
+    return result;
+  }
+
+  SetDisappearingMessagesRequest._();
+
+  factory SetDisappearingMessagesRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetDisappearingMessagesRequest()..mergeFromBuffer(data, registry);
+  factory SetDisappearingMessagesRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetDisappearingMessagesRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetDisappearingMessagesRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: SetDisappearingMessagesRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..aI(2, _omitFieldNames ? '' : 'seconds', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetDisappearingMessagesRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetDisappearingMessagesRequest copyWith(
+          void Function(SetDisappearingMessagesRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as SetDisappearingMessagesRequest))
+          as SetDisappearingMessagesRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetDisappearingMessagesRequest() / SetDisappearingMessagesRequest.new instead')
+  static SetDisappearingMessagesRequest create() =>
+      SetDisappearingMessagesRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetDisappearingMessagesRequest._();
+  @$core.override
+  SetDisappearingMessagesRequest createEmptyInstance() =>
+      SetDisappearingMessagesRequest._();
+  @$core.pragma('dart2js:noInline')
+  static SetDisappearingMessagesRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetDisappearingMessagesRequest>(
+          SetDisappearingMessagesRequest.$_createMessage);
+  static SetDisappearingMessagesRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get channelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set channelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannelId() => $_clearField(1);
+
+  /// 0 to stop; otherwise 86400, 604800 or 2419200 (invalid_disappearing_time).
+  @$pb.TagNumber(2)
+  $core.int get seconds => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set seconds($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSeconds() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSeconds() => $_clearField(2);
+}
+
+/// The channel as it now is.
+class SetDisappearingMessagesResponse extends $pb.GeneratedMessage {
+  factory SetDisappearingMessagesResponse({
+    Channel? channel,
+  }) {
+    final result = SetDisappearingMessagesResponse._();
+    if (channel != null) result.channel = channel;
+    return result;
+  }
+
+  SetDisappearingMessagesResponse._();
+
+  factory SetDisappearingMessagesResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetDisappearingMessagesResponse()..mergeFromBuffer(data, registry);
+  factory SetDisappearingMessagesResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetDisappearingMessagesResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetDisappearingMessagesResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: SetDisappearingMessagesResponse.$_createMessage)
+    ..aOM<Channel>(1, _omitFieldNames ? '' : 'channel',
+        subBuilder: Channel.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetDisappearingMessagesResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetDisappearingMessagesResponse copyWith(
+          void Function(SetDisappearingMessagesResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as SetDisappearingMessagesResponse))
+          as SetDisappearingMessagesResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetDisappearingMessagesResponse() / SetDisappearingMessagesResponse.new instead')
+  static SetDisappearingMessagesResponse create() =>
+      SetDisappearingMessagesResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetDisappearingMessagesResponse._();
+  @$core.override
+  SetDisappearingMessagesResponse createEmptyInstance() =>
+      SetDisappearingMessagesResponse._();
+  @$core.pragma('dart2js:noInline')
+  static SetDisappearingMessagesResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetDisappearingMessagesResponse>(
+          SetDisappearingMessagesResponse.$_createMessage);
+  static SetDisappearingMessagesResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  Channel get channel => $_getN(0);
+  @$pb.TagNumber(1)
+  set channel(Channel value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChannel() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChannel() => $_clearField(1);
+  @$pb.TagNumber(1)
+  Channel ensureChannel() => $_ensure(0);
 }
 
 const $core.bool _omitFieldNames =

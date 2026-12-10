@@ -79,6 +79,7 @@ class ChannelMessage {
     this.senderDeviceId,
     this.attachments = const [],
     this.updates = const [],
+    this.expiresAtUtc,
   });
 
   final String messageId;
@@ -109,6 +110,9 @@ class ChannelMessage {
   /// always empty in an event, which says nothing about them.
   final List<MessageUpdate> updates;
 
+  /// When it disappears, in a channel whose messages do; null when it stays.
+  final DateTime? expiresAtUtc;
+
   /// Whether the message was end-to-end encrypted (deleted or not).
   bool get encrypted => epoch != null;
 
@@ -128,6 +132,7 @@ class ChannelMessage {
       for (final a in m.attachments) MessageAttachmentRef.fromProto(a),
     ],
     updates: [for (final u in m.updates) MessageUpdate.fromProto(u)],
+    expiresAtUtc: Wire.optionalTime(m.hasExpiresAt(), m.expiresAt),
   );
 }
 
@@ -174,6 +179,7 @@ class MessageUpdate {
     required this.ciphertext,
     required this.epoch,
     required this.senderDeviceId,
+    this.expiresAtUtc,
   });
 
   final String updateId;
@@ -189,6 +195,9 @@ class MessageUpdate {
   final int epoch;
   final String senderDeviceId;
 
+  /// Its message's [ChannelMessage.expiresAtUtc]: it disappears with it.
+  final DateTime? expiresAtUtc;
+
   factory MessageUpdate.fromProto(pb.MessageUpdate m) => MessageUpdate(
     updateId: m.updateId,
     messageId: m.messageId,
@@ -198,6 +207,7 @@ class MessageUpdate {
     ciphertext: Uint8List.fromList(m.ciphertext),
     epoch: m.epoch.toInt(),
     senderDeviceId: m.senderDeviceId,
+    expiresAtUtc: Wire.optionalTime(m.hasExpiresAt(), m.expiresAt),
   );
 }
 

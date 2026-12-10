@@ -58,6 +58,9 @@ down to what the sidebar and chat pane actually need:
   and what it is about (null for none).
 - `participantIds`, `isDirect` and `otherParticipant` — for a [direct message](#direct-messages), its two
   members and which is the other one. The server's type `direct` arrives as `ChannelType.text`.
+- `disappearAfter` and `canSetDisappearing` — how long its messages last before they
+  [disappear](messages-chat.md#disappearing-messages) (null for as long as they last), and whether we may change
+  that: a text channel with `manage_messages`, or a direct channel we are in.
 
 `ChannelType.unknown` is what a type added to a newer server than this build arrives as — it's listed
 and greyed out in the sidebar rather than crashing it. `arrangeChannels` puts a list in the server's order:
@@ -141,8 +144,11 @@ shortcut).
   it there. On a phone a long press opens the channel menu, so dragging is desktop only and phones use the
   menu. In no category channels are grouped by type, so a channel there moves only among its own type.
   Names and topics are typed in [`text_entry_dialog.dart`](../lib/features/channels/widgets/text_entry_dialog.dart).
-- **Direct messages.** Listed under their own heading, below the sections; their menu is only **Mark as read**
-  and **Mute…**. See [Direct messages](#direct-messages).
+- **Disappearing messages.** On a server with `messages.disappearing.v1`, a member who may set it (see
+  `canSetDisappearing`) also sees **Disappearing messages…**, which opens the dialog described in
+  [Messages & chat](messages-chat.md#disappearing-messages).
+- **Direct messages.** Listed under their own heading, below the sections; their menu is **Mark as read**,
+  **Mute…** and, on a server with disappearing messages, **Disappearing messages…**. See [Direct messages](#direct-messages).
 - **The name dialog** ([`channel_name_dialog.dart`](../lib/features/channels/widgets/channel_name_dialog.dart))
   is shared by create and rename. It pre-checks the name with `validateChannelName`
   ([`channel_name.dart`](../lib/features/channels/models/channel_name.dart), a copy of the server's
@@ -160,8 +166,8 @@ can write privately to another. Code: [`channel_label.dart`](../lib/features/cha
   **Message**, which calls `ChannelsController.openDirect` (`ChannelService.OpenDirect`), selects the channel
   and closes the member drawer. The channel is made the first time and is the same one after.
 - **In the sidebar.** A **Direct messages** section, under the other channels. Each tile is named after the
-  other member (`@name`), never the reserved channel name. Its menu has only **Mark as read** and **Mute…**:
-  nobody renames, deletes or arranges one. Unread dots and mutes work as for any text channel.
+  other member (`@name`), never the reserved channel name. Its menu has **Mark as read**, **Mute…** and
+  **Disappearing messages…**: nobody renames, deletes or arranges one. Unread dots and mutes work as for any text channel.
 - **In the chat.** The title, composer hint, search and pins panel say `@name` (`channelTitle`, `channelLabel`
   and `channelIcon`). There is no pins button in a direct message, since nobody moderates it. A blocked pair, or
   a server with direct messages off, gets a disabled composer from `canSendMessages`, as any channel without

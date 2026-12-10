@@ -12,6 +12,7 @@ import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/panel.dart';
+import '../../chat/widgets/disappearing.dart';
 import '../../home/layout/main_layout_ids.dart';
 import '../../members/widgets/member_avatar.dart';
 import '../../members/widgets/profile_editor.dart';
@@ -866,6 +867,7 @@ enum _ChannelAction {
   unmute,
   rename,
   topic,
+  disappearing,
   moveUp,
   moveDown,
   moveToCategory,
@@ -934,7 +936,13 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
       widget.onMoveDown != null ||
       widget.onMoveToCategory != null;
 
+  /// Whether this account may make the channel's messages disappear here.
+  bool get _mayDisappear =>
+      widget.channel.canSetDisappearing &&
+      ref.watch(disappearingSupportedProvider(widget.serverId));
+
   bool get _hasMenu =>
+      _mayDisappear ||
       _hasNotificationActions ||
       _hasArrangeActions ||
       widget.onRename != null ||
@@ -996,9 +1004,23 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
             ),
           if (widget.onRename != null ||
               widget.onDelete != null ||
-              _hasArrangeActions)
+              _hasArrangeActions ||
+              _mayDisappear)
             const PopupMenuDivider(),
         ],
+        if (_mayDisappear)
+          PopupMenuItem(
+            value: _ChannelAction.disappearing,
+            child: ListTile(
+              leading: const Icon(Icons.timer_outlined),
+              title: const Text('Disappearing messages…'),
+              subtitle: widget.channel.disappearAfter == null
+                  ? null
+                  : Text(disappearingLabel(widget.channel.disappearAfter!)),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          ),
         if (widget.onRename != null)
           const PopupMenuItem(
             value: _ChannelAction.rename,
@@ -1085,6 +1107,13 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
         widget.onRename?.call();
       case _ChannelAction.topic:
         widget.onEditTopic?.call();
+      case _ChannelAction.disappearing:
+        await showDisappearingDialog(
+          context,
+          ref,
+          serverId: widget.serverId,
+          channel: widget.channel,
+        );
       case _ChannelAction.moveUp:
         widget.onMoveUp?.call();
       case _ChannelAction.moveDown:

@@ -103,6 +103,16 @@ class AppPrefs {
 
   static const _kSendTyping = 'chat.send_typing';
 
+  /// How many days this device keeps messages it has read; null for as long
+  /// as they last.
+  int? get keepMessagesDays => _prefs.getInt(_kKeepMessagesDays);
+
+  Future<void> setKeepMessagesDays(int? days) => days == null
+      ? _prefs.remove(_kKeepMessagesDays)
+      : _prefs.setInt(_kKeepMessagesDays, days);
+
+  static const _kKeepMessagesDays = 'chat.keep_messages_days';
+
   /// Per-member volume, local mute and hidden camera, keyed `serverId/userId`
   /// — a member's UUID only means something on one server.
   Map<String, dynamic> get memberAudioJson {

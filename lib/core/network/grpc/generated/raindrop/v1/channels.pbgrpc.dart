@@ -153,6 +153,19 @@ class ChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$listBlocked, request, options: options);
   }
 
+  /// Make a text channel's messages disappear a while after they are sent, or stop: needs manage_messages
+  /// there, or for a direct channel being one of its two members. It applies to messages sent afterwards;
+  /// each carries its expires_at. Everyone who can see the channel is told (channel_updated). Capability
+  /// messages.disappearing.v1.
+  $grpc.ResponseFuture<$0.SetDisappearingMessagesResponse>
+      setDisappearingMessages(
+    $0.SetDisappearingMessagesRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$setDisappearingMessages, request,
+        options: options);
+  }
+
   // method descriptors
 
   static final _$listChannels =
@@ -225,6 +238,12 @@ class ChannelServiceClient extends $grpc.Client {
           '/raindrop.v1.ChannelService/ListBlocked',
           ($0.ListBlockedRequest value) => value.writeToBuffer(),
           $0.ListBlockedResponse.fromBuffer);
+  static final _$setDisappearingMessages = $grpc.ClientMethod<
+          $0.SetDisappearingMessagesRequest,
+          $0.SetDisappearingMessagesResponse>(
+      '/raindrop.v1.ChannelService/SetDisappearingMessages',
+      ($0.SetDisappearingMessagesRequest value) => value.writeToBuffer(),
+      $0.SetDisappearingMessagesResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('raindrop.v1.ChannelService')
@@ -354,6 +373,15 @@ abstract class ChannelServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.ListBlockedRequest.fromBuffer(value),
             ($0.ListBlockedResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.SetDisappearingMessagesRequest,
+            $0.SetDisappearingMessagesResponse>(
+        'SetDisappearingMessages',
+        setDisappearingMessages_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.SetDisappearingMessagesRequest.fromBuffer(value),
+        ($0.SetDisappearingMessagesResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.ListChannelsResponse> listChannels_Pre(
@@ -477,4 +505,13 @@ abstract class ChannelServiceBase extends $grpc.Service {
 
   $async.Future<$0.ListBlockedResponse> listBlocked(
       $grpc.ServiceCall call, $0.ListBlockedRequest request);
+
+  $async.Future<$0.SetDisappearingMessagesResponse> setDisappearingMessages_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.SetDisappearingMessagesRequest> $request) async {
+    return setDisappearingMessages($call, await $request);
+  }
+
+  $async.Future<$0.SetDisappearingMessagesResponse> setDisappearingMessages(
+      $grpc.ServiceCall call, $0.SetDisappearingMessagesRequest request);
 }

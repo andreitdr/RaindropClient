@@ -21,6 +21,7 @@ void main() {
               topic: topic,
             ),
             title: long,
+            status: const Text('4 weeks'),
             leading: IconButton(icon: const Icon(Icons.menu), onPressed: () {}),
             actions: [
               for (final icon in const [
@@ -42,6 +43,7 @@ void main() {
     await pump(tester);
     expect(tester.takeException(), isNull);
     expect(find.byIcon(Icons.people), findsOneWidget);
+    expect(find.text('4 weeks'), findsOneWidget);
   });
 
   testWidgets('and to a topic beside it', (tester) async {

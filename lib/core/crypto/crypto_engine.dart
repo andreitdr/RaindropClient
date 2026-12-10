@@ -520,6 +520,24 @@ abstract interface class CryptoEngine {
 
   Future<void> forgetMessage(Uint8List groupId, String messageId);
 
+  // ── Forgetting on time ──
+
+  /// Records when a cached message, or an update, disappears; from then on
+  /// [forgetExpiredMessages] erases it.
+  Future<void> setMessageExpiry(
+    Uint8List groupId,
+    String messageId,
+    DateTime expiresAt,
+  );
+
+  /// Erases every cached message whose time has come by [now], with what
+  /// there is of it to search. Returns how many.
+  Future<int> forgetExpiredMessages(DateTime now);
+
+  /// Erases every cached message sent before [cutoff], for good. Returns how
+  /// many.
+  Future<int> forgetMessagesSentBefore(DateTime cutoff);
+
   // ── Profiles ──
 
   /// Keeps [key] as [userId]'s profile key. Only ever with a key from a

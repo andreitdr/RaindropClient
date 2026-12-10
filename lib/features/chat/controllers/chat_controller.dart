@@ -143,6 +143,44 @@ class ChatController
   /// undo a first one that has not arrived yet.
   final _reacting = <(String messageId, String emoji)>{};
 
+  /// Fires when the next message held here disappears.
+  Timer? _expiry;
+
+  /// Every timeline this controller shows leaves out the messages whose time
+  /// is up, and the next one to go is timed, so a disappearing message leaves
+  /// the screen when it leaves the server. Erasing the device's copy is
+  /// `MessageJanitor`'s.
+  @override
+  set state(AsyncValue<ChatTimeline> value) {
+    final timeline = value.valueOrNull;
+    if (timeline == null) {
+      super.state = value;
+      return;
+    }
+    final now = DateTime.now().toUtc();
+    final kept = withoutExpired(timeline.messages, now);
+    super.state = identical(kept, timeline.messages)
+        ? value
+        : AsyncData(timeline.copyWith(messages: kept));
+    _timeExpiry(kept);
+  }
+
+  void _timeExpiry(List<ChatMessage> messages) {
+    _expiry?.cancel();
+    _expiry = null;
+    if (_disposed) return;
+    final now = DateTime.now().toUtc();
+    final next = nextExpiry(messages, now);
+    if (next == null) return;
+    _expiry = Timer(
+      next.difference(now) + const Duration(milliseconds: 50),
+      () {
+        final current = state;
+        if (!_disposed && current.hasValue) state = current;
+      },
+    );
+  }
+
   @override
   Future<ChatTimeline> build(ChatScope arg) async {
     // Riverpod reuses this instance when the provider rebuilds (a new session,
@@ -152,7 +190,10 @@ class ChatController
     _early.clear();
     _updates = UpdateLog();
     _reacting.clear();
-    ref.onDispose(() => _disposed = true);
+    ref.onDispose(() {
+      _disposed = true;
+      _expiry?.cancel();
+    });
 
     final session = await ref.watch(serverSessionProvider(arg.serverId).future);
     _session = session;
@@ -187,8 +228,12 @@ class ChatController
 
     final decoded = await _decodeAll(page.messages);
     _loaded = true;
-    final messages = mergeMessages(_asOf(since, decoded), _early);
+    final messages = withoutExpired(
+      mergeMessages(_asOf(since, decoded), _early),
+      DateTime.now().toUtc(),
+    );
     _early.clear();
+    _timeExpiry(messages);
 
     return ChatTimeline(messages: messages, olderCursor: page.nextCursor);
   }
@@ -875,7 +920,11 @@ class ChatController
           messageId: message.id,
           update: ciphertext,
         ),
-        (stored) => (id: stored.updateId, sentAt: stored.sentAtUtc),
+        (stored) => (
+          id: stored.updateId,
+          sentAt: stored.sentAtUtc,
+          expiresAt: stored.expiresAtUtc,
+        ),
       );
       if (_disposed) return;
       _updates.remove(local.id);
@@ -948,7 +997,11 @@ class ChatController
           for (final file in payload.attestedFiles) file.attachmentId,
         ],
       ),
-      (stored) => (id: stored.messageId, sentAt: stored.sentAtUtc),
+      (stored) => (
+        id: stored.messageId,
+        sentAt: stored.sentAtUtc,
+        expiresAt: stored.expiresAtUtc,
+      ),
     );
   }
 
@@ -986,19 +1039,21 @@ class ChatController
     ChannelGroups groups,
     MessagePayload payload,
     Future<T> Function(Uint8List ciphertext) post,
-    ({String id, DateTime sentAt}) Function(T stored) named,
+    ({String id, DateTime sentAt, DateTime? expiresAt}) Function(T stored)
+    named,
   ) async {
     final bytes = payload.encode();
     for (var attempt = 0; ; attempt++) {
       final ciphertext = await groups.encrypt(arg.channelId, bytes);
       try {
         final stored = await post(ciphertext);
-        final (:id, :sentAt) = named(stored);
+        final (:id, :sentAt, :expiresAt) = named(stored);
         await groups.rememberSent(
           channelId: arg.channelId,
           messageId: id,
           sentAt: sentAt,
           ciphertext: ciphertext,
+          expiresAt: expiresAt,
         );
         return stored;
       } on ApiException catch (e) {
@@ -1064,6 +1119,7 @@ class ChatController
       epoch: wire.epoch,
       authorId: wire.authorId,
       senderDeviceId: wire.senderDeviceId,
+      expiresAt: wire.expiresAtUtc,
     );
     final payload = bytes == null ? null : MessagePayload.tryDecode(bytes);
     return payload == null ? null : ChatUpdate.tryOpen(wire, payload);
@@ -1098,6 +1154,7 @@ class ChatController
         epoch: m.epoch!,
         authorId: m.authorId,
         senderDeviceId: m.senderDeviceId,
+        expiresAt: m.expiresAtUtc,
       );
       held = decrypted.held;
       wrongAuthor = decrypted.wrongAuthor;
@@ -1134,6 +1191,7 @@ class ChatController
       replyTo: readable ? payload.targetMessageId : null,
       mentions: readable ? payload.mentions : const [],
       attachments: readable ? _attachmentsOf(payload, m.attachments) : const [],
+      expiresAt: m.expiresAtUtc,
     );
   }
 

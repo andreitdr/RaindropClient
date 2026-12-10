@@ -26,6 +26,7 @@ class Channel {
     this.categoryId,
     this.topic,
     this.participantIds = const [],
+    this.disappearAfter,
   });
 
   final String id;
@@ -74,6 +75,14 @@ class Channel {
 
   bool get isDirect => participantIds.isNotEmpty;
 
+  /// How long a message sent here now lasts; null when messages stay.
+  final Duration? disappearAfter;
+
+  /// Whether this account may change [disappearAfter]: a moderator here, or
+  /// either member of a direct channel.
+  bool get canSetDisappearing =>
+      type == ChannelType.text && (isDirect || canManageMessages);
+
   /// The member a direct channel is with, seen by [me]; null for any other.
   String? otherParticipant(String? me) => !isDirect
       ? null
@@ -98,6 +107,7 @@ class Channel {
         categoryId: categoryId,
         topic: topic,
         participantIds: participantIds,
+        disappearAfter: disappearAfter,
       );
 
   factory Channel.fromSummary(ChannelSummary summary) => Channel(
@@ -121,6 +131,7 @@ class Channel {
     categoryId: summary.categoryId,
     topic: summary.topic,
     participantIds: summary.isDirect ? summary.participantIds : const [],
+    disappearAfter: summary.disappearAfter,
   );
 }
 

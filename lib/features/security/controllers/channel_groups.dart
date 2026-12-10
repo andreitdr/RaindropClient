@@ -87,6 +87,7 @@ typedef _Sent = ({
   Uint8List? ciphertext,
   int epoch,
   String? deviceId,
+  DateTime? expiresAt,
 });
 
 /// Runs this device's side of every channel's MLS group on one server:
@@ -446,6 +447,7 @@ class ChannelGroups {
       epoch: epoch,
       authorId: message.authorId,
       senderDeviceId: message.senderDeviceId,
+      expiresAt: message.expiresAtUtc,
     );
   }
 
@@ -460,7 +462,23 @@ class ChannelGroups {
       epoch: update.epoch,
       authorId: update.authorId,
       senderDeviceId: update.senderDeviceId,
+      expiresAt: update.expiresAtUtc,
     );
+  }
+
+  /// Records when a cached message disappears, so the device forgets it then
+  /// (`MessageJanitor`). Nothing to do for one that stays.
+  Future<void> _expires(
+    Uint8List group,
+    String messageId,
+    DateTime? expiresAt,
+  ) async {
+    if (expiresAt == null) return;
+    try {
+      await engine.setMessageExpiry(group, messageId, expiresAt);
+    } on CryptoException catch (e) {
+      debugPrint('channel groups: expiry of $messageId: $e');
+    }
   }
 
   /// Erases this device's copy of what was [deleted]: messages, each with when
@@ -580,6 +598,7 @@ class ChannelGroups {
                 ciphertext: m.epoch == null ? null : m.ciphertext,
                 epoch: m.epoch ?? 0,
                 deviceId: m.senderDeviceId,
+                expiresAt: m.expiresAtUtc,
               ),
           ],
           next: page.nextCursor,
@@ -597,6 +616,7 @@ class ChannelGroups {
                   ciphertext: u.ciphertext,
                   epoch: u.epoch,
                   deviceId: u.senderDeviceId,
+                  expiresAt: u.expiresAtUtc,
                 ),
             ],
             next: page.nextCursor,
@@ -625,11 +645,12 @@ class ChannelGroups {
     for (final one in readable) {
       if (one.deviceId == self.deviceId) continue;
       try {
-        await engine.receiveMessage(
+        final read = await engine.receiveMessage(
           messageId: one.id,
           sentAt: one.sentAt,
           message: one.ciphertext!,
         );
+        if (read != null) await _expires(read.groupId, one.id, one.expiresAt);
       } on CryptoException catch (e) {
         // Held for a changed identity, or not for this device.
         _noteIdentityChange(e, channelId, leftGroup: false);
@@ -656,6 +677,7 @@ class ChannelGroups {
     required String messageId,
     required DateTime sentAt,
     required Uint8List ciphertext,
+    DateTime? expiresAt,
   }) async {
     final sent = _inFlight.remove(base64.encode(ciphertext));
     if (sent == null) return;
@@ -665,6 +687,7 @@ class ChannelGroups {
       sentAt: sentAt,
       payload: sent.payload,
     );
+    await _expires(sent.group, messageId, expiresAt);
   }
 
   /// Forgets an unsent ciphertext.
@@ -682,6 +705,7 @@ class ChannelGroups {
     required int epoch,
     required String authorId,
     required String? senderDeviceId,
+    DateTime? expiresAt,
   }) async => (await decryptOrHeld(
     channelId: channelId,
     messageId: messageId,
@@ -690,6 +714,7 @@ class ChannelGroups {
     epoch: epoch,
     authorId: authorId,
     senderDeviceId: senderDeviceId,
+    expiresAt: expiresAt,
   )).payload;
 
   /// As [decrypt], and says whether the message is **held**: its sender's
@@ -709,6 +734,7 @@ class ChannelGroups {
     required int epoch,
     required String authorId,
     required String? senderDeviceId,
+    DateTime? expiresAt,
   }) => _serial(() async {
     OpenedMessage opened(Uint8List? payload, String senderUserId) {
       final wrong = senderUserId.toLowerCase() != authorId.toLowerCase();
@@ -758,6 +784,7 @@ class ChannelGroups {
         message: ciphertext,
       );
       if (message != null) {
+        await _expires(message.groupId, messageId, expiresAt);
         final result = opened(message.payload, message.senderUserId);
         if (result.payload case final payload?) {
           await _learnProfileKey(message.senderUserId, payload);

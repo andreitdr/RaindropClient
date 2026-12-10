@@ -35,6 +35,16 @@ class _Engine implements CryptoEngine {
   /// The profile keys kept, by member.
   final profileKeys = <String, Uint8List>{};
 
+  /// When each cached message disappears, by id.
+  final expiries = <String, DateTime>{};
+
+  @override
+  Future<void> setMessageExpiry(
+    Uint8List groupId,
+    String messageId,
+    DateTime expiresAt,
+  ) async => expiries[messageId] = expiresAt;
+
   @override
   Future<bool> hasGroup(Uint8List groupId) async => true;
 
@@ -377,6 +387,26 @@ void main() {
     test('is compared whatever the case of the id', () async {
       sent = [1];
       expect((await open(groups(), 1, author: 'BOB')).payload, [101]);
+    });
+  });
+
+  group('a disappearing message', () {
+    test('has its time kept with the device\'s copy', () async {
+      sent = [1, 2];
+      final g = groups();
+      final at = DateTime.utc(2026, 2, 1);
+      await g.decryptOrHeld(
+        channelId: _channel,
+        messageId: 'm1',
+        sentAt: at,
+        ciphertext: _cipher(1),
+        epoch: 5,
+        authorId: 'bob',
+        senderDeviceId: 'b1',
+        expiresAt: at.add(const Duration(days: 1)),
+      );
+      await open(g, 2);
+      expect(engine.expiries, {'m1': at.add(const Duration(days: 1))});
     });
   });
 

@@ -192,6 +192,21 @@ class ChannelsController extends FamilyAsyncNotifier<List<Channel>, String> {
     );
   }
 
+  /// Makes messages sent in a channel from now on disappear [after] that long,
+  /// or stay with null. See [Channel.canSetDisappearing].
+  Future<void> setDisappearing(String channelId, Duration? after) async {
+    final session = _requireSession();
+    _upsert(
+      Channel.fromSummary(
+        await session.channelsApi.setDisappearing(
+          session.token,
+          channelId: channelId,
+          after: after,
+        ),
+      ),
+    );
+  }
+
   /// Moves a channel into [categoryId] (null: none), before [beforeId] or at
   /// the end. Shown at once, and put back if the server refuses. Needs the
   /// server-wide `rename_channels`.

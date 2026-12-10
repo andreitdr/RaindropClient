@@ -422,6 +422,33 @@ class MlsCryptoEngine implements CryptoEngine {
   );
 
   @override
+  Future<void> setMessageExpiry(
+    Uint8List groupId,
+    String messageId,
+    DateTime expiresAt,
+  ) => _guard(
+    () => _session.setMessageExpiry(
+      groupId: groupId,
+      messageId: messageId,
+      expiresAtUnixMs: expiresAt.millisecondsSinceEpoch,
+    ),
+  );
+
+  @override
+  Future<int> forgetExpiredMessages(DateTime now) => _guard(
+    () => _session.forgetExpiredMessages(
+      nowUnixMs: now.millisecondsSinceEpoch,
+    ),
+  );
+
+  @override
+  Future<int> forgetMessagesSentBefore(DateTime cutoff) => _guard(
+    () => _session.forgetMessagesSentBefore(
+      sentBeforeUnixMs: cutoff.millisecondsSinceEpoch,
+    ),
+  );
+
+  @override
   Future<bool> rememberProfileKey(String userId, Uint8List key) =>
       _guard(() => _session.rememberProfileKey(userId: userId, key: key));
 

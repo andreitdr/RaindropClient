@@ -68,6 +68,7 @@ final mentionsYouProvider =
           epoch: epoch,
           authorId: wire.authorId,
           senderDeviceId: wire.senderDeviceId,
+          expiresAt: wire.expiresAtUtc,
         );
         final payload = bytes == null ? null : MessagePayload.tryDecode(bytes);
         return payload?.mentions.any((m) => m.userId == me) ?? false;

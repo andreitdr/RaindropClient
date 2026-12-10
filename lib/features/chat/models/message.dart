@@ -128,6 +128,7 @@ class ChatMessage {
     this.replyTo,
     this.mentions = const [],
     this.updates,
+    this.expiresAt,
   });
 
   final String id;
@@ -174,6 +175,13 @@ class ChatMessage {
   /// The edits of and reactions to this message, in order, or null when where
   /// it came from does not say: a message that was just sent, or pushed.
   final List<ChatUpdate>? updates;
+
+  /// When it disappears, in a channel whose messages do; null when it stays.
+  final DateTime? expiresAt;
+
+  /// Whether its time is up at [now]: it is no longer shown, and the device
+  /// forgets it.
+  bool expiredAt(DateTime now) => expiresAt != null && !expiresAt!.isAfter(now);
 
   /// The edits that count: the author's own. The encryption proves who sent
   /// each, so nobody else can change what somebody wrote. The message itself
@@ -245,7 +253,29 @@ class ChatMessage {
     replyTo: replyTo,
     mentions: mentions,
     updates: updates ?? this.updates,
+    expiresAt: expiresAt,
   );
+}
+
+/// [messages] without those whose time is up at [now] — the same list when
+/// none is.
+List<ChatMessage> withoutExpired(List<ChatMessage> messages, DateTime now) =>
+    messages.any((m) => m.expiredAt(now))
+    ? [
+        for (final m in messages)
+          if (!m.expiredAt(now)) m,
+      ]
+    : messages;
+
+/// When the next of [messages] disappears after [now]; null when none will.
+DateTime? nextExpiry(Iterable<ChatMessage> messages, DateTime now) {
+  DateTime? next;
+  for (final m in messages) {
+    final at = m.expiresAt;
+    if (at == null || !at.isAfter(now)) continue;
+    if (next == null || at.isBefore(next)) next = at;
+  }
+  return next;
 }
 
 /// Whether the account [currentUserId] may delete [message] — which decides

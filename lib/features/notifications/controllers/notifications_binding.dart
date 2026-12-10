@@ -12,6 +12,7 @@ import '../../../core/notifications/notification_host.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/storage/secure_store.dart';
 import '../../channels/controllers/selected_channel_controller.dart';
+import '../../chat/controllers/message_janitor.dart';
 import '../../security/controllers/channel_groups.dart';
 import '../../servers/controllers/servers_controller.dart';
 import '../../servers/controllers/session_controller.dart';
@@ -56,6 +57,7 @@ final notificationsBindingProvider = Provider<void>((ref) {
     );
     if (supported) binding.serverSupported(server.id);
     ref.watch(channelGroupsProvider(server.id));
+    ref.watch(messageJanitorProvider(server.id));
   }
   binding.forgetRemoved({for (final server in servers) server.id});
 

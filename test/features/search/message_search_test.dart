@@ -39,6 +39,15 @@ class _Engine implements CryptoEngine {
     return const [];
   }
 
+  /// How many times expired messages were cleared out before a search.
+  int expiredRounds = 0;
+
+  @override
+  Future<int> forgetExpiredMessages(DateTime now) async {
+    expiredRounds++;
+    return 0;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -66,6 +75,8 @@ void main() {
     ]);
     expect(engine.indexed, hasLength(450));
     expect(engine.reads, 4);
+    // What has disappeared is cleared out first, so it is never found.
+    expect(engine.expiredRounds, 1);
   });
 
   test('a message is found by its text', () {

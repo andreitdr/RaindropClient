@@ -87,7 +87,7 @@ and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
 (`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and how a refusal's
-`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`). Note that
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
@@ -455,6 +455,24 @@ windows, full screen under 680 px; unpin for moderators; a tap jumps through `pe
 offers Pin / Unpin (toolbar and long-press sheet) with `manage_messages`, and a pin mark beside the time. The
 button is the layout id `messages.pins`; the default top bar is search, pins, members, and a layout customised
 before does not get it by itself.
+
+**Disappearing messages** (`docs/messages-chat.md#disappearing-messages`, capability `messages.disappearing.v1`,
+`disappearingMessagesCapability`): a text or direct channel can make messages go after 1 day, 1 week or 4 weeks.
+`ChannelsApi.setDisappearing` and `ChannelsController.setDisappearing` set it; `ChannelSummary.disappearAfter` and
+`Channel.disappearAfter` read it, and `Channel.canSetDisappearing` is `manage_messages` or a direct channel. It
+applies to messages sent afterwards, each carrying its own `expiresAtUtc` (`ChannelMessage`, `MessageUpdate`).
+`ChannelGroups` records every cached message's expiry (`CryptoEngine.setMessageExpiry`; `decryptOrHeld`, `decrypt`
+and `rememberSent` take `expiresAt`, and so does catching up on missed history). `ChatMessage.expiresAt`,
+`withoutExpired` and `nextExpiry` (`models/message.dart`) let `ChatController` leave expired messages out of every
+timeline it holds (it overrides its `state` setter) with one timer for the next to go. No event tells the client a
+message went; it goes by its own clock. `features/chat/controllers/message_janitor.dart` has `keepMessagesProvider`
+(`AppPrefs.keepMessagesDays`) and `messageJanitorProvider(serverId)`, which `notifications_binding` watches for
+every server: at once and every minute it runs `CryptoEngine.forgetExpiredMessages`, and
+`forgetMessagesSentBefore` when the person keeps less. `MessageSearch` forgets expired messages before each search.
+`widgets/disappearing.dart` has `disappearingSupportedProvider`, `showDisappearingDialog` (which says people can
+still copy or screenshot), `DisappearingBadge` (in `ChatTopBar.status`) and backs the channel menu's "Disappearing
+messages…" (direct channels too). Settings > Chat has "Keep messages on this device" (Forever, 1 year, 90 days,
+30 days), which asks before erasing.
 
 **Search** (`docs/messages-chat.md#searching`) runs on the device, because the server cannot read messages.
 The index is an FTS5 table in the crypto store, beside the message cache (same file and key); a trigger

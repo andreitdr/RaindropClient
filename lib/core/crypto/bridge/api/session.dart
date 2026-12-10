@@ -115,9 +115,17 @@ abstract class CryptoSession implements RustOpaqueInterface {
     required int length,
   });
 
+  /// Erases every message whose time has come by `now_unix_ms`, with its search entry. Returns how many.
+  Future<int> forgetExpiredMessages({required PlatformInt64 nowUnixMs});
+
   Future<void> forgetMessage({
     required List<int> groupId,
     required String messageId,
+  });
+
+  /// Erases every message sent before `sent_before_unix_ms`, with its search entry, for good. Returns how many.
+  Future<int> forgetMessagesSentBefore({
+    required PlatformInt64 sentBeforeUnixMs,
   });
 
   Future<List<Uint8List>> generateKeyPackages({
@@ -230,6 +238,14 @@ abstract class CryptoSession implements RustOpaqueInterface {
   Future<List<CachedMessage>> searchPending({required int limit});
 
   Future<PendingCommit> selfUpdate({required List<int> groupId});
+
+  /// Records when a cached message, or an update, disappears (Unix milliseconds); from then on
+  /// [`Self::forget_expired_messages`] erases it.
+  Future<void> setMessageExpiry({
+    required List<int> groupId,
+    required String messageId,
+    required PlatformInt64 expiresAtUnixMs,
+  });
 
   /// Signs the server's sign-in challenge (its identity key and nonce) with this device's key.
   Future<Uint8List> signAuthChallenge({

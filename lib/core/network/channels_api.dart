@@ -59,6 +59,10 @@ const channelLayoutCapability = 'channels.layout.v1';
 /// turned them off leaves it out.
 const directMessagesCapability = 'channels.direct.v1';
 
+/// The capability a server advertises when its text channels can make their
+/// messages disappear.
+const disappearingMessagesCapability = 'messages.disappearing.v1';
+
 class ChannelSummary {
   const ChannelSummary({
     required this.channelId,
@@ -71,6 +75,7 @@ class ChannelSummary {
     this.categoryId,
     this.topic,
     this.participantIds = const [],
+    this.disappearAfter,
   });
 
   final String channelId;
@@ -92,6 +97,9 @@ class ChannelSummary {
   /// For a direct channel, its two members.
   final List<String> participantIds;
 
+  /// How long a message sent here now lasts; null when messages stay.
+  final Duration? disappearAfter;
+
   /// Messages go here: a text channel, or a direct one, which is a text
   /// channel only two members can see.
   bool get isText =>
@@ -112,6 +120,9 @@ class ChannelSummary {
     categoryId: m.hasCategoryId() ? m.categoryId : null,
     topic: m.hasTopic() ? m.topic : null,
     participantIds: List.unmodifiable(m.participantIds),
+    disappearAfter: m.hasDisappearAfterSeconds()
+        ? Duration(seconds: m.disappearAfterSeconds)
+        : null,
   );
 }
 
@@ -236,6 +247,26 @@ class ChannelsApi {
     (await _channel.call(
       (o) => _channels.setChannelTopic(
         pb.SetChannelTopicRequest(channelId: channelId, topic: topic),
+        options: o,
+      ),
+      token: token,
+    )).channel,
+  );
+
+  /// Makes messages sent in a text channel from now on disappear [after] that
+  /// long (a day, a week or four weeks), or stay with null. Needs
+  /// `manage_messages` there, or being one of a direct channel's members.
+  Future<ChannelSummary> setDisappearing(
+    String token, {
+    required String channelId,
+    required Duration? after,
+  }) async => ChannelSummary.fromProto(
+    (await _channel.call(
+      (o) => _channels.setDisappearingMessages(
+        pb.SetDisappearingMessagesRequest(
+          channelId: channelId,
+          seconds: after?.inSeconds ?? 0,
+        ),
         options: o,
       ),
       token: token,

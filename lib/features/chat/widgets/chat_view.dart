@@ -31,6 +31,7 @@ import '../models/mentions.dart';
 import '../models/message.dart';
 import '../../channels/widgets/channel_label.dart';
 import 'chat_composer.dart';
+import 'disappearing.dart';
 import 'message_row.dart';
 import 'typing_line.dart';
 
@@ -593,6 +594,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
           channel: widget.channel,
           title: channelTitle(ref, widget.serverId, widget.channel),
           leading: widget.leading,
+          status: DisappearingBadge(
+            serverId: widget.serverId,
+            channel: widget.channel,
+          ),
           actions: widget.trailingActions,
         ),
         const Divider(height: 1),
@@ -876,6 +881,7 @@ class ChatTopBar extends StatelessWidget {
     required this.channel,
     required this.title,
     this.leading,
+    this.status,
     required this.actions,
   });
 
@@ -884,6 +890,10 @@ class ChatTopBar extends StatelessWidget {
   /// Its name, or for a direct channel the other member's.
   final String title;
   final Widget? leading;
+
+  /// Something to show about the channel just before [actions]: how long its
+  /// messages last.
+  final Widget? status;
   final List<Widget> actions;
 
   @override
@@ -922,6 +932,7 @@ class ChatTopBar extends StatelessWidget {
               ),
             ] else
               Expanded(child: titleText),
+            ?status,
             ...actions,
             const SizedBox(width: 8),
           ],

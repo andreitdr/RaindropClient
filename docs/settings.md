@@ -41,9 +41,15 @@ layout is in use.
 ### Chat
 
 [`ChatSettingsSection`](../lib/features/settings/widgets/chat_settings_section.dart), between Layout and
-Voice & video: one switch, **Show when I am typing** (`sendTypingProvider`, saved in `AppPrefs` as
+Voice & video: **Show when I am typing** (`sendTypingProvider`, saved in `AppPrefs` as
 `chat.send_typing`, on by default). Off, others never hear that you are writing; you still see them. See
 [Messages & chat](messages-chat.md#typing).
+
+**Keep messages on this device** (`keepMessagesProvider`, `AppPrefs.keepMessagesDays`, saved as
+`chat.keep_messages_days`) is Forever by default, or 1 year, 90 days or 30 days, for every server. Messages older
+than that are erased from this device for good: it cannot read them again, and search no longer finds them. Choosing
+a shorter time asks first, since it erases at once; choosing a longer one does not. `messageJanitorProvider` does
+the erasing. See [Messages & chat](messages-chat.md#disappearing-messages).
 
 ### Voice & video
 

@@ -105,6 +105,14 @@ decrypted message into the encrypted store, and history is read from there (`cac
 cache is the only copy of the plaintext. Your own messages go in through `rememberSent`, because a
 device cannot decrypt its own ciphertext.
 
+### Forgetting on time
+
+A channel's messages can [disappear](messages-chat.md#disappearing-messages). `setMessageExpiry(group,
+messageId, expiresAt)` records when a cached message, or an update, goes; `ChannelGroups` calls it for every
+message it decrypts, sends (`rememberSent`) or reads while catching up. `forgetExpiredMessages(now)` erases every
+cached message whose time has come, with its search entry, and `forgetMessagesSentBefore(cutoff)` erases every one
+sent before a date, for the device's "Keep messages" setting. Both return how many went. `MessageJanitor` calls them.
+
 ### Searching
 
 The index is in the same SQLCipher file as the message cache (`rd_search`, with a queue and side tables;
@@ -374,6 +382,8 @@ data-carrying enums, so there is still no `build_runner` step.
 - **Reports against a live server** (`test/integration/e2ee_reports_test.dart`). It checks that the
   Dart attestation and the C# verification agree byte for byte, with non-ASCII text, that altered text
   is refused, and that only the channel's moderators can list reports.
+- **Disappearing messages against a live server** (`test/integration/disappearing_test.dart`): the channel's timer,
+  a message sent under it carries its time, and the device that read it forgets it then.
 - **Call keys against a live server** (`test/integration/e2ee_voice_test.dart`). It covers:
   - every member of a voice channel's group deriving the same media key and slot
   - a different exporter label giving a different key

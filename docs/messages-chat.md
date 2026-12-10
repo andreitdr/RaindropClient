@@ -222,6 +222,33 @@ The server knows which message is pinned, never what it says, so the client decr
 - **The button** is the layout id `messages.pins`, shown only when the server has the capability. See
   [Layout](layout.md).
 
+## Disappearing messages
+
+A text or direct channel can make its messages disappear after 1 day, 1 week or 4 weeks. Capability
+`messages.disappearing.v1` (`disappearingMessagesCapability`); see the server's
+[Disappearing messages](../../RaindropServer/docs/messages.md#disappearing-messages).
+
+- **Setting it.** The channel menu has **Disappearing messages…** (`showDisappearingDialog`,
+  [`disappearing.dart`](../lib/features/chat/widgets/disappearing.dart)) for a member with `manage_messages`, or
+  either member of a direct channel (`Channel.canSetDisappearing`), on a server with the capability
+  (`disappearingSupportedProvider`). It calls `ChannelsController.setDisappearing`. The dialog says it applies to
+  messages sent from now on, and says plainly that people can still copy a message or take a screenshot.
+- **Seeing it.** `DisappearingBadge`, in the top bar's `status` slot, shows a timer and the length while one is on.
+  The length is `Channel.disappearAfter`.
+- **Each message has its time.** `ChannelMessage.expiresAtUtc` and `MessageUpdate.expiresAtUtc` come from the
+  server, which stamps them when the message is sent. Changing the timer never changes a message already sent.
+- **The screen.** `ChatMessage.expiresAt`; `withoutExpired` and `nextExpiry` (`models/message.dart`).
+  `ChatController` overrides its `state` setter, so every timeline it holds leaves out expired messages, with one
+  timer set for the next to go. The server sends no event when a message goes: each client uses its own clock.
+- **The device.** `ChannelGroups` records every cached message's expiry (`CryptoEngine.setMessageExpiry`) when it
+  decrypts or sends it, and when it catches up on missed history. `messageJanitorProvider(serverId)`
+  ([`message_janitor.dart`](../lib/features/chat/controllers/message_janitor.dart)), watched for every server by
+  `notifications_binding`, runs `CryptoEngine.forgetExpiredMessages` at once and then every minute. That erases the
+  message and its search entry. `MessageSearch` does the same before each search.
+- **Plaintext.** The server refuses plaintext posts while a timer is on (`encryption_required`), because deleted
+  plaintext is archived for the server's owner.
+- **Keeping less on this device.** See "Keep messages on this device" in [Settings](settings.md#chat).
+
 ## Searching
 
 The server cannot search encrypted messages, so search runs on the device, over the messages this device

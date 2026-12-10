@@ -43,6 +43,9 @@ class MessageSearch {
       _catchingUp ??= _catchUp().whenComplete(() => _catchingUp = null);
 
   Future<void> _catchUp() async {
+    // A message whose time is up is not there to find, even before the
+    // janitor's next round.
+    await _engine.forgetExpiredMessages(DateTime.now());
     while (true) {
       final pending = await _engine.searchPending(limit: _batch);
       if (pending.isEmpty) return;

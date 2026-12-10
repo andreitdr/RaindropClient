@@ -38,6 +38,7 @@ class ChannelMessage extends $pb.GeneratedMessage {
     $core.String? senderDeviceId,
     $core.Iterable<MessageAttachment>? attachments,
     $core.Iterable<MessageUpdate>? updates,
+    $1.Timestamp? expiresAt,
   }) {
     final result = ChannelMessage._();
     if (messageId != null) result.messageId = messageId;
@@ -53,6 +54,7 @@ class ChannelMessage extends $pb.GeneratedMessage {
     if (senderDeviceId != null) result.senderDeviceId = senderDeviceId;
     if (attachments != null) result.attachments.addAll(attachments);
     if (updates != null) result.updates.addAll(updates);
+    if (expiresAt != null) result.expiresAt = expiresAt;
     return result;
   }
 
@@ -87,6 +89,8 @@ class ChannelMessage extends $pb.GeneratedMessage {
         subBuilder: MessageAttachment.$_createMessage)
     ..pPM<MessageUpdate>(13, _omitFieldNames ? '' : 'updates',
         subBuilder: MessageUpdate.$_createMessage)
+    ..aOM<$1.Timestamp>(14, _omitFieldNames ? '' : 'expiresAt',
+        subBuilder: $1.Timestamp.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -227,6 +231,19 @@ class ChannelMessage extends $pb.GeneratedMessage {
   /// The updates to it, oldest first: in history, and empty in events. None once deleted.
   @$pb.TagNumber(13)
   $pb.PbList<MessageUpdate> get updates => $_getList(12);
+
+  /// When it disappears, in a channel whose messages do (Channel.disappear_after_seconds); absent when it
+  /// stays. The server removes it, its updates, files and pin soon after; clients erase their copy then.
+  @$pb.TagNumber(14)
+  $1.Timestamp get expiresAt => $_getN(13);
+  @$pb.TagNumber(14)
+  set expiresAt($1.Timestamp value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasExpiresAt() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearExpiresAt() => $_clearField(14);
+  @$pb.TagNumber(14)
+  $1.Timestamp ensureExpiresAt() => $_ensure(13);
 }
 
 /// An update to a message: an edit or a reaction, which only the channel's members can tell apart. It is
@@ -241,6 +258,7 @@ class MessageUpdate extends $pb.GeneratedMessage {
     $core.List<$core.int>? ciphertext,
     $fixnum.Int64? epoch,
     $core.String? senderDeviceId,
+    $1.Timestamp? expiresAt,
   }) {
     final result = MessageUpdate._();
     if (updateId != null) result.updateId = updateId;
@@ -251,6 +269,7 @@ class MessageUpdate extends $pb.GeneratedMessage {
     if (ciphertext != null) result.ciphertext = ciphertext;
     if (epoch != null) result.epoch = epoch;
     if (senderDeviceId != null) result.senderDeviceId = senderDeviceId;
+    if (expiresAt != null) result.expiresAt = expiresAt;
     return result;
   }
 
@@ -277,6 +296,8 @@ class MessageUpdate extends $pb.GeneratedMessage {
         6, _omitFieldNames ? '' : 'ciphertext', $pb.PbFieldType.OY)
     ..aInt64(7, _omitFieldNames ? '' : 'epoch')
     ..aOS(8, _omitFieldNames ? '' : 'senderDeviceId')
+    ..aOM<$1.Timestamp>(9, _omitFieldNames ? '' : 'expiresAt',
+        subBuilder: $1.Timestamp.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -379,6 +400,18 @@ class MessageUpdate extends $pb.GeneratedMessage {
   $core.bool hasSenderDeviceId() => $_has(7);
   @$pb.TagNumber(8)
   void clearSenderDeviceId() => $_clearField(8);
+
+  /// Its message's expires_at: it disappears with it.
+  @$pb.TagNumber(9)
+  $1.Timestamp get expiresAt => $_getN(8);
+  @$pb.TagNumber(9)
+  set expiresAt($1.Timestamp value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasExpiresAt() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearExpiresAt() => $_clearField(9);
+  @$pb.TagNumber(9)
+  $1.Timestamp ensureExpiresAt() => $_ensure(8);
 }
 
 /// An encrypted file a message carries, as far as the server can describe it.
