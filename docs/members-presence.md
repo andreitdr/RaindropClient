@@ -146,6 +146,31 @@ linked from Server settings → Members, see [Settings](settings.md#serversettin
 What happens to the person removed is in [Servers & sessions](servers-and-sessions.md#when-signing-in-needs-the-person)
 and [Live updates](live-updates.md). The server's side: [Members](../../RaindropServer/docs/members.md#removing-members-kick-and-ban).
 
+## Reported messages
+
+[`ReportsScreen`](../lib/features/members/screens/reports_screen.dart) at `/servers/:serverId/reports`,
+"Reported messages", is where moderators read what members reported (`manage_messages` server-wide, and the
+server's `moderation.reports.v1` capability, `reportsSupportedProvider`; `mayReviewReports` decides the
+permission). Server settings → Members links to it, see [Settings](settings.md#serversettingsscreen). A
+segmented button switches between **Open** and **Closed** (resolved and dismissed).
+[`reportsProvider`](../lib/features/members/controllers/reports_controller.dart), keyed by server and tab, pages
+`TextMessagesApi.reports` newest first (`ReportsPage`, with *Load more* while there is a next cursor), and
+follows `message.reported` and `message.report_updated` ([Live updates](live-updates.md)).
+
+Each card shows the author and where the message was (`#channel`, a direct message, or a channel you cannot see
+or that was deleted), the quoted text, the reason, who reported it and when, and, once closed, who closed it and
+the note. Its menu (`reportActionsFor`):
+
+- **Resolve…** and **Dismiss…** ask for an optional note (`resolveReport`); **Reopen** on a closed report.
+- **Jump to message**, only when the channel is one this account can see: it selects the channel and the message
+  and returns to the chat.
+- **Delete message…**, not for direct messages and only with `manage_messages` in that channel.
+- **Kick author…** and **Ban author…**, with `kick_members` / `ban_members` and never for yourself, reusing the
+  dialogs of [Removing a member](#removing-a-member) (`askKickLength`, `confirmBan`).
+
+After a delete, kick or ban a SnackBar offers **Mark resolved**: no action closes a report by itself. The
+server's side: [Messages](../../RaindropServer/docs/messages.md#reporting-an-encrypted-message).
+
 ## Related
 
 - [Theming](theming.md) — `onlineIndicator`, the one presence-specific color.

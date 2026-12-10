@@ -107,8 +107,6 @@ See [Background and live calls](background-and-live-calls.md).
   ("verified") identities in the vault; a prompt on paired devices when a new one starts pairing;
   removing a paired device from the device list; biometric unlock is not yet checked on Android, iOS
   or Windows hardware. [Identity](identity.md#limits)
-- **A moderator view of reports.** The app can report an encrypted message; listing a channel's
-  reports (`manage_messages`) is console-only today. [Messages & chat](messages-chat.md)
 
 ### Chat features
 - **Threads.** They do not exist on the server either; they are joint work.

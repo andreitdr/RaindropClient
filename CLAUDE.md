@@ -90,7 +90,7 @@ and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
 (`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and how a refusal's
-`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
@@ -222,7 +222,8 @@ features/
   members/    — the roster with each member's presence + the right-hand member pane (tap a member
                 for their picture, about line and roles, and to kick or ban them), member profiles
                 (the avatar, the editor opened from the sidebar's user panel, the sealed profiles
-                this device can open), and the moderation screen (bans and invites)
+                this device can open), the moderation screen (bans and invites) and the
+                reported-messages screen
   voice/      — the call, who is in each call, voice settings + per-member media, the voice view and
                 its video tiles, the camera-and-effects sheet, the share picker and share tiles,
                 member menu and call controls
@@ -597,6 +598,12 @@ to callers holding `kick_members` / `ban_members` and never on yourself. `Modera
 (`/servers/:serverId/moderation`, "Removed members and invites") lists bans with *Let back in* and invites with
 *Withdraw*, and *Make an invite* (any number of people, a week) shows the code once with *Copy*; Server
 settings → Members links to it for a caller holding `kick_members`, `ban_members` or `create_invites`.
+`ReportsScreen` (`/servers/:serverId/reports`, "Reported messages"; `reportsProvider` in
+`features/members/controllers/reports_controller.dart`, capability `moderation.reports.v1`) lists reports Open or Closed,
+paged, kept current by `message.reported` / `message.report_updated`; its menu resolves, dismisses or reopens (optional
+note), jumps to the message, deletes it, kicks or bans the author (the dialogs are `askKickLength` / `confirmBan` in
+`member_removal.dart`), and nothing closes a report by itself; Server settings → Members links to it for a caller holding
+`manage_messages` server-wide.
 `Wire.userState` maps `removed`, and `member.left` carries a `reason` (`left`, `kicked`, `banned`) the roster
 ignores. See `docs/members-presence.md`.
 
@@ -732,7 +739,7 @@ camera and moderate; the media goes over the transport it names on join (`liveki
 - Push-to-talk, **camera effects on Windows and Linux** (they run on macOS, iOS and Android), a
   window's sound on macOS and Linux, sixty frames a second from an iOS screen share, a hardware codec
   for shares, microphone gain; changing your username from the app; replacing the root identity
-  after a device is stolen; any report-moderation UI.
+  after a device is stolen.
 - **Showing a call outside the app** on macOS 27.3 (Live Activities, waiting on its release). The three
   desktops show it and stay running with the window closed (the notch and menu bar, the
   notification-area icon, the tray), an iPhone or iPad shows it as a Live Activity and an Android phone

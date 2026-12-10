@@ -24,6 +24,7 @@ abstract final class ServerEventTypes {
   static const messageCreated = 'message.created';
   static const messageDeleted = 'message.deleted';
   static const messageReported = 'message.reported';
+  static const messageReportUpdated = 'message.report_updated';
 
   /// A message was edited or reacted to, or that was taken back.
   static const messageUpdated = 'message.updated';
@@ -92,6 +93,8 @@ class ServerEvent {
     pb.ServerEvent_Event.messageCreated => ServerEventTypes.messageCreated,
     pb.ServerEvent_Event.messageDeleted => ServerEventTypes.messageDeleted,
     pb.ServerEvent_Event.messageReported => ServerEventTypes.messageReported,
+    pb.ServerEvent_Event.messageReportUpdated =>
+      ServerEventTypes.messageReportUpdated,
     pb.ServerEvent_Event.messageUpdated => ServerEventTypes.messageUpdated,
     pb.ServerEvent_Event.messageUpdateRemoved =>
       ServerEventTypes.messageUpdateRemoved,
@@ -154,6 +157,8 @@ class ServerEvent {
     pb.ServerEvent_Event.messageCreated => proto.messageCreated.channelId,
     pb.ServerEvent_Event.messageDeleted => proto.messageDeleted.channelId,
     pb.ServerEvent_Event.messageReported => proto.messageReported.channelId,
+    pb.ServerEvent_Event.messageReportUpdated =>
+      proto.messageReportUpdated.channelId,
     pb.ServerEvent_Event.messageUpdated => proto.messageUpdated.channelId,
     pb.ServerEvent_Event.messageUpdateRemoved =>
       proto.messageUpdateRemoved.channelId,

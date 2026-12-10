@@ -382,6 +382,7 @@ enum ServerEvent_Event {
   channelLayout,
   pinsUpdated,
   memberProfile,
+  messageReportUpdated,
   plugin,
   notSet
 }
@@ -424,6 +425,7 @@ class ServerEvent extends $pb.GeneratedMessage {
     $2.ChannelLayout? channelLayout,
     PinsEvent? pinsUpdated,
     MemberProfileEvent? memberProfile,
+    $1.MessageReport? messageReportUpdated,
     PluginEvent? plugin,
   }) {
     final result = ServerEvent._();
@@ -464,6 +466,8 @@ class ServerEvent extends $pb.GeneratedMessage {
     if (channelLayout != null) result.channelLayout = channelLayout;
     if (pinsUpdated != null) result.pinsUpdated = pinsUpdated;
     if (memberProfile != null) result.memberProfile = memberProfile;
+    if (messageReportUpdated != null)
+      result.messageReportUpdated = messageReportUpdated;
     if (plugin != null) result.plugin = plugin;
     return result;
   }
@@ -514,6 +518,7 @@ class ServerEvent extends $pb.GeneratedMessage {
     33: ServerEvent_Event.channelLayout,
     34: ServerEvent_Event.pinsUpdated,
     35: ServerEvent_Event.memberProfile,
+    36: ServerEvent_Event.messageReportUpdated,
     100: ServerEvent_Event.plugin,
     0: ServerEvent_Event.notSet
   };
@@ -557,6 +562,7 @@ class ServerEvent extends $pb.GeneratedMessage {
       33,
       34,
       35,
+      36,
       100
     ])
     ..aOM<ReadyEvent>(1, _omitFieldNames ? '' : 'ready',
@@ -630,6 +636,8 @@ class ServerEvent extends $pb.GeneratedMessage {
         subBuilder: PinsEvent.$_createMessage)
     ..aOM<MemberProfileEvent>(35, _omitFieldNames ? '' : 'memberProfile',
         subBuilder: MemberProfileEvent.$_createMessage)
+    ..aOM<$1.MessageReport>(36, _omitFieldNames ? '' : 'messageReportUpdated',
+        subBuilder: $1.MessageReport.$_createMessage)
     ..aOM<PluginEvent>(100, _omitFieldNames ? '' : 'plugin',
         subBuilder: PluginEvent.$_createMessage)
     ..hasRequiredFields = false;
@@ -691,6 +699,7 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(33)
   @$pb.TagNumber(34)
   @$pb.TagNumber(35)
+  @$pb.TagNumber(36)
   @$pb.TagNumber(100)
   ServerEvent_Event whichEvent() => _ServerEvent_EventByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
@@ -728,6 +737,7 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(33)
   @$pb.TagNumber(34)
   @$pb.TagNumber(35)
+  @$pb.TagNumber(36)
   @$pb.TagNumber(100)
   void clearEvent() => $_clearField($_whichOneof(0));
 
@@ -765,7 +775,7 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   $1.ChannelMessage ensureMessageDeleted() => $_ensure(2);
 
-  /// To members with manage_messages in the channel.
+  /// To members with manage_messages in the channel, or server-wide for a direct channel.
   @$pb.TagNumber(4)
   $1.MessageReport get messageReported => $_getN(3);
   @$pb.TagNumber(4)
@@ -1141,17 +1151,29 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(35)
   MemberProfileEvent ensureMemberProfile() => $_ensure(34);
 
+  /// A report was resolved, dismissed or opened again, to those who were sent it.
+  @$pb.TagNumber(36)
+  $1.MessageReport get messageReportUpdated => $_getN(35);
+  @$pb.TagNumber(36)
+  set messageReportUpdated($1.MessageReport value) => $_setField(36, value);
+  @$pb.TagNumber(36)
+  $core.bool hasMessageReportUpdated() => $_has(35);
+  @$pb.TagNumber(36)
+  void clearMessageReportUpdated() => $_clearField(36);
+  @$pb.TagNumber(36)
+  $1.MessageReport ensureMessageReportUpdated() => $_ensure(35);
+
   /// An event a server plugin publishes. Built-in events never use it.
   @$pb.TagNumber(100)
-  PluginEvent get plugin => $_getN(35);
+  PluginEvent get plugin => $_getN(36);
   @$pb.TagNumber(100)
   set plugin(PluginEvent value) => $_setField(100, value);
   @$pb.TagNumber(100)
-  $core.bool hasPlugin() => $_has(35);
+  $core.bool hasPlugin() => $_has(36);
   @$pb.TagNumber(100)
   void clearPlugin() => $_clearField(100);
   @$pb.TagNumber(100)
-  PluginEvent ensurePlugin() => $_ensure(35);
+  PluginEvent ensurePlugin() => $_ensure(36);
 }
 
 /// The stream is open. Sent first, and again after a Resubscribe; a client re-reads after it.

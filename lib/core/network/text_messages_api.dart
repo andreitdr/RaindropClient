@@ -19,6 +19,10 @@ const typingCapability = 'typing.v1';
 /// Messages can be pinned to their channel on this server.
 const pinsCapability = 'messages.pins.v1';
 
+/// Moderators can review reports on this server: every channel's at once,
+/// paged and filtered by status, and resolve or dismiss them.
+const reportsCapability = 'moderation.reports.v1';
+
 /// An encrypted file a message carries, as far as the server can describe it.
 /// Its name, type and key are inside the message's ciphertext.
 class MessageAttachmentRef {
@@ -226,35 +230,106 @@ class MessageUpdatesPage {
       );
 }
 
+/// Where a report stands.
+enum ReportStatus {
+  /// Nobody has dealt with it yet.
+  open,
+
+  /// A moderator acted on it.
+  resolved,
+
+  /// A moderator decided it needed nothing.
+  dismissed;
+
+  /// Off the wire: unspecified (an older server) or unknown reads as open.
+  static ReportStatus fromProto(pb.ReportStatus status) => switch (status) {
+    pb.ReportStatus.REPORT_STATUS_RESOLVED => resolved,
+    pb.ReportStatus.REPORT_STATUS_DISMISSED => dismissed,
+    _ => open,
+  };
+
+  pb.ReportStatus toProto() => switch (this) {
+    open => pb.ReportStatus.REPORT_STATUS_OPEN,
+    resolved => pb.ReportStatus.REPORT_STATUS_RESOLVED,
+    dismissed => pb.ReportStatus.REPORT_STATUS_DISMISSED,
+  };
+
+  bool get isClosed => this != open;
+}
+
 /// A reported message, for moderators. [body] was revealed by the reporter
 /// and verified by the server against the author's device attestation.
 class MessageReport {
   const MessageReport({
     required this.reportId,
     required this.messageId,
+    required this.channelId,
     required this.authorId,
+    required this.senderDeviceId,
     required this.reporterId,
     required this.body,
     required this.reason,
+    required this.messageSentAtUtc,
     required this.reportedAtUtc,
+    this.status = ReportStatus.open,
+    this.resolvedBy,
+    this.resolvedAtUtc,
+    this.resolutionNote,
+    this.direct = false,
   });
 
   final String reportId;
   final String messageId;
+  final String channelId;
   final String authorId;
+  final String senderDeviceId;
   final String reporterId;
   final String body;
   final String? reason;
+  final DateTime messageSentAtUtc;
   final DateTime reportedAtUtc;
+  final ReportStatus status;
+
+  /// Who closed it; null while open, or when the server owner closed it at
+  /// the console.
+  final String? resolvedBy;
+  final DateTime? resolvedAtUtc;
+  final String? resolutionNote;
+
+  /// The message was in a direct channel: nobody but its author can delete
+  /// it, and only its two members can open it.
+  final bool direct;
 
   factory MessageReport.fromProto(pb.MessageReport m) => MessageReport(
     reportId: m.reportId,
     messageId: m.messageId,
+    channelId: m.channelId,
     authorId: m.authorId,
+    senderDeviceId: m.senderDeviceId,
     reporterId: m.reporterId,
     body: m.body,
     reason: m.hasReason() ? m.reason : null,
+    messageSentAtUtc: Wire.time(m.messageSentAt),
     reportedAtUtc: Wire.time(m.reportedAt),
+    status: ReportStatus.fromProto(m.status),
+    resolvedBy: m.hasResolvedBy() ? m.resolvedBy : null,
+    resolvedAtUtc: Wire.optionalTime(m.hasResolvedAt(), m.resolvedAt),
+    resolutionNote: m.hasResolutionNote() ? m.resolutionNote : null,
+    direct: m.direct,
+  );
+}
+
+/// One page of reports, newest reported first; [nextCursor] leads to older
+/// ones and is null on the last page.
+class ReportsPage {
+  const ReportsPage({required this.reports, this.nextCursor});
+
+  final List<MessageReport> reports;
+  final String? nextCursor;
+
+  factory ReportsPage.fromProto(pb.ListReportsResponse m) => ReportsPage(
+    reports: [for (final r in m.reports) MessageReport.fromProto(r)],
+    nextCursor: m.hasNextCursor() ? m.nextCursor : null,
   );
 }
 
@@ -487,21 +562,53 @@ class TextMessagesApi {
     token: token,
   );
 
-  /// A channel's reported messages, newest first. Needs `manage_messages` in
-  /// the channel.
-  Future<List<MessageReport>> reports(
+  /// One page of reported messages, newest reported first. With [channelId],
+  /// that channel's (needs `manage_messages` there); without, every channel's,
+  /// direct channels' included (needs it server-wide). [statuses] filters
+  /// (empty: all) and [before] is a `nextCursor` from a previous page. All but
+  /// [channelId] need the server's [reportsCapability].
+  Future<ReportsPage> reports(
     String token, {
-    required String channelId,
-  }) async {
-    final response = await _channel.call(
+    String? channelId,
+    Set<ReportStatus> statuses = const {},
+    String? before,
+    int? limit,
+  }) async => ReportsPage.fromProto(
+    await _channel.call(
       (o) => _text.listReports(
-        pb.ListReportsRequest(channelId: channelId),
+        pb.ListReportsRequest(
+          channelId: channelId,
+          statuses: [for (final s in statuses) s.toProto()],
+          before: before,
+          limit: limit,
+        ),
         options: o,
       ),
       token: token,
-    );
-    return [for (final r in response.reports) MessageReport.fromProto(r)];
-  }
+    ),
+  );
+
+  /// Resolves or dismisses a report, with an optional [note], or reopens it
+  /// ([ReportStatus.open]). Returns the report as it now stands. Needs the
+  /// server's [reportsCapability].
+  Future<MessageReport> resolveReport(
+    String token, {
+    required String reportId,
+    required ReportStatus status,
+    String? note,
+  }) async => MessageReport.fromProto(
+    (await _channel.call(
+      (o) => _text.resolveReport(
+        pb.ResolveReportRequest(
+          reportId: reportId,
+          status: status.toProto(),
+          note: note,
+        ),
+        options: o,
+      ),
+      token: token,
+    )).report,
+  );
 
   /// One page of history. [before] is a `nextCursor` from a previous page —
   /// null asks for the newest messages. The cursor is opaque: pass it back

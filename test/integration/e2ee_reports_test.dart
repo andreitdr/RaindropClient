@@ -20,7 +20,6 @@ import 'package:uuid/uuid.dart';
 
 import 'support/sign_up.dart';
 
-
 const _uuid = Uuid();
 
 Matcher _apiError(String code) =>
@@ -128,12 +127,54 @@ void main() {
 
       // Alice created the channel, so she moderates it and sees the report;
       // Bob does not.
-      final listed = await messages.reports(aliceToken, channelId: channelId);
+      final listed = (await messages.reports(
+        aliceToken,
+        channelId: channelId,
+      )).reports;
       expect(listed.single.body, text);
       expect(listed.single.reason, 'threatening');
+      expect(listed.single.status, ReportStatus.open);
+      expect(listed.single.channelId, channelId);
       await expectLater(
         messages.reports(bobToken, channelId: channelId),
         _apiError('missing_permission'),
+      );
+
+      // Server-wide, filtered to open ones: the same report.
+      final open = await messages.reports(
+        aliceToken,
+        statuses: {ReportStatus.open},
+      );
+      expect(open.reports.single.reportId, listed.single.reportId);
+      expect(open.nextCursor, isNull);
+      await expectLater(
+        messages.reports(bobToken),
+        _apiError('missing_permission'),
+      );
+
+      // Resolving it moves it to the closed list, with who and why.
+      final resolved = await messages.resolveReport(
+        aliceToken,
+        reportId: listed.single.reportId,
+        status: ReportStatus.resolved,
+        note: 'spoke to them',
+      );
+      expect(resolved.status, ReportStatus.resolved);
+      expect(resolved.resolutionNote, 'spoke to them');
+      expect(resolved.resolvedAtUtc, isNotNull);
+      expect(
+        (await messages.reports(
+          aliceToken,
+          statuses: {ReportStatus.open},
+        )).reports,
+        isEmpty,
+      );
+      expect(
+        (await messages.reports(
+          aliceToken,
+          statuses: {ReportStatus.resolved, ReportStatus.dismissed},
+        )).reports.single.reportId,
+        listed.single.reportId,
       );
     },
     skip: integrationSkip,

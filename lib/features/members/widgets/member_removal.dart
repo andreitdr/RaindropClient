@@ -16,6 +16,35 @@ const kickLengths = <(String, Duration)>[
   ('7 days', Duration(days: 7)),
 ];
 
+/// Asks how long to remove [username] for; null when the person cancels.
+Future<Duration?> askKickLength(BuildContext context, String username) =>
+    showDialog<Duration>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('Remove $username for how long?'),
+        children: [
+          for (final (label, length) in kickLengths)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, length),
+              child: Text(label),
+            ),
+        ],
+      ),
+    );
+
+/// Asks whether to ban [username] until a moderator lifts it.
+Future<bool> confirmBan(BuildContext context, String username) =>
+    showAdaptiveConfirm(
+      context,
+      title: 'Ban $username?',
+      message:
+          'They are signed out at once, leave every channel, and cannot come '
+          'back until a moderator lifts the ban. Their account and messages '
+          'stay.',
+      confirmLabel: 'Ban',
+      destructive: true,
+    );
+
 /// Kick and Ban for one member, shown in their sheet from the member list to
 /// a caller holding `kick_members` or `ban_members`. The server has the last
 /// word — it refuses removing an owner, or somebody who holds a permission
@@ -93,34 +122,13 @@ class _MemberRemovalActionsState extends ConsumerState<MemberRemovalActions> {
   }
 
   Future<void> _kick() async {
-    final length = await showDialog<Duration>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text('Remove ${widget.username} for how long?'),
-        children: [
-          for (final (label, length) in kickLengths)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, length),
-              child: Text(label),
-            ),
-        ],
-      ),
-    );
+    final length = await askKickLength(context, widget.username);
     if (length == null || !mounted) return;
     await _remove(RemovalKind.kick, until: DateTime.now().add(length));
   }
 
   Future<void> _ban() async {
-    final confirmed = await showAdaptiveConfirm(
-      context,
-      title: 'Ban ${widget.username}?',
-      message:
-          'They are signed out at once, leave every channel, and cannot come '
-          'back until a moderator lifts the ban. Their account and messages '
-          'stay.',
-      confirmLabel: 'Ban',
-      destructive: true,
-    );
+    final confirmed = await confirmBan(context, widget.username);
     if (!confirmed || !mounted) return;
     await _remove(RemovalKind.ban);
   }

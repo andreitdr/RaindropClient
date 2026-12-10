@@ -105,7 +105,8 @@ text will be shown to the server's moderators. `ChatController.report` sends the
 edit's, with its `update_id`, when `report(message, edit:)` is given one),
 and the server verifies them against the author's device key before accepting the report. A message
 with files is attested under v2, which also covers each file's id and hash, and its report sends those
-files too (`ChatMessage.payloadType` remembers which was signed).
+files too (`ChatMessage.payloadType` remembers which was signed). Moderators read the reports in the
+[reported messages](members-presence.md#reported-messages) screen.
 
 **Files.** `ChatController.send(text, files:)` encrypts and uploads each file (with progress on the
 pending message), then posts a `files` payload whose caption is the text. `_decode` turns a received

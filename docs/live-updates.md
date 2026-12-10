@@ -121,6 +121,7 @@ moment it goes live the poll stops.
 |---|---|---|---|
 | `ChatController` ([Messages & chat](messages-chat.md)) | `message.created`, `message.deleted`, `message.updated`, `message.update_removed` for its channel | re-read newest page | 3 s |
 | `typingProvider` ([Messages & chat](messages-chat.md#typing)) | `typing` for its channel; `message.created` ends its author's | — | — |
+| `reportsProvider` ([Members & presence](members-presence.md#reported-messages)) | `message.reported` and `message.report_updated` → re-read the tab's first page | re-read | — |
 | `pinsProvider` ([Messages & chat](messages-chat.md#pinned-messages)) | `pins.updated` for its channel → re-read the pins | re-read | — |
 | `MembersController` ([Members & presence](members-presence.md)) | `member.joined`, `.renamed`, `.left`, `.presence` | re-read roster | 15 s |
 | `ChannelsController` ([Channels](channels.md)) | `channel.created`, `.renamed`, `.updated`, `.deleted`; `channel.layout` replaces the categories and places; `role.*` and `member.roles` trigger a re-read | re-read list | none |

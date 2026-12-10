@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/server_profile.dart';
+import '../../members/controllers/reports_controller.dart';
 import '../../members/screens/moderation_screen.dart';
+import '../../members/screens/reports_screen.dart';
 import '../../roles/controllers/roles_controller.dart';
 import '../../roles/screens/roles_screen.dart';
 import '../../security/widgets/encryption_settings_section.dart';
@@ -93,6 +95,24 @@ class ServerSettingsScreen extends ConsumerWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push(moderationRoute(server.id)),
+                ),
+              ),
+            ],
+            if (ref.watch(reportsSupportedProvider(server.id)) &&
+                mayReviewReports(
+                  ref.watch(serverPermissionsProvider(server.id)).valueOrNull,
+                )) ...[
+              const SizedBox(height: 8),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const Icon(Icons.flag_outlined),
+                  title: const Text('Reported messages'),
+                  subtitle: const Text(
+                    'Messages members reported to the moderators.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(reportsRoute(server.id)),
                 ),
               ),
             ],

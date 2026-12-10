@@ -4,6 +4,7 @@ import '../../features/home/screens/home_shell.dart';
 import '../../features/onboarding/screens/connect_server_screen.dart';
 import '../../features/onboarding/screens/server_auth_screen.dart';
 import '../../features/members/screens/moderation_screen.dart';
+import '../../features/members/screens/reports_screen.dart';
 import '../../features/roles/screens/role_editor_screen.dart';
 import '../../features/roles/screens/roles_screen.dart';
 import '../../features/settings/screens/device_settings_screen.dart';
@@ -69,6 +70,11 @@ final appRouter = GoRouter(
       path: '/servers/:serverId/moderation',
       builder: (context, state) =>
           ModerationScreen(serverId: state.pathParameters['serverId']!),
+    ),
+    GoRoute(
+      path: '/servers/:serverId/reports',
+      builder: (context, state) =>
+          ReportsScreen(serverId: state.pathParameters['serverId']!),
     ),
     GoRoute(
       path: '/servers/:serverId/roles/new',

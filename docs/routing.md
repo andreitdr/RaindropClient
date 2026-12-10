@@ -15,6 +15,7 @@
 | `/settings/theme-editor` | [`ThemeEditorScreen`](settings.md) | `(starting: AppThemeDefinition, editing: AppThemeDefinition?)` |
 | `/servers/:serverId/settings` | [`ServerSettingsScreen`](settings.md#serversettingsscreen) | — (the server id is in the path) |
 | `/servers/:serverId/moderation` | [`ModerationScreen`](members-presence.md#removing-a-member) | — |
+| `/servers/:serverId/reports` | [`ReportsScreen`](members-presence.md#reported-messages) (`reportsRoute`) | — |
 | `/servers/:serverId/roles` | [`RolesScreen`](roles.md#screens) | — |
 | `/servers/:serverId/roles/new` | [`RoleEditorScreen`](roles.md#screens) (creating) | — |
 | `/servers/:serverId/roles/:roleId` | [`RoleEditorScreen`](roles.md#screens) (editing) | — |

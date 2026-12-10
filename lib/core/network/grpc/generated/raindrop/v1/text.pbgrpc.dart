@@ -140,12 +140,24 @@ class TextChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$listPins, request, options: options);
   }
 
-  /// A channel's reports: needs manage_messages.
+  /// Reports, newest reported first, one page at a time. With a channel_id, that channel's: needs
+  /// manage_messages there. Without one, every channel's, direct channels' included: needs
+  /// manage_messages server-wide. Statuses, paging and the empty channel_id need the capability
+  /// "moderation.reports.v1"; an older server answers only a channel's, in full.
   $grpc.ResponseFuture<$0.ListReportsResponse> listReports(
     $0.ListReportsRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listReports, request, options: options);
+  }
+
+  /// Close a report as resolved or dismissed, or open it again. Needs manage_messages where its message
+  /// was, or server-wide for a direct channel's or a deleted channel's. Capability "moderation.reports.v1".
+  $grpc.ResponseFuture<$0.ResolveReportResponse> resolveReport(
+    $0.ResolveReportRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$resolveReport, request, options: options);
   }
 
   // method descriptors
@@ -215,6 +227,11 @@ class TextChannelServiceClient extends $grpc.Client {
           '/raindrop.v1.TextChannelService/ListReports',
           ($0.ListReportsRequest value) => value.writeToBuffer(),
           $0.ListReportsResponse.fromBuffer);
+  static final _$resolveReport =
+      $grpc.ClientMethod<$0.ResolveReportRequest, $0.ResolveReportResponse>(
+          '/raindrop.v1.TextChannelService/ResolveReport',
+          ($0.ResolveReportRequest value) => value.writeToBuffer(),
+          $0.ResolveReportResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('raindrop.v1.TextChannelService')
@@ -333,6 +350,15 @@ abstract class TextChannelServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.ListReportsRequest.fromBuffer(value),
             ($0.ListReportsResponse value) => value.writeToBuffer()));
+    $addMethod(
+        $grpc.ServiceMethod<$0.ResolveReportRequest, $0.ResolveReportResponse>(
+            'ResolveReport',
+            resolveReport_Pre,
+            false,
+            false,
+            ($core.List<$core.int> value) =>
+                $0.ResolveReportRequest.fromBuffer(value),
+            ($0.ResolveReportResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.SendMessageResponse> sendMessage_Pre($grpc.ServiceCall $call,
@@ -446,4 +472,13 @@ abstract class TextChannelServiceBase extends $grpc.Service {
 
   $async.Future<$0.ListReportsResponse> listReports(
       $grpc.ServiceCall call, $0.ListReportsRequest request);
+
+  $async.Future<$0.ResolveReportResponse> resolveReport_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.ResolveReportRequest> $request) async {
+    return resolveReport($call, await $request);
+  }
+
+  $async.Future<$0.ResolveReportResponse> resolveReport(
+      $grpc.ServiceCall call, $0.ResolveReportRequest request);
 }

@@ -18,8 +18,11 @@ import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
     as $1;
 
 import 'attachments.pbenum.dart' as $2;
+import 'text.pbenum.dart';
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
+
+export 'text.pbenum.dart';
 
 /// A message as a client sees it. A deleted one still arrives, with no content or ciphertext and
 /// deleted set, because it keeps its place in the conversation.
@@ -662,6 +665,11 @@ class MessageReport extends $pb.GeneratedMessage {
     $core.String? reason,
     $1.Timestamp? messageSentAt,
     $1.Timestamp? reportedAt,
+    ReportStatus? status,
+    $core.String? resolvedBy,
+    $1.Timestamp? resolvedAt,
+    $core.String? resolutionNote,
+    $core.bool? direct,
   }) {
     final result = MessageReport._();
     if (reportId != null) result.reportId = reportId;
@@ -674,6 +682,11 @@ class MessageReport extends $pb.GeneratedMessage {
     if (reason != null) result.reason = reason;
     if (messageSentAt != null) result.messageSentAt = messageSentAt;
     if (reportedAt != null) result.reportedAt = reportedAt;
+    if (status != null) result.status = status;
+    if (resolvedBy != null) result.resolvedBy = resolvedBy;
+    if (resolvedAt != null) result.resolvedAt = resolvedAt;
+    if (resolutionNote != null) result.resolutionNote = resolutionNote;
+    if (direct != null) result.direct = direct;
     return result;
   }
 
@@ -702,6 +715,13 @@ class MessageReport extends $pb.GeneratedMessage {
         subBuilder: $1.Timestamp.$_createMessage)
     ..aOM<$1.Timestamp>(10, _omitFieldNames ? '' : 'reportedAt',
         subBuilder: $1.Timestamp.$_createMessage)
+    ..aE<ReportStatus>(11, _omitFieldNames ? '' : 'status',
+        enumValues: ReportStatus.values)
+    ..aOS(12, _omitFieldNames ? '' : 'resolvedBy')
+    ..aOM<$1.Timestamp>(13, _omitFieldNames ? '' : 'resolvedAt',
+        subBuilder: $1.Timestamp.$_createMessage)
+    ..aOS(14, _omitFieldNames ? '' : 'resolutionNote')
+    ..aOB(15, _omitFieldNames ? '' : 'direct')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -819,6 +839,58 @@ class MessageReport extends $pb.GeneratedMessage {
   void clearReportedAt() => $_clearField(10);
   @$pb.TagNumber(10)
   $1.Timestamp ensureReportedAt() => $_ensure(9);
+
+  /// Where the report stands. UNSPECIFIED (an older server) reads as open.
+  @$pb.TagNumber(11)
+  ReportStatus get status => $_getN(10);
+  @$pb.TagNumber(11)
+  set status(ReportStatus value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasStatus() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearStatus() => $_clearField(11);
+
+  /// Who resolved or dismissed it; absent while open, or when the server owner closed it at the console.
+  @$pb.TagNumber(12)
+  $core.String get resolvedBy => $_getSZ(11);
+  @$pb.TagNumber(12)
+  set resolvedBy($core.String value) => $_setString(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasResolvedBy() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearResolvedBy() => $_clearField(12);
+
+  /// When it was resolved or dismissed; absent while open.
+  @$pb.TagNumber(13)
+  $1.Timestamp get resolvedAt => $_getN(12);
+  @$pb.TagNumber(13)
+  set resolvedAt($1.Timestamp value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasResolvedAt() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearResolvedAt() => $_clearField(13);
+  @$pb.TagNumber(13)
+  $1.Timestamp ensureResolvedAt() => $_ensure(12);
+
+  /// What the moderator who closed it wrote, at most 500 characters.
+  @$pb.TagNumber(14)
+  $core.String get resolutionNote => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set resolutionNote($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasResolutionNote() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearResolutionNote() => $_clearField(14);
+
+  /// The message was in a direct channel, whose members are its author and the reporter.
+  @$pb.TagNumber(15)
+  $core.bool get direct => $_getBF(14);
+  @$pb.TagNumber(15)
+  set direct($core.bool value) => $_setBool(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasDirect() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearDirect() => $_clearField(15);
 }
 
 /// Posts a plaintext message.
@@ -2191,13 +2263,19 @@ class ReportMessageResponse extends $pb.GeneratedMessage {
   MessageReport ensureReport() => $_ensure(0);
 }
 
-/// Asks for a channel's reports.
+/// Asks for one page of reports.
 class ListReportsRequest extends $pb.GeneratedMessage {
   factory ListReportsRequest({
     $core.String? channelId,
+    $core.Iterable<ReportStatus>? statuses,
+    $core.String? before,
+    $core.int? limit,
   }) {
     final result = ListReportsRequest._();
     if (channelId != null) result.channelId = channelId;
+    if (statuses != null) result.statuses.addAll(statuses);
+    if (before != null) result.before = before;
+    if (limit != null) result.limit = limit;
     return result;
   }
 
@@ -2215,6 +2293,12 @@ class ListReportsRequest extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
       createEmptyInstance: ListReportsRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'channelId')
+    ..pc<ReportStatus>(2, _omitFieldNames ? '' : 'statuses', $pb.PbFieldType.KE,
+        valueOf: ReportStatus.valueOf,
+        enumValues: ReportStatus.values,
+        defaultEnumValue: ReportStatus.REPORT_STATUS_UNSPECIFIED)
+    ..aOS(3, _omitFieldNames ? '' : 'before')
+    ..aI(4, _omitFieldNames ? '' : 'limit')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2239,6 +2323,7 @@ class ListReportsRequest extends $pb.GeneratedMessage {
           ListReportsRequest.$_createMessage);
   static ListReportsRequest? _defaultInstance;
 
+  /// A channel's reports; empty for every channel's.
   @$pb.TagNumber(1)
   $core.String get channelId => $_getSZ(0);
   @$pb.TagNumber(1)
@@ -2247,15 +2332,41 @@ class ListReportsRequest extends $pb.GeneratedMessage {
   $core.bool hasChannelId() => $_has(0);
   @$pb.TagNumber(1)
   void clearChannelId() => $_clearField(1);
+
+  /// Only reports in one of these; empty for every status.
+  @$pb.TagNumber(2)
+  $pb.PbList<ReportStatus> get statuses => $_getList(1);
+
+  /// next_cursor from the previous page, passed back untouched; absent for the newest reports.
+  @$pb.TagNumber(3)
+  $core.String get before => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set before($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasBefore() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearBefore() => $_clearField(3);
+
+  /// Absent: the server's default page size. More than its maximum is trimmed.
+  @$pb.TagNumber(4)
+  $core.int get limit => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set limit($core.int value) => $_setSignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasLimit() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearLimit() => $_clearField(4);
 }
 
-/// The channel's reports.
+/// One page of reports, newest reported first.
 class ListReportsResponse extends $pb.GeneratedMessage {
   factory ListReportsResponse({
     $core.Iterable<MessageReport>? reports,
+    $core.String? nextCursor,
   }) {
     final result = ListReportsResponse._();
     if (reports != null) result.reports.addAll(reports);
+    if (nextCursor != null) result.nextCursor = nextCursor;
     return result;
   }
 
@@ -2274,6 +2385,7 @@ class ListReportsResponse extends $pb.GeneratedMessage {
       createEmptyInstance: ListReportsResponse.$_createMessage)
     ..pPM<MessageReport>(1, _omitFieldNames ? '' : 'reports',
         subBuilder: MessageReport.$_createMessage)
+    ..aOS(2, _omitFieldNames ? '' : 'nextCursor')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2301,6 +2413,165 @@ class ListReportsResponse extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   $pb.PbList<MessageReport> get reports => $_getList(0);
+
+  /// For the page after this one; absent on the last page.
+  @$pb.TagNumber(2)
+  $core.String get nextCursor => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set nextCursor($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNextCursor() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNextCursor() => $_clearField(2);
+}
+
+/// Resolves, dismisses or reopens a report.
+class ResolveReportRequest extends $pb.GeneratedMessage {
+  factory ResolveReportRequest({
+    $core.String? reportId,
+    ReportStatus? status,
+    $core.String? note,
+  }) {
+    final result = ResolveReportRequest._();
+    if (reportId != null) result.reportId = reportId;
+    if (status != null) result.status = status;
+    if (note != null) result.note = note;
+    return result;
+  }
+
+  ResolveReportRequest._();
+
+  factory ResolveReportRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ResolveReportRequest()..mergeFromBuffer(data, registry);
+  factory ResolveReportRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ResolveReportRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ResolveReportRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ResolveReportRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'reportId')
+    ..aE<ReportStatus>(2, _omitFieldNames ? '' : 'status',
+        enumValues: ReportStatus.values)
+    ..aOS(3, _omitFieldNames ? '' : 'note')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResolveReportRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResolveReportRequest copyWith(void Function(ResolveReportRequest) updates) =>
+      super.copyWith((message) => updates(message as ResolveReportRequest))
+          as ResolveReportRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ResolveReportRequest() / ResolveReportRequest.new instead')
+  static ResolveReportRequest create() => ResolveReportRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ResolveReportRequest._();
+  @$core.override
+  ResolveReportRequest createEmptyInstance() => ResolveReportRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ResolveReportRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ResolveReportRequest>(
+          ResolveReportRequest.$_createMessage);
+  static ResolveReportRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get reportId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set reportId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasReportId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearReportId() => $_clearField(1);
+
+  /// RESOLVED or DISMISSED closes it; OPEN opens it again and forgets who closed it. UNSPECIFIED is refused.
+  @$pb.TagNumber(2)
+  ReportStatus get status => $_getN(1);
+  @$pb.TagNumber(2)
+  set status(ReportStatus value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasStatus() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearStatus() => $_clearField(2);
+
+  /// At most 500 characters; ignored when reopening.
+  @$pb.TagNumber(3)
+  $core.String get note => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set note($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasNote() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearNote() => $_clearField(3);
+}
+
+/// The report as it now stands.
+class ResolveReportResponse extends $pb.GeneratedMessage {
+  factory ResolveReportResponse({
+    MessageReport? report,
+  }) {
+    final result = ResolveReportResponse._();
+    if (report != null) result.report = report;
+    return result;
+  }
+
+  ResolveReportResponse._();
+
+  factory ResolveReportResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ResolveReportResponse()..mergeFromBuffer(data, registry);
+  factory ResolveReportResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ResolveReportResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ResolveReportResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ResolveReportResponse.$_createMessage)
+    ..aOM<MessageReport>(1, _omitFieldNames ? '' : 'report',
+        subBuilder: MessageReport.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResolveReportResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResolveReportResponse copyWith(
+          void Function(ResolveReportResponse) updates) =>
+      super.copyWith((message) => updates(message as ResolveReportResponse))
+          as ResolveReportResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ResolveReportResponse() / ResolveReportResponse.new instead')
+  static ResolveReportResponse create() => ResolveReportResponse._();
+  static $pb.GeneratedMessage $_createMessage() => ResolveReportResponse._();
+  @$core.override
+  ResolveReportResponse createEmptyInstance() => ResolveReportResponse._();
+  @$core.pragma('dart2js:noInline')
+  static ResolveReportResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ResolveReportResponse>(
+          ResolveReportResponse.$_createMessage);
+  static ResolveReportResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  MessageReport get report => $_getN(0);
+  @$pb.TagNumber(1)
+  set report(MessageReport value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasReport() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearReport() => $_clearField(1);
+  @$pb.TagNumber(1)
+  MessageReport ensureReport() => $_ensure(0);
 }
 
 /// A message pinned to its channel. Deleting the message unpins it.
