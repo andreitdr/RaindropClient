@@ -282,6 +282,11 @@ class FileContentCheck {
     return !(detected?.executable ?? false);
   }
 
+  /// A program under a name that does not say so — a `.mp4` that is really a
+  /// Windows executable. Never saved, whatever the member says: there is no
+  /// honest reason to name a program after something else.
+  bool get disguisedProgram => !matches && (detected?.executable ?? false);
+
   /// Why it does not match, in words for a person, or null when it does.
   String? get problem {
     if (matches) return null;

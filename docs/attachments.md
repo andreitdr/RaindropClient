@@ -115,6 +115,9 @@ first 4 KiB (`fileSignatureBytes`):
   these extensions **must** be one of them; empty or unrecognised content does not pass. Any other
   extension (`.txt`, `.csv`, none) passes unless the content is a program.
 - `FileContentCheck.matches` is the answer and `problem` says why not, in words.
+- `FileContentCheck.disguisedProgram`: it does not match **and** it is a program (a `.mp4`, `.txt` or
+  extensionless file that is a PE, ELF, Mach-O or Java class). There is no honest reason to name a
+  program after something else, so this one is blocked outright, with no way to override it.
 
 Where it is applied:
 
@@ -123,7 +126,7 @@ Where it is applied:
 | Queueing a file | `ChatView._addFiles` | Not queued; a snackbar says what it really is |
 | Uploading | `AttachmentTransfers.upload` | `AttachmentRefused`, nothing encrypted or sent (a client that skips the composer still cannot send it) |
 | Opening a received file | `AttachmentTransfers.open`, after decrypting, against the name in the message | `AttachmentContentMismatch`: previews show "…It was not opened." and never hand it to the image decoder or the player |
-| Saving | `FileCard._fetch` | Asks first ("This file is not what it says", **Save anyway**), naming what it really is; only then `open(allowMismatch: true)` |
+| Saving | `FileCard._fetch` | A disguised program cannot be saved: `open` refuses it even with `allowMismatch`, its decrypted copy is deleted from the temporary folder at once, and the card drops its Save button and says "Blocked". Any other mismatch asks first ("This file is not what it says", **Save anyway**), naming what it really is; only then `open(allowMismatch: true)` |
 | Thumbnails | `AttachmentTransfers.thumbnail` | Anything but a JPEG is refused before `Image.memory` |
 
 The result is cached with the decrypted file, so each file is checked once per run.
@@ -173,7 +176,7 @@ that those are the files stored with the message.
 - `test/core/network/attachments_api_test.dart`: policy refusals, the allow-list, `extensionOf`, the
   length formula, `formatBytes`, `safeFileName`.
 - `test/core/media/file_signature_test.dart`: each signature, a `.mp4` that is a program or a
-  playlist, text beginning "MZ", extensions with no signature, reading from disk.
+  playlist, which mismatches are disguised programs, text beginning "MZ", extensions with no signature, reading from disk.
 - `test/core/crypto/attachment_cipher_test.dart` (real Rust library): a file round-trips through the
   bridge; a substituted or tampered file is refused and leaves nothing behind.
 - `test/integration/e2ee_attachments_test.dart` (live server): uploads a file holding a known secret

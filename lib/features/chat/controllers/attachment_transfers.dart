@@ -306,14 +306,16 @@ class AttachmentTransfers {
   ///
   /// Throws [AttachmentContentMismatch] when the file's content is not what
   /// its extension says, unless [allowMismatch] — which only saving a file the
-  /// member was warned about passes, never a preview.
+  /// member was warned about passes, never a preview. A disguised program
+  /// ([FileContentCheck.disguisedProgram]) is refused even then.
   Future<File> open(
     ChatAttachment attachment, {
     void Function(double)? onProgress,
     bool allowMismatch = false,
   }) async {
     final opened = await _open(attachment, onProgress);
-    if (!opened.check.matches && !allowMismatch) {
+    if (opened.check.disguisedProgram ||
+        (!opened.check.matches && !allowMismatch)) {
       throw AttachmentContentMismatch(opened.check);
     }
     return opened.file;
@@ -363,6 +365,9 @@ class AttachmentTransfers {
           out.path,
           extension: attachment.extension,
         );
+        // A program in disguise is never kept in plaintext, not even in the
+        // temporary folder: nothing may open or save it.
+        if (check.disguisedProgram && await out.exists()) await out.delete();
         return (file: out, check: check);
       } catch (_) {
         unawaited(_opened.remove(descriptor.attachmentId));

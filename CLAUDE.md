@@ -565,7 +565,7 @@ the extension the sender declared to the server matches the name in the message;
 file card that saves, and nothing received is ever opened by the app. **A file's first bytes must be
 what its extension says** (`core/media/file_signature.dart`, `checkFileContent`): the server never sees
 plaintext, so the client checks it when queueing, uploading, opening and saving — a `.mp4` that is really
-a program is not sent, never previewed or played, and saved only after a warning (`docs/attachments.md#content-check`). Decrypted files live in a temporary
+a program is not sent, never previewed, played or saved (a disguised program is blocked outright; any other mismatch saves only after a warning) (`docs/attachments.md#content-check`). Decrypted files live in a temporary
 folder emptied at startup and exit.
 
 ### Members and presence

@@ -17,7 +17,8 @@ import 'attachment_previews.dart';
 /// type the chat does not preview looks like this, and so does any file whose
 /// declared extension does not match its name, with a warning. Saving a file
 /// whose content is not what its name says (a `.mp4` that is a program) asks
-/// first, naming what it really is.
+/// first, naming what it really is; a program disguised as something else
+/// cannot be saved at all.
 ///
 /// Received files are never opened or run by the app: saving writes the
 /// decrypted file where the member chose, and what happens to it then is theirs.
@@ -34,8 +35,13 @@ class FileCard extends ConsumerStatefulWidget {
 class _FileCardState extends ConsumerState<FileCard> {
   double? _progress;
 
+  /// Found to be a program disguised as another kind of file: it cannot be
+  /// saved, so the card stops offering to.
+  bool _blocked = false;
+
   /// The decrypted file, or null when its content is not what its name says
-  /// and the member, warned, chose not to save it.
+  /// and the member, warned, chose not to save it. A disguised program is
+  /// never offered: [AttachmentTransfers.open] refuses it outright.
   Future<File?> _fetch() async {
     final transfers = ref.read(attachmentTransfersProvider(widget.serverId));
     try {
@@ -44,6 +50,10 @@ class _FileCardState extends ConsumerState<FileCard> {
         onProgress: (p) => mounted ? setState(() => _progress = p) : null,
       );
     } on AttachmentContentMismatch catch (e) {
+      if (e.check.disguisedProgram) {
+        if (mounted) setState(() => _blocked = true);
+        rethrow;
+      }
       if (!mounted) return null;
       final keep = await showAdaptiveConfirm(
         context,
@@ -124,7 +134,13 @@ class _FileCardState extends ConsumerState<FileCard> {
                       style: Theme.of(context).textTheme.labelSmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
-                    if (attachment.extensionMismatch)
+                    if (_blocked)
+                      Text(
+                        'Blocked: this is a program disguised as another file.',
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: scheme.error),
+                      )
+                    else if (attachment.extensionMismatch)
                       Text(
                         'Its type does not match its name — be careful opening it.',
                         style: Theme.of(context).textTheme.labelSmall
@@ -144,7 +160,7 @@ class _FileCardState extends ConsumerState<FileCard> {
                     ),
                   ),
                 )
-              else if (!unavailable && !attachment.outgoing)
+              else if (!unavailable && !attachment.outgoing && !_blocked)
                 IconButton(
                   icon: const Icon(Icons.download_rounded),
                   tooltip: 'Save',

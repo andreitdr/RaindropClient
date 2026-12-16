@@ -138,6 +138,39 @@ void main() {
       final check = checkContent('mp4', portableExecutable());
       expect(check.matches, isFalse);
       expect(check.problem, 'This .mp4 file is actually a Windows program.');
+      expect(check.disguisedProgram, isTrue);
+    });
+
+    test('only a program under another name is a disguised program', () {
+      // Honestly named programs, and mismatches that are not programs, are not.
+      expect(
+        checkContent('exe', portableExecutable()).disguisedProgram,
+        isFalse,
+      );
+      expect(checkContent('mp4', riff('WAVE')).disguisedProgram, isFalse);
+      expect(
+        checkContent('mp4', bytes(ascii('#EXTM3U\n'))).disguisedProgram,
+        isFalse,
+      );
+      // A program under an extension with no signature, or none, is.
+      expect(
+        checkContent('txt', portableExecutable()).disguisedProgram,
+        isTrue,
+      );
+      expect(
+        checkContent(
+          '',
+          bytes(const [0x7F, 0x45, 0x4C, 0x46]),
+        ).disguisedProgram,
+        isTrue,
+      );
+      expect(
+        checkContent(
+          'pdf',
+          bytes(const [0xCF, 0xFA, 0xED, 0xFE]),
+        ).disguisedProgram,
+        isTrue,
+      );
     });
 
     test('refuses a .mp4 that is something else, or nothing known', () {
