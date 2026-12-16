@@ -72,12 +72,19 @@ class _Api implements E2eeApi {
       throw UnimplementedError('${invocation.memberName}');
 }
 
-IdentityEvidence _evidence({Uint8List? registered, bool failed = false}) =>
+IdentityEvidence _evidence({
+  Uint8List? registered,
+  bool failed = false,
+  DateTime? resetAt,
+  IdentityResetReason resetReason = IdentityResetReason.unknown,
+}) =>
     IdentityEvidence(
       pinnedSafetyNumber: _pinnedNumber,
       presentedSafetyNumber: _presentedNumber,
       registeredKey: registered,
       registeredLookupFailed: failed,
+      resetAt: resetAt,
+      resetReason: resetReason,
     );
 
 class _Harness {
@@ -132,6 +139,50 @@ void main() {
       formatSafetyNumber(_pinnedNumber),
       '12345 67890 12345 67890\n12345 67890 12345 67890\n12345 67890 12345 67890',
     );
+  });
+
+  group('why the server says the key changed', () {
+    Future<void> show(WidgetTester tester, IdentityEvidence evidence) async {
+      final harness = _Harness(evidence: evidence);
+      await tester.pumpWidget(harness.app((c) => _reviewButton(c)));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    final reason = find.byKey(const Key('identity-reset-reason'));
+
+    testWidgets('is shown as its claim', (tester) async {
+      await show(
+        tester,
+        _evidence(
+          registered: _newKey,
+          resetAt: DateTime(2026, 12, 16, 12),
+          resetReason: IdentityResetReason.recoveryWords,
+        ),
+      );
+      expect(
+        tester.widget<Text>(reason).data,
+        'The server says they replaced their identity with their recovery '
+        'words on December 16, 2026. Ask them whether that is so.',
+      );
+    });
+
+    testWidgets('is left out when it is about another key', (tester) async {
+      await show(
+        tester,
+        _evidence(
+          registered: _otherKey,
+          resetAt: DateTime(2026, 12, 16, 12),
+          resetReason: IdentityResetReason.recoveryWords,
+        ),
+      );
+      expect(reason, findsNothing);
+    });
+
+    testWidgets('is left out when there is none', (tester) async {
+      await show(tester, _evidence(registered: _newKey));
+      expect(reason, findsNothing);
+    });
   });
 
   testWidgets('the dialog shows both safety numbers, the new key and what '

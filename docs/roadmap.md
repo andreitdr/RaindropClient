@@ -103,7 +103,15 @@ See [Background and live calls](background-and-live-calls.md).
   an opt-in copy of the identity in iCloud Keychain / Google Block Store (not checked on real accounts
   yet), and the server owner's claim code for a new identity to take an account back.
   [Identity](identity.md#reclaiming-an-account)
-- **Identity, still to do.** Replacing the root after a device is stolen unlocked; carrying pinned
+- **Replacing the identity** after a device is stolen unlocked is done: *I lost a device* (every server,
+  a new authenticator, a second look for a device that slipped in) and *Replace my identity* (the
+  recovery words give a new root on every server, with a journal that survives a crash and offline
+  servers finished when reached, other devices paired again, the cloud copy of the old root deleted).
+  **Run against a live server on SQLite only; the server's migration and store are untested on
+  PostgreSQL and SQL Server, deleting the cloud copy is untested on real iCloud Keychain and Block Store,
+  and the screens have not been tried on a real device.** Its limits are in
+  [Identity](identity.md#limits).
+- **Identity, still to do.** Carrying pinned
   ("verified") identities in the vault; a prompt on paired devices when a new one starts pairing;
   removing a paired device from the device list; biometric unlock is not yet checked on Android, iOS
   or Windows hardware. [Identity](identity.md#limits)

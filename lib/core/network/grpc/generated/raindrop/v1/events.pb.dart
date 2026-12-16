@@ -2007,9 +2007,11 @@ class DeviceEvent extends $pb.GeneratedMessage {
 class IdentityResetEvent extends $pb.GeneratedMessage {
   factory IdentityResetEvent({
     $core.String? userId,
+    $7.IdentityResetReason? reason,
   }) {
     final result = IdentityResetEvent._();
     if (userId != null) result.userId = userId;
+    if (reason != null) result.reason = reason;
     return result;
   }
 
@@ -2027,6 +2029,8 @@ class IdentityResetEvent extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
       createEmptyInstance: IdentityResetEvent.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..aE<$7.IdentityResetReason>(2, _omitFieldNames ? '' : 'reason',
+        enumValues: $7.IdentityResetReason.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2059,6 +2063,15 @@ class IdentityResetEvent extends $pb.GeneratedMessage {
   $core.bool hasUserId() => $_has(0);
   @$pb.TagNumber(1)
   void clearUserId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $7.IdentityResetReason get reason => $_getN(1);
+  @$pb.TagNumber(2)
+  set reason($7.IdentityResetReason value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasReason() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearReason() => $_clearField(2);
 }
 
 /// A commit was accepted.

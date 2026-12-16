@@ -145,14 +145,14 @@ void main() {
       expect(find.text('I lost my authenticator and codes'), findsNothing);
     });
 
-    testWidgets('nothing but removing it, when another identity has it', (
+    testWidgets('pairing again, when another identity has it', (
       tester,
     ) async {
       await show(tester, 'identity_mismatch');
       expect(find.byType(TextField), findsNothing);
       expect(find.textContaining('belongs to a different identity'), findsOneWidget);
       expect(find.text('Try again'), findsNothing);
-      // One way out, not two.
+      expect(find.text('Pair again'), findsOneWidget);
       expect(find.text('Remove from this device'), findsOneWidget);
     });
 

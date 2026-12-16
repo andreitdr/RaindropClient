@@ -144,6 +144,31 @@ class _FakeEngine implements CryptoEngine {
   @override
   Future<Uint8List> groupInfo(Uint8List groupId) async => Uint8List(1);
 
+  /// This person's devices from before they replaced their identity, still
+  /// in the group, and what [encrypt] was called with while any were.
+  List<int> retired = [];
+  final removed = <int>[];
+  bool encryptedToRetired = false;
+
+  @override
+  Future<List<int>> retiredMembers(Uint8List groupId) async => List.of(retired);
+
+  @override
+  Future<GroupCommit> removeMembers(
+    Uint8List groupId,
+    List<int> leafIndexes,
+  ) async {
+    removed.addAll(leafIndexes);
+    retired = [];
+    return selfUpdate(groupId);
+  }
+
+  @override
+  Future<Uint8List> encrypt(Uint8List groupId, Uint8List payload) async {
+    if (retired.isNotEmpty) encryptedToRetired = true;
+    return payload;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('${invocation.memberName}');
@@ -385,6 +410,33 @@ void main() {
       expect(engine.held, isTrue);
     },
   );
+
+  test('devices of a replaced identity are out of the group before anything '
+      'is sent', () async {
+    final engine = _FakeEngine(onProcess: _followLog)
+      ..held = false
+      ..retired = [2, 4];
+    final api = _FakeApi();
+
+    await _groups(engine, api).encrypt(_channel, Uint8List(3));
+
+    expect(engine.removed, [2, 4]);
+    expect(engine.encryptedToRetired, isFalse);
+    expect(api.submitted, hasLength(2)); // The join, then the removal.
+  });
+
+  test('nothing is sent while such a device cannot be removed', () async {
+    final engine = _FakeEngine(onProcess: _followLog)
+      ..current = 7
+      ..retired = [2];
+    final api = _FakeApi()..submitRefusals.add('forbidden');
+
+    await expectLater(
+      _groups(engine, api).encrypt(_channel, Uint8List(3)),
+      throwsA(isA<ApiException>()),
+    );
+    expect(engine.encryptedToRetired, isFalse);
+  });
 
   test('a rejoin refused for another reason also keeps the cache', () async {
     final engine = _FakeEngine(onProcess: _refuseForBob)..held = false;

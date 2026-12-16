@@ -15,6 +15,8 @@ import '../../../core/network/users_api.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../servers/controllers/servers_controller.dart';
+import '../../servers/controllers/session_controller.dart';
 import '../controllers/identity_controller.dart';
 import '../controllers/pairing.dart';
 import '../controllers/vault_sync.dart';
@@ -167,6 +169,12 @@ class _PairNewDeviceScreenState extends ConsumerState<PairNewDeviceScreen> {
     await ref
         .read(vaultProvider.notifier)
         .adoptServers(payload.vault, payload.identity);
+    // Servers this device had already, when it is being paired again after
+    // the identity was replaced: each can be signed in to now.
+    for (final server in ref.read(serversControllerProvider)) {
+      ref.read(signInFailureProvider(server.id).notifier).state = null;
+      ref.invalidate(serverSessionProvider(server.id));
+    }
     if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
   }
 

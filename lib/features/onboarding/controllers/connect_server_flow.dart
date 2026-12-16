@@ -11,6 +11,7 @@ import '../../../core/network/users_api.dart';
 import '../../../core/storage/identity_store.dart';
 import '../../../core/storage/secure_store.dart';
 import '../../identity/device_sign_in.dart';
+import '../../identity/models/vault.dart';
 import '../../security/controllers/device_setup_controller.dart';
 import '../../servers/controllers/servers_controller.dart';
 import '../../servers/controllers/session_controller.dart';
@@ -32,6 +33,7 @@ class ConnectServerFlow {
     required this.host,
     required this.port,
     required this.identity,
+    this.knownServers = const {},
     this.stores = const CryptoStores(),
   });
 
@@ -40,6 +42,11 @@ class ConnectServerFlow {
 
   /// The person signing in.
   final ClientIdentity identity;
+
+  /// The servers in the person's vault, by `host:port`. One of them has its
+  /// account written down, which does not follow from the root after a claim
+  /// or once the identity was replaced.
+  final Map<String, VaultServer> knownServers;
 
   /// Where this device's per-server keys live; [dispose] deletes the ones an
   /// abandoned flow made.
@@ -86,7 +93,11 @@ class ConnectServerFlow {
             'Ask whoever runs it to update the server.',
       );
     }
-    _guid = await IdentityCrypto.accountId(identity.root, key);
+    final known = knownServers['$host:$port'];
+    final recorded = known != null && listEquals(known.identityKey, key)
+        ? known.accountId
+        : null;
+    _guid = recorded ?? await IdentityCrypto.accountId(identity.root, key);
     return _probed = info;
   }
 

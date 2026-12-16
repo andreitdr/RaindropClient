@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/server_profile.dart';
 import '../../../core/crypto/crypto_store.dart';
 import '../../../core/storage/secure_store.dart';
+import '../../identity/controllers/identity_replacement.dart';
 import '../../security/controllers/device_setup_controller.dart';
 import '../../../core/theme/theme_controller.dart';
 
@@ -64,6 +65,7 @@ class ServersController extends Notifier<List<ServerProfile>> {
     }
     await const CryptoStores().delete(serverId);
     await const SecureStore().forgetServer(serverId);
+    await ref.read(identityReplacementProvider.notifier).forget(serverId);
   }
 
   void _persist() => ref

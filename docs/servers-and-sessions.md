@@ -43,7 +43,11 @@ already-connected server:
    [Voice](voice.md#how-a-call-is-carried)) and call `UserService.GetMe`.
 3. **No token, or `invalid_session`: sign in again with the device key**
    ([`signInWithDevice`](identity.md#signing-in)) and save the new token. Sessions lapse after twelve
-   idle hours and a restarted server forgets them all; none of that reaches the person.
+   idle hours and a restarted server forgets them all; none of that reaches the person. While the
+   person's [identity is being replaced](identity.md#replacing-the-identity) and this server is still
+   to be seen to, a stored token is the old identity's and is not used: the sign-in is
+   `replaceIdentityOnServer`, and its outcome is recorded (`IdentityReplacementController.record`). A
+   server that cannot be reached stays pending and is done when its session next opens.
 4. `network_error` (nothing answered, or not within the 20 s deadline) → **throws**. Not reaching the
    server says nothing about the account.
 5. A certificate mismatch is followed only if the pinned identity key signed the new certificate
@@ -63,15 +67,16 @@ one thing missing:
 | Refusal | Means | Asks for |
 |---|---|---|
 | `authenticator_required`, `invalid_authenticator_code`, `authenticator_locked` | The device is new to an account with an authenticator and does not hold its secret | A code, or a backup code — or, with both lost, starting [a wait](identity.md#waiting-out-a-lost-authenticator) |
+| `authenticator_required` while this device's [identity is being replaced](identity.md#replacing-the-identity) on that server | The old authenticator's code, or an old backup code, which the person did not give | That code (the pane says so) |
 | `recovery_pending` | This device is waiting to be let in without a code | Nothing: it says when, and signs in by itself then (or takes a code) |
 | `recovery_cancelled` | One of the person's devices stopped the wait | A code, or a backup code |
 | `invalid_username` | The server no longer has the account (reset, or erased) | A username, to join again |
 | `invalid_credentials`, `device_exists` | This device was removed from the account | A go-ahead: its keys for the server are deleted and new ones made |
 | `banned` (or `removed_from_server`) | A moderator kicked or banned this account from the server | Nothing it can give: "A moderator removed you from *server* until *date*" (the date is `ErrorInfo.metadata` `until`, ISO-8601 UTC) for a kick, or "You are banned from *server*" for a ban, with **Try again** |
-| `identity_mismatch` | The account now belongs to another identity: reset from another device, or [taken back with a claim code](identity.md#reclaiming-an-account) | Nothing it can give: it says so and offers only **Remove from this device** |
+| `identity_mismatch` | The account now belongs to another identity: [replaced with the recovery words](identity.md#replacing-the-identity) from another device, or [taken back with a claim code](identity.md#reclaiming-an-account) | **Pair again** with a device that holds it; this device keeps its messages |
 | anything else | | **Try again** |
 
-All of them also offer **Remove from this device** (the last as its only button). `ServerSessionController.signInWith(...)` is what
+All of them also offer **Remove from this device**. `ServerSessionController.signInWith(...)` is what
 the pane calls, and `requestRecovery()` starts a wait.
 
 Mutating methods:

@@ -6,6 +6,7 @@ library;
 
 import 'dart:typed_data';
 
+import '../crypto/identity_crypto.dart' show RecoveryAuthority;
 import 'grpc/protocol.dart' as pb;
 import 'grpc/wire.dart';
 import 'raindrop_channel.dart';
@@ -37,6 +38,10 @@ abstract final class E2eeEventTypes {
 
 /// The server's `capabilities` entry for identities and devices.
 const e2eeDevicesCapability = 'e2ee.devices.v1';
+
+/// The server's `capabilities` entry for replacing an identity with the
+/// recovery words, and for the recovery authorities that takes.
+const identityReplacementCapability = 'identity.replacement.v1';
 
 /// The server's `capabilities` entry for the MLS delivery service.
 const e2eeDeliveryCapability = 'e2ee.delivery.v1';
@@ -227,6 +232,8 @@ class UserDevices {
     required this.userId,
     required this.identityKey,
     required this.devices,
+    this.identityResetAt,
+    this.identityResetReason = IdentityResetReason.unknown,
   });
 
   final String userId;
@@ -235,11 +242,38 @@ class UserDevices {
   final Uint8List? identityKey;
   final List<DeviceSummary> devices;
 
+  /// When [identityKey] took another's place, and why: the server's word, so
+  /// a hint and never proof. Null for an account's first key.
+  final DateTime? identityResetAt;
+  final IdentityResetReason identityResetReason;
+
   factory UserDevices.fromProto(pb.UserDevices m) => UserDevices(
     userId: m.userId,
     identityKey: Wire.optionalBytes(m.hasIdentityKey(), m.identityKey),
     devices: [for (final d in m.devices) DeviceSummary.fromProto(d)],
+    identityResetAt: Wire.optionalTime(
+      m.hasIdentityResetAt(),
+      m.identityResetAt,
+    ),
+    identityResetReason: switch (m.identityResetReason) {
+      pb.IdentityResetReason.IDENTITY_RESET_REASON_CLAIMED =>
+        IdentityResetReason.claimed,
+      pb.IdentityResetReason.IDENTITY_RESET_REASON_RECOVERY_WORDS =>
+        IdentityResetReason.recoveryWords,
+      _ => IdentityResetReason.unknown,
+    },
   );
+}
+
+/// Why the server says an account's identity key changed.
+enum IdentityResetReason {
+  unknown,
+
+  /// Whoever runs the server gave them a claim code.
+  claimed,
+
+  /// They used their recovery words.
+  recoveryWords,
 }
 
 /// `raindrop.v1.DeviceService` and `DeliveryService`. One instance per
@@ -702,6 +736,83 @@ class E2eeApi {
     return (
       sealedRoot: Wire.bytes(response.sealedRoot),
       vault: response.vault.isEmpty ? null : Wire.bytes(response.vault),
+    );
+  }
+
+  // ── Recovery authority ──
+
+  /// Gives the account its recovery authority. Set once: throws
+  /// `authority_exists` when it has one. Needs a bound session.
+  Future<void> putRecoveryAuthority(
+    String token,
+    RecoveryAuthority authority,
+  ) => _channel.call(
+    (o) => _devices.putRecoveryAuthority(
+      pb.PutRecoveryAuthorityRequest(authority: _authority(authority)),
+      options: o,
+    ),
+    token: token,
+  );
+
+  /// Puts [next], made for new recovery words, in the place of the account's
+  /// recovery authority, whose [signature] approves it. Needs a bound
+  /// session, and [code] when the account has an authenticator. Throws
+  /// `invalid_rotation` when it is not the current authority's.
+  Future<void> rotateRecoveryAuthority(
+    String token, {
+    required RecoveryAuthority next,
+    required Uint8List signature,
+    String? code,
+  }) => _channel.call(
+    (o) => _devices.rotateRecoveryAuthority(
+      pb.RotateRecoveryAuthorityRequest(
+        next: _authority(next),
+        signature: signature,
+        authenticatorCode: code,
+      ),
+      options: o,
+    ),
+    token: token,
+  );
+
+  static pb.RecoveryAuthority _authority(RecoveryAuthority authority) =>
+      pb.RecoveryAuthority(
+        lookupId: authority.lookupId,
+        publicKey: authority.publicKey,
+        sealedKey: authority.sealedKey,
+      );
+
+  /// The lookup id of the account's recovery authority, or null when it has
+  /// none. Needs a bound session.
+  Future<String?> recoveryAuthorityLookupId(String token) async {
+    final status = await _channel.call(
+      (o) => _devices.getRecoveryAuthorityStatus(
+        pb.GetRecoveryAuthorityStatusRequest(),
+        options: o,
+      ),
+      token: token,
+    );
+    return status.hasLookupId() ? status.lookupId : null;
+  }
+
+  /// The recovery authority stored under [lookupId] and the account it is
+  /// for. Anonymous. Throws `authority_not_found`.
+  Future<({String userId, RecoveryAuthority authority})> recoveryAuthority(
+    String lookupId,
+  ) async {
+    final found = await _channel.call(
+      (o) => _devices.getRecoveryAuthority(
+        pb.GetRecoveryAuthorityRequest(lookupId: lookupId),
+        options: o,
+      ),
+    );
+    return (
+      userId: found.userId,
+      authority: RecoveryAuthority(
+        lookupId: found.authority.lookupId,
+        publicKey: Wire.bytes(found.authority.publicKey),
+        sealedKey: Wire.bytes(found.authority.sealedKey),
+      ),
     );
   }
 

@@ -11,7 +11,10 @@ import '../../../core/crypto/totp.dart';
 import '../../../core/network/e2ee_api.dart';
 import '../../../core/storage/identity_store.dart';
 import '../../../core/storage/secure_store.dart';
+import '../../identity/controllers/identity_replacement.dart';
+import '../../identity/controllers/lost_device.dart';
 import '../../identity/controllers/vault_sync.dart';
+import '../../identity/recovery_authority.dart';
 import '../../servers/controllers/live_sync.dart';
 import '../../servers/controllers/session_controller.dart';
 
@@ -72,6 +75,13 @@ class DeviceSetupController
     extends FamilyAsyncNotifier<DeviceSetupState, String> {
   @override
   Future<DeviceSetupState> build(String serverId) async {
+    // Taken now, because what follows a ready device outlives this build:
+    // its `ref` may not be used once the session it watches has changed.
+    final vaults = ref.read(vaultProvider.notifier);
+    final replacements = ref.read(identityReplacementProvider.notifier);
+    final olderWords = ref.read(olderWordsProvider.notifier);
+    final lost = ref.read(lostDeviceProvider.notifier);
+
     final session = await ref.watch(serverSessionProvider(serverId).future);
     if (session == null) return const DeviceSetupUnsupported();
 
@@ -93,10 +103,20 @@ class DeviceSetupController
       // The vault first: it may say the authenticator this device holds has
       // been replaced, which the enrolment below must not undo.
       unawaited(
-        ref
-            .read(vaultProvider.notifier)
-            .sync(session)
-            .then((_) => _enrolAuthenticator(session)),
+        vaults
+            .sync(session, deviceId: device.deviceId)
+            .then((_) => _enrolAuthenticator(session, replacements))
+            .then(
+              (_) => _setUpAuthority(
+                session,
+                device,
+                info.capabilities,
+                olderWords,
+              ),
+            )
+            // A lost device still to be cut off here, from when this server
+            // could not be reached.
+            .then((_) => lost.resume(session)),
       );
     }
     return ready;
@@ -105,20 +125,62 @@ class DeviceSetupController
   /// A server joined after the person set up their authenticator does not
   /// have it yet. This device holds the secret, so it can add it there with
   /// a code of its own making. Best-effort.
-  Future<void> _enrolAuthenticator(ServerSession session) async {
+  Future<void> _enrolAuthenticator(
+    ServerSession session,
+    IdentityReplacementController replacements,
+  ) async {
     try {
       final secret = (await const IdentityStore().read())?.authenticatorSecret;
       if (secret == null) return;
-      if ((await session.e2eeApi.authenticatorStatus(session.token)).enabled) {
+      final journal = await replacements.unenrolledOn(arg);
+      // The written-down backup codes, for a server the identity replacement
+      // could not enrol the authenticator on, as long as this is still the
+      // authenticator it made them for.
+      final codes =
+          journal != null &&
+              listEquals(journal.next.authenticatorSecret, secret)
+          ? journal.backupCodes
+          : const <String>[];
+      // The server may already have it (the reply was lost), and enrolling
+      // the same secret again is harmless: it is only skipped when there are
+      // no codes to give.
+      if (codes.isEmpty &&
+          (await session.e2eeApi.authenticatorStatus(session.token)).enabled) {
+        if (journal != null) await replacements.enrolled(arg);
         return;
       }
       await session.e2eeApi.enrollAuthenticator(
         session.token,
         secret: secret,
         code: Totp.code(secret),
+        backupCodes: codes,
       );
+      if (journal != null) await replacements.enrolled(arg);
     } on ApiException catch (e) {
       debugPrint('device setup: could not enrol the authenticator: $e');
+    }
+  }
+
+  /// So that the person can replace their identity here one day.
+  Future<void> _setUpAuthority(
+    ServerSession session,
+    DeviceKeys device,
+    List<String> capabilities,
+    OlderWords olderWords,
+  ) async {
+    final identity = await const IdentityStore().read();
+    final serverKey = await const SecureStore().pinnedIdentityKey(arg);
+    if (identity == null || serverKey == null) return;
+    final older = await ensureRecoveryAuthority(
+      api: session.e2eeApi,
+      token: session.token,
+      capabilities: capabilities,
+      identity: identity,
+      device: device,
+      serverKey: serverKey,
+    );
+    if (older != null) {
+      olderWords.record(arg, older: older);
     }
   }
 

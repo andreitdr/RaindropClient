@@ -391,6 +391,11 @@ abstract interface class CryptoEngine {
 
   Future<List<GroupMemberInfo>> members(Uint8List groupId);
 
+  /// The leaf indexes in a group that are this person's own devices from
+  /// before they replaced their identity. Whoever holds one could read what
+  /// is sent, so they are removed before anything is.
+  Future<List<int>> retiredMembers(Uint8List groupId);
+
   /// The signed group state other devices join from. Upload after every
   /// merged commit.
   Future<Uint8List> groupInfo(Uint8List groupId);

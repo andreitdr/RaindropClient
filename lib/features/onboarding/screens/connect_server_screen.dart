@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../identity/controllers/identity_controller.dart';
+import '../../identity/controllers/vault_sync.dart';
 import '../../identity/widgets/server_address_fields.dart';
 import '../controllers/connect_server_flow.dart';
 
@@ -54,7 +55,12 @@ class _ConnectServerScreenState extends ConsumerState<ConnectServerScreen> {
         : _nameController.text.trim();
     final identity = await ref.read(identityProvider.future);
     if (identity == null) return;
-    final flow = ConnectServerFlow(host: host, port: port, identity: identity);
+    final flow = ConnectServerFlow(
+      host: host,
+      port: port,
+      identity: identity,
+      knownServers: ref.read(vaultProvider).servers,
+    );
 
     try {
       await flow.probe();

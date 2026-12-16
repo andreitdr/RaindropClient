@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,8 +17,11 @@ import '../../servers/controllers/servers_controller.dart';
 import '../controllers/identity_controller.dart';
 import '../controllers/vault_sync.dart';
 import '../models/vault.dart';
+import '../stolen_account.dart';
 import '../models/recovery_check.dart';
 import '../widgets/server_address_fields.dart';
+import '../widgets/stolen_servers_dialog.dart';
+import 'replace_identity_screen.dart';
 
 /// Getting an identity back when every device is gone: one server the person
 /// was on, and their 24 recovery words. The server hands over the root it
@@ -39,6 +41,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
   final _port = TextEditingController(text: '5001');
   final _words = TextEditingController();
   bool _busy = false;
+  bool _stolen = false;
   String? _error;
 
   @override
@@ -69,9 +72,12 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
         throw ApiException.certificateMismatch();
       }
 
-      final seed = await IdentityCrypto.seedFromWords(
-        normalizeRecoveryWords(_words.text),
-      );
+      final words = normalizeRecoveryWords(_words.text);
+      final seed = await IdentityCrypto.seedFromWords(words);
+      if (_stolen) {
+        await _replaceStolen(client, host, port, presented, serverKey, words);
+        return;
+      }
       final sealed = await E2eeApi(client)
           .sealedRoot(await IdentityCrypto.lookupId(seed, serverKey));
       final root = await IdentityCrypto.openRoot(
@@ -92,9 +98,12 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
       const secure = SecureStore();
       await secure.pinFingerprint(id, presented);
       await secure.pinIdentityKey(id, serverKey);
-      await ref
-          .read(identityProvider.notifier)
-          .adopt(ClientIdentity(root: root, recoverySeed: seed));
+      final identity = ClientIdentity(
+        root: root,
+        recoverySeed: seed,
+        recoveryRecipient: await IdentityCrypto.recipientFromWords(words),
+      );
+      await ref.read(identityProvider.notifier).adopt(identity);
       ref
           .read(serversControllerProvider.notifier)
           .add(
@@ -104,12 +113,7 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
       // the root: they all start signing in now, so a device that has to
       // wait out a lost authenticator waits on all of them at once.
       if (vault != null) {
-        await ref
-            .read(vaultProvider.notifier)
-            .adoptServers(
-              vault,
-              ClientIdentity(root: root, recoverySeed: seed),
-            );
+        await ref.read(vaultProvider.notifier).adoptServers(vault, identity);
       }
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } on ApiException catch (e) {
@@ -127,6 +131,101 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
           'Those words do not open what this server holds.',
         _ => e.message,
       });
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The old identity is not taken on at all: what can be had of it goes
+  /// straight to being replaced. A thief may have overwritten the sealed
+  /// root, so the account can also be found by its recovery authority, which
+  /// they cannot change.
+  Future<void> _replaceStolen(
+    RaindropChannel client,
+    String host,
+    int port,
+    String fingerprint,
+    Uint8List serverKey,
+    String words,
+  ) async {
+    final api = E2eeApi(client);
+    final seed = await IdentityCrypto.seedFromWords(words);
+    final found = await findStolenAccount(
+      serverKey: '$host:$port',
+      sealedRoot: () async =>
+          api.sealedRoot(await IdentityCrypto.lookupId(seed, serverKey)),
+      authorityAccount: () async => (await api.recoveryAuthority(
+        await IdentityCrypto.authorityLookupId(seed, serverKey),
+      )).userId,
+      openRoot: (blob) =>
+          IdentityCrypto.openRoot(seed: seed, serverKey: serverKey, blob: blob),
+      openVault: (root, sealed) => _openVault(root, serverKey, sealed),
+      deriveAccount: (root) => IdentityCrypto.accountId(root, serverKey),
+    );
+    final root = found.root;
+    final vault = found.vault;
+    final account = found.account;
+
+    final here = (vault ?? const Vault()).withServer(
+      VaultServer(
+        host: host,
+        port: port,
+        displayName: vault?.servers['$host:$port']?.displayName ?? host,
+        fingerprint: fingerprint,
+        identityKey: serverKey,
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        accountId: account,
+      ),
+    );
+    if (!mounted) return;
+    // The other servers in the copy are hints too: the person says which are
+    // theirs, and each is asked who the account is.
+    final vetted = await vetStolenVault(
+      vault: here,
+      serverKey: '$host:$port',
+      choose: (others) => askWhichServersAreYours(context, others),
+      authorityAccount: (server) => _ownAccountOn(server, seed),
+    );
+    if (vetted == null) {
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    final recovered = RecoveredAccount(words: words, root: root, vault: vetted);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReplaceIdentityScreen(recovered: recovered),
+      ),
+    );
+  }
+
+  /// The account [server] itself names for these words, or null when it has
+  /// none, or does not answer as the server the copy says it is.
+  static Future<String?> _ownAccountOn(
+    VaultServer server,
+    Uint8List seed,
+  ) async {
+    final client = RaindropChannel.forServer(
+      host: server.host,
+      port: server.port,
+      pinnedFingerprint: server.fingerprint,
+    );
+    try {
+      final info = await UsersApi(client).serverInfo();
+      final presented = client.pinner.observedFingerprint;
+      final key = info.identityKey;
+      if (presented == null ||
+          key == null ||
+          !listEquals(key, server.identityKey) ||
+          !ServerTrust.isConsistent(info, presented)) {
+        return null;
+      }
+      return (await E2eeApi(client).recoveryAuthority(
+        await IdentityCrypto.authorityLookupId(seed, server.identityKey),
+      )).userId;
+    } on ApiException {
+      return null;
     } finally {
       client.close();
     }
@@ -209,6 +308,19 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
                                 24
                             ? 'Enter all 24 words'
                             : null,
+                      ),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: _stolen,
+                        onChanged: _busy
+                            ? null
+                            : (v) => setState(() => _stolen = v ?? false),
+                        title: const Text('A device of mine was stolen'),
+                        subtitle: const Text(
+                          'You get a new identity, and whoever has the '
+                          'device is shut out of your accounts.',
+                        ),
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 16),

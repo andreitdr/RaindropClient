@@ -27,7 +27,7 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
 | Doc | Covers |
 |---|---|
 | [Architecture overview](architecture-overview.md) | `core/` vs. `features/` split, state management, folder layout |
-| [Identity, devices & signing in](identity.md) | The one identity behind every account, unlocking, passwordless sign-in, the vault, pairing, recovery words, the authenticator |
+| [Identity, devices & signing in](identity.md) | The one identity behind every account, unlocking, passwordless sign-in, the vault, pairing, recovery words, the authenticator, losing a device, replacing the identity |
 | [Theming](theming.md) | `AppThemeDefinition`, the two built-in themes, custom themes, the theme editor |
 | [Native feel per platform](native-feel-per-platform.md) | Platform branching, adaptive widgets, the responsive shell |
 | [Building on Windows](building-on-windows.md) | Everything a Windows PC needs to build and run the app — Visual Studio, Rust, Strawberry Perl, NASM, Developer Mode — with download links, the path-length workaround, and common errors |

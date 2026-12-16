@@ -64,13 +64,18 @@ void main() {
       final read = IdentityBackup.tryFromBytes(backup.toBytes())!;
       expect(read.root, backup.root);
       expect(read.recoverySeed, backup.recoverySeed);
-      expect(read.vault.servers.keys, {'server1.example:5001', 'server2.example:5001'});
+      expect(read.vault.servers.keys, {
+        'server1.example:5001',
+        'server2.example:5001',
+      });
     });
 
     test('fits Block Store by keeping the most recently changed servers', () {
       final backup = IdentityBackup(
         root: _filled(1),
         recoverySeed: _filled(2),
+        recoveryUpdatedAtMs: 1790000000000,
+        recoveryRecipient: _filled(3),
         servers: [for (var i = 1; i <= 60; i++) _server(i)],
       );
       final bytes = backup.toBytes();
@@ -82,7 +87,10 @@ void main() {
     });
 
     test('anything else is not a backup', () {
-      expect(IdentityBackup.tryFromBytes(Uint8List.fromList([9, 1, 2])), isNull);
+      expect(
+        IdentityBackup.tryFromBytes(Uint8List.fromList([9, 1, 2])),
+        isNull,
+      );
       expect(IdentityBackup.tryFromBytes(Uint8List(0)), isNull);
     });
   });
@@ -112,31 +120,40 @@ void main() {
     Future<CloudBackupStatus> status() async =>
         (await container.read(cloudBackupProvider.future)).status;
 
-    test('is off until the person turns it on, and then holds this identity', () async {
-      expect(await status(), CloudBackupStatus.off);
+    test(
+      'is off until the person turns it on, and then holds this identity',
+      () async {
+        expect(await status(), CloudBackupStatus.off);
 
-      await container.read(cloudBackupProvider.notifier).enable();
-      expect(await status(), CloudBackupStatus.on);
-      final kept = IdentityBackup.tryFromBytes(store.bytes!)!;
-      expect(kept.root, _filled(1));
-      expect(kept.recoverySeed, _filled(2));
+        await container.read(cloudBackupProvider.notifier).enable();
+        expect(await status(), CloudBackupStatus.on);
+        final kept = IdentityBackup.tryFromBytes(store.bytes!)!;
+        expect(kept.root, _filled(1));
+        expect(kept.recoverySeed, _filled(2));
 
-      await container.read(cloudBackupProvider.notifier).disable();
-      expect(store.bytes, isNull);
-      expect(await status(), CloudBackupStatus.off);
-    });
+        await container.read(cloudBackupProvider.notifier).disable();
+        expect(store.bytes, isNull);
+        expect(await status(), CloudBackupStatus.off);
+      },
+    );
 
     test('says when it holds somebody else', () async {
-      store.bytes = IdentityBackup(root: _filled(7), recoverySeed: _filled(8)).toBytes();
+      store.bytes = IdentityBackup(
+        root: _filled(7),
+        recoverySeed: _filled(8),
+      ).toBytes();
       expect(await status(), CloudBackupStatus.otherIdentity);
     });
 
-    test('writes nothing a phone without a screen lock would upload in the clear', () async {
-      store.encrypted = false;
-      await container.read(cloudBackupProvider.notifier).enable();
-      expect(store.bytes, isNull);
-      expect(await status(), CloudBackupStatus.needsScreenLock);
-    });
+    test(
+      'writes nothing a phone without a screen lock would upload in the clear',
+      () async {
+        store.encrypted = false;
+        await container.read(cloudBackupProvider.notifier).enable();
+        expect(store.bytes, isNull);
+        expect(await status(), CloudBackupStatus.needsScreenLock);
+      },
+    );
 
     test('follows new recovery words, and only writes what changed', () async {
       await container.read(cloudBackupProvider.notifier).enable();
@@ -150,7 +167,10 @@ void main() {
       container.invalidate(identityProvider);
       await container.read(cloudBackupProvider.notifier).refresh();
       expect(store.writes, 2);
-      expect(IdentityBackup.tryFromBytes(store.bytes!)!.recoverySeed, _filled(3));
+      expect(
+        IdentityBackup.tryFromBytes(store.bytes!)!.recoverySeed,
+        _filled(3),
+      );
     });
 
     test('is taken back when the screen lock goes', () async {
@@ -162,11 +182,16 @@ void main() {
     });
   });
 
-  testWidgets('a fresh install with a backup offers to restore it first', (tester) async {
+  testWidgets('a fresh install with a backup offers to restore it first', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     final store = _FakeStore()
-      ..bytes = IdentityBackup(root: _filled(1), recoverySeed: _filled(2)).toBytes();
+      ..bytes = IdentityBackup(
+        root: _filled(1),
+        recoverySeed: _filled(2),
+      ).toBytes();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [

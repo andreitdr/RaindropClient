@@ -117,6 +117,9 @@ class _Engine implements CryptoEngine {
   }
 
   @override
+  Future<List<int>> retiredMembers(Uint8List groupId) async => const [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('${invocation.memberName}');
 }
@@ -384,9 +387,11 @@ void main() {
       expect(opened.held, isFalse);
     });
 
-    test('is compared whatever the case of the id', () async {
+    test('is compared exactly, as identity keys are pinned', () async {
       sent = [1];
-      expect((await open(groups(), 1, author: 'BOB')).payload, [101]);
+      final opened = await open(groups(), 1, author: 'BOB');
+      expect(opened.payload, isNull);
+      expect(opened.wrongAuthor, isTrue);
     });
   });
 
