@@ -76,7 +76,8 @@ role, and delete. What it allows follows the rules above:
 ## Roles from the member list
 
 Tapping a member in the [member list](members-presence.md#rendering) opens
-[`showMemberRolesSheet`](../lib/features/roles/widgets/member_roles_sheet.dart): that member's roles as
+[`showMemberRolesSheet`](../lib/features/roles/widgets/member_roles_sheet.dart) — a popover beside the member's
+row, given as its `anchor`, except on a phone, where it is a sheet ([`showAdaptiveSheet`](native-feel-per-platform.md#sheets-popovers-and-dialogs)): that member's roles as
 checkboxes (the everyone role is left out, as it is not handed out). A checkbox is disabled when the
 caller could not give or take that role, and a note says so when the caller lacks `manage_roles`. Under the roles, a caller holding `kick_members` or `ban_members` also gets
 **Kick…** and **Ban…** for that member (never on themselves); see

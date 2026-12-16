@@ -8,6 +8,7 @@ import '../../../core/theme/theme_controller.dart';
 import '../../../core/theme/theme_definition.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../../core/models/server_profile.dart';
+import '../../../core/widgets/readable_width.dart';
 import '../../identity/controllers/identity_controller.dart';
 import '../../identity/controllers/vault_sync.dart';
 import '../../servers/controllers/servers_controller.dart';
@@ -44,7 +45,7 @@ class DeviceSettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: settingsAppBar(context, title: const Text('Settings')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: readablePadding(context),
         children: [
           const SettingsSectionLabel('Theme'),
           Card(

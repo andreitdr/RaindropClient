@@ -80,7 +80,9 @@ text — which is what makes the two groups readable at a glance without needing
 Only `online` gets a dedicated color (`AppSurfaces.onlineIndicator`, see [Theming](theming.md));
 `offline` borrows `colorScheme.onSurfaceVariant` at reduced opacity.
 
-Tapping a member opens a sheet with their picture and about line at the top (see [Profiles](#profiles)) and their roles, which a caller holding `manage_roles` can change; see
+Tapping a member opens their card (a popover beside their row on the desktops and on a tablet, a sheet from
+the bottom on a phone; see [Native feel per platform](native-feel-per-platform.md#sheets-popovers-and-dialogs))
+with their picture and about line at the top (see [Profiles](#profiles)) and their roles, which a caller holding `manage_roles` can change; see
 [Roles](roles.md#roles-from-the-member-list).
 
 ## Profiles

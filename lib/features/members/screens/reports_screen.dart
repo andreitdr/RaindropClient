@@ -8,6 +8,7 @@ import '../../../core/network/channels_api.dart';
 import '../../../core/network/members_api.dart';
 import '../../../core/network/text_messages_api.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/readable_width.dart';
 import '../../channels/controllers/channels_controller.dart';
 import '../../channels/controllers/selected_channel_controller.dart';
 import '../../channels/models/channel.dart';
@@ -56,7 +57,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     return Scaffold(
       appBar: settingsAppBar(context, title: const Text('Reported messages')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: readablePadding(context),
         children: [
           SegmentedButton<ReportsTab>(
             segments: const [

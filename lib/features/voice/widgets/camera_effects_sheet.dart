@@ -23,6 +23,7 @@ import '../../../core/video/camera_effects_engine.dart';
 import '../../../core/voice/voice_engine.dart';
 import '../../../core/voice/voice_video_view.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import 'device_tile.dart';
 
 /// Shows the sheet, returning the chosen options or null if it was cancelled.
@@ -39,9 +40,9 @@ Future<VoiceCameraOptions?> showCameraEffectsSheet(
     confirmLabel: confirmLabel,
   );
 
-  // The same split as the member menu: a dialog where there is a pointer, a
-  // bottom sheet where there is a thumb.
-  if (isDesktopPlatform) {
+  // The same split as the member menu: a bottom sheet on a phone, where the
+  // thumb is; a dialog on the desktops and on a tablet's wide screen.
+  if (!prefersBottomSheet(context)) {
     return showDialog<VoiceCameraOptions>(
       context: context,
       builder: (_) => Dialog(

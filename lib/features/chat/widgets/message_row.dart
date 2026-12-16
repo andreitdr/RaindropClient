@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../members/widgets/member_avatar.dart';
 import '../../notifications/controllers/message_notifier.dart';
 import '../../servers/controllers/user_lookup.dart';
@@ -117,13 +118,17 @@ class _MessageRowState extends ConsumerState<MessageRow> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
 
-  Future<void> _openSheet() async {
+  /// A sheet on a phone; on a tablet a popover where the finger pressed.
+  Future<void> _openSheet(Offset at) async {
     final pinned = ref
         .read(pinnedIdsProvider(widget.scope))
         .contains(_message.id);
-    final picked = await showModalBottomSheet<Object>(
-      context: context,
-      showDragHandle: true,
+    final anchor = at & Size.zero;
+    final picked = await showAdaptiveSheet<Object>(
+      context,
+      anchor: anchor,
+      maxWidth: 360,
+      contentPadding: const EdgeInsets.only(top: 8, bottom: 8),
       builder: (sheetContext) {
         final scheme = Theme.of(sheetContext).colorScheme;
         void pick(Object choice) => Navigator.pop(sheetContext, choice);
@@ -199,7 +204,7 @@ class _MessageRowState extends ConsumerState<MessageRow> {
       case final String emoji:
         await _react(emoji);
       case _MessageAction.react:
-        final emoji = await pickEmoji(context);
+        final emoji = await pickEmoji(context, anchor: anchor);
         if (emoji != null && mounted) await _react(emoji);
       case _MessageAction.reply:
         widget.onReply?.call();
@@ -472,7 +477,10 @@ class _MessageRowState extends ConsumerState<MessageRow> {
     );
 
     if (_hasSheet) {
-      row = GestureDetector(onLongPress: _openSheet, child: row);
+      row = GestureDetector(
+        onLongPressStart: (press) => _openSheet(press.globalPosition),
+        child: row,
+      );
     }
     if (isDesktopPlatform && _hasActions) {
       row = MouseRegion(

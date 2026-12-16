@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/readable_width.dart';
 import '../../identity/widgets/identity_settings_section.dart';
 import '../widgets/settings_app_bar.dart';
 
@@ -15,7 +16,7 @@ class IdentitySettingsScreen extends StatelessWidget {
     return Scaffold(
       appBar: settingsAppBar(context, title: const Text('Identity & devices')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: readablePadding(context),
         children: const [IdentitySettingsSection()],
       ),
     );

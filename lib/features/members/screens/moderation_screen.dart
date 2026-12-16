@@ -8,6 +8,7 @@ import '../../../core/network/channels_api.dart';
 import '../../../core/network/members_api.dart';
 import '../../../core/network/roles_api.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/readable_width.dart';
 import '../../servers/controllers/server_permissions.dart';
 import '../../servers/controllers/session_controller.dart';
 import '../../servers/controllers/user_lookup.dart';
@@ -87,7 +88,7 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen> {
         title: const Text('Removed members and invites'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: readablePadding(context),
         children: [
           if (_error != null)
             Padding(

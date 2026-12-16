@@ -26,8 +26,8 @@ re-deriving the check:
   that is what the camera sheet reads, so a build without one offers no effect rather than one that
   would blur the wrong shape. See [Voice](voice.md#camera-effects).
 - `canShareScreen` — every platform Raindrop runs on. `sharesWholeDeviceOnly` — phones and tablets,
-  which share everything on the screen and have nothing to pick between, so the picker is a sheet
-  there. `maximumShareFrameRate` — 30 on iOS, whose screen comes through a broadcast extension; no
+  which share everything on the screen and have nothing to pick between, so the picker only says what
+  will be seen there (a sheet on a phone, a dialog on a tablet). `maximumShareFrameRate` — 30 on iOS, whose screen comes through a broadcast extension; no
   limit elsewhere. `needsScreenCapturePermission` — macOS, which asks for Screen Recording.
 - `windowAudioUnavailableReason(windowId)` — why a window's own sound cannot be shared, or null: only
   on Windows 11, and not for a window whose process tree contains Raindrop. `isThisAppsWindow` and
@@ -53,6 +53,43 @@ already adapt automatically:
 - `showAdaptiveConfirm(context, {title, message, confirmLabel, destructive})` — a confirm/cancel dialog
   styled per platform (`CupertinoAlertDialog` vs. `AlertDialog`), returning `true` only when the
   confirming action is picked.
+
+## Sheets, popovers and dialogs
+
+A bottom sheet suits a phone — it rises to where the thumb is — and nothing else: with a pointer, or on a
+tablet's wide screen, it stretches a few rows across the whole window, far from what was clicked. So
+nothing opens one directly; [`adaptive_sheet.dart`](../lib/core/widgets/adaptive_sheet.dart) decides:
+
+- `prefersBottomSheet(context)` — a phone: `isMobilePlatform` and a window whose *shorter* side is under
+  **600px** (Material's compact class), so turning a phone on its side keeps it a phone. A desktop
+  window is never one, however narrow; a tablet is not either.
+- `showAdaptiveSheet(context, builder:, anchor:, maxWidth:, maxHeight:, contentPadding:)` — a bottom sheet
+  with a drag handle where `prefersBottomSheet`; otherwise, given an `anchor` (a global `Rect`:
+  `anchorRectOf(context)` for a widget, or a press position as a zero-sized rect), a **popover** beside
+  it — on whichever side has more room, its top level with the anchor's, or above or below an anchor
+  too wide to sit beside, always inside the screen — and without one a centred dialog. Both are at most
+  `maxWidth` × `maxHeight`, and add `contentPadding` to stand in for the handle's space. The popover is
+  a `PopupRoute` with no dimming, dismissed by clicking outside it or Escape.
+
+Used by the member card ([Roles](roles.md#roles-from-the-member-list): beside the member's row), a
+message's touch actions and the emoji picker (where the finger pressed), the voice member menu's
+fallback, and the phone/tablet screen-share picker. The camera sheet and the voice member menu ask
+`prefersBottomSheet` themselves, since their desktop forms (a dialog, a menu at the pointer) were already
+written.
+
+## Readable width and density
+
+Pages of settings, lists and forms — Device settings, Identity & devices, Server settings, the theme
+editor, Roles and the role editor, Removed members and invites, Reported messages — keep their content in
+a centred column at most **720px** wide (`kReadableWidth`) through `readablePadding(context)`
+([`readable_width.dart`](../lib/core/widgets/readable_width.dart)), so a wide window does not spread a
+label and its switch to opposite edges. It is padding on the page's `ListView`, not a box around it, so
+the scrollbar stays at the window's edge and the whole width scrolls. `readablePaddingFor(width)` is the
+same for a list whose width is not the window's. The first-run screens (welcome, pairing, recovery,
+connecting and signing in) already keep to 420px.
+
+`AppTheme` sets `VisualDensity.compact` on the desktops and `standard` on phones and tablets: rows,
+buttons and fields sized for a pointer or for a finger.
 
 Sliders use Flutter's own `Slider.adaptive` (the per-member and output volume sliders in
 [Voice](voice.md)), so no wrapper was needed for them.

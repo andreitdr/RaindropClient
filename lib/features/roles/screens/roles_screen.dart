@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/network/roles_api.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/readable_width.dart';
 import '../../servers/controllers/server_permissions.dart';
 import '../../settings/widgets/settings_app_bar.dart';
 import '../../settings/widgets/settings_section_label.dart';
@@ -50,7 +51,7 @@ class RolesScreen extends ConsumerWidget {
           final sorted = sortRoles(roles);
 
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: readablePadding(context),
             children: [
               Text(
                 'Members can do everything any of their roles allows. Roles '

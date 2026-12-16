@@ -85,7 +85,7 @@ fresh database, and need the Rust library built (`cargo build -p raindrop_crypto
 `integrationSkip`); see `docs/crypto.md#tests`.
 
 Unit tests live under `test/` (`flutter test`) — pure logic only (models, merges, settings round-trips,
-the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`)
+the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`), and where sheets, popovers and readable columns go (`test/core/widgets/adaptive_layout_test.dart`)
 and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
@@ -157,7 +157,9 @@ core/
                 menu bar, the notification area, the tray)
   theme/      — AppThemeDefinition (JSON-backed theme model), AppTheme's ThemeData builder, the
                 AppSurfaces color-role extension, and the catalog/active-theme controllers
-  widgets/    — Panel (flat chrome surface), AdaptiveSwitch/AdaptiveActivityIndicator/showAdaptiveConfirm
+  widgets/    — Panel (flat chrome surface), AdaptiveSwitch/AdaptiveActivityIndicator/showAdaptiveConfirm,
+                showAdaptiveSheet (a sheet on a phone, a popover beside its anchor or a dialog
+                elsewhere; prefersBottomSheet), readablePadding (a page's centred 720 px column)
   network/    — RaindropChannel (one TLS-pinned gRPC connection per server; turns failures into
                 ApiException from the ErrorInfo reason), grpc/ (the code generated from RaindropProto,
                 imported as `pb` through grpc/protocol.dart, and Wire's enum/time conversions),
@@ -295,6 +297,13 @@ Nothing here builds separate UI trees per OS. Instead:
 - `core/widgets/adaptive.dart` swaps in Cupertino controls (switches, alert dialogs, activity
   indicators) on iOS/macOS and Material ones elsewhere, for the handful of widgets Flutter doesn't
   already adapt on its own.
+- **Nothing opens a bottom sheet directly.** `showAdaptiveSheet` (`core/widgets/adaptive_sheet.dart`)
+  makes it a sheet only on a phone (`prefersBottomSheet`: a mobile platform whose shorter side is under
+  600 px), and otherwise a popover beside an `anchor` (`anchorRectOf`, or a press position) or a
+  dialog — the member card opens beside the member's row. Settings-like pages pad their `ListView` with
+  `readablePadding(context)` (`core/widgets/readable_width.dart`) so they stay a 720 px column on a wide
+  window, and `AppTheme` is `VisualDensity.compact` on the desktops. See
+  `docs/native-feel-per-platform.md#sheets-popovers-and-dialogs`.
 - Page-transition style and scroll physics (bouncing vs. clamping) come for free from Flutter's
   default `MaterialApp` behavior per platform — nothing had to be written for those.
 - The shell (`features/home/screens/home_shell.dart`) is responsive by width, not by platform: a

@@ -787,7 +787,7 @@ units mistake, and why the cap is 2.
 - **Narrow layout**: the sidebar lives in a drawer, so a call in progress gets a thin
   `VoiceConnectionBar(compact: true)` above the pane, with mute, deafen and hang-up in it.
 - **Member menu** (`voice_member_menu.dart`) opens on right-click on desktop and long press on touch
-  (a bottom sheet), on a participant tile or sidebar row. It is not offered on your own entry. It has:
+  (a menu where it was pressed on a tablet, a bottom sheet on a phone: `prefersBottomSheet`), on a participant tile or sidebar row. It is not offered on your own entry. It has:
   - **Volume** (0–200%, 5% steps) — of their voice; a shared window's sound has its own slider on the
     share;
   - **Mute** ("only for you");

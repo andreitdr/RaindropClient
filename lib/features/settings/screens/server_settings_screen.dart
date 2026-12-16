@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/server_profile.dart';
+import '../../../core/widgets/readable_width.dart';
 import '../../members/controllers/reports_controller.dart';
 import '../../members/screens/moderation_screen.dart';
 import '../../members/screens/reports_screen.dart';
@@ -52,7 +53,7 @@ class ServerSettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: settingsAppBar(context, title: Text(server.displayName)),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: readablePadding(context),
         children: [
           Card(
             margin: EdgeInsets.zero,

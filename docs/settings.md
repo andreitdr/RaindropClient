@@ -11,6 +11,10 @@ belong to:
 
 Plus `/settings/layout` and `/settings/theme-editor` (see [Routing](routing.md)).
 
+Every one of these pages keeps its content in a centred column at most 720px wide on a wide window
+(`readablePadding`; see [Native feel per platform](native-feel-per-platform.md#readable-width-and-density)),
+and full width, less a 16px gutter, on a phone.
+
 The **User settings** button (`app.settings` in the [layout](layout.md)) sits by default only in the
 user panel at the foot of the channel list — not in the rail any more. The layout still requires it
 in at least one slot, and a saved layout that has it in the rail keeps it there. With no channel list
