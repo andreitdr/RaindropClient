@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/server_profile.dart';
+import '../../members/controllers/own_username.dart';
 import '../../members/controllers/reports_controller.dart';
 import '../../members/screens/moderation_screen.dart';
 import '../../members/screens/reports_screen.dart';
+import '../../members/widgets/username_dialog.dart';
 import '../../roles/controllers/roles_controller.dart';
 import '../../roles/screens/roles_screen.dart';
 import '../../security/widgets/encryption_settings_section.dart';
@@ -62,6 +64,14 @@ class ServerSettingsScreen extends ConsumerWidget {
               subtitle: Text('${server.host}:${server.port}'),
             ),
           ),
+          if (ref.watch(ownUsernameProvider(server.id)) != null) ...[
+            const SizedBox(height: 16),
+            const SettingsSectionLabel('Your account'),
+            Card(
+              margin: EdgeInsets.zero,
+              child: UsernameTile(serverId: server.id),
+            ),
+          ],
           // Only for a server that offers role management and is signed in:
           // the catalogue is what the Roles page is built from.
           if (ref.watch(permissionCatalogueProvider(server.id)).valueOrNull !=

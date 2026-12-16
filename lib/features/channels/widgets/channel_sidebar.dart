@@ -14,6 +14,7 @@ import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/panel.dart';
 import '../../chat/widgets/disappearing.dart';
 import '../../home/layout/main_layout_ids.dart';
+import '../../members/controllers/own_username.dart';
 import '../../members/widgets/member_avatar.dart';
 import '../../members/widgets/profile_editor.dart';
 import '../../notifications/controllers/notification_state.dart';
@@ -1286,14 +1287,17 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
   }
 }
 
-class _UserPanel extends StatelessWidget {
+class _UserPanel extends ConsumerWidget {
   const _UserPanel({required this.serverId, required this.currentUser});
 
   final String serverId;
   final UserProfile currentUser;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Not [currentUser]'s, which is the name the session opened with.
+    final username =
+        ref.watch(ownUsernameProvider(serverId)) ?? currentUser.username;
     return SafeArea(
       top: false,
       left: false,
@@ -1320,7 +1324,7 @@ class _UserPanel extends StatelessWidget {
                         child: MemberAvatar(
                           serverId: serverId,
                           userId: currentUser.userId,
-                          name: currentUser.username,
+                          name: username,
                           fontSize: 13,
                         ),
                       ),
@@ -1346,7 +1350,7 @@ class _UserPanel extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    currentUser.username,
+                    username,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,

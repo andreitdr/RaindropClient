@@ -96,8 +96,8 @@ See [Background and live calls](background-and-live-calls.md).
   in for it.
 
 ### Account and moderation UI
-- **Changing your username.** `UsersApi.changeUsername` is wrapped and tested, but no screen calls it.
-  (There are no passwords to change — see [Identity](identity.md).) [Network layer](network-layer.md)
+- **Changing your username** is done. (There are no passwords to change — see [Identity](identity.md).)
+  [Members](members-presence.md#changing-your-username)
 - **Account recovery** is done: typing the words back, the emergency kit, the check and its reminders,
   new backup codes, getting in with only the words after a wait the person's other devices can stop,
   an opt-in copy of the identity in iCloud Keychain / Google Block Store (not checked on real accounts

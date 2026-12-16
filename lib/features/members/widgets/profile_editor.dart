@@ -7,9 +7,11 @@ import '../../../core/network/api_exception.dart';
 import '../../servers/controllers/session_controller.dart';
 import '../controllers/profiles.dart';
 import '../models/member_profile.dart';
+import 'username_dialog.dart';
 
 /// Opens the editor for this person's profile on [serverId]: a picture and a
-/// line about them. Says nothing when the server keeps no profiles.
+/// line about them, and the way to change their username. Only the username is
+/// there when the server keeps no profiles.
 Future<void> showProfileEditor(BuildContext context, String serverId) =>
     showDialog<void>(
       context: context,
@@ -107,10 +109,22 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor> {
 
     return AlertDialog(
       title: const Text('Your profile'),
+      // Taller than what a phone's keyboard leaves.
+      scrollable: true,
       content: SizedBox(
         width: 360,
         child: !supported
-            ? const Text('This server does not keep profiles.')
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  UsernameTile(
+                    serverId: widget.serverId,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  const Text('This server does not keep profiles.'),
+                ],
+              )
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -152,6 +166,10 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor> {
                           child: const Text('Remove'),
                         ),
                     ],
+                  ),
+                  UsernameTile(
+                    serverId: widget.serverId,
+                    contentPadding: EdgeInsets.zero,
                   ),
                   const SizedBox(height: 8),
                   TextField(

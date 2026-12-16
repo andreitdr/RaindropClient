@@ -111,7 +111,8 @@ every build (see [Architecture overview](architecture-overview.md)).
 [`channel_sidebar.dart`](../lib/features/channels/widgets/channel_sidebar.dart) — the second pane of
 the shell: the active server's name (tapping it opens `/settings`), the channel list in its sections, and a
 persistent footer showing the signed-in user (avatar with an online dot, username, a settings
-shortcut).
+shortcut). The username comes from `ownUsernameProvider`, so it follows a
+[rename](members-presence.md#changing-your-username); tapping the avatar opens *Your profile*.
 
 - **Create** — a "+" on the *Text Channels* and *Voice Channels* headings, shown only when the account
   has `create_channels` (both headings are shown even when empty, for that reason);
