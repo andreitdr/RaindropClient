@@ -250,14 +250,16 @@ run` picks up a change.
 
 ### Theming
 
-Chrome is flat and solid — the server rail, channel sidebar, message composer, and cards all wrap
-their content in `Panel` (`core/widgets/panel.dart`) or the standard Material `Card`, colored from
-`context.surfaces` (an `AppSurfaces` theme extension). There is no blur/translucency layer; visual
-separation between panes comes entirely from `AppSurfaces`' tiered background colors (`rail` <
-`sidebar` < `chat` in darkness), the same way a Discord-style client steps its panes.
+Full detail: [`docs/theming.md`](docs/theming.md). The rail, channel list and member list share one
+**ground**; the conversation is a rounded **sheet** on it (`PaneSheet`). Colors come from `context.surfaces`
+(`AppSurfaces`), flat and solid. `AppSurfaces.attention` (the lamp) is only for what wants the person: unread
+and mentions. A **drop** shape (`DropBorder`) is only ever a server, a **`Ripple`** only somebody speaking.
+Use `Gap`, `Corner` and `Motion` (`core/theme/tokens.dart`) rather than new numbers, `TextStyle.place` for
+names of places, and `SectionHeading` (sentence case) above groups. `test/design/` draws and lays out the
+main screens with made-up content.
 
 A **theme** (`AppThemeDefinition`, `core/theme/theme_definition.dart`) is a name, a brightness, an
-accent `seedColor` (everything else derives from this via `ColorScheme.fromSeed`), and the five
+accent `seedColor` (used as it is, adjusted by `readableOn` only where it could not be read), and the six
 `AppSurfaces` colors — serialized to and from plain JSON (`{id, name, brightness, seedColor,
 surfaces: {...}}`, colors as `"#RRGGBB"` hex). The app ships exactly two, `assets/themes/light.json`
 and `assets/themes/dark.json`, loaded once at startup (`loadBuiltInThemes()`) and handed in via

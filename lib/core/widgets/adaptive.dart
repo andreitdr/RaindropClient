@@ -23,7 +23,12 @@ class AdaptiveSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isApplePlatform) {
-      return CupertinoSwitch(value: value, onChanged: onChanged);
+      return CupertinoSwitch(
+        value: value,
+        // Not the system's green, which here says somebody is online.
+        activeTrackColor: Theme.of(context).colorScheme.primary,
+        onChanged: onChanged,
+      );
     }
     return Switch(value: value, onChanged: onChanged);
   }

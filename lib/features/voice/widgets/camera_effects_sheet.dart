@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/video/camera_effects_engine.dart';
 import '../../../core/voice/voice_engine.dart';
 import '../../../core/voice/voice_video_view.dart';
@@ -333,7 +334,7 @@ class _Preview extends StatelessWidget {
     final theme = Theme.of(context);
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(Corner.card),
       child: ColoredBox(
         color: context.surfaces.raised,
         child: AspectRatio(

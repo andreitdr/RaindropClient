@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/tokens.dart';
 import '../platform/platform_info.dart';
 
 /// The width under which a phone's screen counts as a phone's: Material's
@@ -168,10 +169,8 @@ class _PopoverSurface extends StatelessWidget {
       shadowColor: theme.colorScheme.shadow,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-        ),
+        borderRadius: BorderRadius.circular(Corner.card),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
       ),
       child: child,
     );

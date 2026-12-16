@@ -7,6 +7,7 @@ import '../../../core/crypto/crypto_store.dart';
 import '../../../core/models/server_profile.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/theme_controller.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../identity/controllers/identity_replacement.dart';
 import '../../identity/screens/pair_new_device_screen.dart';
@@ -275,7 +276,10 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Sign in to $name', style: theme.textTheme.titleLarge),
+                  Text(
+                    'Sign in to $name',
+                    style: theme.textTheme.headlineSmall?.place,
+                  ),
                   const SizedBox(height: 8),
                   Text(message, style: theme.textTheme.bodyMedium),
                   if (label != null) ...[

@@ -2,12 +2,13 @@
   "id": "light",
   "name": "Light",
   "brightness": "light",
-  "seedColor": "#4C6FFF",
+  "seedColor": "#3350DC",
   "surfaces": {
-    "rail": "#E7E9F5",
-    "sidebar": "#F1F2FA",
-    "chat": "#FAFAFF",
+    "rail": "#D8E2E8",
+    "sidebar": "#D8E2E8",
+    "chat": "#F6FAFB",
     "raised": "#FFFFFF",
-    "onlineIndicator": "#2FB765"
+    "onlineIndicator": "#167247",
+    "attention": "#B56A00"
   }
 }

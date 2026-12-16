@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/tokens.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/voice/voice_engine.dart';
@@ -455,13 +456,13 @@ class _SourceTile extends StatelessWidget {
     final thumbnail = source.thumbnail;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(Corner.control),
       onTap: onTap,
       onDoubleTap: onShare,
       child: Container(
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(Corner.control),
           border: Border.all(
             color: selected
                 ? theme.colorScheme.primary
@@ -474,7 +475,7 @@ class _SourceTile extends StatelessWidget {
           children: [
             Expanded(
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(Corner.small),
                 child: ColoredBox(
                   color: context.surfaces.rail,
                   child: thumbnail != null && thumbnail.isNotEmpty

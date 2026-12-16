@@ -66,7 +66,7 @@ down to what the sidebar and chat pane actually need:
 and greyed out in the sidebar rather than crashing it. `arrangeChannels` puts a list in the server's order:
 channels in no category first, then each category's, each by position, then name. `sectionsOf` turns that
 into the sidebar's `ChannelSection`s. First come the channels in no category, grouped by type (`Text
-Channels`, `Voice Channels`, `Other`); a type with none is dropped, unless `alwaysShowText` /
+channels`, `Voice channels`, `Other`); a type with none is dropped, unless `alwaysShowText` /
 `alwaysShowVoice` is set, which the sidebar does for a member who may create channels, so the "+" for each
 kind has a heading to sit on. Then every category, empty or not, with its channels of any type. Direct channels are in none of
 these: `sectionsOf` and `moveChannel` leave them out, and `directChannels` lists them.
@@ -113,7 +113,7 @@ the shell: the active server's name (tapping it opens `/settings`), the channel 
 persistent footer showing the signed-in user (avatar with an online dot, username, a settings
 shortcut).
 
-- **Create** — a "+" on the *Text Channels* and *Voice Channels* headings, shown only when the account
+- **Create** — a "+" on the *Text channels* and *Voice channels* headings, shown only when the account
   has `create_channels` (both headings are shown even when empty, for that reason);
   `ChannelsController.create(name, type:)` passes the kind through. A server with genuinely zero
   channels shows an empty state that offers "Create a text channel" and "Create a voice channel" to a

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/tokens.dart';
 import '../../../core/network/voice_api.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/app_colors.dart';
@@ -80,60 +81,71 @@ class VoiceScreenShareCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: context.surfaces.raised,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Corner.card),
       ),
       child: AspectRatio(
         aspectRatio: 16 / 9,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                untrusted
-                    ? Icons.gpp_bad_outlined
-                    : Icons.screen_share_outlined,
-                size: 24,
-                color: colour,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '$displayName is sharing ${screenShareDescription(participant)}',
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 6),
-              switch (state) {
-                VoiceScreenShareCardState.available => FilledButton.tonalIcon(
-                  onPressed: onWatch,
-                  icon: const Icon(Icons.visibility_outlined, size: 18),
-                  label: const Text('Watch'),
-                ),
-                VoiceScreenShareCardState.starting => Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const AdaptiveActivityIndicator(size: 14),
-                    const SizedBox(width: 8),
-                    Text('Starting…', style: theme.textTheme.labelSmall),
-                    if (onStopWatching != null)
-                      IconButton(
-                        tooltip: 'Stop watching',
-                        visualDensity: VisualDensity.compact,
-                        iconSize: 16,
-                        onPressed: onStopWatching,
-                        icon: const Icon(Icons.close),
+          // Shrunk rather than cut off where larger text does not fit a box
+          // whose shape is a picture's.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: voiceVideoTileWidth - 24,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    untrusted
+                        ? Icons.gpp_bad_outlined
+                        : Icons.screen_share_outlined,
+                    size: 24,
+                    color: colour,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$displayName is sharing ${screenShareDescription(participant)}',
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 6),
+                  switch (state) {
+                    VoiceScreenShareCardState.available =>
+                      FilledButton.tonalIcon(
+                        onPressed: onWatch,
+                        icon: const Icon(Icons.visibility_outlined, size: 18),
+                        label: const Text('Watch'),
                       ),
-                  ],
-                ),
-                VoiceScreenShareCardState.untrusted => Text(
-                  'This share is not encrypted, so it is not shown',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelSmall?.copyWith(color: colour),
-                ),
-              },
-            ],
+                    VoiceScreenShareCardState.starting => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const AdaptiveActivityIndicator(size: 14),
+                        const SizedBox(width: 8),
+                        Text('Starting…', style: theme.textTheme.labelSmall),
+                        if (onStopWatching != null)
+                          IconButton(
+                            tooltip: 'Stop watching',
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 16,
+                            onPressed: onStopWatching,
+                            icon: const Icon(Icons.close),
+                          ),
+                      ],
+                    ),
+                    VoiceScreenShareCardState.untrusted => Text(
+                      'This share is not encrypted, so it is not shown',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colour,
+                      ),
+                    ),
+                  },
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -172,7 +184,7 @@ class VoiceScreenShareTile extends ConsumerWidget {
         .of(serverId, participant.userId);
 
     final picture = ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(Corner.control),
       child: ColoredBox(
         color: Colors.black,
         child: VoiceVideoView(feed: feed, fit: BoxFit.contain),
@@ -185,7 +197,7 @@ class VoiceScreenShareTile extends ConsumerWidget {
       return SizedBox(
         width: voiceVideoTileWidth,
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(Corner.control),
           onTap: onFocus,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -483,7 +495,7 @@ class _VoiceOwnShareBarState extends ConsumerState<VoiceOwnShareBar> {
                 child: SizedBox(
                   width: voiceVideoTileWidth,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(Corner.control),
                     child: ColoredBox(
                       color: Colors.black,
                       child: VoiceVideoView(feed: feed, fit: BoxFit.contain),

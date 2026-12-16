@@ -156,8 +156,8 @@ class ChannelSection {
 }
 
 const _typeTitles = {
-  ChannelType.text: 'Text Channels',
-  ChannelType.voice: 'Voice Channels',
+  ChannelType.text: 'Text channels',
+  ChannelType.voice: 'Voice channels',
   ChannelType.unknown: 'Other',
 };
 

@@ -435,3 +435,12 @@ messages they wrote.
 - [End-to-end encryption](crypto.md#searching) — the search index in the encrypted store.
 - [Network layer](network-layer.md) — `TextMessagesApi`'s exact request/response shapes.
 - [Wire format](wire-format.md) — protobuf, outside and inside the encryption.
+
+## Grouping and days
+
+Messages by one person within five minutes of each other are one group: only the first shows the picture,
+name and time (`continuesPrevious` in [`message_grouping.dart`](../lib/features/chat/models/message_grouping.dart)).
+A reply, another day or a message whose author is wrong starts a new one. A grouped message's time shows under
+the pointer on a desktop and at the top of the long-press sheet on touch. The date stands above the first
+message of each day (`startsDay`), drawn inside that message's own list item: opening a channel at a message
+counts on one item per message.

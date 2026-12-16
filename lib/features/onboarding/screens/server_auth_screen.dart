@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/network/users_api.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../identity/device_sign_in.dart';
@@ -174,7 +175,7 @@ class _ServerAuthScreenState extends ConsumerState<ServerAuthScreen> {
                     children: [
                       Text(
                         widget.handoff.displayName,
-                        style: theme.textTheme.titleLarge,
+                        style: theme.textTheme.headlineSmall?.place,
                       ),
                       const SizedBox(height: 4),
                       Text(_subtitle(), style: theme.textTheme.bodyMedium),
