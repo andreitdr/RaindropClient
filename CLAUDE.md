@@ -90,7 +90,7 @@ and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
 (`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and how a refusal's
-`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
@@ -200,7 +200,8 @@ core/
 features/
   identity/   — the person's one identity: IdentityController, AppLock + LockGate (unlocking),
                 signInWithDevice, the Vault and its sync, pairing, the welcome / pair / recover
-                screens, the Identity & devices section
+                screens, the Identity & devices section, I lost a device, replacing the identity
+                (the journal, the recovery authority)
   onboarding/ — ConnectServerFlow + the connect and sign-in screens
   servers/    — ServersController (the local server list), ServerSession, serverEventsProvider +
                 LiveSync (following the event stream), the per-server UUID→name lookup cache, the
@@ -334,12 +335,31 @@ lifecycle:
 
 **There are no passwords.** A person has one identity (`features/identity/`, full detail
 [`docs/identity.md`](docs/identity.md)): a root secret held by their paired devices, from which every
-server account is derived. The app shows nothing until an identity exists (`WelcomeScreen`: new, pair
+server account is derived (and, held by the device, the public half of a key only the 24 words open, from
+which each server gets a **recovery authority**). The app shows nothing until an identity exists (`WelcomeScreen`: new, pair
 with another device, or recovery words) and the device is unlocked (`LockGate`/`AppLock`: the system's
 biometrics or passcode through `local_auth`, or an app PIN where there is neither). A vault sealed on
 every server carries the server list and device names between devices (`VaultController.sync`), so a
 server joined on one device appears on the others. An optional authenticator is what a device new to an
 account must also present, so leaked recovery words are not the account.
+
+*New recovery words* (`identity_settings_section.dart`) ask for the current words, then `rotateRecoveryAuthority`
+(`recovery_authority.dart`) retires them on every reachable server; servers still on older words are found by
+`ensureRecoveryAuthority` into `olderWordsProvider` and listed under "Retire older recovery words". The vault carries
+the recovery seed (`Vault.recovery*`, newest wins; only sealed copies hold the seed) so paired devices follow.
+
+**A device stolen while unlocked has the identity**, so removing it is not enough: *I lost a device*
+(`LostDeviceController`) removes it on every server and replaces the authenticator, and *Replace my
+identity* (`ReplaceIdentityScreen`, `IdentityReplacementController`, `replaceIdentityOnServer`) uses the
+old recovery words, which a thief never had, to give the account a new root on every server
+(capability `identity.replacement.v1`). A **journal** (`client.identity_replacement` in the keystore) is
+written before the new identity is installed and is how a crash or an offline server is picked up again;
+its old secrets are dropped once no server is pending. The new device key is staged and committed only
+once a server has said yes. The person's other devices see `identity_mismatch` and are asked to **Pair
+again**, keeping their messages; the cloud copy of the old root is deleted; contacts get the changed-key
+prompt with the server's stated reason and nothing is accepted for them; `ChannelGroups._ensureJoined`
+removes the person's retired devices from a group before sending. Limits (words needed, an offline
+server, what the thief already read) are in `docs/identity.md#limits`.
 
 `ServerSessionController` (`features/servers/controllers/session_controller.dart`) resolves the
 *current* session for an already-connected server on cold start: read the token from `SecureStore`,
@@ -738,8 +758,7 @@ camera and moderate; the media goes over the transport it names on join (`liveki
 
 - Push-to-talk, **camera effects on Windows and Linux** (they run on macOS, iOS and Android), a
   window's sound on macOS and Linux, sixty frames a second from an iOS screen share, a hardware codec
-  for shares, microphone gain; changing your username from the app; replacing the root identity
-  after a device is stolen.
+  for shares, microphone gain; changing your username from the app.
 - **Showing a call outside the app** on macOS 27.3 (Live Activities, waiting on its release). The three
   desktops show it and stay running with the window closed (the notch and menu bar, the
   notification-area icon, the tray), an iPhone or iPad shows it as a Live Activity and an Android phone

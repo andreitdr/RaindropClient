@@ -22,6 +22,8 @@ class IdentityBackup {
   const IdentityBackup({
     required this.root,
     required this.recoverySeed,
+    this.recoveryUpdatedAtMs = 0,
+    this.recoveryRecipient,
     this.servers = const [],
   });
 
@@ -30,6 +32,8 @@ class IdentityBackup {
 
   final Uint8List root;
   final Uint8List recoverySeed;
+  final int recoveryUpdatedAtMs;
+  final Uint8List? recoveryRecipient;
   final List<VaultServer> servers;
 
   /// The bytes to store, with as many servers as fit in [maximumBytes].
@@ -41,6 +45,9 @@ class IdentityBackup {
         jsonEncode({
           'root': base64.encode(root),
           'seed': base64.encode(recoverySeed),
+          if (recoveryUpdatedAtMs > 0) 'seedUpdatedAt': recoveryUpdatedAtMs,
+          if (recoveryRecipient != null)
+            'recipient': base64.encode(recoveryRecipient!),
           'servers': [for (final server in kept) server.toJson()],
         }),
       );
@@ -60,10 +67,13 @@ class IdentityBackup {
           jsonDecode(utf8.decode(bytes.sublist(1))) as Map<String, dynamic>;
       final root = base64.decode(json['root'] as String);
       final seed = base64.decode(json['seed'] as String);
+      final recipient = json['recipient'] as String?;
       if (root.length != 32 || seed.isEmpty) return null;
       return IdentityBackup(
         root: root,
         recoverySeed: seed,
+        recoveryUpdatedAtMs: json['seedUpdatedAt'] as int? ?? 0,
+        recoveryRecipient: recipient == null ? null : base64.decode(recipient),
         servers: [
           for (final server in (json['servers'] as List? ?? const []))
             VaultServer.fromJson((server as Map).cast<String, dynamic>()),

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/theme_controller.dart';
+import '../../identity/widgets/lost_device_flow.dart';
 import '../controllers/recovery_watch.dart';
 
 bool _asking = false;
@@ -50,15 +50,15 @@ Future<void> askAboutRecoveries(
         duration: const Duration(seconds: 10),
         content: Text(
           failed == 0
-              ? 'Stopped. Your recovery words are known to someone else: make '
-                    'new ones now.'
+              ? 'Stopped. Your recovery words are known to someone else: '
+                    'replace your identity now.'
               : 'Stopped, except on $failed server(s) that could not be '
-                    'reached; try again from Identity & devices. Make new '
-                    'recovery words now.',
+                    'reached; try again from Identity & devices. Replace '
+                    'your identity now.',
         ),
         action: SnackBarAction(
-          label: 'New words',
-          onPressed: () => context.push('/settings/identity'),
+          label: 'Replace',
+          onPressed: () => openReplaceIdentity(context),
         ),
       ),
     );
@@ -89,7 +89,8 @@ class _RecoveryAlertDialog extends StatelessWidget {
           'Someone used your recovery words on a new device and said they '
           'lost your authenticator. Unless you stop it, that device joins '
           'your account on ${servers.join(', ')} on $when.\n\n'
-          'If it was not you, stop it now and make new recovery words.',
+          'If it was not you, stop it now and replace your identity: only '
+          'that stops the leaked words from working. New words alone do not.',
         ),
       ),
       actions: [

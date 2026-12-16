@@ -119,6 +119,19 @@ class CloudBackupController extends AsyncNotifier<CloudBackupState> {
     }
   }
 
+  /// Deletes the backup if it holds the identity with [root], which is being
+  /// replaced. Another person's, kept in the same account, stays.
+  Future<void> deleteCopyOf(Uint8List root) async {
+    final store = _store;
+    if (store == null) return;
+    try {
+      final stored = await _read(store);
+      if (stored != null && listEquals(stored.root, root)) await disable();
+    } on Exception catch (e) {
+      debugPrint('cloud backup: could not delete it: ${_say(e)}');
+    }
+  }
+
   /// Brings a backup that is on up to date: new recovery words, servers
   /// joined since. Writes only when something changed. On an Android phone
   /// whose screen lock was removed, the backup is deleted rather than left to
@@ -149,6 +162,8 @@ class CloudBackupController extends AsyncNotifier<CloudBackupState> {
     return IdentityBackup(
       root: identity.root,
       recoverySeed: identity.recoverySeed,
+      recoveryUpdatedAtMs: identity.recoveryUpdatedAtMs,
+      recoveryRecipient: identity.recoveryRecipient,
       servers: (await ref.read(vaultProvider.notifier).current()).servers.values
           .toList(),
     );
@@ -197,6 +212,8 @@ Future<void> restoreFromBackup(WidgetRef ref, IdentityBackup backup) async {
   final identity = ClientIdentity(
     root: backup.root,
     recoverySeed: backup.recoverySeed,
+    recoveryUpdatedAtMs: backup.recoveryUpdatedAtMs,
+    recoveryRecipient: backup.recoveryRecipient,
   );
   await ref.read(identityProvider.notifier).adopt(identity);
   await ref.read(vaultProvider.notifier).adoptServers(backup.vault, identity);

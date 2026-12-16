@@ -8,8 +8,8 @@ import '../../../core/crypto/identity_crypto.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/event_stream.dart';
 import '../../../core/network/members_api.dart';
-import '../../../core/storage/identity_store.dart';
 import '../../../core/storage/secure_store.dart';
+import '../../identity/controllers/identity_controller.dart';
 import '../../security/controllers/channel_groups.dart';
 import '../../security/controllers/device_setup_controller.dart';
 import '../../servers/controllers/live_sync.dart';
@@ -35,7 +35,8 @@ final ownProfileKeyProvider = FutureProvider.family<Uint8List?, String>((
   ref,
   serverId,
 ) async {
-  final identity = await const IdentityStore().read();
+  // Followed, because replacing the identity changes the key.
+  final identity = await ref.watch(identityProvider.future);
   final serverKey = await const SecureStore().pinnedIdentityKey(serverId);
   if (identity == null || serverKey == null) return null;
   return IdentityCrypto.profileKey(identity.root, serverKey);

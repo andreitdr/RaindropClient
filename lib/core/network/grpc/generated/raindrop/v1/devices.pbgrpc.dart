@@ -104,6 +104,48 @@ class DeviceServiceClient extends $grpc.Client {
     return $createUnaryCall(_$getSealedRoot, request, options: options);
   }
 
+  /// Sets the account's recovery authority, what an identity replacement is checked against: needs a
+  /// bound session. Set once, because a stolen device has a bound session too (authority_exists): after
+  /// that only RotateRecoveryAuthority, replacing the identity (UserService.CompleteAuth) or a claim
+  /// changes it.
+  $grpc.ResponseFuture<$0.PutRecoveryAuthorityResponse> putRecoveryAuthority(
+    $0.PutRecoveryAuthorityRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$putRecoveryAuthority, request, options: options);
+  }
+
+  /// Puts an authority for new recovery words in the current one's place, approved by the words it was
+  /// sealed for and an authenticator or backup code: needs a bound session. The old words cannot
+  /// replace the identity any more.
+  $grpc.ResponseFuture<$0.RotateRecoveryAuthorityResponse>
+      rotateRecoveryAuthority(
+    $0.RotateRecoveryAuthorityRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$rotateRecoveryAuthority, request,
+        options: options);
+  }
+
+  /// Whether the account has a recovery authority: needs a bound session.
+  $grpc.ResponseFuture<$0.GetRecoveryAuthorityStatusResponse>
+      getRecoveryAuthorityStatus(
+    $0.GetRecoveryAuthorityStatusRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getRecoveryAuthorityStatus, request,
+        options: options);
+  }
+
+  /// The recovery authority stored under a lookup id, for a person replacing their identity with only
+  /// the recovery words. Anonymous.
+  $grpc.ResponseFuture<$0.GetRecoveryAuthorityResponse> getRecoveryAuthority(
+    $0.GetRecoveryAuthorityRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getRecoveryAuthority, request, options: options);
+  }
+
   /// Set or replace the account's authenticator: needs a bound session, so any device still paired
   /// can replace a lost one.
   $grpc.ResponseFuture<$0.EnrollAuthenticatorResponse> enrollAuthenticator(
@@ -222,6 +264,28 @@ class DeviceServiceClient extends $grpc.Client {
           '/raindrop.v1.DeviceService/GetSealedRoot',
           ($0.GetSealedRootRequest value) => value.writeToBuffer(),
           $0.GetSealedRootResponse.fromBuffer);
+  static final _$putRecoveryAuthority = $grpc.ClientMethod<
+          $0.PutRecoveryAuthorityRequest, $0.PutRecoveryAuthorityResponse>(
+      '/raindrop.v1.DeviceService/PutRecoveryAuthority',
+      ($0.PutRecoveryAuthorityRequest value) => value.writeToBuffer(),
+      $0.PutRecoveryAuthorityResponse.fromBuffer);
+  static final _$rotateRecoveryAuthority = $grpc.ClientMethod<
+          $0.RotateRecoveryAuthorityRequest,
+          $0.RotateRecoveryAuthorityResponse>(
+      '/raindrop.v1.DeviceService/RotateRecoveryAuthority',
+      ($0.RotateRecoveryAuthorityRequest value) => value.writeToBuffer(),
+      $0.RotateRecoveryAuthorityResponse.fromBuffer);
+  static final _$getRecoveryAuthorityStatus = $grpc.ClientMethod<
+          $0.GetRecoveryAuthorityStatusRequest,
+          $0.GetRecoveryAuthorityStatusResponse>(
+      '/raindrop.v1.DeviceService/GetRecoveryAuthorityStatus',
+      ($0.GetRecoveryAuthorityStatusRequest value) => value.writeToBuffer(),
+      $0.GetRecoveryAuthorityStatusResponse.fromBuffer);
+  static final _$getRecoveryAuthority = $grpc.ClientMethod<
+          $0.GetRecoveryAuthorityRequest, $0.GetRecoveryAuthorityResponse>(
+      '/raindrop.v1.DeviceService/GetRecoveryAuthority',
+      ($0.GetRecoveryAuthorityRequest value) => value.writeToBuffer(),
+      $0.GetRecoveryAuthorityResponse.fromBuffer);
   static final _$enrollAuthenticator = $grpc.ClientMethod<
           $0.EnrollAuthenticatorRequest, $0.EnrollAuthenticatorResponse>(
       '/raindrop.v1.DeviceService/EnrollAuthenticator',
@@ -346,6 +410,43 @@ abstract class DeviceServiceBase extends $grpc.Service {
             ($core.List<$core.int> value) =>
                 $0.GetSealedRootRequest.fromBuffer(value),
             ($0.GetSealedRootResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.PutRecoveryAuthorityRequest,
+            $0.PutRecoveryAuthorityResponse>(
+        'PutRecoveryAuthority',
+        putRecoveryAuthority_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.PutRecoveryAuthorityRequest.fromBuffer(value),
+        ($0.PutRecoveryAuthorityResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.RotateRecoveryAuthorityRequest,
+            $0.RotateRecoveryAuthorityResponse>(
+        'RotateRecoveryAuthority',
+        rotateRecoveryAuthority_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.RotateRecoveryAuthorityRequest.fromBuffer(value),
+        ($0.RotateRecoveryAuthorityResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.GetRecoveryAuthorityStatusRequest,
+            $0.GetRecoveryAuthorityStatusResponse>(
+        'GetRecoveryAuthorityStatus',
+        getRecoveryAuthorityStatus_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.GetRecoveryAuthorityStatusRequest.fromBuffer(value),
+        ($0.GetRecoveryAuthorityStatusResponse value) =>
+            value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.GetRecoveryAuthorityRequest,
+            $0.GetRecoveryAuthorityResponse>(
+        'GetRecoveryAuthority',
+        getRecoveryAuthority_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.GetRecoveryAuthorityRequest.fromBuffer(value),
+        ($0.GetRecoveryAuthorityResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.EnrollAuthenticatorRequest,
             $0.EnrollAuthenticatorResponse>(
         'EnrollAuthenticator',
@@ -498,6 +599,43 @@ abstract class DeviceServiceBase extends $grpc.Service {
 
   $async.Future<$0.GetSealedRootResponse> getSealedRoot(
       $grpc.ServiceCall call, $0.GetSealedRootRequest request);
+
+  $async.Future<$0.PutRecoveryAuthorityResponse> putRecoveryAuthority_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.PutRecoveryAuthorityRequest> $request) async {
+    return putRecoveryAuthority($call, await $request);
+  }
+
+  $async.Future<$0.PutRecoveryAuthorityResponse> putRecoveryAuthority(
+      $grpc.ServiceCall call, $0.PutRecoveryAuthorityRequest request);
+
+  $async.Future<$0.RotateRecoveryAuthorityResponse> rotateRecoveryAuthority_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.RotateRecoveryAuthorityRequest> $request) async {
+    return rotateRecoveryAuthority($call, await $request);
+  }
+
+  $async.Future<$0.RotateRecoveryAuthorityResponse> rotateRecoveryAuthority(
+      $grpc.ServiceCall call, $0.RotateRecoveryAuthorityRequest request);
+
+  $async.Future<$0.GetRecoveryAuthorityStatusResponse>
+      getRecoveryAuthorityStatus_Pre($grpc.ServiceCall $call,
+          $async.Future<$0.GetRecoveryAuthorityStatusRequest> $request) async {
+    return getRecoveryAuthorityStatus($call, await $request);
+  }
+
+  $async.Future<$0.GetRecoveryAuthorityStatusResponse>
+      getRecoveryAuthorityStatus(
+          $grpc.ServiceCall call, $0.GetRecoveryAuthorityStatusRequest request);
+
+  $async.Future<$0.GetRecoveryAuthorityResponse> getRecoveryAuthority_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.GetRecoveryAuthorityRequest> $request) async {
+    return getRecoveryAuthority($call, await $request);
+  }
+
+  $async.Future<$0.GetRecoveryAuthorityResponse> getRecoveryAuthority(
+      $grpc.ServiceCall call, $0.GetRecoveryAuthorityRequest request);
 
   $async.Future<$0.EnrollAuthenticatorResponse> enrollAuthenticator_Pre(
       $grpc.ServiceCall $call,

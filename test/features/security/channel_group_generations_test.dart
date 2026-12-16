@@ -361,6 +361,9 @@ class _Engine implements CryptoEngine {
   Future<List<GroupMemberInfo>> members(Uint8List groupId) async => const [];
 
   @override
+  Future<List<int>> retiredMembers(Uint8List groupId) async => const [];
+
+  @override
   Future<void> resetGroup(Uint8List groupId) async {
     final generation = _generationOf(groupId);
     if (held.remove(generation) != null) resets.add(generation);

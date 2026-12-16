@@ -19,7 +19,10 @@ import '../../../core/network/voice_api.dart';
 import '../../../core/storage/identity_store.dart';
 import '../../../core/storage/secure_store.dart';
 import '../../../core/theme/theme_controller.dart';
+import '../../identity/controllers/identity_replacement.dart';
 import '../../identity/device_sign_in.dart';
+import '../../identity/identity_replacer.dart';
+import '../../identity/models/identity_replacement.dart';
 import '../../security/controllers/device_setup_controller.dart';
 import 'servers_controller.dart';
 
@@ -158,7 +161,15 @@ class ServerSessionController
     String? authenticatorCode,
   }) async {
     final token = await _secureStore.sessionToken(profile.id);
-    if (token != null && username == null && authenticatorCode == null) {
+    final replacing = await ref
+        .read(identityReplacementProvider.notifier)
+        .pendingOn(profile.id);
+    // While the account is still to be given the person's new identity, a
+    // stored session is the old one's.
+    if (replacing == null &&
+        token != null &&
+        username == null &&
+        authenticatorCode == null) {
       try {
         return await _restore(profile, token, fingerprint);
       } on ApiException catch (e) {
@@ -185,7 +196,7 @@ class ServerSessionController
     String? username,
     String? authenticatorCode,
   }) async {
-    final identity = await const IdentityStore().read();
+    var identity = await const IdentityStore().read();
     final serverKey = await _secureStore.pinnedIdentityKey(profile.id);
     if (identity == null || serverKey == null) {
       throw const ApiException(
@@ -204,15 +215,48 @@ class ServerSessionController
       pinnedFingerprint: fingerprint,
     );
     try {
-      final result = await signInWithDevice(
-        api: UsersApi(client),
-        engine: await ref.read(cryptoEngineProvider(profile.id).future),
-        identity: identity,
-        serverKey: serverKey,
-        accountId: profile.id,
-        username: username,
-        typedCode: authenticatorCode,
-      );
+      final engine = await ref.read(cryptoEngineProvider(profile.id).future);
+      final replacements = ref.read(identityReplacementProvider.notifier);
+      // Not when the account is gone and the person is joining again: there
+      // is nothing left to replace then.
+      final replacement = username == null
+          ? await replacements.pendingOn(profile.id)
+          : null;
+      SessionResult? replaced;
+      if (replacement != null) {
+        final outcome = await replaceIdentityOnServer(
+          users: UsersApi(client),
+          e2ee: E2eeApi(client),
+          members: MembersApi(client),
+          engine: engine,
+          replacement: replacement,
+          serverKey: serverKey,
+          accountId: profile.id,
+          typedCode: authenticatorCode ?? replacements.takeCode(profile.id),
+        );
+        replaced = outcome.session;
+        // A server that stays with the old identity is signed in to with it.
+        if (replaced == null) identity = replacement.previous;
+        await replacements.record(
+          profile.id,
+          outcome.status,
+          enrolled: outcome.enrolled,
+        );
+      }
+      final result =
+          replaced ??
+          await signInWithDevice(
+            api: UsersApi(client),
+            engine: engine,
+            identity: identity,
+            serverKey: serverKey,
+            accountId: profile.id,
+            username: username,
+            typedCode: authenticatorCode,
+          );
+      if (username != null) {
+        await replacements.record(profile.id, ReplacementStatus.done);
+      }
       await _secureStore.saveSessionToken(profile.id, result.token);
       // In: any wait this device had to get in without a code is over.
       await ref.read(appPrefsProvider).setRecoveryWait(profile.id, null);

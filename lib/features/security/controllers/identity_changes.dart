@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/crypto/crypto_engine.dart';
 import '../../../core/crypto/mls_crypto_engine.dart' as crypto;
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/e2ee_api.dart';
 import '../../chat/controllers/chat_controller.dart';
 import '../../servers/controllers/session_controller.dart';
 import 'channel_groups.dart';
@@ -102,6 +103,8 @@ class IdentityEvidence {
     this.pinnedSafetyNumber,
     this.registeredKey,
     this.registeredLookupFailed = false,
+    this.resetAt,
+    this.resetReason = IdentityResetReason.unknown,
   });
 
   /// The 60-digit number the person and the user would read to each other
@@ -116,6 +119,10 @@ class IdentityEvidence {
   /// can only ever raise an alarm, never settle the question.
   final Uint8List? registeredKey;
   final bool registeredLookupFailed;
+
+  /// When, and why, the server says [registeredKey] took another's place.
+  final DateTime? resetAt;
+  final IdentityResetReason resetReason;
 }
 
 /// Computes a safety number; replaced in tests, since the real one runs in the
@@ -152,7 +159,7 @@ final identityEvidenceProvider = FutureProvider.autoDispose
         keyB: key,
       );
 
-      Uint8List? registered;
+      UserDevices? listed;
       var failed = false;
       final session = await ref.watch(
         serverSessionProvider(arg.serverId).future,
@@ -164,10 +171,9 @@ final identityEvidenceProvider = FutureProvider.autoDispose
           final users = await session.e2eeApi.listDevices(session.token, [
             change.userId,
           ]);
-          registered = users
+          listed = users
               .where((user) => user.userId == change.userId)
-              .firstOrNull
-              ?.identityKey;
+              .firstOrNull;
         } on ApiException catch (e) {
           debugPrint('identity changes: could not ask the server: $e');
           failed = true;
@@ -178,7 +184,9 @@ final identityEvidenceProvider = FutureProvider.autoDispose
       return IdentityEvidence(
         pinnedSafetyNumber: pinned == null ? null : numberFor(pinned),
         presentedSafetyNumber: numberFor(change.presentedKey),
-        registeredKey: registered,
+        registeredKey: listed?.identityKey,
         registeredLookupFailed: failed,
+        resetAt: listed?.identityResetAt,
+        resetReason: listed?.identityResetReason ?? IdentityResetReason.unknown,
       );
     });
