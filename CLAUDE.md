@@ -89,7 +89,7 @@ the payload encodings), plus one widget test for the layout editor's hit-testing
 and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
-(`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and how a refusal's
+(`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and what a file really is from its first bytes (`test/core/media/file_signature_test.dart`), and how a refusal's
 `RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
@@ -562,7 +562,10 @@ device. Received files preview inline (image, video and audio through `core/medi
 a thumbnail on every platform) only when the
 server's `preview.extensions` lists them, `AttachmentPreviewRegistry` knows them (the plugin seam), and
 the extension the sender declared to the server matches the name in the message; everything else is a
-file card that saves, and nothing received is ever opened by the app. Decrypted files live in a temporary
+file card that saves, and nothing received is ever opened by the app. **A file's first bytes must be
+what its extension says** (`core/media/file_signature.dart`, `checkFileContent`): the server never sees
+plaintext, so the client checks it when queueing, uploading, opening and saving — a `.mp4` that is really
+a program is not sent, never previewed or played, and saved only after a warning (`docs/attachments.md#content-check`). Decrypted files live in a temporary
 folder emptied at startup and exit.
 
 ### Members and presence

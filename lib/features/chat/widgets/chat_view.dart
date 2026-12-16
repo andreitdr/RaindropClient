@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mime/mime.dart';
 
+import '../../../core/media/file_signature.dart';
+import '../../../core/network/attachments_api.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/platform/app_lifecycle.dart';
 import '../../../core/platform/platform_info.dart';
@@ -518,6 +520,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
       final refusal = policy.refusalFor(file.name, size);
       if (refusal != null) {
         if (mounted) _showError(refusal);
+        continue;
+      }
+      // The server cannot see inside an encrypted file, so this device is
+      // where a file that is not what its name says is stopped.
+      final content = await checkFileContent(
+        file.path,
+        extension: extensionOf(file.name),
+      );
+      if (!content.matches) {
+        if (mounted) _showError('${file.name}: ${content.problem}');
         continue;
       }
       added.add(

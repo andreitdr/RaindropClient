@@ -212,6 +212,7 @@ class _LoadOverlay extends StatelessWidget {
 /// What went wrong opening a file, in words for the member.
 String describeAttachmentError(Object error) => switch (error) {
   AttachmentRefused(:final message) => message,
+  AttachmentContentMismatch(:final message) => '$message It was not opened.',
   ApiException(code: 'attachment_not_found') =>
     'This file is no longer on the server.',
   ApiException(:final message) => message,

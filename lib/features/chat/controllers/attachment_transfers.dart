@@ -9,6 +9,7 @@ import 'package:image/image.dart' as img;
 import '../../../core/crypto/attachment_cipher.dart';
 import '../../../core/crypto/crypto_engine.dart';
 import '../../../core/crypto/message_payload.dart';
+import '../../../core/media/file_signature.dart';
 import '../../../core/media/media_playback.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/attachments_api.dart';
@@ -52,6 +53,19 @@ class AttachmentRefused implements Exception {
   String toString() => message;
 }
 
+/// A file whose content is not what its name says: a `.mp4` that is really a
+/// program, say. Never previewed, and saved only when the member insists.
+class AttachmentContentMismatch implements Exception {
+  const AttachmentContentMismatch(this.check);
+
+  final FileContentCheck check;
+
+  String get message => check.problem ?? 'This file is not what it says.';
+
+  @override
+  String toString() => message;
+}
+
 /// Moves encrypted files between this device and one server.
 ///
 /// **Up:** encrypt the file into a temporary file under a fresh key, declare
@@ -65,13 +79,18 @@ class AttachmentRefused implements Exception {
 /// partial one), check it against the hash in the message, and decrypt it into
 /// the temporary plaintext folder, which is emptied when the app starts. A file
 /// is fetched and decrypted once per run however often it is shown.
+///
+/// **Both ways**, a file's first bytes are checked against its extension
+/// (`core/media/file_signature.dart`): the server cannot, since it never sees
+/// a file's plaintext. A file that is not what its name says is not sent, and
+/// a received one is never handed to a decoder or player.
 class AttachmentTransfers {
   AttachmentTransfers(this._ref, this.serverId);
 
   final Ref _ref;
   final String serverId;
 
-  final _opened = <String, Future<File>>{};
+  final _opened = <String, Future<({File file, FileContentCheck check})>>{};
   final _thumbnails = <String, Future<Uint8List>>{};
 
   AttachmentCipher get _cipher => _ref.read(attachmentCipherProvider);
@@ -103,6 +122,13 @@ class AttachmentTransfers {
     }
     final refusal = policy.refusalFor(file.name, file.size);
     if (refusal != null) throw AttachmentRefused(refusal);
+    final content = await checkFileContent(
+      file.localPath!,
+      extension: file.extension,
+    );
+    if (!content.matches) {
+      throw AttachmentRefused('${file.name}: ${content.problem}');
+    }
 
     final cache = await AttachmentCache.instance();
     final encrypted = await cache.uploadFile();
@@ -269,22 +295,45 @@ class AttachmentTransfers {
 
   /// Remembers that an attachment this device just sent is the file at
   /// [path], so showing the sent message does not download it again.
-  void rememberSent(String attachmentId, String path) =>
-      _opened.putIfAbsent(attachmentId, () => Future.value(File(path)));
+  void rememberSent(String attachmentId, String path, String extension) =>
+      _opened.putIfAbsent(attachmentId, () async {
+        final check = await checkFileContent(path, extension: extension);
+        return (file: File(path), check: check);
+      });
 
   /// The decrypted file behind [attachment], fetching it if this run has not
   /// yet. An outgoing file is simply the one on this device.
+  ///
+  /// Throws [AttachmentContentMismatch] when the file's content is not what
+  /// its extension says, unless [allowMismatch] — which only saving a file the
+  /// member was warned about passes, never a preview.
   Future<File> open(
     ChatAttachment attachment, {
     void Function(double)? onProgress,
-  }) {
-    if (attachment.localPath case final path?) return Future.value(File(path));
+    bool allowMismatch = false,
+  }) async {
+    final opened = await _open(attachment, onProgress);
+    if (!opened.check.matches && !allowMismatch) {
+      throw AttachmentContentMismatch(opened.check);
+    }
+    return opened.file;
+  }
+
+  Future<({File file, FileContentCheck check})> _open(
+    ChatAttachment attachment,
+    void Function(double)? onProgress,
+  ) async {
+    if (attachment.localPath case final path?) {
+      final check = await checkFileContent(
+        path,
+        extension: attachment.extension,
+      );
+      return (file: File(path), check: check);
+    }
     final descriptor = attachment.descriptor;
     final ref = attachment.serverRef;
     if (descriptor == null || ref == null) {
-      return Future.error(
-        const AttachmentRefused('This file is not available.'),
-      );
+      throw const AttachmentRefused('This file is not available.');
     }
     return _opened.putIfAbsent(descriptor.attachmentId, () async {
       try {
@@ -308,7 +357,13 @@ class AttachmentTransfers {
           if (await ciphertext.exists()) await ciphertext.delete();
           rethrow;
         }
-        return out;
+        // Checked against the name in the message, which is the name it is
+        // shown and saved under.
+        final check = await checkFileContent(
+          out.path,
+          extension: attachment.extension,
+        );
+        return (file: out, check: check);
       } catch (_) {
         unawaited(_opened.remove(descriptor.attachmentId));
         rethrow;
@@ -321,11 +376,16 @@ class AttachmentTransfers {
       _thumbnails.putIfAbsent(thumbnail.attachmentId, () async {
         try {
           final ciphertext = await _fetch(thumbnail.attachmentId, null, null);
-          return await _cipher.decryptBytes(
+          final jpeg = await _cipher.decryptBytes(
             await ciphertext.readAsBytes(),
             key: thumbnail.key,
             expectedSha256: thumbnail.ciphertextSha256,
           );
+          // A thumbnail is always a JPEG the sender made; anything else is
+          // not handed to the image decoder.
+          final check = checkContent('jpg', jpeg);
+          if (!check.matches) throw AttachmentContentMismatch(check);
+          return jpeg;
         } catch (_) {
           unawaited(_thumbnails.remove(thumbnail.attachmentId));
           rethrow;
