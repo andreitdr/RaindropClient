@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/server_profile.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../controllers/session_controller.dart';
@@ -51,7 +52,7 @@ class ServerUnreachablePane extends ConsumerWidget {
                     network
                         ? "Can't reach ${profile.displayName}"
                         : 'Could not connect to ${profile.displayName}',
-                    style: theme.textTheme.titleLarge,
+                    style: theme.textTheme.headlineSmall?.place,
                   ),
                   const SizedBox(height: 8),
                   Text(

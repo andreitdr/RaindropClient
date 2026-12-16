@@ -231,7 +231,7 @@ void main() {
       ],
     );
     expect(find.text('Stream music'), findsOneWidget);
-    expect(find.text('OTHER'), findsOneWidget);
+    expect(find.text('Other', findRichText: true), findsOneWidget);
   });
 
   testWidgets('the owner role is read-only, even to an administrator', (

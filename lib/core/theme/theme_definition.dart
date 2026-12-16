@@ -7,8 +7,7 @@ import 'app_colors.dart';
 import 'app_theme.dart';
 
 /// One theme, built-in or user-created: a name, a brightness, an accent
-/// ([seedColor] that [ColorScheme.fromSeed] derives every Material color
-/// role from), and the [AppSurfaces] tier colors. This is the one format
+/// ([seedColor], used as it is wherever it can be read), and the [AppSurfaces] tier colors. This is the one format
 /// both the bundled `assets/themes/*.json` files and a user's custom themes
 /// (persisted via [AppPrefs.customThemesJson]) serialize to and from — a
 /// theme is "just JSON" all the way through, which is what makes swapping or
@@ -64,12 +63,13 @@ class AppThemeDefinition {
     bool isBuiltIn = false,
   }) {
     final surfacesJson = json['surfaces'] as Map<String, dynamic>;
+    final brightness = json['brightness'] == 'dark'
+        ? Brightness.dark
+        : Brightness.light;
     return AppThemeDefinition(
       id: json['id'] as String,
       name: json['name'] as String,
-      brightness: json['brightness'] == 'dark'
-          ? Brightness.dark
-          : Brightness.light,
+      brightness: brightness,
       seedColor: _colorFromHex(json['seedColor'] as String),
       surfaces: AppSurfaces(
         rail: _colorFromHex(surfacesJson['rail'] as String),
@@ -79,6 +79,11 @@ class AppThemeDefinition {
         onlineIndicator: _colorFromHex(
           surfacesJson['onlineIndicator'] as String,
         ),
+        // Themes saved before this color existed do not have it.
+        attention: switch (surfacesJson['attention']) {
+          final String hex => _colorFromHex(hex),
+          _ => AppSurfaces.defaultAttention(brightness),
+        },
       ),
       isBuiltIn: isBuiltIn,
     );
@@ -95,6 +100,7 @@ class AppThemeDefinition {
       'chat': _colorToHex(surfaces.chat),
       'raised': _colorToHex(surfaces.raised),
       'onlineIndicator': _colorToHex(surfaces.onlineIndicator),
+      'attention': _colorToHex(surfaces.attention),
     },
   };
 

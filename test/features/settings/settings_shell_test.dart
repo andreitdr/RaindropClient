@@ -92,13 +92,13 @@ void main() {
     await _pump(tester, SettingsDestination.appearance);
 
     for (final label in [
-      'THIS DEVICE',
+      'This device',
       'Layout',
       'Chat',
       'Voice & video',
-      'YOU',
+      'You',
       'Identity & devices',
-      'SERVERS',
+      'Servers',
       'Home',
       'Work',
     ]) {

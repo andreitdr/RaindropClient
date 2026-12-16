@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:mime/mime.dart';
 
 import '../../../core/media/file_signature.dart';
@@ -14,6 +15,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/platform/app_lifecycle.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/storage/attachment_cache.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../channels/models/channel.dart';
 import '../../members/controllers/members_controller.dart';
@@ -31,6 +33,7 @@ import '../controllers/pins.dart';
 import '../controllers/typing.dart';
 import '../models/mentions.dart';
 import '../models/message.dart';
+import '../models/message_grouping.dart';
 import '../../channels/widgets/channel_label.dart';
 import 'chat_composer.dart';
 import 'disappearing.dart';
@@ -137,7 +140,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final reading = _reading;
     final me = _channelRef;
     Future.microtask(() {
-      if (reading.state == me) reading.state = null;
+      if (reading.mounted && reading.state == me) reading.state = null;
     });
     HardwareKeyboard.instance.removeHandler(_onKey);
     _scrollController.removeListener(_onScroll);
@@ -833,7 +836,7 @@ class _Timeline extends ConsumerWidget {
 
     return ListView.builder(
       controller: scrollController,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      padding: const EdgeInsets.fromLTRB(Gap.s, Gap.m, Gap.s, Gap.s),
       itemCount: messages.length + headerCount + footerCount,
       itemBuilder: (context, index) {
         if (headerCount == 1 && index == 0) {
@@ -849,7 +852,9 @@ class _Timeline extends ConsumerWidget {
             onPressed: () => ref.read(chatProvider(scope).notifier).loadNewer(),
           );
         }
-        final message = messages[index - headerCount];
+        final at = index - headerCount;
+        final message = messages[at];
+        final previous = at == 0 ? null : messages[at - 1];
         final highlighted = message.id == highlightId;
         final row = MessageRow(
           key: ValueKey(message.id),
@@ -871,16 +876,70 @@ class _Timeline extends ConsumerWidget {
               ? () => onEdit(message)
               : null,
           highlighted: highlighted,
+          continuation: continuesPrevious(previous, message),
           canDelete: canDeleteMessage(
             message,
             currentUserId: currentUserId,
             canManageMessages: canManageMessages,
           ),
         );
-        return highlighted && targetKey != null
+        final target = highlighted && targetKey != null
             ? KeyedSubtree(key: targetKey, child: row)
             : row;
+        if (!startsDay(previous, message)) return target;
+        // In the message's own item, so there are still as many items as
+        // messages: opening the channel at one counts on it.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _DayMarker(day: message.sentAt.toLocal()),
+            target,
+          ],
+        );
       },
+    );
+  }
+}
+
+/// The date, where a new day begins in the conversation.
+class _DayMarker extends StatelessWidget {
+  const _DayMarker({required this.day});
+
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final format = day.year == DateTime.now().year
+        ? DateFormat.MMMMEEEEd()
+        : DateFormat.yMMMMEEEEd();
+    return Padding(
+      // Lined up with the words rather than the pictures.
+      padding: const EdgeInsets.fromLTRB(56, 18, Gap.s, Gap.xs),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth - Gap.m,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  format.format(day),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: Gap.m),
+            const Expanded(child: Divider()),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -912,7 +971,7 @@ class ChatTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final titleText = Text(
       title,
-      style: Theme.of(context).textTheme.titleMedium,
+      style: Theme.of(context).textTheme.titleMedium?.place,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
@@ -936,14 +995,26 @@ class ChatTopBar extends StatelessWidget {
             // The name gives way before the buttons do: on a phone a long
             // one ends in an ellipsis rather than pushing them off. Beside a
             // topic it takes what it needs, up to two fifths of the room.
-            if (channel.topic case final topic?) ...[
-              Flexible(flex: 2, child: titleText),
-              Expanded(
-                flex: 3,
-                child: _Topic(name: channel.name, topic: topic),
-              ),
-            ] else
-              Expanded(child: titleText),
+            Expanded(
+              child: switch (channel.topic) {
+                final topic? => LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * 0.4,
+                        ),
+                        child: titleText,
+                      ),
+                      Expanded(
+                        child: _Topic(name: channel.name, topic: topic),
+                      ),
+                    ],
+                  ),
+                ),
+                null => titleText,
+              },
+            ),
             ?status,
             ...actions,
             const SizedBox(width: 8),
@@ -966,7 +1037,7 @@ class _Topic extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     return InkWell(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(Corner.small),
       onTap: () => showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -1075,32 +1146,32 @@ class _EmptyChannelState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+    final theme = Theme.of(context);
+    // Where the first message will be: at the bottom, over the composer.
+    return Align(
+      alignment: AlignmentDirectional.bottomStart,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(Gap.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              direct ? Icons.alternate_email : Icons.tag,
-              size: 44,
-              color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
-            ),
-            const SizedBox(height: 12),
             Text(
               direct ? channelName : 'Welcome to $channelName',
-              style: Theme.of(context).textTheme.titleMedium,
+              style: theme.textTheme.headlineMedium?.place,
             ),
-            const SizedBox(height: 8),
-            Text(
-              direct
-                  ? 'Only the two of you can read what is said here: not the '
-                        'server, and not its owner.'
-                  : 'This is the beginning of the channel. Say something.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: scheme.onSurfaceVariant),
+            const SizedBox(height: Gap.s),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Text(
+                direct
+                    ? 'Only the two of you can read what is said here: not the '
+                          'server, and not its owner.'
+                    : 'This is the beginning of the channel. Say something.',
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
             ),
           ],
         ),

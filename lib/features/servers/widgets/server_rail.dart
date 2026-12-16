@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/server_profile.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/layout/layout_scope.dart';
 import '../../../core/layout/layout_slot.dart';
+import '../../../core/widgets/drop.dart';
 import '../../../core/widgets/panel.dart';
 import '../../home/layout/main_layout_ids.dart';
 import '../../notifications/controllers/notification_state.dart';
@@ -12,15 +14,13 @@ import '../../notifications/widgets/notification_menu.dart';
 import '../controllers/servers_controller.dart';
 import 'server_actions.dart';
 
-/// The leftmost rail of the Discord-style shell: one circular avatar per
-/// connected server, and below them the rail's layout slot — by default the
-/// "add server" button. Server switching stays a single tap regardless of how
-/// deep the user is in a channel or DM, matching the pattern this layout is
-/// known for.
+/// The rail of servers: a circle for each, the one being looked at drawn up
+/// into the app's drop, and below them the rail's layout slot — by default the
+/// "add server" button. Another server is always a single tap away.
 ///
 /// Right-click (long-press on touch) on a server opens its menu: mark it read,
 /// mute it, its settings, leave it, or just remove it from this device. A
-/// server with something unread has a dot beside it, unless it is muted.
+/// server with something unread has a lamp beside it, unless it is muted.
 class ServerRail extends ConsumerWidget {
   const ServerRail({super.key, required this.activeServerId});
 
@@ -119,34 +119,47 @@ class _ServerAvatar extends ConsumerWidget {
     );
     final initials = server.displayName.trim().isEmpty
         ? '?'
-        : server.displayName.trim().substring(0, 1).toUpperCase();
+        : server.displayName.trim().characters.first.toUpperCase();
 
     final avatar = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 14),
       child: Tooltip(
         message: muted ? '${server.displayName} (muted)' : server.displayName,
         child: GestureDetector(
           onSecondaryTapDown: (d) => _openMenu(context, ref, d.globalPosition),
           onLongPressStart: (d) => _openMenu(context, ref, d.globalPosition),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(selected ? 18 : 26),
-            onTap: onTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: selected ? scheme.primary : context.surfaces.raised,
-                borderRadius: BorderRadius.circular(selected ? 18 : 26),
-              ),
-              alignment: Alignment.center,
+          child: Semantics(
+            selected: selected,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: selected ? 1 : 0),
+              duration: Motion.of(context, Motion.settle),
+              curve: Curves.easeOutCubic,
+              builder: (context, t, label) {
+                final shape = DropBorder(t: t);
+                return Material(
+                  color: Color.lerp(context.surfaces.raised, scheme.primary, t),
+                  shape: shape,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    customBorder: shape,
+                    onTap: onTap,
+                    child: SizedBox.square(
+                      dimension: 48,
+                      // A drop is heavier at the bottom, so its letter sits
+                      // lower than a circle's.
+                      child: Align(
+                        alignment: Alignment(0, 0.34 * t),
+                        child: label,
+                      ),
+                    ),
+                  ),
+                );
+              },
               child: Text(
                 initials,
-                style: TextStyle(
+                style: Theme.of(context).textTheme.titleLarge?.place.copyWith(
                   color: selected ? scheme.onPrimary : scheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 18,
+                  height: 1,
                 ),
               ),
             ),
@@ -159,9 +172,8 @@ class _ServerAvatar extends ConsumerWidget {
       alignment: Alignment.center,
       children: [
         avatar,
-        // At the rail's edge, the way chat apps mark a server with news.
         if (unread && !selected)
-          const Positioned(left: 2, child: UnreadDot(size: 8)),
+          const Positioned(left: 3, child: UnreadDot(size: 8)),
         if (muted)
           Positioned(
             right: 8,

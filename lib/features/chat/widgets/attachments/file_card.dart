@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart' as selector;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/theme/tokens.dart';
 import '../../../../core/network/attachments_api.dart';
 import '../../../../core/platform/platform_info.dart';
 import '../../../../core/widgets/adaptive.dart';
@@ -244,7 +245,7 @@ class PendingFileChip extends StatelessWidget {
     return InputChip(
       avatar: isImage
           ? ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(Corner.small),
               child: Image.file(
                 File(path),
                 width: 24,

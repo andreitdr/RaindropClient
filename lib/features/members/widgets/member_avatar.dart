@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/person_colors.dart';
 import '../controllers/profiles.dart';
 
 /// A member's picture when this device can open their profile, otherwise the
-/// first letter of [name] — which is what everybody sees of somebody whose
-/// message they have not read yet.
+/// first letter of [name] on a tone of their own ([personTone]) — which is what
+/// everybody sees of somebody whose message they have not read yet.
 class MemberAvatar extends ConsumerWidget {
   const MemberAvatar({
     super.key,
@@ -23,7 +24,7 @@ class MemberAvatar extends ConsumerWidget {
   final String name;
   final double radius;
 
-  /// Behind the initial; the theme's primary colour by default.
+  /// Behind the initial; the person's own tone by default.
   final Color? backgroundColor;
   final Color? foregroundColor;
   final double? fontSize;
@@ -45,13 +46,14 @@ class MemberAvatar extends ConsumerWidget {
     }
     return CircleAvatar(
       radius: radius,
-      backgroundColor: backgroundColor ?? scheme.primary,
+      backgroundColor: backgroundColor ?? personTone(userId),
       child: Text(
         name.isEmpty ? '?' : name.characters.first.toUpperCase(),
         style: TextStyle(
-          color: foregroundColor ?? scheme.onPrimary,
+          color: foregroundColor ?? Colors.white,
           fontWeight: FontWeight.w700,
-          fontSize: fontSize,
+          fontSize: fontSize ?? radius * 0.85,
+          height: 1,
         ),
       ),
     );

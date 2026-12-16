@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/tokens.dart';
 import '../../../core/models/server_profile.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pane_sheet.dart';
 import '../../../core/widgets/readable_width.dart';
+import '../../../core/widgets/section_heading.dart';
 import '../../identity/widgets/identity_settings_section.dart';
 import '../../servers/controllers/servers_controller.dart';
 import '../../voice/widgets/voice_settings_section.dart';
@@ -112,23 +115,25 @@ class _SettingsShellState extends ConsumerState<SettingsShell> {
             ),
           ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => ListView(
-                // Keyed by the entry, so another one starts at its top and
-                // with its own controls' state rather than the last one's.
-                key: ValueKey(selected.id),
-                padding: readablePaddingFor(constraints.maxWidth)
-                    .copyWith(top: 24, bottom: 32),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
-                    child: Text(
-                      server?.displayName ?? _titleOf(selected),
-                      style: Theme.of(context).textTheme.headlineSmall,
+            child: PaneSheet(
+              child: LayoutBuilder(
+                builder: (context, constraints) => ListView(
+                  // Keyed by the entry, so another one starts at its top and
+                  // with its own controls' state rather than the last one's.
+                  key: ValueKey(selected.id),
+                  padding: readablePaddingFor(constraints.maxWidth)
+                      .copyWith(top: 24, bottom: 32),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+                      child: Text(
+                        server?.displayName ?? _titleOf(selected),
+                        style: Theme.of(context).textTheme.headlineSmall?.place,
+                      ),
                     ),
-                  ),
-                  _content(selected, server),
-                ],
+                    _content(selected, server),
+                  ],
+                ),
               ),
             ),
           ),
@@ -181,6 +186,8 @@ class _SettingsNav extends StatelessWidget {
   final List<ServerProfile> servers;
   final ValueChanged<SettingsDestination> onSelected;
 
+  static const _headingPadding = EdgeInsets.fromLTRB(12, 16, 12, 6);
+
   @override
   Widget build(BuildContext context) {
     Widget entry(
@@ -201,16 +208,16 @@ class _SettingsNav extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
         children: [
-          const _NavHeading('This device'),
+          const SectionHeading('This device', padding: _headingPadding),
           for (final destination in SettingsDestination.device)
             entry(destination, _iconOf(destination), _titleOf(destination)),
-          const _NavHeading('You'),
+          const SectionHeading('You', padding: _headingPadding),
           entry(
             SettingsDestination.identity,
             _iconOf(SettingsDestination.identity),
             _titleOf(SettingsDestination.identity),
           ),
-          const _NavHeading('Servers'),
+          const SectionHeading('Servers', padding: _headingPadding),
           for (final server in servers)
             entry(
               SettingsDestination.server(server.id),
@@ -228,28 +235,6 @@ class _SettingsNav extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _NavHeading extends StatelessWidget {
-  const _NavHeading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
-      child: Text(
-        text.toUpperCase(),
-        style: theme.textTheme.labelSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
       ),
     );
   }
@@ -277,10 +262,12 @@ class _NavEntry extends StatelessWidget {
         dense: true,
         selected: selected,
         selectedColor: scheme.onSurface,
-        selectedTileColor: scheme.primary.withValues(alpha: 0.14),
+        selectedTileColor: context.surfaces.chat,
         iconColor: scheme.onSurfaceVariant,
         textColor: scheme.onSurfaceVariant,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Corner.control),
+        ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         minLeadingWidth: 20,
         horizontalTitleGap: 12,

@@ -2,12 +2,13 @@
   "id": "dark",
   "name": "Dark",
   "brightness": "dark",
-  "seedColor": "#4C6FFF",
+  "seedColor": "#8BA2FF",
   "surfaces": {
-    "rail": "#16171F",
-    "sidebar": "#1C1E29",
-    "chat": "#23252F",
-    "raised": "#2B2D3A",
-    "onlineIndicator": "#3BD16F"
+    "rail": "#15222C",
+    "sidebar": "#15222C",
+    "chat": "#1D2D39",
+    "raised": "#283B49",
+    "onlineIndicator": "#4FCB8D",
+    "attention": "#F2B45C"
   }
 }

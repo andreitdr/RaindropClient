@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/notifications_api.dart';
+import '../../../core/theme/app_colors.dart';
 
 /// How long a mute can be set for, as the menu offers it. Null is until the
 /// person turns it back on.
@@ -56,7 +57,7 @@ String unmuteLabel(String what, Mute mute) {
   return 'Unmute $what (muted until $when)';
 }
 
-/// The dot that says something is unread.
+/// The lamp that says something is unread.
 class UnreadDot extends StatelessWidget {
   const UnreadDot({super.key, this.size = 8});
 
@@ -67,7 +68,7 @@ class UnreadDot extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.onSurface,
+      color: context.surfaces.attention,
       shape: BoxShape.circle,
     ),
   );

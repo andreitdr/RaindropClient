@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/drop.dart';
 import '../controllers/app_lock.dart';
 
 /// Shows [child] only once this device has been unlocked (see [AppLock]).
@@ -125,16 +127,16 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(Icons.lock_outline, size: 40, color: theme.hintColor),
+                const Center(child: DropMark(size: 64)),
                 const SizedBox(height: 16),
                 Text(
                   method == UnlockMethod.none
                       ? 'Choose a PIN for Raindrop'
                       : 'Raindrop is locked',
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.titleLarge,
+                  style: theme.textTheme.headlineSmall?.place,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 16),
                 if (method == null)
                   const Center(child: AdaptiveActivityIndicator())
                 else if (method == UnlockMethod.system)

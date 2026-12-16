@@ -11,8 +11,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/voice_api.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/voice/voice_engine.dart';
 import '../../../core/voice/voice_video_view.dart';
+import '../../../core/widgets/ripple.dart';
 import 'voice_participant_tile.dart';
 
 /// The width of a camera tile in the voice view's wrap.
@@ -51,12 +53,7 @@ class VoiceVideoTile extends StatelessWidget {
           VoiceVideoView(feed: feed),
           // A scrim, because a name in plain text over a camera is unreadable
           // against a bright background and invisible against a dark one.
-          const Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _Scrim(),
-          ),
+          const Positioned(left: 0, right: 0, bottom: 0, child: _Scrim()),
           Positioned(
             left: 8,
             right: 8,
@@ -174,19 +171,19 @@ class _TileFrame extends StatelessWidget {
   final bool speaking;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: voiceVideoTileWidth,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: context.surfaces.raised,
-      borderRadius: BorderRadius.circular(12),
-      // The same green as the participant tiles' speaking ring and the online
-      // dot, so no new theme colour is needed.
-      border: speaking
-          ? Border.all(color: context.surfaces.onlineIndicator, width: 2)
-          : null,
+  Widget build(BuildContext context) => Ripple(
+    active: speaking,
+    reach: 6,
+    borderRadius: Corner.card,
+    child: Container(
+      width: voiceVideoTileWidth,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: context.surfaces.raised,
+        borderRadius: BorderRadius.circular(Corner.card),
+      ),
+      child: AspectRatio(aspectRatio: 16 / 9, child: child),
     ),
-    child: AspectRatio(aspectRatio: 16 / 9, child: child),
   );
 }
 

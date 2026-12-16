@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
 import '../../members/widgets/member_avatar.dart';
@@ -36,6 +38,7 @@ class MessageRow extends ConsumerStatefulWidget {
     this.onEdit,
     this.repliedTo,
     this.highlighted = false,
+    this.continuation = false,
   });
 
   final ChatScope scope;
@@ -62,6 +65,11 @@ class MessageRow extends ConsumerStatefulWidget {
 
   /// Lit up: the message the channel was opened at.
   final bool highlighted;
+
+  /// Goes on from the message above it (`continuesPrevious`), so its author's
+  /// picture and name are not said again. Its time shows under the pointer, and
+  /// in the sheet on touch.
+  final bool continuation;
 
   @override
   ConsumerState<MessageRow> createState() => _MessageRowState();
@@ -146,6 +154,14 @@ class _MessageRowState extends ConsumerState<MessageRow> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: Gap.s),
+                child: Text(
+                  DateFormat.yMMMd().add_Hm().format(_message.sentAt.toLocal()),
+                  style: Theme.of(sheetContext).textTheme.labelSmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
               if (widget.canReact)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -365,88 +381,137 @@ class _MessageRowState extends ConsumerState<MessageRow> {
     ));
     final failed = message.status == MessageStatus.failed;
     final reactions = message.reactions;
-    final small = Theme.of(context).textTheme.labelSmall
-        ?.copyWith(color: scheme.onSurfaceVariant);
+    final theme = Theme.of(context);
+    final small = theme.textTheme.labelSmall
+        ?.copyWith(color: scheme.onSurfaceVariant)
+        .steadyDigits;
+    final continuation = widget.continuation;
+    final time = DateFormat.Hm().format(message.sentAt.toLocal());
+
+    // Beside the time, or under the words of a message that has none.
+    final marks = [
+      if (_pinned && !message.deleted)
+        Tooltip(
+          message: 'Pinned',
+          child: Icon(Icons.push_pin, size: 13, color: scheme.onSurfaceVariant),
+        ),
+      if (message.edited)
+        InkWell(
+          borderRadius: BorderRadius.circular(Corner.small),
+          onTap: _showEdits,
+          child: Text('(edited)', style: small),
+        ),
+    ];
 
     Widget row = Opacity(
       opacity: message.status == MessageStatus.sending ? 0.55 : 1,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: continuation
+            ? const EdgeInsets.symmetric(vertical: 3)
+            : const EdgeInsets.only(top: Gap.s, bottom: 3),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            MemberAvatar(
-              serverId: widget.scope.serverId,
-              userId: message.authorId,
-              name: authorName,
-              radius: 18,
-              backgroundColor: failed ? scheme.error : null,
-              foregroundColor: failed ? scheme.onError : null,
-            ),
-            const SizedBox(width: 12),
+            if (continuation)
+              SizedBox(
+                width: 36,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: _hovered || _picking
+                      ? Text(
+                          time,
+                          textAlign: TextAlign.end,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.visible,
+                          style: small,
+                        )
+                      : null,
+                ),
+              )
+            else
+              MemberAvatar(
+                serverId: widget.scope.serverId,
+                userId: message.authorId,
+                name: authorName,
+                radius: 18,
+                backgroundColor: failed ? scheme.error : null,
+                foregroundColor: failed ? scheme.onError : null,
+              ),
+            const SizedBox(width: Gap.m),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (message.replyTo case final replyTo? when !message.deleted)
-                    _RepliedTo(
-                      scope: widget.scope,
-                      messageId: replyTo,
-                      message: widget.repliedTo,
-                    ),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          authorName,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        DateFormat.Hm().format(message.sentAt.toLocal()),
-                        style: small,
-                      ),
-                      if (_pinned && !message.deleted) ...[
-                        const SizedBox(width: 6),
-                        Tooltip(
-                          message: 'Pinned',
-                          child: Icon(
-                            Icons.push_pin,
-                            size: 13,
-                            color: scheme.onSurfaceVariant,
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: ConstrainedBox(
+                  // Lines stay short enough to read on a very wide window.
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Semantics(
+                    // Not on screen, but still said: whose it is, and when.
+                    label: continuation ? '$authorName, $time' : null,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (message.replyTo case final replyTo?
+                            when !message.deleted)
+                          _RepliedTo(
+                            scope: widget.scope,
+                            messageId: replyTo,
+                            message: widget.repliedTo,
                           ),
-                        ),
+                        if (!continuation) ...[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  authorName,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                              ),
+                              const SizedBox(width: Gap.s),
+                              Text(time, style: small),
+                              for (final mark in marks) ...[
+                                const SizedBox(width: 6),
+                                mark,
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 1),
+                        ],
+                        MessageBody(scope: widget.scope, message: message),
+                        if (continuation && marks.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Wrap(
+                              spacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: marks,
+                            ),
+                          ),
+                        if (message.attachments.isNotEmpty && !message.deleted)
+                          MessageAttachments(
+                            serverId: widget.scope.serverId,
+                            attachments: message.attachments,
+                          ),
+                        if (reactions.isNotEmpty)
+                          MessageReactions(
+                            serverId: widget.scope.serverId,
+                            reactions: reactions,
+                            currentUserId: widget.currentUserId,
+                            onToggle: widget.canReact
+                                ? (emoji) => unawaited(_react(emoji))
+                                : null,
+                          ),
+                        if (failed)
+                          _FailedActions(
+                            scope: widget.scope,
+                            localId: message.id,
+                          ),
                       ],
-                      if (message.edited) ...[
-                        const SizedBox(width: 6),
-                        InkWell(
-                          onTap: _showEdits,
-                          child: Text('(edited)', style: small),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                  const SizedBox(height: 2),
-                  MessageBody(scope: widget.scope, message: message),
-                  if (message.attachments.isNotEmpty && !message.deleted)
-                    MessageAttachments(
-                      serverId: widget.scope.serverId,
-                      attachments: message.attachments,
-                    ),
-                  if (reactions.isNotEmpty)
-                    MessageReactions(
-                      serverId: widget.scope.serverId,
-                      reactions: reactions,
-                      currentUserId: widget.currentUserId,
-                      onToggle: widget.canReact
-                          ? (emoji) => unawaited(_react(emoji))
-                          : null,
-                    ),
-                  if (failed)
-                    _FailedActions(scope: widget.scope, localId: message.id),
-                ],
+                ),
               ),
             ),
           ],
@@ -461,17 +526,18 @@ class _MessageRowState extends ConsumerState<MessageRow> {
           ? const Duration(milliseconds: 150)
           : const Duration(milliseconds: 900),
       curve: Curves.easeOut,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: Gap.s),
       decoration: BoxDecoration(
-        // Fainter, and for good: it mentions the person.
-        color: scheme.primary.withValues(
-          alpha: widget.highlighted
-              ? 0.18
-              : message.mentionsUser(widget.currentUserId)
-              ? 0.08
-              : 0,
-        ),
-        borderRadius: BorderRadius.circular(8),
+        // Opened at: the accent. Mentions the person: the lamp, and for good.
+        // Under the pointer: hardly there, to tie the toolbar to its message.
+        color: widget.highlighted
+            ? scheme.primary.withValues(alpha: 0.2)
+            : message.mentionsUser(widget.currentUserId)
+            ? context.surfaces.attention.withValues(alpha: 0.13)
+            : _hovered || _picking
+            ? scheme.onSurface.withValues(alpha: 0.04)
+            : scheme.primary.withValues(alpha: 0),
+        borderRadius: BorderRadius.circular(Corner.control),
       ),
       child: row,
     );
@@ -482,14 +548,14 @@ class _MessageRowState extends ConsumerState<MessageRow> {
         child: row,
       );
     }
-    if (isDesktopPlatform && _hasActions) {
+    if (isDesktopPlatform && (_hasActions || widget.continuation)) {
       row = MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: Stack(
           children: [
             row,
-            if (_hovered || _picking)
+            if (_hasActions && (_hovered || _picking))
               Positioned(top: 0, right: 0, child: _toolbar(scheme)),
           ],
         ),
@@ -501,18 +567,33 @@ class _MessageRowState extends ConsumerState<MessageRow> {
   /// Over the row rather than in it, so the text neither makes room for it nor
   /// reflows when the pointer arrives.
   Widget _toolbar(ColorScheme scheme) {
+    // No taller than the shortest message: anything hanging below its row
+    // would be drawn under the next one, and not be there to click.
     Widget button(IconData icon, String tooltip, VoidCallback onPressed) =>
         IconButton(
-          icon: Icon(icon, size: 18),
+          icon: Icon(icon, size: 16),
           tooltip: tooltip,
-          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          style: const ButtonStyle(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.standard,
+            minimumSize: WidgetStatePropertyAll(Size(30, 24)),
+            fixedSize: WidgetStatePropertyAll(Size(30, 24)),
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(Radius.circular(Corner.small)),
+              ),
+            ),
+          ),
           color: scheme.onSurfaceVariant,
           onPressed: onPressed,
         );
     return Material(
-      elevation: 2,
       color: scheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.small + 1),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -607,7 +688,7 @@ class _RepliedTo extends ConsumerWidget {
             userId: message.authorId,
           ));
     return InkWell(
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(Corner.small),
       onTap: () => ref.read(pendingJumpProvider.notifier).state = PendingJump(
         serverId: scope.serverId,
         channelId: scope.channelId,
@@ -656,7 +737,8 @@ class _FailedActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
           'Not sent',

@@ -68,7 +68,7 @@ void main() {
       );
       expect(
         [for (final s in sections) s.title],
-        ['Text Channels', 'Voice Channels', 'Work', 'Food'],
+        ['Text channels', 'Voice channels', 'Work', 'Food'],
       );
       expect(sections[2].channels, isEmpty);
       expect(ids(sections[3].channels), ['kitchen', 'menu']);

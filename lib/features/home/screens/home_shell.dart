@@ -11,6 +11,7 @@ import '../../../core/models/server_profile.dart';
 import '../../../core/network/e2ee_api.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/pane_sheet.dart';
 import '../../../core/widgets/panel.dart';
 import '../../channels/controllers/channels_controller.dart';
 import '../../channels/controllers/selected_channel_controller.dart';
@@ -41,7 +42,8 @@ import '../layout/main_layout_ids.dart';
 /// The app's main window once at least one server is connected: a
 /// responsive row of panes (server rail, channel list, chat, optional member
 /// list) that collapses to a single pane with a drawer on narrow/mobile
-/// widths — the same shape most chat clients converge on.
+/// widths. The conversation is a sheet ([PaneSheet]) on the ground the other
+/// panes share.
 ///
 /// The row's order, widths and toolbar buttons come from the saved layout
 /// (`layoutConfigProvider`); see [MainView].
@@ -128,7 +130,7 @@ class _SignedOutLayout extends StatelessWidget {
       body: LayoutRow(
         paneBuilder: (context, pane) => switch (pane.id) {
           MainPanes.servers => ServerRail(activeServerId: profile.id),
-          MainPanes.content => content,
+          MainPanes.content => PaneSheet(child: content),
           _ when editing && mainPaneLabels.containsKey(pane.id) =>
             PanePlaceholder(label: mainPaneLabels[pane.id]!),
           _ => null,
@@ -309,6 +311,8 @@ class _ShellLayoutState extends ConsumerState<_ShellLayout> {
               serverId: membersDrawer == null ? null : serverId,
               child: Scaffold(
                 key: _scaffoldKey,
+                // On a phone the sheet is the whole screen.
+                backgroundColor: context.surfaces.chat,
                 endDrawer: membersDrawer,
                 drawer: Drawer(
                   // As wide as on the desktop, short of the whole screen: a
@@ -356,7 +360,7 @@ class _ShellLayoutState extends ConsumerState<_ShellLayout> {
                   currentUser: session.currentUser,
                   width: pane.width!,
                 ),
-                MainPanes.content => chat,
+                MainPanes.content => PaneSheet(child: chat),
                 MainPanes.members => MemberList(
                   serverId: serverId,
                   currentUserId: session.currentUser.userId,

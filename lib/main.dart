@@ -14,6 +14,7 @@ import 'core/media/media_playback.dart';
 import 'core/network/pin_registry.dart';
 import 'core/storage/app_prefs.dart';
 import 'core/storage/attachment_cache.dart';
+import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/theme/theme_definition.dart';
 import 'core/voice/voice_engine.dart';
@@ -49,6 +50,7 @@ Future<void> main() async {
     onDetach: () => attachments.clearPlaintext(),
   );
 
+  registerFontLicense();
   final prefs = AppPrefs(await SharedPreferences.getInstance());
   final builtInThemes = await loadBuiltInThemes();
   final layoutStore = await LayoutStore.open();

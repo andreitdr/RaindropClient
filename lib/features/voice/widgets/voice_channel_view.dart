@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/voice_api.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/voice/voice_engine.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../channels/models/channel.dart';
@@ -395,69 +396,94 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    Widget counter(IconData? icon, int count, int capacity, String meaning) =>
+        Tooltip(
+          message: meaning,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 15, color: muted),
+                const SizedBox(width: Gap.xs),
+              ],
+              Text(
+                '$count / $capacity',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: muted)
+                    .steadyDigits,
+              ),
+            ],
+          ),
+        );
+    final counters = [
+      if (capacity > 0)
+        counter(null, count, capacity, 'In the call, of the most it holds'),
+      // Shown beside the member count, because the camera limit is a separate
+      // and much smaller one, and running into it without warning would be
+      // baffling.
+      if (cameraCapacity > 0)
+        counter(
+          Icons.videocam_outlined,
+          cameras,
+          cameraCapacity,
+          'Cameras on, of the most this call carries',
+        ),
+      // And the sharing limit, smaller still.
+      if (shareCapacity > 0)
+        counter(
+          Icons.screen_share_outlined,
+          shares,
+          shareCapacity,
+          'Screens being shared, of the most this call carries',
+        ),
+    ];
+    final name = Text(
+      channel.name,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleMedium?.place,
+    );
+
     return SafeArea(
       bottom: false,
       left: false,
       right: false,
-      child: SizedBox(
-        height: 52,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
         child: Row(
           children: [
             ?leading,
             const SizedBox(width: 8),
-            Icon(
-              Icons.volume_up_outlined,
-              size: 20,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            Icon(Icons.volume_up_outlined, size: 20, color: muted),
             const SizedBox(width: 6),
-            Text(channel.name, style: theme.textTheme.titleMedium),
-            const SizedBox(width: 12),
-            if (capacity > 0)
-              Text(
-                '$count / $capacity',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) =>
+                    // Under the name where there is no room beside it, so a
+                    // phone shows both.
+                    constraints.maxWidth < 320
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          name,
+                          if (counters.isNotEmpty)
+                            Wrap(spacing: 10, children: counters),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Flexible(child: name),
+                          for (final counter in counters) ...[
+                            const SizedBox(width: Gap.m),
+                            counter,
+                          ],
+                        ],
+                      ),
               ),
-            // Shown beside the member count, because the camera limit is a
-            // separate and much smaller one, and running into it without
-            // warning would be baffling.
-            if (cameraCapacity > 0) ...[
-              const SizedBox(width: 10),
-              Icon(
-                Icons.videocam_outlined,
-                size: 16,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '$cameras / $cameraCapacity',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            // And the sharing limit, smaller still.
-            if (shareCapacity > 0) ...[
-              const SizedBox(width: 10),
-              Tooltip(
-                message: 'Screens being shared, of the most this call carries',
-                child: Icon(
-                  Icons.screen_share_outlined,
-                  size: 16,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '$shares / $shareCapacity',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const Spacer(),
+            ),
             ...actions,
             const SizedBox(width: 8),
           ],
@@ -482,8 +508,11 @@ class _Banner extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      width: double.infinity,
-      color: scheme.errorContainer,
+      margin: const EdgeInsets.symmetric(horizontal: Gap.m),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(Corner.control),
+      ),
       padding: EdgeInsets.fromLTRB(16, 8, onDismiss == null ? 16 : 4, 8),
       child: Row(
         children: [
@@ -531,41 +560,48 @@ class _InCallControls extends ConsumerWidget {
         // anything this was laid out for; at phone widths it fits as is.
         return FittedBox(
           fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (status != VoiceCallStatus.connected) ...[
-                const AdaptiveActivityIndicator(size: 16),
-                const SizedBox(width: 12),
-              ],
-              const VoiceSelfControls(iconSize: 26),
-              // Here as well as in the layout's toolbars:
-              // `LayoutConfig.normalize` keeps unknown button ids but never
-              // adds new ones, so an existing user's saved layout will not
-              // gain the camera or share buttons. This is where they are
-              // always reachable.
-              const VoiceCameraButton(iconSize: 26),
-              const VoiceScreenShareButton(iconSize: 26),
-              SizedBox(width: labelled ? 16 : 8),
-              if (labelled)
-                FilledButton.icon(
-                  style: hangUpStyle,
-                  onPressed: leave,
-                  icon: const Icon(Icons.call_end),
-                  label: const Text('Disconnect'),
-                )
-              else
-                IconButton.filled(
-                  style: IconButton.styleFrom(
-                    backgroundColor: scheme.error,
-                    foregroundColor: scheme.onError,
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: context.surfaces.raised,
+              borderRadius: BorderRadius.circular(Corner.card),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (status != VoiceCallStatus.connected) ...[
+                  const AdaptiveActivityIndicator(size: 16),
+                  const SizedBox(width: 12),
+                ],
+                const VoiceSelfControls(iconSize: 26),
+                // Here as well as in the layout's toolbars:
+                // `LayoutConfig.normalize` keeps unknown button ids but never
+                // adds new ones, so an existing user's saved layout will not
+                // gain the camera or share buttons. This is where they are
+                // always reachable.
+                const VoiceCameraButton(iconSize: 26),
+                const VoiceScreenShareButton(iconSize: 26),
+                SizedBox(width: labelled ? 16 : 8),
+                if (labelled)
+                  FilledButton.icon(
+                    style: hangUpStyle,
+                    onPressed: leave,
+                    icon: const Icon(Icons.call_end),
+                    label: const Text('Disconnect'),
+                  )
+                else
+                  IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.error,
+                      foregroundColor: scheme.onError,
+                    ),
+                    iconSize: 26,
+                    tooltip: 'Disconnect',
+                    onPressed: leave,
+                    icon: const Icon(Icons.call_end),
                   ),
-                  iconSize: 26,
-                  tooltip: 'Disconnect',
-                  onPressed: leave,
-                  icon: const Icon(Icons.call_end),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },

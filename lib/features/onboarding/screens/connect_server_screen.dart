@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../identity/controllers/identity_controller.dart';
 import '../../identity/controllers/vault_sync.dart';
@@ -117,7 +118,7 @@ class _ConnectServerScreenState extends ConsumerState<ConnectServerScreen> {
                     children: [
                       Text(
                         'Connect to a Raindrop server',
-                        style: Theme.of(context).textTheme.titleLarge,
+                        style: Theme.of(context).textTheme.headlineSmall?.place,
                       ),
                       const SizedBox(height: 4),
                       Text(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/tokens.dart';
 import '../../identity/controllers/identity_controller.dart';
 import '../../identity/emergency_kit.dart';
 import '../../identity/models/recovery_check.dart';
@@ -112,7 +113,7 @@ class _RecoveryWordsDialogState extends ConsumerState<_RecoveryWordsDialog> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(Corner.control),
           ),
           // As many columns of words as fit, but at least two: a phone's
           // narrow dialog would otherwise list all 24 one under another.

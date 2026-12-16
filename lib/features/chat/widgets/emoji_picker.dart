@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
 
 /// The reactions one tap away.
@@ -61,7 +62,7 @@ class EmojiButton extends StatelessWidget {
     label: 'React with $emoji',
     excludeSemantics: true,
     child: InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(Corner.control),
       onTap: () => onPicked(emoji),
       child: SizedBox.square(
         dimension: 44,
