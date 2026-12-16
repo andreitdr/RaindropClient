@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/roles_api.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/readable_width.dart';
 import '../../members/controllers/members_controller.dart';
 import '../../servers/controllers/server_permissions.dart';
 import '../../servers/controllers/user_lookup.dart';
@@ -134,7 +135,7 @@ class _RoleEditorScreenState extends ConsumerState<RoleEditorScreen> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: readablePadding(context),
           children: [
             if (_readOnlyReason(role, mayManage, editable) case final reason?)
               Padding(

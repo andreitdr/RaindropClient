@@ -365,8 +365,9 @@ Never on a message that is already a tombstone, or one that has not reached the 
 failed — those are discarded, not deleted). The server checks all of it again regardless.
 
 In [`message_row.dart`](../lib/features/chat/widgets/message_row.dart): on desktop the row's hover toolbar
-has a delete button; on touch a long press opens a bottom sheet ("Copy text", and "Delete message"
-when allowed). Both confirm with `showAdaptiveConfirm` — the server keeps a copy of a deleted message for
+has a delete button; on touch a long press opens the message's actions ("Copy text", and "Delete message"
+when allowed) — a bottom sheet on a phone, a popover where the finger pressed on a tablet
+([`showAdaptiveSheet`](native-feel-per-platform.md#sheets-popovers-and-dialogs)). Both confirm with `showAdaptiveConfirm` — the server keeps a copy of a deleted message for
 its owner (see the server's [deleted-message archive](../../RaindropServer/docs/messages.md#the-deleted-message-archive)),
 so the dialog says so rather than promising the message is gone. Selecting text is a long press on touch
 and a right-click on desktop — the gestures the row uses — so message text is `SelectableText` only on

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/roles_api.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../channels/widgets/direct_actions.dart';
 import '../../members/controllers/profiles.dart';
 import '../../members/widgets/member_avatar.dart';
@@ -15,19 +16,24 @@ import '../controllers/roles_controller.dart';
 /// for a caller who may hand it out. Everybody may look; changing needs
 /// `manage_roles` and every permission the role grants. A caller who may kick
 /// or ban also gets those here ([MemberRemovalActions]).
+///
+/// A sheet from the bottom on a phone; elsewhere a card beside [anchor] (the
+/// member's row, from [anchorRectOf]), or a dialog without one — see
+/// [showAdaptiveSheet].
 Future<void> showMemberRolesSheet(
   BuildContext context, {
   required String serverId,
   required String userId,
   required String username,
+  Rect? anchor,
 }) {
-  // On a phone the member list is a drawer, which would stay over the direct
-  // channel just opened.
+  // On a narrow window the member list is a drawer, which would stay over the
+  // direct channel just opened.
   final scaffold = Scaffold.maybeOf(context);
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+  return showAdaptiveSheet<void>(
+    context,
+    anchor: anchor,
+    maxWidth: 360,
     builder: (_) => MemberRolesSheet(
       serverId: serverId,
       userId: userId,

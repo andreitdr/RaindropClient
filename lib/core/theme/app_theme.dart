@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../platform/platform_info.dart';
 import 'app_colors.dart';
 
 /// Turns one [AppThemeDefinition]'s raw colors into a full [ThemeData]. This
@@ -25,7 +26,12 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: surfaces.chat,
       extensions: [surfaces],
-      visualDensity: VisualDensity.standard,
+      // Rows, buttons and fields sized for a pointer on the desktops, for a
+      // finger on phones and tablets — what Material itself recommends, and
+      // most of the difference between a desktop app and a tablet app blown up.
+      visualDensity: isDesktopPlatform
+          ? VisualDensity.compact
+          : VisualDensity.standard,
       splashFactory: InkSparkle.splashFactory,
       appBarTheme: AppBarTheme(
         backgroundColor: surfaces.sidebar,

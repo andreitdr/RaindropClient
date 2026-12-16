@@ -7,6 +7,7 @@
 #include <variant>
 
 #include "resource.h"
+#include "single_instance.h"
 
 namespace {
 
@@ -90,6 +91,13 @@ RaindropShell::RaindropShell(HWND window, flutter::BinaryMessenger* messenger)
       ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON),
       LR_DEFAULTCOLOR));
   taskbar_created_ = ::RegisterWindowMessageW(L"TaskbarCreated");
+  show_window_ = RaindropShowWindowMessage();
+  // A second launch at another integrity level (one of them run as
+  // administrator) could not otherwise reach this window.
+  if (show_window_ != 0) {
+    ::ChangeWindowMessageFilterEx(window_, show_window_, MSGFLT_ALLOW,
+                                  nullptr);
+  }
 
   Render();
 }
@@ -120,6 +128,10 @@ std::optional<LRESULT> RaindropShell::HandleMessage(HWND hwnd, UINT message,
     icon_added_ = false;
     Render();
     return std::nullopt;
+  }
+  if (show_window_ != 0 && message == show_window_) {
+    ShowWindowAgain();
+    return 0;
   }
 
   switch (message) {
@@ -301,6 +313,9 @@ void RaindropShell::ShowMenu() {
 void RaindropShell::ShowWindowAgain() {
   ::ShowWindow(window_, ::IsIconic(window_) ? SW_RESTORE : SW_SHOW);
   ::SetForegroundWindow(window_);
+  // Brought back by another process, the foreground can still be refused;
+  // at least lift it above the other windows.
+  ::BringWindowToTop(window_);
 }
 
 void RaindropShell::Quit() {

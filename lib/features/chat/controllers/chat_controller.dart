@@ -658,7 +658,7 @@ class ChatController
         final transfers = ref.read(attachmentTransfersProvider(arg.serverId));
         for (final file in sending.attachments) {
           if ((file.descriptor, file.localPath) case (final d?, final path?)) {
-            transfers.rememberSent(d.attachmentId, path);
+            transfers.rememberSent(d.attachmentId, path, file.extension);
           }
         }
       }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../core/widgets/panel.dart';
 import '../../roles/widgets/member_roles_sheet.dart';
 import '../controllers/members_controller.dart';
@@ -155,6 +156,7 @@ class _MemberTile extends StatelessWidget {
         serverId: serverId,
         userId: member.id,
         username: member.username,
+        anchor: anchorRectOf(context),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

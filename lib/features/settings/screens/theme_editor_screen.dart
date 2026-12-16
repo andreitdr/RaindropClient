@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/theme/theme_definition.dart';
+import '../../../core/widgets/readable_width.dart';
 
 /// Create or edit a custom theme. Editing a built-in theme (`light`/`dark`)
 /// forks it into a new custom one with a generated id — [starting] carries
@@ -97,7 +98,7 @@ class _ThemeEditorScreenState extends ConsumerState<ThemeEditorScreen> {
         actions: [TextButton(onPressed: _save, child: const Text('Save'))],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: readablePadding(context),
         children: [
           Form(
             key: _formKey,

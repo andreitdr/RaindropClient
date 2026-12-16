@@ -112,6 +112,10 @@ Native side, in `macos/Runner/`:
 - **The icon is the call's surface.** Windows has nothing like a live activity, so there is no timer or
   island; the tooltip and menu are all it shows.
 - **Quitting leaves the call**, as everywhere (see below).
+- **Only one Raindrop runs at a time.** Opening it again (the Start menu, a pinned taskbar icon, the
+  executable) does not start a second app: it brings the running one's window back, from the
+  notification area too, and the new launch exits. Each Windows user signed in to the machine has their
+  own.
 
 Not done, as follow-ups: Mute and Leave buttons on the taskbar thumbnail (`ITaskbarList3`), and a one-off
 "still running" notice the first time the window is closed.
@@ -132,6 +136,17 @@ messenger and reads `toMap()` leniently, like the other platforms.
   restarts (the registered `TaskbarCreated` message). Keep-running starts true until Dart says otherwise.
 - The menu is a popup menu built each time it opens; Mute, Deafen and Leave send `action` to Dart.
   The shell ignores `connectedAt`, since there is no timer to draw.
+- **One instance** (`windows/runner/single_instance.{h,cpp}`, `SingleInstance`): `wWinMain` takes the
+  named mutex `Local\Raindrop.Client.SingleInstance` before anything else and holds it until the process
+  ends. A launch that finds it taken looks for the main window by its class, `RAINDROP_CLIENT_WINDOW`
+  (`kRaindropWindowClass`, Raindrop's own rather than Flutter's template's shared one), for up to five
+  seconds since the first instance takes the mutex before creating its window; it passes on its right to
+  the foreground (`AllowSetForegroundWindow`), posts the registered message `Raindrop.Client.ShowWindow`
+  and exits. The shell answers it like the icon's left click (`ShowWindowAgain`), and lets it through
+  UIPI (`ChangeWindowMessageFilterEx`) in case one of the two runs as administrator. If the mutex comes
+  free meanwhile (the running one quit or crashed) the new launch starts in its place. Two processes
+  would otherwise share one identity and the same SQLCipher stores, racing each other over MLS epochs and
+  the message cache. A launch's command-line arguments are not forwarded.
 
 **Not yet built or run on Windows.** The sources were compiled (syntax only) with MinGW-w64 against
 Flutter's C++ client wrapper under `-Wall -Wextra -Werror -Wconversion`, which approximates but is not

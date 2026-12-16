@@ -85,11 +85,11 @@ fresh database, and need the Rust library built (`cargo build -p raindrop_crypto
 `integrationSkip`); see `docs/crypto.md#tests`.
 
 Unit tests live under `test/` (`flutter test`) — pure logic only (models, merges, settings round-trips,
-the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`)
+the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`), and where sheets, popovers and readable columns go (`test/core/widgets/adaptive_layout_test.dart`), and the settings navigation pane (`test/features/settings/settings_shell_test.dart`)
 and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
-(`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and how a refusal's
+(`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and what a file really is from its first bytes (`test/core/media/file_signature_test.dart`), and how a refusal's
 `RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
@@ -157,7 +157,9 @@ core/
                 menu bar, the notification area, the tray)
   theme/      — AppThemeDefinition (JSON-backed theme model), AppTheme's ThemeData builder, the
                 AppSurfaces color-role extension, and the catalog/active-theme controllers
-  widgets/    — Panel (flat chrome surface), AdaptiveSwitch/AdaptiveActivityIndicator/showAdaptiveConfirm
+  widgets/    — Panel (flat chrome surface), AdaptiveSwitch/AdaptiveActivityIndicator/showAdaptiveConfirm,
+                showAdaptiveSheet (a sheet on a phone, a popover beside its anchor or a dialog
+                elsewhere; prefersBottomSheet), readablePadding (a page's centred 720 px column)
   network/    — RaindropChannel (one TLS-pinned gRPC connection per server; turns failures into
                 ApiException from the ErrorInfo reason), grpc/ (the code generated from RaindropProto,
                 imported as `pb` through grpc/protocol.dart, and Wire's enum/time conversions),
@@ -236,7 +238,8 @@ features/
                 when this device has no keys, the recovery-words dialog, the Encryption section
   settings/   — Device settings (/settings: theme, layout editor, voice & video, the servers on
                 this device), Identity & devices (/settings/identity), and Server settings
-                (/servers/:serverId/settings: that server's encryption, roles, moderation, leaving it)
+                (/servers/:serverId/settings: that server's encryption, roles, moderation, leaving it);
+                from 840 px wide all three are SettingsShell, a navigation pane beside one entry
   home/       — HomeShell/MainView, which assemble the above into the responsive shell, and
                 layout/ — the main view's pane/slot/button ids, defaults, rules and button registry
 ```
@@ -296,6 +299,13 @@ Nothing here builds separate UI trees per OS. Instead:
 - `core/widgets/adaptive.dart` swaps in Cupertino controls (switches, alert dialogs, activity
   indicators) on iOS/macOS and Material ones elsewhere, for the handful of widgets Flutter doesn't
   already adapt on its own.
+- **Nothing opens a bottom sheet directly.** `showAdaptiveSheet` (`core/widgets/adaptive_sheet.dart`)
+  makes it a sheet only on a phone (`prefersBottomSheet`: a mobile platform whose shorter side is under
+  600 px), and otherwise a popover beside an `anchor` (`anchorRectOf`, or a press position) or a
+  dialog — the member card opens beside the member's row. Settings-like pages pad their `ListView` with
+  `readablePadding(context)` (`core/widgets/readable_width.dart`) so they stay a 720 px column on a wide
+  window, and `AppTheme` is `VisualDensity.compact` on the desktops. See
+  `docs/native-feel-per-platform.md#sheets-popovers-and-dialogs`.
 - Page-transition style and scroll physics (bouncing vs. clamping) come for free from Flutter's
   default `MaterialApp` behavior per platform — nothing had to be written for those.
 - The shell (`features/home/screens/home_shell.dart`) is responsive by width, not by platform: a
@@ -386,7 +396,11 @@ this device's — theme, layout, voice & video, a link to Identity & devices, an
 and open from the User settings button beside the person's name (by default only there, not in the
 rail). **Server settings** (`/servers/:serverId/settings`) are one server's — its encryption, its roles
 and moderation, and the ways out — and open from the server's name above its channel list or the rail's server menu. A
-signed-out or unreachable server shows no channel list, so its pane links to User settings itself.
+signed-out or unreachable server shows no channel list, so its pane links to User settings itself. From 840 px
+wide (`useSettingsSideNav`) the three routes are one `SettingsShell` (`features/settings/widgets/settings_shell.dart`):
+a navigation pane — This device (Appearance, Layout, Chat, Voice & video), You (Identity & devices), Servers (one
+entry each, `ServerSettingsBody`) — beside the chosen entry, each route opened at its own; switching entries is
+local state, so back still returns to where settings were opened.
 
 Alongside the fingerprint, the client pins the server's **identity key** (`core/network/server_trust.dart`).
 When a pinned certificate stops matching, session restore follows the change only if that pinned key
@@ -582,7 +596,10 @@ device. Received files preview inline (image, video and audio through `core/medi
 a thumbnail on every platform) only when the
 server's `preview.extensions` lists them, `AttachmentPreviewRegistry` knows them (the plugin seam), and
 the extension the sender declared to the server matches the name in the message; everything else is a
-file card that saves, and nothing received is ever opened by the app. Decrypted files live in a temporary
+file card that saves, and nothing received is ever opened by the app. **A file's first bytes must be
+what its extension says** (`core/media/file_signature.dart`, `checkFileContent`): the server never sees
+plaintext, so the client checks it when queueing, uploading, opening and saving — a `.mp4` that is really
+a program is not sent, never previewed, played or saved (a disguised program is blocked outright; any other mismatch saves only after a warning) (`docs/attachments.md#content-check`). Decrypted files live in a temporary
 folder emptied at startup and exit.
 
 ### Members and presence

@@ -4,6 +4,7 @@
 #include <flutter_windows.h>
 
 #include "resource.h"
+#include "single_instance.h"
 
 namespace {
 
@@ -16,7 +17,9 @@ namespace {
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
 
-constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
+// Raindrop's own, so that a second launch can find this window (see
+// single_instance.h).
+constexpr const wchar_t* kWindowClassName = kRaindropWindowClass;
 
 /// Registry key for app theme preference.
 ///
