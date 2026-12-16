@@ -85,7 +85,7 @@ fresh database, and need the Rust library built (`cargo build -p raindrop_crypto
 `integrationSkip`); see `docs/crypto.md#tests`.
 
 Unit tests live under `test/` (`flutter test`) — pure logic only (models, merges, settings round-trips,
-the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`), and where sheets, popovers and readable columns go (`test/core/widgets/adaptive_layout_test.dart`)
+the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`), and where sheets, popovers and readable columns go (`test/core/widgets/adaptive_layout_test.dart`), and the settings navigation pane (`test/features/settings/settings_shell_test.dart`)
 and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and notifications
@@ -237,7 +237,8 @@ features/
                 when this device has no keys, the recovery-words dialog, the Encryption section
   settings/   — Device settings (/settings: theme, layout editor, voice & video, the servers on
                 this device), Identity & devices (/settings/identity), and Server settings
-                (/servers/:serverId/settings: that server's encryption, roles, moderation, leaving it)
+                (/servers/:serverId/settings: that server's encryption, roles, moderation, leaving it);
+                from 840 px wide all three are SettingsShell, a navigation pane beside one entry
   home/       — HomeShell/MainView, which assemble the above into the responsive shell, and
                 layout/ — the main view's pane/slot/button ids, defaults, rules and button registry
 ```
@@ -375,7 +376,11 @@ this device's — theme, layout, voice & video, a link to Identity & devices, an
 and open from the User settings button beside the person's name (by default only there, not in the
 rail). **Server settings** (`/servers/:serverId/settings`) are one server's — its encryption, its roles
 and moderation, and the ways out — and open from the server's name above its channel list or the rail's server menu. A
-signed-out or unreachable server shows no channel list, so its pane links to User settings itself.
+signed-out or unreachable server shows no channel list, so its pane links to User settings itself. From 840 px
+wide (`useSettingsSideNav`) the three routes are one `SettingsShell` (`features/settings/widgets/settings_shell.dart`):
+a navigation pane — This device (Appearance, Layout, Chat, Voice & video), You (Identity & devices), Servers (one
+entry each, `ServerSettingsBody`) — beside the chosen entry, each route opened at its own; switching entries is
+local state, so back still returns to where settings were opened.
 
 Alongside the fingerprint, the client pins the server's **identity key** (`core/network/server_trust.dart`).
 When a pinned certificate stops matching, session restore follows the change only if that pinned key

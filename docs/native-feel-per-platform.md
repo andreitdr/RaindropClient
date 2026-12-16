@@ -85,7 +85,8 @@ a centred column at most **720px** wide (`kReadableWidth`) through `readablePadd
 ([`readable_width.dart`](../lib/core/widgets/readable_width.dart)), so a wide window does not spread a
 label and its switch to opposite edges. It is padding on the page's `ListView`, not a box around it, so
 the scrollbar stays at the window's edge and the whole width scrolls. `readablePaddingFor(width)` is the
-same for a list whose width is not the window's. The first-run screens (welcome, pairing, recovery,
+same for a list whose width is not the window's — the settings shell's content pane, beside its
+[navigation pane](settings.md#the-navigation-pane-on-wide-windows) from 840px wide. The first-run screens (welcome, pairing, recovery,
 connecting and signing in) already keep to 420px.
 
 `AppTheme` sets `VisualDensity.compact` on the desktops and `standard` on phones and tablets: rows,
