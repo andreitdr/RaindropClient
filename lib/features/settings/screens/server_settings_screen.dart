@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/models/server_profile.dart';
 import '../../../core/widgets/readable_width.dart';
+import '../../members/controllers/own_username.dart';
 import '../../members/controllers/reports_controller.dart';
 import '../../members/screens/moderation_screen.dart';
 import '../../members/screens/reports_screen.dart';
+import '../../members/widgets/username_dialog.dart';
 import '../../roles/controllers/roles_controller.dart';
 import '../../roles/screens/roles_screen.dart';
 import '../../security/widgets/encryption_settings_section.dart';
@@ -67,9 +69,9 @@ class ServerSettingsScreen extends ConsumerWidget {
   }
 }
 
-/// What Server settings holds for one server — its address, the ways to its
-/// roles and moderation, its encryption, and leaving it — without the page
-/// around it, so the wide [SettingsShell] shows the same.
+/// What Server settings holds for one server — its address, your username
+/// there, the ways to its roles and moderation, its encryption, and leaving it —
+/// without the page around it, so the wide [SettingsShell] shows the same.
 class ServerSettingsBody extends ConsumerWidget {
   const ServerSettingsBody({super.key, required this.server});
 
@@ -88,6 +90,14 @@ class ServerSettingsBody extends ConsumerWidget {
             subtitle: Text('${server.host}:${server.port}'),
           ),
         ),
+        if (ref.watch(ownUsernameProvider(server.id)) != null) ...[
+          const SizedBox(height: 16),
+          const SettingsSectionLabel('Your account'),
+          Card(
+            margin: EdgeInsets.zero,
+            child: UsernameTile(serverId: server.id),
+          ),
+        ],
         // Only for a server that offers role management and is signed in:
         // the catalogue is what the Roles page is built from.
         if (ref.watch(permissionCatalogueProvider(server.id)).valueOrNull !=

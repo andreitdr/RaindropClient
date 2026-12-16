@@ -149,6 +149,8 @@ any server from the rail or the device's server list. It needs no session, so it
 that is down or signed out too.
 
 - A header with the server's name and `host:port`.
+- **Your account** — your username there, and the dialog that
+  [changes it](members-presence.md#changing-your-username); only while signed in.
 - **Encryption** — [`EncryptionSettingsSection`](../lib/features/security/widgets/encryption_settings_section.dart)
   for that server: says so when the server offers no end-to-end encryption, when this device is not
   set up there yet, or when it cannot be read; otherwise this device and the account's other devices
