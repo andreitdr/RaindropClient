@@ -7,7 +7,10 @@ import '../../../core/crypto/crypto_store.dart';
 import '../../../core/models/server_profile.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/theme_controller.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../identity/controllers/identity_replacement.dart';
+import '../../identity/screens/pair_new_device_screen.dart';
 import '../../identity/device_sign_in.dart';
 import '../../security/controllers/device_setup_controller.dart';
 import '../controllers/servers_controller.dart';
@@ -97,7 +100,7 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
           await const CryptoStores().delete(_serverId);
           await session.signInWith();
         case _Need.otherIdentity:
-          // Nothing to send: the pane offers only removing the server.
+          // Nothing to send: the pane offers pairing this device again.
           break;
         case _Need.retry || _Need.waiting || _Need.removed:
           ref.read(signInFailureProvider(_serverId).notifier).state = null;
@@ -193,11 +196,20 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
     final failure = ref.watch(signInFailureProvider(_serverId));
     final need = _need(failure);
     final name = widget.profile.displayName;
+    final replacing =
+        ref
+            .watch(identityReplacementProvider)
+            .valueOrNull
+            ?.isPendingOn(_serverId) ??
+        false;
     final waitEnds = ref.watch(appPrefsProvider).recoveryWaits[_serverId];
 
     final (String message, String? label, String action) = switch (need) {
       _Need.code => (
-        failure?.code == 'recovery_cancelled'
+        replacing
+            ? 'Replacing your identity on $name needs a code from your old '
+                  'authenticator, or one of your old backup codes.'
+            : failure?.code == 'recovery_cancelled'
             ? 'One of your devices stopped this device from being added to '
                   'your account on $name without a code. Enter a code from '
                   'your authenticator app, or a backup code — or add this '
@@ -235,12 +247,13 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
       ),
       _Need.otherIdentity => (
         'Your account on $name now belongs to a different identity, so this '
-            'device can no longer sign in to it. Its identity was reset from '
-            'another device, or the account was taken back with a claim code '
+            'device can no longer sign in to it. It was replaced with your '
+            'recovery words on another device, or the account was taken back with a claim code '
             'from whoever runs the server. If that was you, use the device '
-            'that holds your account now — or pair this one with it.',
+            'that holds your account now, or pair this one with it: your '
+            'messages stay on this device.',
         null,
-        'Remove from this device',
+        'Pair again',
       ),
       _Need.removed => (_removedMessage(failure, name), null, 'Try again'),
       _Need.retry => (
@@ -263,7 +276,10 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Sign in to $name', style: theme.textTheme.titleLarge),
+                  Text(
+                    'Sign in to $name',
+                    style: theme.textTheme.headlineSmall?.place,
+                  ),
                   const SizedBox(height: 8),
                   Text(message, style: theme.textTheme.bodyMedium),
                   if (label != null) ...[
@@ -288,8 +304,11 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
                     onPressed: _busy
                         ? null
                         : need == _Need.otherIdentity
-                        ? () =>
-                              confirmRemoveServer(context, ref, widget.profile)
+                        ? () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const PairNewDeviceScreen(),
+                            ),
+                          )
                         : () => _submit(need),
                     child: _busy
                         ? const SizedBox(
@@ -300,6 +319,7 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
                         : Text(action),
                   ),
                   if (need == _Need.code &&
+                      !replacing &&
                       failure?.code != 'recovery_cancelled') ...[
                     const SizedBox(height: 8),
                     TextButton(
@@ -316,19 +336,14 @@ class _SignInPaneState extends ConsumerState<SignInPane> {
                       child: const Text('Enter a code instead'),
                     ),
                   ],
-                  if (need != _Need.otherIdentity) ...[
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => confirmRemoveServer(
-                              context,
-                              ref,
-                              widget.profile,
-                            ),
-                      child: const Text('Remove from this device'),
-                    ),
-                  ],
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () =>
+                              confirmRemoveServer(context, ref, widget.profile),
+                    child: const Text('Remove from this device'),
+                  ),
                   // No channel list here, so no button beside the person's
                   // name: this is the way to this device's settings.
                   TextButton(

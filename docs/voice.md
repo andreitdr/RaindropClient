@@ -720,14 +720,14 @@ units mistake, and why the cap is 2.
   - Voice channels have their own "+" (the Voice heading shows even when empty if you may create
     channels), and the empty-server state offers both kinds.
   - Each voice channel lists who is in its call underneath (`VoiceParticipantRow`), for everybody who
-    can see the channel, with mute/deafen/"muted for everyone" icons and a speaking ring for the call
+    can see the channel, with mute/deafen/"muted for everyone" icons and ripples around whoever speaks, for the call
     you are in.
   - Above your name, `VoiceConnectionBar` shows "Voice connected · channel / server" with a hang-up
     button, whichever server the call is on.
   - Your panel has **mic** and **headset** buttons (`VoiceSelfControls`) that work in or out of a call.
 - **Voice view** (`features/voice/widgets/voice_channel_view.dart`) replaces the chat pane when a voice
   channel is selected (`HomeShell` switches on `ChannelType.voice`). It shows:
-  - the participants as tiles (`VoiceParticipantTile`), with a green ring on whoever is speaking;
+  - the participants as tiles (`VoiceParticipantTile`), with ripples spreading from whoever is speaking (`Ripple`);
   - a capacity count;
   - a **Join voice** button, or "Switch to this call" if you are in another one. The button is disabled,
     with the reason, without `connect`, when voice is unavailable, or when the call is full;
@@ -787,7 +787,7 @@ units mistake, and why the cap is 2.
 - **Narrow layout**: the sidebar lives in a drawer, so a call in progress gets a thin
   `VoiceConnectionBar(compact: true)` above the pane, with mute, deafen and hang-up in it.
 - **Member menu** (`voice_member_menu.dart`) opens on right-click on desktop and long press on touch
-  (a bottom sheet), on a participant tile or sidebar row. It is not offered on your own entry. It has:
+  (a menu where it was pressed on a tablet, a bottom sheet on a phone: `prefersBottomSheet`), on a participant tile or sidebar row. It is not offered on your own entry. It has:
   - **Volume** (0–200%, 5% steps) — of their voice; a shared window's sound has its own slider on the
     share;
   - **Mute** ("only for you");

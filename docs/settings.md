@@ -11,6 +11,31 @@ belong to:
 
 Plus `/settings/layout` and `/settings/theme-editor` (see [Routing](routing.md)).
 
+Every one of these pages keeps its content in a centred column at most 720px wide on a wide window
+(`readablePadding`; see [Native feel per platform](native-feel-per-platform.md#readable-width-and-density)),
+and full width, less a 16px gutter, on a phone.
+
+## The navigation pane on wide windows
+
+From **840px** wide (Material's expanded class: every desktop window but a narrow one, and a tablet held
+sideways; `useSettingsSideNav`), the three pages above are one
+[`SettingsShell`](../lib/features/settings/widgets/settings_shell.dart): a 240px navigation pane on the
+sidebar's colour, and the chosen entry beside it under its own heading, in the same readable column.
+
+| Group | Entries | Shows |
+|---|---|---|
+| **This device** | Appearance, Layout, Chat, Voice & video | `ThemeSettingsSection`, `LayoutSettingsSection` ([`device_settings_sections.dart`](../lib/features/settings/widgets/device_settings_sections.dart)), `ChatSettingsSection`, `VoiceSettingsSection` + `BackgroundSettingsSection` |
+| **You** | Identity & devices | `IdentitySettingsSection` |
+| **Servers** | one per server on this device | `ServerSettingsBody` (what `ServerSettingsScreen` shows: address, roles and moderation, encryption, leaving) |
+
+Each route opens the shell at its own entry (`SettingsDestination.appearance`, `.identity`,
+`.server(id)`), so the server's name above its channel list still lands on that server. Choosing another
+entry is local state, not navigation: the back arrow (or the close button) still returns to wherever
+settings were opened from, and what an entry opens — the theme editor, the layout editor, Roles,
+moderation, reports — is pushed over the shell as before. A server left or removed while its entry is
+shown falls back to Appearance. Below 840px nothing changes: each route is its own scrolling page, and
+Device settings links to Identity & devices and lists the servers.
+
 The **User settings** button (`app.settings` in the [layout](layout.md)) sits by default only in the
 user panel at the foot of the channel list — not in the rail any more. The layout still requires it
 in at least one slot, and a saved layout that has it in the rail keeps it there. With no channel list
@@ -19,7 +44,8 @@ on screen — a server signed out or unreachable — the user panel is not there
 
 ## `DeviceSettingsScreen`
 
-Everything that belongs to this device, whichever server is open:
+Everything that belongs to this device, whichever server is open (on a wide window, the shell's
+**This device** entries):
 
 ### Theme
 
@@ -125,6 +151,8 @@ any server from the rail or the device's server list. It needs no session, so it
 that is down or signed out too.
 
 - A header with the server's name and `host:port`.
+- **Your account** — your username there, and the dialog that
+  [changes it](members-presence.md#changing-your-username); only while signed in.
 - **Encryption** — [`EncryptionSettingsSection`](../lib/features/security/widgets/encryption_settings_section.dart)
   for that server: says so when the server offers no end-to-end encryption, when this device is not
   set up there yet, or when it cannot be read; otherwise this device and the account's other devices
@@ -137,8 +165,9 @@ that is down or signed out too.
   ("Removed members and invites") for that server: bans with *Let back in*, invites with *Withdraw*, and
   *Make an invite*. Shown only when the caller holds `kick_members`, `ban_members` or `create_invites`.
 - **Members → Reported messages** — opens [`ReportsScreen`](members-presence.md#reported-messages) for that
-  server. Shown only when the server advertises `moderation.reports.v1` and the caller holds
-  `manage_messages` server-wide.
+  server. Shown only when the server advertises `moderation.reports.v1` and the caller is an
+  administrator (`administrator`, which the owner has too). It shows how many reports are open, hidden at zero
+  (`openReportCountProvider`).
 - **Leave this server** — *Leave server* (`showLeaveServerDialog`) and *Remove from this device*
   (`confirmRemoveServer`). Once the server is gone from `serversControllerProvider` — from here or
   anywhere else — the page closes itself.

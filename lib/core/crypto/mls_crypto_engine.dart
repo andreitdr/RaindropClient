@@ -92,6 +92,44 @@ class MlsCryptoEngine implements CryptoEngine {
     () => _session.signAuthChallenge(serverKey: serverKey, nonce: nonce),
   );
 
+  /// Prepares a new identity for this device beside the one it has, derived
+  /// from [root] for the account [userId]. It goes on being who it was until
+  /// [commitStagedIdentity]. Asking again for the same account and root
+  /// returns what was staged before, so an answer that got lost can be
+  /// followed up with the key the server may already know.
+  Future<DeviceKeys> stageIdentityFromRoot({
+    required Uint8List root,
+    required Uint8List serverKey,
+    required String userId,
+    required String deviceId,
+  }) => _guard(
+    () async => _device(
+      await _session.stageIdentityFromRootFor(
+        root: root,
+        serverKey: serverKey,
+        userId: userId,
+        deviceId: deviceId,
+      ),
+    ),
+  );
+
+  /// [signAuthChallenge], as the staged identity.
+  Future<Uint8List> signAuthChallengeStaged({
+    required Uint8List serverKey,
+    required Uint8List nonce,
+  }) => _guard(
+    () => _session.signAuthChallengeStaged(serverKey: serverKey, nonce: nonce),
+  );
+
+  /// Makes the staged identity this device's own, once the server accepted
+  /// it. Messages and trusted keys stay; every group has to be joined again.
+  Future<DeviceKeys> commitStagedIdentity() =>
+      _guard(() async => _device(await _session.commitStagedIdentity()));
+
+  @override
+  Future<List<int>> retiredMembers(Uint8List groupId) =>
+      _guard(() => _session.retiredMembers(groupId: groupId));
+
   /// Every identity this device pinned, for the person's vault.
   Future<List<PinnedUser>> exportPins() => _guard(
     () async => [
@@ -355,9 +393,7 @@ class MlsCryptoEngine implements CryptoEngine {
 
   @override
   Future<int> forgetExpiredMessages(DateTime now) => _guard(
-    () => _session.forgetExpiredMessages(
-      nowUnixMs: now.millisecondsSinceEpoch,
-    ),
+    () => _session.forgetExpiredMessages(nowUnixMs: now.millisecondsSinceEpoch),
   );
 
   @override

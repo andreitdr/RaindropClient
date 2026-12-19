@@ -7,10 +7,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/tokens.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/voice/voice_engine.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../controllers/voice_call_controller.dart';
 import '../controllers/voice_settings_controller.dart';
 import 'share_quality_selector.dart';
@@ -19,8 +21,8 @@ import 'share_quality_selector.dart';
 /// — or null when they cancel. Nothing is captured until this returns.
 ///
 /// A dialog on the desktops, which have screens and windows to choose
-/// between. A sheet on a phone or a tablet, which has one thing to share and
-/// so nothing to pick: what the sheet is for there is saying what *will* be
+/// between. On a phone or a tablet, which has one thing to share and so
+/// nothing to pick, a sheet (a dialog on a tablet's wide screen): what the sheet is for there is saying what *will* be
 /// seen, before the system's own consent sheet asks (see
 /// `sharesWholeDeviceOnly`).
 ///
@@ -34,10 +36,10 @@ import 'share_quality_selector.dart';
 /// agreement about what is on screen.
 Future<VoiceScreenShareOptions?> showScreenSharePicker(BuildContext context) =>
     sharesWholeDeviceOnly
-    ? showModalBottomSheet<VoiceScreenShareOptions>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
+    ? showAdaptiveSheet<VoiceScreenShareOptions>(
+        context,
+        maxWidth: 460,
+        contentPadding: const EdgeInsets.only(top: 24),
         builder: (_) => const _DeviceSharePicker(),
       )
     : showDialog<VoiceScreenShareOptions>(
@@ -454,13 +456,13 @@ class _SourceTile extends StatelessWidget {
     final thumbnail = source.thumbnail;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(Corner.control),
       onTap: onTap,
       onDoubleTap: onShare,
       child: Container(
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(Corner.control),
           border: Border.all(
             color: selected
                 ? theme.colorScheme.primary
@@ -473,7 +475,7 @@ class _SourceTile extends StatelessWidget {
           children: [
             Expanded(
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(Corner.small),
                 child: ColoredBox(
                   color: context.surfaces.rail,
                   child: thumbnail != null && thumbnail.isNotEmpty

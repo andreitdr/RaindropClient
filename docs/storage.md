@@ -52,14 +52,19 @@ crypto store itself through `CryptoStores.delete`) — called whenever a server 
 ## `IdentityStore` — the person's identity
 
 [`identity_store.dart`](../lib/core/storage/identity_store.dart), the same keystore under `client.*`
-keys: the root secret, the recovery seed, the authenticator secret, this install's id and the app-PIN
-lock. They belong to the person, not to a server, so `forgetServer` never touches them. See
+keys: the root secret, the recovery seed and the time it dates from, the recovery recipient, the authenticator secret, this install's
+id, the app-PIN lock and, while one is under way, the journal of an
+[identity replacement](identity.md#replacing-the-identity) (`client.identity_replacement`, in the keystore
+because it holds the old recovery words until every server has been seen to, and the new backup codes while a server still lacks the new authenticator). They belong to the person, not to a server, so `forgetServer` never touches them. See
 [Identity](identity.md#what-a-device-holds).
 
 `AppPrefs` holds the related, non-secret keys: `identity.vault` (the merged vault — addresses,
 public keys, device names), `identity.hidden_servers` (servers removed from this device, so the vault
 does not restore them), `identity.device_name`, and for recovery `identity.recovery_words_set_at`,
-`identity.recovery_checked_at`, `identity.recovery_waits` and `identity.acknowledged_recoveries`.
+`identity.recovery_checked_at`, `identity.recovery_waits` and `identity.acknowledged_recoveries`, and
+`identity.lost_device_pending` (what is left of [cutting off a lost device](identity.md#i-lost-a-device); no
+secret) and `identity.replacedAt` (when this device last replaced the identity, so that turning the cloud
+backup on can say so).
 
 ## `CloudBackupStore` — the opt-in copy that leaves the device
 

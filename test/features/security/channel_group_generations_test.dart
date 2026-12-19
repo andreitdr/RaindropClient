@@ -361,6 +361,9 @@ class _Engine implements CryptoEngine {
   Future<List<GroupMemberInfo>> members(Uint8List groupId) async => const [];
 
   @override
+  Future<List<int>> retiredMembers(Uint8List groupId) async => const [];
+
+  @override
   Future<void> resetGroup(Uint8List groupId) async {
     final generation = _generationOf(groupId);
     if (held.remove(generation) != null) resets.add(generation);
@@ -477,8 +480,12 @@ void main() {
       await aliceGroups.ensureJoined(_channel);
       await bobGroups.ensureJoined(_channel);
 
-      // Both reported generation 0; only one reset happened.
-      expect(server.resetCalls.map((c) => c.generation), [0, 0]);
+      // Only one reset happened. Retries wait a random while, so the second
+      // device either reported generation 0 too or already found the new one.
+      expect(
+        server.resetCalls.map((c) => c.generation),
+        anyOf(equals([0]), equals([0, 0])),
+      );
       expect(server.resets, 1);
       expect(server.generation, 1);
       expect(alice.created + bob.created, 1);

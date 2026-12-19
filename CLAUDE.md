@@ -85,12 +85,12 @@ fresh database, and need the Rust library built (`cargo build -p raindrop_crypto
 `integrationSkip`); see `docs/crypto.md#tests`.
 
 Unit tests live under `test/` (`flutter test`) — pure logic only (models, merges, settings round-trips,
-the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`)
+the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`), and where sheets, popovers and readable columns go (`test/core/widgets/adaptive_layout_test.dart`), and the settings navigation pane (`test/features/settings/settings_shell_test.dart`)
 and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`, `test/core/platform/mac_version_test.dart`), and notifications
-(`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and how a refusal's
-`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
+(`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and what a file really is from its first bytes (`test/core/media/file_signature_test.dart`), and how a refusal's
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and changing a username (`test/features/members/username_test.dart`, `username_dialog_test.dart`, `test/integration/username_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
@@ -157,7 +157,9 @@ core/
                 menu bar, the notification area, the tray)
   theme/      — AppThemeDefinition (JSON-backed theme model), AppTheme's ThemeData builder, the
                 AppSurfaces color-role extension, and the catalog/active-theme controllers
-  widgets/    — Panel (flat chrome surface), AdaptiveSwitch/AdaptiveActivityIndicator/showAdaptiveConfirm
+  widgets/    — Panel (flat chrome surface), AdaptiveSwitch/AdaptiveActivityIndicator/showAdaptiveConfirm,
+                showAdaptiveSheet (a sheet on a phone, a popover beside its anchor or a dialog
+                elsewhere; prefersBottomSheet), readablePadding (a page's centred 720 px column)
   network/    — RaindropChannel (one TLS-pinned gRPC connection per server; turns failures into
                 ApiException from the ErrorInfo reason), grpc/ (the code generated from RaindropProto,
                 imported as `pb` through grpc/protocol.dart, and Wire's enum/time conversions),
@@ -201,7 +203,8 @@ core/
 features/
   identity/   — the person's one identity: IdentityController, AppLock + LockGate (unlocking),
                 signInWithDevice, the Vault and its sync, pairing, the welcome / pair / recover
-                screens, the Identity & devices section
+                screens, the Identity & devices section, I lost a device, replacing the identity
+                (the journal, the recovery authority)
   onboarding/ — ConnectServerFlow + the connect and sign-in screens
   servers/    — ServersController (the local server list), ServerSession, serverEventsProvider +
                 LiveSync (following the event stream), the per-server UUID→name lookup cache, the
@@ -236,7 +239,8 @@ features/
                 when this device has no keys, the recovery-words dialog, the Encryption section
   settings/   — Device settings (/settings: theme, layout editor, voice & video, the servers on
                 this device), Identity & devices (/settings/identity), and Server settings
-                (/servers/:serverId/settings: that server's encryption, roles, moderation, leaving it)
+                (/servers/:serverId/settings: that server's encryption, roles, moderation, leaving it);
+                from 840 px wide all three are SettingsShell, a navigation pane beside one entry
   home/       — HomeShell/MainView, which assemble the above into the responsive shell, and
                 layout/ — the main view's pane/slot/button ids, defaults, rules and button registry
 ```
@@ -247,14 +251,16 @@ run` picks up a change.
 
 ### Theming
 
-Chrome is flat and solid — the server rail, channel sidebar, message composer, and cards all wrap
-their content in `Panel` (`core/widgets/panel.dart`) or the standard Material `Card`, colored from
-`context.surfaces` (an `AppSurfaces` theme extension). There is no blur/translucency layer; visual
-separation between panes comes entirely from `AppSurfaces`' tiered background colors (`rail` <
-`sidebar` < `chat` in darkness), the same way a Discord-style client steps its panes.
+Full detail: [`docs/theming.md`](docs/theming.md). The rail, channel list and member list share one
+**ground**; the conversation is a rounded **sheet** on it (`PaneSheet`). Colors come from `context.surfaces`
+(`AppSurfaces`), flat and solid. `AppSurfaces.attention` (the lamp) is only for what wants the person: unread
+and mentions. A **drop** shape (`DropBorder`) is only ever a server, a **`Ripple`** only somebody speaking.
+Use `Gap`, `Corner` and `Motion` (`core/theme/tokens.dart`) rather than new numbers, `TextStyle.place` for
+names of places, and `SectionHeading` (sentence case) above groups. `test/design/` draws and lays out the
+main screens with made-up content.
 
 A **theme** (`AppThemeDefinition`, `core/theme/theme_definition.dart`) is a name, a brightness, an
-accent `seedColor` (everything else derives from this via `ColorScheme.fromSeed`), and the five
+accent `seedColor` (used as it is, adjusted by `readableOn` only where it could not be read), and the six
 `AppSurfaces` colors — serialized to and from plain JSON (`{id, name, brightness, seedColor,
 surfaces: {...}}`, colors as `"#RRGGBB"` hex). The app ships exactly two, `assets/themes/light.json`
 and `assets/themes/dark.json`, loaded once at startup (`loadBuiltInThemes()`) and handed in via
@@ -296,6 +302,13 @@ Nothing here builds separate UI trees per OS. Instead:
 - `core/widgets/adaptive.dart` swaps in Cupertino controls (switches, alert dialogs, activity
   indicators) on iOS/macOS and Material ones elsewhere, for the handful of widgets Flutter doesn't
   already adapt on its own.
+- **Nothing opens a bottom sheet directly.** `showAdaptiveSheet` (`core/widgets/adaptive_sheet.dart`)
+  makes it a sheet only on a phone (`prefersBottomSheet`: a mobile platform whose shorter side is under
+  600 px), and otherwise a popover beside an `anchor` (`anchorRectOf`, or a press position) or a
+  dialog — the member card opens beside the member's row. Settings-like pages pad their `ListView` with
+  `readablePadding(context)` (`core/widgets/readable_width.dart`) so they stay a 720 px column on a wide
+  window, and `AppTheme` is `VisualDensity.compact` on the desktops. See
+  `docs/native-feel-per-platform.md#sheets-popovers-and-dialogs`.
 - Page-transition style and scroll physics (bouncing vs. clamping) come for free from Flutter's
   default `MaterialApp` behavior per platform — nothing had to be written for those.
 - The shell (`features/home/screens/home_shell.dart`) is responsive by width, not by platform: a
@@ -335,12 +348,31 @@ lifecycle:
 
 **There are no passwords.** A person has one identity (`features/identity/`, full detail
 [`docs/identity.md`](docs/identity.md)): a root secret held by their paired devices, from which every
-server account is derived. The app shows nothing until an identity exists (`WelcomeScreen`: new, pair
+server account is derived (and, held by the device, the public half of a key only the 24 words open, from
+which each server gets a **recovery authority**). The app shows nothing until an identity exists (`WelcomeScreen`: new, pair
 with another device, or recovery words) and the device is unlocked (`LockGate`/`AppLock`: the system's
 biometrics or passcode through `local_auth`, or an app PIN where there is neither). A vault sealed on
 every server carries the server list and device names between devices (`VaultController.sync`), so a
 server joined on one device appears on the others. An optional authenticator is what a device new to an
 account must also present, so leaked recovery words are not the account.
+
+*New recovery words* (`identity_settings_section.dart`) ask for the current words, then `rotateRecoveryAuthority`
+(`recovery_authority.dart`) retires them on every reachable server; servers still on older words are found by
+`ensureRecoveryAuthority` into `olderWordsProvider` and listed under "Retire older recovery words". The vault carries
+the recovery seed (`Vault.recovery*`, newest wins; only sealed copies hold the seed) so paired devices follow.
+
+**A device stolen while unlocked has the identity**, so removing it is not enough: *I lost a device*
+(`LostDeviceController`) removes it on every server and replaces the authenticator, and *Replace my
+identity* (`ReplaceIdentityScreen`, `IdentityReplacementController`, `replaceIdentityOnServer`) uses the
+old recovery words, which a thief never had, to give the account a new root on every server
+(capability `identity.replacement.v1`). A **journal** (`client.identity_replacement` in the keystore) is
+written before the new identity is installed and is how a crash or an offline server is picked up again;
+its old secrets are dropped once no server is pending. The new device key is staged and committed only
+once a server has said yes. The person's other devices see `identity_mismatch` and are asked to **Pair
+again**, keeping their messages; the cloud copy of the old root is deleted; contacts get the changed-key
+prompt with the server's stated reason and nothing is accepted for them; `ChannelGroups._ensureJoined`
+removes the person's retired devices from a group before sending. Limits (words needed, an offline
+server, what the thief already read) are in `docs/identity.md#limits`.
 
 `ServerSessionController` (`features/servers/controllers/session_controller.dart`) resolves the
 *current* session for an already-connected server on cold start: read the token from `SecureStore`,
@@ -367,7 +399,11 @@ this device's — theme, layout, voice & video, a link to Identity & devices, an
 and open from the User settings button beside the person's name (by default only there, not in the
 rail). **Server settings** (`/servers/:serverId/settings`) are one server's — its encryption, its roles
 and moderation, and the ways out — and open from the server's name above its channel list or the rail's server menu. A
-signed-out or unreachable server shows no channel list, so its pane links to User settings itself.
+signed-out or unreachable server shows no channel list, so its pane links to User settings itself. From 840 px
+wide (`useSettingsSideNav`) the three routes are one `SettingsShell` (`features/settings/widgets/settings_shell.dart`):
+a navigation pane — This device (Appearance, Layout, Chat, Voice & video), You (Identity & devices), Servers (one
+entry each, `ServerSettingsBody`) — beside the chosen entry, each route opened at its own; switching entries is
+local state, so back still returns to where settings were opened.
 
 Alongside the fingerprint, the client pins the server's **identity key** (`core/network/server_trust.dart`).
 When a pinned certificate stops matching, session restore follows the change only if that pinned key
@@ -563,7 +599,10 @@ device. Received files preview inline (image, video and audio through `core/medi
 a thumbnail on every platform) only when the
 server's `preview.extensions` lists them, `AttachmentPreviewRegistry` knows them (the plugin seam), and
 the extension the sender declared to the server matches the name in the message; everything else is a
-file card that saves, and nothing received is ever opened by the app. Decrypted files live in a temporary
+file card that saves, and nothing received is ever opened by the app. **A file's first bytes must be
+what its extension says** (`core/media/file_signature.dart`, `checkFileContent`): the server never sees
+plaintext, so the client checks it when queueing, uploading, opening and saving — a `.mp4` that is really
+a program is not sent, never previewed, played or saved (a disguised program is blocked outright; any other mismatch saves only after a warning) (`docs/attachments.md#content-check`). Decrypted files live in a temporary
 folder emptied at startup and exit.
 
 ### Members and presence
@@ -603,8 +642,9 @@ settings → Members links to it for a caller holding `kick_members`, `ban_membe
 `features/members/controllers/reports_controller.dart`, capability `moderation.reports.v1`) lists reports Open or Closed,
 paged, kept current by `message.reported` / `message.report_updated`; its menu resolves, dismisses or reopens (optional
 note), jumps to the message, deletes it, kicks or bans the author (the dialogs are `askKickLength` / `confirmBan` in
-`member_removal.dart`), and nothing closes a report by itself; Server settings → Members links to it for a caller holding
-`manage_messages` server-wide.
+`member_removal.dart`), and nothing closes a report by itself; Server settings → Members links to it for a caller
+holding `administrator` (the owner included; `manage_messages` is not enough). `openReportCountProvider` counts the open
+ones ("50+" with pages left) for `OpenReportsBadge`, on that tile and beside the server's name in the sidebar.
 `Wire.userState` maps `removed`, and `member.left` carries a `reason` (`left`, `kicked`, `banned`) the roster
 ignores. See `docs/members-presence.md`.
 
@@ -741,11 +781,10 @@ camera and moderate; the media goes over the transport it names on join (`liveki
 
 - Push-to-talk, **camera effects on Windows and Linux** (they run on macOS, iOS and Android), a
   window's sound on macOS and Linux, sixty frames a second from an iOS screen share, a hardware codec
-  for shares, microphone gain; changing your username from the app; replacing the root identity
-  after a device is stolen.
-- **Showing a call outside the app:** macOS 27.3's Live Activities are built but untried on hardware,
-  and building macOS needs Xcode 27.3 (CI's latest stable must reach it before this merges into
-  `internal`). The three desktops show it and stay running with the window closed (the notch and menu bar, the
+  for shares, microphone gain; changing your username from the app.
+- **Showing a call outside the app:** macOS 27.3's Live Activities are built but untried with a real
+  call, and building macOS needs Xcode 27.3. The three desktops show it and stay running with the window
+  closed (the notch and menu bar, the
   notification-area icon, the tray), an iPhone or iPad shows it as a Live Activity and an Android phone
   as a call notification; the Mac, the Live Activity and Android's notification are not yet tried with
   a real call (and Settings does not yet show when Android's promotion is turned off for the app), and the Windows and Linux runners have never

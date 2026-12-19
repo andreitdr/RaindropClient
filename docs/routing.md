@@ -14,6 +14,10 @@
 | `/settings/layout` | [`LayoutEditorScreen`](layout.md#the-editor) | — |
 | `/settings/theme-editor` | [`ThemeEditorScreen`](settings.md) | `(starting: AppThemeDefinition, editing: AppThemeDefinition?)` |
 | `/servers/:serverId/settings` | [`ServerSettingsScreen`](settings.md#serversettingsscreen) | — (the server id is in the path) |
+
+From 840px wide, `/settings`, `/settings/identity` and `/servers/:serverId/settings` all show the
+[settings navigation pane](settings.md#the-navigation-pane-on-wide-windows), each opened at its own
+entry; moving between entries there changes no route.
 | `/servers/:serverId/moderation` | [`ModerationScreen`](members-presence.md#removing-a-member) | — |
 | `/servers/:serverId/reports` | [`ReportsScreen`](members-presence.md#reported-messages) (`reportsRoute`) | — |
 | `/servers/:serverId/roles` | [`RolesScreen`](roles.md#screens) | — |

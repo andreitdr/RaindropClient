@@ -1,14 +1,16 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/crypto/crypto_engine.dart';
 import '../../../core/crypto/identity_crypto.dart';
 import '../../../core/crypto/totp.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/e2ee_api.dart' show identityReplacementCapability;
 import '../../../core/platform/platform_info.dart';
 import '../../../core/storage/identity_store.dart';
+import '../../../core/storage/secure_store.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../security/controllers/device_setup_controller.dart';
@@ -20,11 +22,17 @@ import '../../servers/controllers/session_controller.dart';
 import '../controllers/app_lock.dart';
 import '../controllers/cloud_backup.dart';
 import '../controllers/identity_controller.dart';
+import '../controllers/identity_replacement.dart';
 import '../controllers/pairing.dart';
 import '../controllers/vault_sync.dart';
-import '../emergency_kit.dart';
+import '../device_sign_in.dart';
 import '../models/recovery_check.dart';
+import '../recovery_authority.dart';
+import '../controllers/lost_device.dart';
+import 'authenticator_dialogs.dart';
 import 'lock_gate.dart';
+import 'lost_device_flow.dart';
+import 'old_words_dialog.dart';
 
 /// Settings → Identity & devices: everything that belongs to the person
 /// rather than to one server. Their devices, pairing another, the recovery
@@ -39,8 +47,7 @@ class IdentitySettingsSection extends ConsumerWidget {
     final installId = ref.watch(installIdProvider).valueOrNull;
     if (identity == null) return const SizedBox.shrink();
 
-    final devices = vault.devices.values.toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final devices = vault.activeDevices;
     final holdsAuthenticator = identity.authenticatorSecret != null;
     final accountHasAuthenticator = vault.authenticatorId.isNotEmpty;
     // The vault learns of a new device only at its next sync; the server's
@@ -58,6 +65,13 @@ class IdentitySettingsSection extends ConsumerWidget {
         !otherDeviceOnAServer && devices.every((d) => d.installId == installId);
     final checkDue = ref.watch(recoveryCheckDueProvider);
     final waits = watchKnownRecoveries(ref);
+    final lostPending = ref.watch(lostDeviceProvider);
+    final replacement = ref.watch(identityReplacementProvider).valueOrNull;
+    final olderWords = ref.watch(olderWordsProvider);
+    final olderWordsOn = [
+      for (final s in ref.watch(serversControllerProvider))
+        if (olderWords.contains(s.id)) s.displayName,
+    ];
 
     return Card(
       margin: EdgeInsets.zero,
@@ -70,12 +84,47 @@ class IdentitySettingsSection extends ConsumerWidget {
               text:
                   'A new device is waiting to join your account on '
                   '${{for (final w in waits) w.server.displayName}.join(', ')}'
-                  ' without your authenticator. Not you? Stop it, then make '
-                  'new recovery words.',
+                  ' without your authenticator. Not you? Stop it, then '
+                  'replace your identity.',
               action: 'Stop',
               onPressed: () => _stopRecoveries(context, ref),
             ),
-          if (checkDue)
+          if (lostPending != null)
+            _Nudge(
+              icon: Icons.phonelink_erase,
+              text: lostPending.authenticatorReplaced
+                  ? 'Your lost device is still to be cut off on '
+                        '${lostPending.servers.length} server(s). That is '
+                        'finished when this device next reaches them.'
+                  : 'Your lost device can still add itself back. Set up a '
+                        'new authenticator to finish cutting it off.',
+              action: lostPending.authenticatorReplaced ? 'Try now' : 'Finish',
+              onPressed: () => finishLostDevice(context, ref),
+            ),
+          if (replacement != null)
+            _Nudge(
+              icon: Icons.autorenew,
+              text: replacement.isFinished
+                  ? 'Your identity was replaced. See how it went on each '
+                        'server.'
+                  : 'Your identity is still to be replaced on some servers. '
+                        'That is finished when this device next reaches '
+                        'them.',
+              action: 'Show',
+              onPressed: () => openReplaceIdentity(context),
+            ),
+          // Accounts from before this was kept: the words were never stored,
+          // so only the person can supply it.
+          if (identity.recoveryRecipient == null)
+            _Nudge(
+              icon: Icons.gpp_maybe_outlined,
+              text:
+                  'Type your current recovery words once, so that they can win '
+                  'your accounts back if a device is ever stolen.',
+              action: 'Type them',
+              onPressed: () => _checkRecoveryWords(context, ref),
+            )
+          else if (checkDue)
             _Nudge(
               icon: Icons.key,
               text:
@@ -119,6 +168,24 @@ class IdentitySettingsSection extends ConsumerWidget {
             onTap: () => _pair(context, ref),
           ),
           ListTile(
+            leading: const Icon(Icons.phonelink_erase),
+            title: const Text('I lost a device'),
+            subtitle: const Text(
+              'Sign a lost or stolen device out everywhere and stop it '
+              'from coming back.',
+            ),
+            onTap: () => startLostDevice(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.autorenew),
+            title: const Text('Replace my identity'),
+            subtitle: const Text(
+              'For a device stolen while it was unlocked. Needs your '
+              'recovery words.',
+            ),
+            onTap: () => openReplaceIdentity(context),
+          ),
+          ListTile(
             leading: const Icon(Icons.key),
             title: const Text('New recovery words'),
             subtitle: const Text(
@@ -127,6 +194,17 @@ class IdentitySettingsSection extends ConsumerWidget {
             ),
             onTap: () => _newRecoveryWords(context, ref),
           ),
+          if (olderWordsOn.isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.key_off),
+              title: const Text('Retire older recovery words'),
+              subtitle: Text(
+                'Other words than your current ones can still replace your '
+                'identity on ${olderWordsOn.join(', ')}. Type them to stop '
+                'that.',
+              ),
+              onTap: () => _retireOlderWords(context, ref),
+            ),
           ListTile(
             leading: const Icon(Icons.fact_check_outlined),
             title: const Text('Check my recovery words'),
@@ -324,28 +402,221 @@ class IdentitySettingsSection extends ConsumerWidget {
       context,
       title: 'Make new recovery words?',
       message:
-          'Your current words stop working on each server as this device '
-          'next reaches it.',
+          'You are asked for your current words first, so that they stop '
+          'working on every server this device can reach now. Keep them until '
+          'the others have been reached too.\n\nIf somebody else may have used '
+          'them already, replace your identity instead.',
       confirmLabel: 'Continue',
     );
     if (!confirmed || !context.mounted) return;
     if (!await confirmUnlock(context, ref, reason: 'Show recovery words')) {
       return;
     }
-    final words = await ref.read(identityProvider.notifier).newRecoveryKey();
-    if (context.mounted) {
-      await showRecoveryWordsDialog(
-        context,
-        words,
-        servers: _serverAddresses(ref),
-      );
-    }
+    if (!context.mounted) return;
+    final old = await showOldWordsDialog(context, canSkip: true);
+    if (old == null || !context.mounted) return;
+
+    // First learn of any change of words already out there, so the new ones
+    // are made later than every time any device has written.
+    await _syncAll(ref);
+    if (!context.mounted) return;
+    final recovery = await IdentityCrypto.newRecoveryKey();
+    if (!context.mounted) return;
+    await showRecoveryWordsDialog(
+      context,
+      recovery.words,
+      servers: _serverAddresses(ref),
+    );
+    await ref.read(identityProvider.notifier).changeRecoveryKey(recovery);
     // Each server's copy of the sealed root is replaced with one the new
     // words open, and so is the platform backup's copy of the seed.
-    for (final session in await _sessions(ref)) {
-      await ref.read(vaultProvider.notifier).sync(session);
+    final notSealed = await _syncAll(ref);
+    final now = await ref.read(identityProvider.future);
+    if (now == null) return;
+    if (!listEquals(now.recoverySeed, recovery.seed)) {
+      // Another device's words were newer, and this one took them on.
+      if (context.mounted) {
+        await _showMessage(
+          context,
+          'The new words did not take effect',
+          'Another of your devices changed your recovery words after you '
+              'made these, so these new words are not the ones that work. Do '
+              'not rely on them. Check the words on this device again under '
+              'Identity & devices. If it was not you who changed them, '
+              'replace your identity.',
+        );
+      }
+      return;
     }
     await ref.read(cloudBackupProvider.notifier).refresh();
+    if (context.mounted) {
+      await _handOver(context, ref, old.words, notSealed: notSealed);
+    }
+  }
+
+  /// Syncs the vault with every server reachable, and returns the ids of the
+  /// servers whose copy of the sealed root is not known to be for the current
+  /// words.
+  static Future<Set<String>> _syncAll(WidgetRef ref) async {
+    final notSealed = <String>{};
+    for (final session in await _sessions(ref)) {
+      if (!await ref.read(vaultProvider.notifier).sync(session)) {
+        notSealed.add(session.profile.id);
+      }
+    }
+    return notSealed;
+  }
+
+  static Future<void> _showMessage(
+    BuildContext context,
+    String title,
+    String message,
+  ) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _retireOlderWords(BuildContext context, WidgetRef ref) async {
+    final identity = await ref.read(identityProvider.future);
+    if (identity == null || !context.mounted) return;
+    if (identity.recoveryRecipient == null) {
+      _snack(context, 'Check your current recovery words first.');
+      return;
+    }
+    final old = await showOldWordsDialog(context);
+    if (old == null || !context.mounted) return;
+    final notSealed = await _syncAll(ref);
+    if (context.mounted) {
+      await _handOver(context, ref, old.words, notSealed: notSealed);
+    }
+  }
+
+  /// Has the current words take over from [oldWords] on every server that
+  /// can be reached, and says where they have not. Null when the person no
+  /// longer has the old ones.
+  Future<void> _handOver(
+    BuildContext context,
+    WidgetRef ref,
+    String? oldWords, {
+    Set<String> notSealed = const {},
+  }) async {
+    final identity = await ref.read(identityProvider.future);
+    if (identity == null) return;
+    final older = ref.read(olderWordsProvider.notifier);
+    final unreached = {
+      for (final s in ref.read(serversControllerProvider)) s.id: s.displayName,
+    };
+    final left = <String>[];
+    for (final on in await _readyServers(ref)) {
+      final server = on.session.profile;
+      unreached.remove(server.id);
+      if (!on.capabilities.contains(identityReplacementCapability)) continue;
+      // One that has no authority is given the current words'.
+      var stale = await ensureRecoveryAuthority(
+        api: on.session.e2eeApi,
+        token: on.session.token,
+        capabilities: on.capabilities,
+        identity: identity,
+        device: on.device,
+        serverKey: on.serverKey,
+      );
+      if (stale != false && oldWords != null && context.mounted) {
+        stale = !await _rotateOn(context, on, identity, oldWords);
+      }
+      if (stale != null) older.record(server.id, older: stale);
+      if (stale != false) left.add(server.displayName);
+    }
+    if (!context.mounted) return;
+    // Servers whose sealed root could not be replaced: the old words still
+    // open it there.
+    final unsealed = [
+      for (final s in ref.read(serversControllerProvider))
+        if (notSealed.contains(s.id) && !unreached.containsKey(s.id))
+          s.displayName,
+    ];
+    if (left.isEmpty && unreached.isEmpty && unsealed.isEmpty) {
+      _snack(context, 'Your older recovery words no longer work anywhere.');
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Older words still work in some places'),
+        content: Text(
+          [
+            if (left.isNotEmpty)
+              'Older words can still replace your identity on '
+                  '${left.join(', ')}. Use "Retire older recovery words" with '
+                  'the words that server knows.',
+            if (unsealed.isNotEmpty)
+              'Your older recovery words can still recover your account on '
+                  '${unsealed.join(', ')}, until this device next reaches '
+                  'them.',
+            if (unreached.isNotEmpty)
+              'These could not be reached: ${unreached.values.join(', ')}. '
+                  'When they can be, "Retire older recovery words" appears '
+                  'under Identity & devices.',
+            'If somebody else knows your older words, replace your identity.',
+          ].join('\n\n'),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// [rotateRecoveryAuthority] on one server, asking for a code when this
+  /// device cannot make one. False when it did not happen.
+  Future<bool> _rotateOn(
+    BuildContext context,
+    _ReadyServer on,
+    ClientIdentity identity,
+    String oldWords,
+  ) async {
+    String? code;
+    while (true) {
+      try {
+        return await rotateRecoveryAuthority(
+          api: on.session.e2eeApi,
+          token: on.session.token,
+          identity: identity,
+          device: on.device,
+          serverKey: on.serverKey,
+          oldWords: oldWords,
+          typedCode: code,
+        );
+      } on ApiException catch (e) {
+        if (!needsAuthenticatorCode(e.code) || !context.mounted) {
+          debugPrint('recovery authority: not handed over: $e');
+          return false;
+        }
+        code = await _ask(
+          context,
+          title: code == null
+              ? 'Code for ${on.session.profile.displayName}'
+              : 'That code is not right',
+          label: 'Authenticator or backup code',
+          action: 'Continue',
+        );
+        if (code == null || code.isEmpty) return false;
+      } on CryptoException catch (e) {
+        debugPrint('recovery authority: not handed over: $e');
+        return false;
+      }
+    }
   }
 
   /// Every server in the vault, as `host:port`, for the emergency kit.
@@ -355,15 +626,61 @@ class IdentitySettingsSection extends ConsumerWidget {
   Future<void> _checkRecoveryWords(BuildContext context, WidgetRef ref) async {
     final identity = await ref.read(identityProvider.future);
     if (identity == null || !context.mounted) return;
-    final ok = await showDialog<bool>(
+    final words = await showDialog<String>(
       context: context,
       builder: (_) => _CheckRecoveryWordsDialog(identity: identity),
     );
-    if (ok != true) return;
+    if (words == null) return;
+    if (identity.recoveryRecipient == null) await _guardWith(ref, words);
     await ref.read(recoveryCheckDueProvider.notifier).recordChecked();
     if (context.mounted) {
       _snack(context, 'Those are your current recovery words.');
     }
+  }
+
+  /// Keeps what the words are needed for, and gives every server that can be
+  /// reached the recovery authority it lacks.
+  static Future<void> _guardWith(WidgetRef ref, String words) async {
+    await ref.read(identityProvider.notifier).keepRecipient(words);
+    final identity = await ref.read(identityProvider.future);
+    if (identity == null) return;
+    for (final on in await _readyServers(ref)) {
+      final older = await ensureRecoveryAuthority(
+        api: on.session.e2eeApi,
+        token: on.session.token,
+        capabilities: on.capabilities,
+        identity: identity,
+        device: on.device,
+        serverKey: on.serverKey,
+      );
+      if (older != null) {
+        ref
+            .read(olderWordsProvider.notifier)
+            .record(on.session.profile.id, older: older);
+      }
+    }
+  }
+
+  /// The servers this device is signed in to with its keys in place. On any
+  /// other, what is left to do is done when its session next opens.
+  static Future<List<_ReadyServer>> _readyServers(WidgetRef ref) async {
+    final ready = <_ReadyServer>[];
+    for (final session in await _sessions(ref)) {
+      final server = session.profile.id;
+      final setup = ref.read(deviceSetupProvider(server)).valueOrNull;
+      final serverKey = await const SecureStore().pinnedIdentityKey(server);
+      final info = await ref.read(serverInfoProvider(server).future);
+      if (setup is! DeviceSetupReady || serverKey == null || info == null) {
+        continue;
+      }
+      ready.add((
+        session: session,
+        device: setup.device,
+        serverKey: serverKey,
+        capabilities: info.capabilities,
+      ));
+    }
+    return ready;
   }
 
   Future<void> _stopRecoveries(BuildContext context, WidgetRef ref) async {
@@ -383,7 +700,7 @@ class IdentitySettingsSection extends ConsumerWidget {
       _snack(
         context,
         failed == 0
-            ? 'Stopped. Make new recovery words if it was not you.'
+            ? 'Stopped. If it was not you, replace your identity.'
             : 'Stopped, except on $failed server(s) that could not be reached.',
       );
     }
@@ -399,7 +716,7 @@ class IdentitySettingsSection extends ConsumerWidget {
     final secret = await showDialog<Uint8List>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _AuthenticatorDialog(),
+      builder: (_) => const AuthenticatorDialog(),
     );
     if (secret == null || !context.mounted) return;
 
@@ -488,7 +805,7 @@ class IdentitySettingsSection extends ConsumerWidget {
     context: context,
     barrierDismissible: false,
     builder: (_) =>
-        _BackupCodesDialog(codes: codes, servers: _serverAddresses(ref)),
+        BackupCodesDialog(codes: codes, servers: _serverAddresses(ref)),
   );
 
   Future<void> _removeAuthenticator(BuildContext context, WidgetRef ref) async {
@@ -526,6 +843,13 @@ class IdentitySettingsSection extends ConsumerWidget {
     }
   }
 }
+
+typedef _ReadyServer = ({
+  ServerSession session,
+  DeviceKeys device,
+  Uint8List serverKey,
+  List<String> capabilities,
+});
 
 /// One line of text from the person, with an optional scan button.
 Future<String?> _ask(
@@ -578,167 +902,7 @@ Future<String?> _ask(
   return result;
 }
 
-/// Makes a new authenticator secret, shows it for an authenticator app to
-/// take, and returns it once the person has typed a code that proves the app
-/// has it — so a secret nobody's app holds is never enrolled.
-class _AuthenticatorDialog extends StatefulWidget {
-  const _AuthenticatorDialog();
-
-  @override
-  State<_AuthenticatorDialog> createState() => _AuthenticatorDialogState();
-}
-
-class _AuthenticatorDialogState extends State<_AuthenticatorDialog> {
-  final _secret = Totp.newSecret();
-  final _code = TextEditingController();
-  bool _wrong = false;
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final typed = _code.text.replaceAll(RegExp(r'\s'), '');
-    final now = DateTime.now();
-    // A code typed just as it changed is still the person's.
-    final ok = [
-      now,
-      now.subtract(const Duration(seconds: Totp.stepSeconds)),
-    ].any((at) => Totp.code(_secret, at: at) == typed);
-    if (ok) {
-      Navigator.pop(context, _secret);
-    } else {
-      setState(() => _wrong = true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final key = Totp.base32(_secret);
-    return AlertDialog(
-      title: const Text('Set up an authenticator'),
-      content: SizedBox(
-        width: 360,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Scan this with an authenticator app, or type the key into '
-                'it. Then enter the 6-digit code the app shows.',
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'If the app is on your phone, losing the phone loses it too. '
-                'Keep the backup codes you are shown next somewhere else.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 16),
-              Center(
-                child: Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.all(8),
-                  child: QrImageView(
-                    data: Totp.provisioningUri(_secret).toString(),
-                    size: 180,
-                    backgroundColor: Colors.white,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SelectableText(
-                key,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontFamily: 'monospace'),
-              ),
-              TextButton.icon(
-                onPressed: () => Clipboard.setData(ClipboardData(text: key)),
-                icon: const Icon(Icons.copy, size: 18),
-                label: const Text('Copy key'),
-              ),
-              TextField(
-                controller: _code,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'Code',
-                  errorText: _wrong ? 'That code does not match.' : null,
-                ),
-                onSubmitted: (_) => _submit(),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(onPressed: _submit, child: const Text('Turn on')),
-      ],
-    );
-  }
-}
-
-/// Shows the one-time backup codes once.
-class _BackupCodesDialog extends StatelessWidget {
-  const _BackupCodesDialog({required this.codes, required this.servers});
-
-  final List<String> codes;
-  final List<String> servers;
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Save your backup codes'),
-    content: SizedBox(
-      width: 360,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Each works once in place of an authenticator code, if you lose '
-            'the authenticator and every device. They are not shown again. '
-            'Keep them apart from your recovery words.',
-          ),
-          const SizedBox(height: 12),
-          SelectableText(
-            codes.join('\n'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontFamily: 'monospace', height: 1.5),
-          ),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            children: [
-              TextButton.icon(
-                onPressed: () =>
-                    Clipboard.setData(ClipboardData(text: codes.join('\n'))),
-                icon: const Icon(Icons.copy, size: 18),
-                label: const Text('Copy'),
-              ),
-              EmergencyKitButton(
-                build: () =>
-                    buildEmergencyKit(backupCodes: codes, servers: servers),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      FilledButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('I saved them'),
-      ),
-    ],
-  );
-}
-
-/// Asks for all 24 recovery words and pops true once they are the current
+/// Asks for all 24 recovery words and pops them once they are the current
 /// ones. Compared on this device against the seed it keeps; nothing is sent.
 class _CheckRecoveryWordsDialog extends StatefulWidget {
   const _CheckRecoveryWordsDialog({required this.identity});
@@ -774,7 +938,7 @@ class _CheckRecoveryWordsDialogState extends State<_CheckRecoveryWordsDialog> {
     String? error;
     try {
       if (await recoveryWordsMatch(widget.identity, words)) {
-        if (mounted) Navigator.pop(context, true);
+        if (mounted) Navigator.pop(context, words);
         return;
       }
       error =
@@ -956,6 +1120,7 @@ Future<void> enableCloudBackup(BuildContext context, WidgetRef ref) async {
     message: cloudBackupExplanation(
       store,
       replacing: current.status == CloudBackupStatus.otherIdentity,
+      afterReplacing: ref.read(appPrefsProvider).identityReplacedAt != null,
     ),
     confirmLabel: 'Back up',
   );
@@ -967,12 +1132,17 @@ Future<void> enableCloudBackup(BuildContext context, WidgetRef ref) async {
 }
 
 /// What the person is agreeing to, said the same way wherever it is offered.
-String cloudBackupExplanation(String store, {bool replacing = false}) =>
+String cloudBackupExplanation(
+  String store, {
+  bool replacing = false,
+  bool afterReplacing = false,
+}) =>
     'A copy of your identity is kept in $store, end-to-end encrypted, and a '
     'new phone or computer signed in to the same account can restore it — '
     'no recovery words needed. That makes your Raindrop accounts as safe as '
     'that account: anyone who gets into it can restore your identity too. '
     'An authenticator, if you set one up, still guards adding the device.'
+    '${afterReplacing ? '\n\nYou replaced your identity. If a stolen device is still signed in to that account, take it off the account first: it would be given the new identity too.' : ''}'
     '${replacing ? '\n\nA different Raindrop identity is backed up there now; this replaces it.' : ''}';
 
 /// How this device is unlocked, and changing the PIN where it is a PIN.

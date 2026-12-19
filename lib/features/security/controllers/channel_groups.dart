@@ -777,7 +777,8 @@ class ChannelGroups {
     DateTime? expiresAt,
   }) => _serial(() async {
     OpenedMessage opened(Uint8List? payload, String senderUserId) {
-      final wrong = senderUserId.toLowerCase() != authorId.toLowerCase();
+      // Exactly: identity keys are pinned by the exact id.
+      final wrong = senderUserId != authorId;
       return (
         payload: wrong ? null : payload,
         held: false,
@@ -1068,10 +1069,38 @@ class ChannelGroups {
   /// refuses it, or it is older than the group and every join loses the epoch
   /// — report it ([_report]) and join the new generation. False when the
   /// caller reports what broke itself.
+  /// In the group, caught up, and alone in it but for who belongs there: this
+  /// person's devices from before they replaced their identity go first, so
+  /// that nothing sent from here reaches one that was stolen.
   Future<void> _ensureJoined(
     String channelId, {
     bool rejoin = true,
     bool report = true,
+  }) async {
+    await _join(channelId, rejoin: rejoin, report: report);
+    for (var attempt = 0; attempt < _commitAttempts; attempt++) {
+      final group = await _groupId(channelId);
+      if (!await engine.hasGroup(group)) return;
+      final retired = await engine.retiredMembers(group);
+      if (retired.isEmpty) return;
+      try {
+        await _submit(channelId, await engine.removeMembers(group, retired));
+        return;
+      } on _CommitLost {
+        await _catchUp(channelId, rejoin: rejoin);
+      }
+    }
+    throw const ApiException(
+      0,
+      'group_busy',
+      'Could not take your old devices out of the channel; try again.',
+    );
+  }
+
+  Future<void> _join(
+    String channelId, {
+    required bool rejoin,
+    required bool report,
   }) async {
     if (await engine.hasGroup(await _groupId(channelId))) {
       await _catchUp(channelId, rejoin: rejoin);
@@ -1123,7 +1152,7 @@ class ChannelGroups {
         // Nobody can join from this group info: the group needs a new
         // generation.
         await _report(channelId, generation, state.groupInfoEpoch, info);
-        return _ensureJoined(channelId, rejoin: rejoin, report: false);
+        return _join(channelId, rejoin: rejoin, report: false);
       }
       try {
         await api.submitCommit(token, channelId, join.commit.commit);
@@ -1168,7 +1197,7 @@ class ChannelGroups {
         stale.groupInfoEpoch,
         staleInfo,
       );
-      return _ensureJoined(channelId, rejoin: rejoin, report: false);
+      return _join(channelId, rejoin: rejoin, report: false);
     }
     throw const ApiException(
       0,

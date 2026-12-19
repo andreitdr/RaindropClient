@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
 import '../../channels/models/channel.dart';
 import '../../members/models/member.dart';
 import '../models/mentions.dart';
@@ -189,6 +190,8 @@ class _ChatComposerState extends State<ChatComposer> {
       :editing,
     ) = widget;
 
+    final scheme = Theme.of(context).colorScheme;
+
     // The server answers 403 for a channel we may not post in, so ask the
     // permissions it already sent rather than finding out by being refused.
     final canSend = channel.type == ChannelType.text && channel.canSendMessages;
@@ -198,11 +201,24 @@ class _ChatComposerState extends State<ChatComposer> {
       left: false,
       right: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Card(
-          margin: EdgeInsets.zero,
+        padding: const EdgeInsets.fromLTRB(Gap.m, 0, Gap.m, Gap.m),
+        child: ListenableBuilder(
+          listenable: focusNode,
+          builder: (context, child) => Card(
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Corner.card),
+              side: BorderSide(
+                color: focusNode.hasFocus
+                    ? scheme.primary
+                    : scheme.outlineVariant,
+                width: focusNode.hasFocus ? 1.5 : 1,
+              ),
+            ),
+            child: child,
+          ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -260,7 +276,17 @@ class _ChatComposerState extends State<ChatComposer> {
                           minLines: 1,
                           maxLines: 5,
                           decoration: InputDecoration(
+                            filled: false,
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: onAttach != null && !editing
+                                  ? Gap.xs
+                                  : Gap.s,
+                              vertical: 10,
+                            ),
                             hintText: canSend
                                 ? 'Message ${widget.label}'
                                 : channel.type == ChannelType.text
@@ -273,13 +299,30 @@ class _ChatComposerState extends State<ChatComposer> {
                         ),
                       ),
                     ),
-                    IconButton(
-                      icon: Icon(
-                        editing ? Icons.check_rounded : Icons.send_rounded,
-                      ),
-                      tooltip: editing ? 'Save' : 'Send',
-                      color: Theme.of(context).colorScheme.primary,
-                      onPressed: canSend && !sending ? onSend : null,
+                    // Filled once there is something to send.
+                    ListenableBuilder(
+                      listenable: controller,
+                      builder: (context, _) {
+                        final ready =
+                            canSend &&
+                            !sending &&
+                            (files.isNotEmpty ||
+                                controller.text.trim().isNotEmpty);
+                        return IconButton(
+                          icon: Icon(
+                            editing ? Icons.check_rounded : Icons.send_rounded,
+                            size: 20,
+                          ),
+                          tooltip: editing ? 'Save' : 'Send',
+                          style: IconButton.styleFrom(
+                            backgroundColor: ready ? scheme.primary : null,
+                            foregroundColor: ready
+                                ? scheme.onPrimary
+                                : scheme.onSurfaceVariant,
+                          ),
+                          onPressed: canSend && !sending ? onSend : null,
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -300,14 +343,14 @@ class _ChatComposerState extends State<ChatComposer> {
           for (final (index, member) in _offered.indexed)
             InkWell(
               key: ValueKey(member.id),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(Corner.control),
               onTap: () => _pick(member),
               child: Container(
                 decoration: BoxDecoration(
                   color: index == _selected
                       ? scheme.primary.withValues(alpha: 0.12)
                       : null,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(Corner.control),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 child: Row(

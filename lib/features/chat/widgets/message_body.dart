@@ -39,11 +39,10 @@ class MessageBody extends ConsumerWidget {
           TextSpan(
             text: '@$name',
             style: TextStyle(
-              color: scheme.primary,
-              fontWeight: FontWeight.w600,
-              backgroundColor: scheme.primary.withValues(
-                alpha: mention.userId == me ? 0.22 : 0.10,
-              ),
+              color: mention.userId == me
+                  ? scheme.tertiary
+                  : scheme.primary,
+              fontWeight: FontWeight.w700,
             ),
           ),
         );

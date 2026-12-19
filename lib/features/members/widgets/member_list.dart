@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../core/widgets/panel.dart';
+import '../../../core/widgets/section_heading.dart';
 import '../../roles/widgets/member_roles_sheet.dart';
 import '../controllers/members_controller.dart';
 import '../models/member.dart';
@@ -94,7 +97,11 @@ class _Roster extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       children: [
         for (final group in groups) ...[
-          _GroupHeading(status: group.status, count: group.members.length),
+          SectionHeading(
+            group.status.label,
+            count: group.members.length,
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+          ),
           for (final member in group.members)
             _MemberTile(
               serverId: serverId,
@@ -103,28 +110,6 @@ class _Roster extends StatelessWidget {
             ),
         ],
       ],
-    );
-  }
-}
-
-class _GroupHeading extends StatelessWidget {
-  const _GroupHeading({required this.status, required this.count});
-
-  final PresenceStatus status;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Text(
-        '${status.label.toUpperCase()} — $count',
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
     );
   }
 }
@@ -149,38 +134,41 @@ class _MemberTile extends StatelessWidget {
 
     // Tapping a member shows their roles, and hands roles out for a caller
     // who may.
-    return InkWell(
-      onTap: () => showMemberRolesSheet(
-        context,
-        serverId: serverId,
-        userId: member.id,
-        username: member.username,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Row(
-          children: [
-            _Avatar(serverId: serverId, member: member, dimmed: offline),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                member.username,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w500,
-                  color: offline
-                      ? scheme.onSurfaceVariant.withValues(alpha: 0.7)
-                      : scheme.onSurface,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Gap.s),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Corner.control),
+        onTap: () => showMemberRolesSheet(
+          context,
+          serverId: serverId,
+          userId: member.id,
+          username: member.username,
+          anchor: anchorRectOf(context),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Gap.s, vertical: 5),
+          child: Row(
+            children: [
+              _Avatar(serverId: serverId, member: member, dimmed: offline),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  member.username,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    color: offline ? scheme.onSurfaceVariant : scheme.onSurface,
+                  ),
                 ),
               ),
-            ),
-            if (isCurrentUser)
-              Text(
-                'you',
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-          ],
+              if (isCurrentUser)
+                Text(
+                  'you',
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+            ],
+          ),
         ),
       ),
     );

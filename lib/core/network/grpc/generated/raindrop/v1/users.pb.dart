@@ -16,6 +16,7 @@ import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
     as $1;
 
+import 'devices.pb.dart' as $2;
 import 'users.pbenum.dart';
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
@@ -755,6 +756,7 @@ class CompleteAuthRequest extends $pb.GeneratedMessage {
     $core.String? authenticatorCode,
     $core.String? claimCode,
     $core.String? inviteCode,
+    IdentityReplacement? identityReplacement,
   }) {
     final result = CompleteAuthRequest._();
     if (userId != null) result.userId = userId;
@@ -766,6 +768,8 @@ class CompleteAuthRequest extends $pb.GeneratedMessage {
     if (authenticatorCode != null) result.authenticatorCode = authenticatorCode;
     if (claimCode != null) result.claimCode = claimCode;
     if (inviteCode != null) result.inviteCode = inviteCode;
+    if (identityReplacement != null)
+      result.identityReplacement = identityReplacement;
     return result;
   }
 
@@ -794,6 +798,8 @@ class CompleteAuthRequest extends $pb.GeneratedMessage {
     ..aOS(7, _omitFieldNames ? '' : 'authenticatorCode')
     ..aOS(8, _omitFieldNames ? '' : 'claimCode')
     ..aOS(9, _omitFieldNames ? '' : 'inviteCode')
+    ..aOM<IdentityReplacement>(10, _omitFieldNames ? '' : 'identityReplacement',
+        subBuilder: IdentityReplacement.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -912,6 +918,101 @@ class CompleteAuthRequest extends $pb.GeneratedMessage {
   $core.bool hasInviteCode() => $_has(8);
   @$pb.TagNumber(9)
   void clearInviteCode() => $_clearField(9);
+
+  /// Replaces the account's identity with the one that signed this certificate, for a person whose
+  /// device was stolen while unlocked. Not together with claim_code.
+  @$pb.TagNumber(10)
+  IdentityReplacement get identityReplacement => $_getN(9);
+  @$pb.TagNumber(10)
+  set identityReplacement(IdentityReplacement value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasIdentityReplacement() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearIdentityReplacement() => $_clearField(10);
+  @$pb.TagNumber(10)
+  IdentityReplacement ensureIdentityReplacement() => $_ensure(9);
+}
+
+/// Proof that the recovery words approve a new identity. The account keeps its id, username, roles and
+/// authorship; its old identity, devices, vault and authenticator are dropped, all at once, and every
+/// member is sent identity_reset. CompleteAuthRequest.authenticator_code is needed too when the account
+/// has an authenticator: the current one, or one it replaced in the last 30 days.
+class IdentityReplacement extends $pb.GeneratedMessage {
+  factory IdentityReplacement({
+    $core.List<$core.int>? signature,
+    $2.RecoveryAuthority? next,
+  }) {
+    final result = IdentityReplacement._();
+    if (signature != null) result.signature = signature;
+    if (next != null) result.next = next;
+    return result;
+  }
+
+  IdentityReplacement._();
+
+  factory IdentityReplacement.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      IdentityReplacement()..mergeFromBuffer(data, registry);
+  factory IdentityReplacement.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      IdentityReplacement()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'IdentityReplacement',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: IdentityReplacement.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'signature', $pb.PbFieldType.OY)
+    ..aOM<$2.RecoveryAuthority>(2, _omitFieldNames ? '' : 'next',
+        subBuilder: $2.RecoveryAuthority.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  IdentityReplacement clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  IdentityReplacement copyWith(void Function(IdentityReplacement) updates) =>
+      super.copyWith((message) => updates(message as IdentityReplacement))
+          as IdentityReplacement;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use IdentityReplacement() / IdentityReplacement.new instead')
+  static IdentityReplacement create() => IdentityReplacement._();
+  static $pb.GeneratedMessage $_createMessage() => IdentityReplacement._();
+  @$core.override
+  IdentityReplacement createEmptyInstance() => IdentityReplacement._();
+  @$core.pragma('dart2js:noInline')
+  static IdentityReplacement getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<IdentityReplacement>(
+          IdentityReplacement.$_createMessage);
+  static IdentityReplacement? _defaultInstance;
+
+  /// Ed25519 by the account's recovery authority over "raindrop/identity-replacement/v1\n" and then,
+  /// each with its u16 length before it: the server's identity key, user_id, nonce,
+  /// SHA-256(certificate), next.lookup_id, next.public_key, SHA-256(next.sealed_key).
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get signature => $_getN(0);
+  @$pb.TagNumber(1)
+  set signature($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSignature() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSignature() => $_clearField(1);
+
+  /// The recovery authority that takes over, sealed for the person's new recovery words.
+  @$pb.TagNumber(2)
+  $2.RecoveryAuthority get next => $_getN(1);
+  @$pb.TagNumber(2)
+  set next($2.RecoveryAuthority value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNext() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNext() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $2.RecoveryAuthority ensureNext() => $_ensure(1);
 }
 
 /// The new session, already bound to the device.

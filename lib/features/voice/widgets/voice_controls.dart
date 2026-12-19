@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/layout/layout_scope.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/voice/voice_engine.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/rail_button.dart';
@@ -446,6 +448,9 @@ class VoiceConnectionBar extends ConsumerWidget {
 
     final status = Text(
       label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
       style: theme.textTheme.labelMedium?.copyWith(
         color: color,
         fontWeight: FontWeight.w700,
@@ -461,11 +466,26 @@ class VoiceConnectionBar extends ConsumerWidget {
             children: [
               Icon(Icons.graphic_eq, size: 18, color: color),
               const SizedBox(width: 8),
-              status,
-              const SizedBox(width: 4),
-              lock,
-              const SizedBox(width: 8),
-              Expanded(child: where),
+              // The state comes before the place: it takes what it needs, and
+              // the name of the channel what is left.
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.max(0, constraints.maxWidth - 26),
+                        ),
+                        child: status,
+                      ),
+                      const SizedBox(width: 4),
+                      lock,
+                      const SizedBox(width: 8),
+                      Expanded(child: where),
+                    ],
+                  ),
+                ),
+              ),
               const VoiceSelfControls(iconSize: 18),
               hangUp,
             ],
@@ -474,15 +494,26 @@ class VoiceConnectionBar extends ConsumerWidget {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 4, 2),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(Gap.s, Gap.xs, Gap.s, 0),
+      padding: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.xs, Gap.s),
+      decoration: BoxDecoration(
+        color: context.surfaces.chat,
+        borderRadius: BorderRadius.circular(Corner.control),
+      ),
       child: Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [status, const SizedBox(width: 4), lock]),
+                Row(
+                  children: [
+                    Flexible(child: status),
+                    const SizedBox(width: 4),
+                    lock,
+                  ],
+                ),
                 where,
               ],
             ),

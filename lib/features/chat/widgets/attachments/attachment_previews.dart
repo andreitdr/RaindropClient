@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/theme/tokens.dart';
 import '../../../../core/crypto/crypto_engine.dart';
 import '../../../../core/media/media_playback.dart';
 import '../../../../core/network/api_exception.dart';
@@ -148,7 +149,7 @@ class _MediaFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(8),
+    borderRadius: BorderRadius.circular(Corner.control),
     child: ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: SizedBox.fromSize(size: size, child: child),
@@ -201,7 +202,7 @@ class _LoadOverlay extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: scheme.surface.withValues(alpha: 0.75),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(Corner.card),
         ),
         child: Padding(padding: const EdgeInsets.all(12), child: content),
       ),
@@ -212,6 +213,11 @@ class _LoadOverlay extends StatelessWidget {
 /// What went wrong opening a file, in words for the member.
 String describeAttachmentError(Object error) => switch (error) {
   AttachmentRefused(:final message) => message,
+  AttachmentContentMismatch(:final check, :final message)
+      when check.disguisedProgram =>
+    '$message It was blocked: a program disguised as another kind of file is '
+        'a common way to spread malware.',
+  AttachmentContentMismatch(:final message) => '$message It was not opened.',
   ApiException(code: 'attachment_not_found') =>
     'This file is no longer on the server.',
   ApiException(:final message) => message,
@@ -287,7 +293,7 @@ class _ImagePreviewState extends ConsumerState<ImagePreview>
       message: attachment.name,
       child: InkWell(
         onTap: _open,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Corner.control),
         child: _MediaFrame(
           size: _frameFor(attachment),
           child: Stack(

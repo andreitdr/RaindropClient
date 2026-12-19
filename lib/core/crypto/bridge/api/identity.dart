@@ -9,6 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
+// These functions are ignored because they are not marked as `pub`: `to_core`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
+
 /// A new root secret: once per person, on their first device.
 Future<Uint8List> newRootSecret() =>
     RustLib.instance.api.crateApiIdentityNewRootSecret();
@@ -28,6 +31,70 @@ Future<NewRecovery> newRecoveryKey() =>
 /// The seed for recovery words the person typed. A typo fails the checksum (`Malformed`).
 Future<Uint8List> recoverySeedFromWords({required String words}) =>
     RustLib.instance.api.crateApiIdentityRecoverySeedFromWords(words: words);
+
+/// What a device keeps so it can seal recovery authorities for the words the person typed.
+Future<Uint8List> recoveryRecipientFromWords({required String words}) => RustLib
+    .instance
+    .api
+    .crateApiIdentityRecoveryRecipientFromWords(words: words);
+
+/// The name the recovery authority is stored under on one server.
+Future<String> recoveryAuthorityLookupId({
+  required List<int> seed,
+  required List<int> serverKey,
+}) => RustLib.instance.api.crateApiIdentityRecoveryAuthorityLookupId(
+  seed: seed,
+  serverKey: serverKey,
+);
+
+/// Makes `user_id`'s recovery authority for one server. Its private half exists only sealed.
+Future<RecoveryAuthority> newRecoveryAuthority({
+  required List<int> recipient,
+  required List<int> seed,
+  required List<int> serverKey,
+  required String userId,
+}) => RustLib.instance.api.crateApiIdentityNewRecoveryAuthority(
+  recipient: recipient,
+  seed: seed,
+  serverKey: serverKey,
+  userId: userId,
+);
+
+/// Opens `current`, the authority the server holds, with the recovery words and signs an identity replacement.
+/// `BackupLocked` when the words are not the ones it was sealed for.
+Future<Uint8List> signIdentityReplacement({
+  required String words,
+  required RecoveryAuthority current,
+  required List<int> serverKey,
+  required String userId,
+  required List<int> nonce,
+  required List<int> certificate,
+  required RecoveryAuthority next,
+}) => RustLib.instance.api.crateApiIdentitySignIdentityReplacement(
+  words: words,
+  current: current,
+  serverKey: serverKey,
+  userId: userId,
+  nonce: nonce,
+  certificate: certificate,
+  next: next,
+);
+
+/// Opens `current`, the authority the server holds, with the recovery words and signs `next`, made for new words,
+/// taking its place. `BackupLocked` when the words are not the ones it was sealed for.
+Future<Uint8List> signAuthorityRotation({
+  required String words,
+  required RecoveryAuthority current,
+  required List<int> serverKey,
+  required String userId,
+  required RecoveryAuthority next,
+}) => RustLib.instance.api.crateApiIdentitySignAuthorityRotation(
+  words: words,
+  current: current,
+  serverKey: serverKey,
+  userId: userId,
+  next: next,
+);
 
 /// The name the sealed root is stored under on one server.
 Future<String> recoveryLookupId({
@@ -190,15 +257,22 @@ class DerivedAccount {
           identityKey == other.identityKey;
 }
 
-/// A new recovery key: the 24 words to show the person once, and the seed the device keeps.
+/// A new recovery key: the 24 words to show the person once, and what the device keeps of them.
 class NewRecovery {
   final String words;
   final Uint8List seed;
 
-  const NewRecovery({required this.words, required this.seed});
+  /// Seals recovery authorities for these words; cannot open them.
+  final Uint8List recipient;
+
+  const NewRecovery({
+    required this.words,
+    required this.seed,
+    required this.recipient,
+  });
 
   @override
-  int get hashCode => words.hashCode ^ seed.hashCode;
+  int get hashCode => words.hashCode ^ seed.hashCode ^ recipient.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -206,7 +280,8 @@ class NewRecovery {
       other is NewRecovery &&
           runtimeType == other.runtimeType &&
           words == other.words &&
-          seed == other.seed;
+          seed == other.seed &&
+          recipient == other.recipient;
 }
 
 /// A new device's pairing offer (hand it to the relay), the commitment and code secret for the
@@ -260,4 +335,31 @@ class PairingOfferInfo {
           runtimeType == other.runtimeType &&
           deviceName == other.deviceName &&
           platform == other.platform;
+}
+
+/// A person's recovery authority on one server: what the server checks an identity replacement
+/// against. Only the recovery words open `sealed_key`.
+class RecoveryAuthority {
+  final String lookupId;
+  final Uint8List publicKey;
+  final Uint8List sealedKey;
+
+  const RecoveryAuthority({
+    required this.lookupId,
+    required this.publicKey,
+    required this.sealedKey,
+  });
+
+  @override
+  int get hashCode =>
+      lookupId.hashCode ^ publicKey.hashCode ^ sealedKey.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecoveryAuthority &&
+          runtimeType == other.runtimeType &&
+          lookupId == other.lookupId &&
+          publicKey == other.publicKey &&
+          sealedKey == other.sealedKey;
 }

@@ -16,7 +16,11 @@ import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
     as $1;
 
+import 'devices.pbenum.dart';
+
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
+
+export 'devices.pbenum.dart';
 
 /// One device.
 class Device extends $pb.GeneratedMessage {
@@ -109,11 +113,16 @@ class UserDevices extends $pb.GeneratedMessage {
     $core.String? userId,
     $core.List<$core.int>? identityKey,
     $core.Iterable<Device>? devices,
+    $1.Timestamp? identityResetAt,
+    IdentityResetReason? identityResetReason,
   }) {
     final result = UserDevices._();
     if (userId != null) result.userId = userId;
     if (identityKey != null) result.identityKey = identityKey;
     if (devices != null) result.devices.addAll(devices);
+    if (identityResetAt != null) result.identityResetAt = identityResetAt;
+    if (identityResetReason != null)
+      result.identityResetReason = identityResetReason;
     return result;
   }
 
@@ -135,6 +144,10 @@ class UserDevices extends $pb.GeneratedMessage {
         2, _omitFieldNames ? '' : 'identityKey', $pb.PbFieldType.OY)
     ..pPM<Device>(3, _omitFieldNames ? '' : 'devices',
         subBuilder: Device.$_createMessage)
+    ..aOM<$1.Timestamp>(4, _omitFieldNames ? '' : 'identityResetAt',
+        subBuilder: $1.Timestamp.$_createMessage)
+    ..aE<IdentityResetReason>(5, _omitFieldNames ? '' : 'identityResetReason',
+        enumValues: IdentityResetReason.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -181,6 +194,28 @@ class UserDevices extends $pb.GeneratedMessage {
   /// Oldest first.
   @$pb.TagNumber(3)
   $pb.PbList<Device> get devices => $_getList(2);
+
+  /// When this key took another's place; absent for an account's first. The server's word: a reason to
+  /// compare safety numbers, never proof.
+  @$pb.TagNumber(4)
+  $1.Timestamp get identityResetAt => $_getN(3);
+  @$pb.TagNumber(4)
+  set identityResetAt($1.Timestamp value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasIdentityResetAt() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearIdentityResetAt() => $_clearField(4);
+  @$pb.TagNumber(4)
+  $1.Timestamp ensureIdentityResetAt() => $_ensure(3);
+
+  @$pb.TagNumber(5)
+  IdentityResetReason get identityResetReason => $_getN(4);
+  @$pb.TagNumber(5)
+  set identityResetReason(IdentityResetReason value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasIdentityResetReason() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearIdentityResetReason() => $_clearField(5);
 }
 
 /// Confirms a device.
@@ -1225,6 +1260,614 @@ class GetSealedRootResponse extends $pb.GeneratedMessage {
   $core.bool hasVault() => $_has(1);
   @$pb.TagNumber(2)
   void clearVault() => $_clearField(2);
+}
+
+/// A key only the person's recovery words can open, which approves replacing their identity. Every
+/// device can make one; none can use it.
+class RecoveryAuthority extends $pb.GeneratedMessage {
+  factory RecoveryAuthority({
+    $core.String? lookupId,
+    $core.List<$core.int>? publicKey,
+    $core.List<$core.int>? sealedKey,
+  }) {
+    final result = RecoveryAuthority._();
+    if (lookupId != null) result.lookupId = lookupId;
+    if (publicKey != null) result.publicKey = publicKey;
+    if (sealedKey != null) result.sealedKey = sealedKey;
+    return result;
+  }
+
+  RecoveryAuthority._();
+
+  factory RecoveryAuthority.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RecoveryAuthority()..mergeFromBuffer(data, registry);
+  factory RecoveryAuthority.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RecoveryAuthority()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RecoveryAuthority',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: RecoveryAuthority.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'lookupId')
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'publicKey', $pb.PbFieldType.OY)
+    ..a<$core.List<$core.int>>(
+        3, _omitFieldNames ? '' : 'sealedKey', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RecoveryAuthority clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RecoveryAuthority copyWith(void Function(RecoveryAuthority) updates) =>
+      super.copyWith((message) => updates(message as RecoveryAuthority))
+          as RecoveryAuthority;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RecoveryAuthority() / RecoveryAuthority.new instead')
+  static RecoveryAuthority create() => RecoveryAuthority._();
+  static $pb.GeneratedMessage $_createMessage() => RecoveryAuthority._();
+  @$core.override
+  RecoveryAuthority createEmptyInstance() => RecoveryAuthority._();
+  @$core.pragma('dart2js:noInline')
+  static RecoveryAuthority getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<RecoveryAuthority>(
+          RecoveryAuthority.$_createMessage);
+  static RecoveryAuthority? _defaultInstance;
+
+  /// 32 lower-case hex characters, derived from the recovery key and this server's identity key;
+  /// unrelated to the identity vault's.
+  @$pb.TagNumber(1)
+  $core.String get lookupId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set lookupId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLookupId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLookupId() => $_clearField(1);
+
+  /// Ed25519, 32 bytes.
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get publicKey => $_getN(1);
+  @$pb.TagNumber(2)
+  set publicKey($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPublicKey() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPublicKey() => $_clearField(2);
+
+  /// The private half, sealed for the recovery words. Opaque, at most 256 bytes.
+  @$pb.TagNumber(3)
+  $core.List<$core.int> get sealedKey => $_getN(2);
+  @$pb.TagNumber(3)
+  set sealedKey($core.List<$core.int> value) => $_setBytes(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSealedKey() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSealedKey() => $_clearField(3);
+}
+
+/// Sets the account's recovery authority.
+class PutRecoveryAuthorityRequest extends $pb.GeneratedMessage {
+  factory PutRecoveryAuthorityRequest({
+    RecoveryAuthority? authority,
+  }) {
+    final result = PutRecoveryAuthorityRequest._();
+    if (authority != null) result.authority = authority;
+    return result;
+  }
+
+  PutRecoveryAuthorityRequest._();
+
+  factory PutRecoveryAuthorityRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PutRecoveryAuthorityRequest()..mergeFromBuffer(data, registry);
+  factory PutRecoveryAuthorityRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PutRecoveryAuthorityRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PutRecoveryAuthorityRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: PutRecoveryAuthorityRequest.$_createMessage)
+    ..aOM<RecoveryAuthority>(1, _omitFieldNames ? '' : 'authority',
+        subBuilder: RecoveryAuthority.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PutRecoveryAuthorityRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PutRecoveryAuthorityRequest copyWith(
+          void Function(PutRecoveryAuthorityRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as PutRecoveryAuthorityRequest))
+          as PutRecoveryAuthorityRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use PutRecoveryAuthorityRequest() / PutRecoveryAuthorityRequest.new instead')
+  static PutRecoveryAuthorityRequest create() =>
+      PutRecoveryAuthorityRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      PutRecoveryAuthorityRequest._();
+  @$core.override
+  PutRecoveryAuthorityRequest createEmptyInstance() =>
+      PutRecoveryAuthorityRequest._();
+  @$core.pragma('dart2js:noInline')
+  static PutRecoveryAuthorityRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PutRecoveryAuthorityRequest>(
+          PutRecoveryAuthorityRequest.$_createMessage);
+  static PutRecoveryAuthorityRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  RecoveryAuthority get authority => $_getN(0);
+  @$pb.TagNumber(1)
+  set authority(RecoveryAuthority value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAuthority() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAuthority() => $_clearField(1);
+  @$pb.TagNumber(1)
+  RecoveryAuthority ensureAuthority() => $_ensure(0);
+}
+
+/// Nothing to say.
+class PutRecoveryAuthorityResponse extends $pb.GeneratedMessage {
+  factory PutRecoveryAuthorityResponse() => PutRecoveryAuthorityResponse._();
+
+  PutRecoveryAuthorityResponse._();
+
+  factory PutRecoveryAuthorityResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PutRecoveryAuthorityResponse()..mergeFromBuffer(data, registry);
+  factory PutRecoveryAuthorityResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PutRecoveryAuthorityResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PutRecoveryAuthorityResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: PutRecoveryAuthorityResponse.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PutRecoveryAuthorityResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PutRecoveryAuthorityResponse copyWith(
+          void Function(PutRecoveryAuthorityResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as PutRecoveryAuthorityResponse))
+          as PutRecoveryAuthorityResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use PutRecoveryAuthorityResponse() / PutRecoveryAuthorityResponse.new instead')
+  static PutRecoveryAuthorityResponse create() =>
+      PutRecoveryAuthorityResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      PutRecoveryAuthorityResponse._();
+  @$core.override
+  PutRecoveryAuthorityResponse createEmptyInstance() =>
+      PutRecoveryAuthorityResponse._();
+  @$core.pragma('dart2js:noInline')
+  static PutRecoveryAuthorityResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PutRecoveryAuthorityResponse>(
+          PutRecoveryAuthorityResponse.$_createMessage);
+  static PutRecoveryAuthorityResponse? _defaultInstance;
+}
+
+/// Changes the account's recovery authority for one sealed for new recovery words.
+class RotateRecoveryAuthorityRequest extends $pb.GeneratedMessage {
+  factory RotateRecoveryAuthorityRequest({
+    RecoveryAuthority? next,
+    $core.List<$core.int>? signature,
+    $core.String? authenticatorCode,
+  }) {
+    final result = RotateRecoveryAuthorityRequest._();
+    if (next != null) result.next = next;
+    if (signature != null) result.signature = signature;
+    if (authenticatorCode != null) result.authenticatorCode = authenticatorCode;
+    return result;
+  }
+
+  RotateRecoveryAuthorityRequest._();
+
+  factory RotateRecoveryAuthorityRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RotateRecoveryAuthorityRequest()..mergeFromBuffer(data, registry);
+  factory RotateRecoveryAuthorityRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RotateRecoveryAuthorityRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RotateRecoveryAuthorityRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: RotateRecoveryAuthorityRequest.$_createMessage)
+    ..aOM<RecoveryAuthority>(1, _omitFieldNames ? '' : 'next',
+        subBuilder: RecoveryAuthority.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'signature', $pb.PbFieldType.OY)
+    ..aOS(3, _omitFieldNames ? '' : 'authenticatorCode')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RotateRecoveryAuthorityRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RotateRecoveryAuthorityRequest copyWith(
+          void Function(RotateRecoveryAuthorityRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as RotateRecoveryAuthorityRequest))
+          as RotateRecoveryAuthorityRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use RotateRecoveryAuthorityRequest() / RotateRecoveryAuthorityRequest.new instead')
+  static RotateRecoveryAuthorityRequest create() =>
+      RotateRecoveryAuthorityRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      RotateRecoveryAuthorityRequest._();
+  @$core.override
+  RotateRecoveryAuthorityRequest createEmptyInstance() =>
+      RotateRecoveryAuthorityRequest._();
+  @$core.pragma('dart2js:noInline')
+  static RotateRecoveryAuthorityRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RotateRecoveryAuthorityRequest>(
+          RotateRecoveryAuthorityRequest.$_createMessage);
+  static RotateRecoveryAuthorityRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  RecoveryAuthority get next => $_getN(0);
+  @$pb.TagNumber(1)
+  set next(RecoveryAuthority value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasNext() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearNext() => $_clearField(1);
+  @$pb.TagNumber(1)
+  RecoveryAuthority ensureNext() => $_ensure(0);
+
+  /// Ed25519 by the current authority over "raindrop/recovery-authority-rotation/v1\n" and these
+  /// fields, each after its length as a u16 (big-endian): the server's identity key, the account id,
+  /// the current authority's public key, next.lookup_id, next.public_key, SHA-256(next.sealed_key).
+  /// It is good once: the authority it names is gone afterwards.
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get signature => $_getN(1);
+  @$pb.TagNumber(2)
+  set signature($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSignature() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSignature() => $_clearField(2);
+
+  /// As for replacing the identity: needed when the account has an authenticator.
+  @$pb.TagNumber(3)
+  $core.String get authenticatorCode => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set authenticatorCode($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasAuthenticatorCode() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearAuthenticatorCode() => $_clearField(3);
+}
+
+/// Nothing to say.
+class RotateRecoveryAuthorityResponse extends $pb.GeneratedMessage {
+  factory RotateRecoveryAuthorityResponse() =>
+      RotateRecoveryAuthorityResponse._();
+
+  RotateRecoveryAuthorityResponse._();
+
+  factory RotateRecoveryAuthorityResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RotateRecoveryAuthorityResponse()..mergeFromBuffer(data, registry);
+  factory RotateRecoveryAuthorityResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RotateRecoveryAuthorityResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RotateRecoveryAuthorityResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: RotateRecoveryAuthorityResponse.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RotateRecoveryAuthorityResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RotateRecoveryAuthorityResponse copyWith(
+          void Function(RotateRecoveryAuthorityResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as RotateRecoveryAuthorityResponse))
+          as RotateRecoveryAuthorityResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use RotateRecoveryAuthorityResponse() / RotateRecoveryAuthorityResponse.new instead')
+  static RotateRecoveryAuthorityResponse create() =>
+      RotateRecoveryAuthorityResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      RotateRecoveryAuthorityResponse._();
+  @$core.override
+  RotateRecoveryAuthorityResponse createEmptyInstance() =>
+      RotateRecoveryAuthorityResponse._();
+  @$core.pragma('dart2js:noInline')
+  static RotateRecoveryAuthorityResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RotateRecoveryAuthorityResponse>(
+          RotateRecoveryAuthorityResponse.$_createMessage);
+  static RotateRecoveryAuthorityResponse? _defaultInstance;
+}
+
+/// Asks about the account's recovery authority.
+class GetRecoveryAuthorityStatusRequest extends $pb.GeneratedMessage {
+  factory GetRecoveryAuthorityStatusRequest() =>
+      GetRecoveryAuthorityStatusRequest._();
+
+  GetRecoveryAuthorityStatusRequest._();
+
+  factory GetRecoveryAuthorityStatusRequest.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRecoveryAuthorityStatusRequest()..mergeFromBuffer(data, registry);
+  factory GetRecoveryAuthorityStatusRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRecoveryAuthorityStatusRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetRecoveryAuthorityStatusRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: GetRecoveryAuthorityStatusRequest.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRecoveryAuthorityStatusRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRecoveryAuthorityStatusRequest copyWith(
+          void Function(GetRecoveryAuthorityStatusRequest) updates) =>
+      super.copyWith((message) =>
+              updates(message as GetRecoveryAuthorityStatusRequest))
+          as GetRecoveryAuthorityStatusRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetRecoveryAuthorityStatusRequest() / GetRecoveryAuthorityStatusRequest.new instead')
+  static GetRecoveryAuthorityStatusRequest create() =>
+      GetRecoveryAuthorityStatusRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      GetRecoveryAuthorityStatusRequest._();
+  @$core.override
+  GetRecoveryAuthorityStatusRequest createEmptyInstance() =>
+      GetRecoveryAuthorityStatusRequest._();
+  @$core.pragma('dart2js:noInline')
+  static GetRecoveryAuthorityStatusRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetRecoveryAuthorityStatusRequest>(
+          GetRecoveryAuthorityStatusRequest.$_createMessage);
+  static GetRecoveryAuthorityStatusRequest? _defaultInstance;
+}
+
+/// The lookup id it is stored under; absent when there is none.
+class GetRecoveryAuthorityStatusResponse extends $pb.GeneratedMessage {
+  factory GetRecoveryAuthorityStatusResponse({
+    $core.String? lookupId,
+  }) {
+    final result = GetRecoveryAuthorityStatusResponse._();
+    if (lookupId != null) result.lookupId = lookupId;
+    return result;
+  }
+
+  GetRecoveryAuthorityStatusResponse._();
+
+  factory GetRecoveryAuthorityStatusResponse.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRecoveryAuthorityStatusResponse()..mergeFromBuffer(data, registry);
+  factory GetRecoveryAuthorityStatusResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRecoveryAuthorityStatusResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetRecoveryAuthorityStatusResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: GetRecoveryAuthorityStatusResponse.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'lookupId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRecoveryAuthorityStatusResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRecoveryAuthorityStatusResponse copyWith(
+          void Function(GetRecoveryAuthorityStatusResponse) updates) =>
+      super.copyWith((message) =>
+              updates(message as GetRecoveryAuthorityStatusResponse))
+          as GetRecoveryAuthorityStatusResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetRecoveryAuthorityStatusResponse() / GetRecoveryAuthorityStatusResponse.new instead')
+  static GetRecoveryAuthorityStatusResponse create() =>
+      GetRecoveryAuthorityStatusResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      GetRecoveryAuthorityStatusResponse._();
+  @$core.override
+  GetRecoveryAuthorityStatusResponse createEmptyInstance() =>
+      GetRecoveryAuthorityStatusResponse._();
+  @$core.pragma('dart2js:noInline')
+  static GetRecoveryAuthorityStatusResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetRecoveryAuthorityStatusResponse>(
+          GetRecoveryAuthorityStatusResponse.$_createMessage);
+  static GetRecoveryAuthorityStatusResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get lookupId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set lookupId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLookupId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLookupId() => $_clearField(1);
+}
+
+/// Asks for a recovery authority by its lookup id.
+class GetRecoveryAuthorityRequest extends $pb.GeneratedMessage {
+  factory GetRecoveryAuthorityRequest({
+    $core.String? lookupId,
+  }) {
+    final result = GetRecoveryAuthorityRequest._();
+    if (lookupId != null) result.lookupId = lookupId;
+    return result;
+  }
+
+  GetRecoveryAuthorityRequest._();
+
+  factory GetRecoveryAuthorityRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRecoveryAuthorityRequest()..mergeFromBuffer(data, registry);
+  factory GetRecoveryAuthorityRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRecoveryAuthorityRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetRecoveryAuthorityRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: GetRecoveryAuthorityRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'lookupId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRecoveryAuthorityRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRecoveryAuthorityRequest copyWith(
+          void Function(GetRecoveryAuthorityRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as GetRecoveryAuthorityRequest))
+          as GetRecoveryAuthorityRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetRecoveryAuthorityRequest() / GetRecoveryAuthorityRequest.new instead')
+  static GetRecoveryAuthorityRequest create() =>
+      GetRecoveryAuthorityRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      GetRecoveryAuthorityRequest._();
+  @$core.override
+  GetRecoveryAuthorityRequest createEmptyInstance() =>
+      GetRecoveryAuthorityRequest._();
+  @$core.pragma('dart2js:noInline')
+  static GetRecoveryAuthorityRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetRecoveryAuthorityRequest>(
+          GetRecoveryAuthorityRequest.$_createMessage);
+  static GetRecoveryAuthorityRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get lookupId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set lookupId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLookupId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLookupId() => $_clearField(1);
+}
+
+/// The authority, and the account it is for.
+class GetRecoveryAuthorityResponse extends $pb.GeneratedMessage {
+  factory GetRecoveryAuthorityResponse({
+    $core.String? userId,
+    RecoveryAuthority? authority,
+  }) {
+    final result = GetRecoveryAuthorityResponse._();
+    if (userId != null) result.userId = userId;
+    if (authority != null) result.authority = authority;
+    return result;
+  }
+
+  GetRecoveryAuthorityResponse._();
+
+  factory GetRecoveryAuthorityResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRecoveryAuthorityResponse()..mergeFromBuffer(data, registry);
+  factory GetRecoveryAuthorityResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRecoveryAuthorityResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetRecoveryAuthorityResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: GetRecoveryAuthorityResponse.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..aOM<RecoveryAuthority>(2, _omitFieldNames ? '' : 'authority',
+        subBuilder: RecoveryAuthority.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRecoveryAuthorityResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRecoveryAuthorityResponse copyWith(
+          void Function(GetRecoveryAuthorityResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as GetRecoveryAuthorityResponse))
+          as GetRecoveryAuthorityResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetRecoveryAuthorityResponse() / GetRecoveryAuthorityResponse.new instead')
+  static GetRecoveryAuthorityResponse create() =>
+      GetRecoveryAuthorityResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      GetRecoveryAuthorityResponse._();
+  @$core.override
+  GetRecoveryAuthorityResponse createEmptyInstance() =>
+      GetRecoveryAuthorityResponse._();
+  @$core.pragma('dart2js:noInline')
+  static GetRecoveryAuthorityResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetRecoveryAuthorityResponse>(
+          GetRecoveryAuthorityResponse.$_createMessage);
+  static GetRecoveryAuthorityResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  RecoveryAuthority get authority => $_getN(1);
+  @$pb.TagNumber(2)
+  set authority(RecoveryAuthority value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAuthority() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAuthority() => $_clearField(2);
+  @$pb.TagNumber(2)
+  RecoveryAuthority ensureAuthority() => $_ensure(1);
 }
 
 /// Sets the account's authenticator.

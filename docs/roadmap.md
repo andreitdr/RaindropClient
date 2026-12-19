@@ -70,9 +70,8 @@ and each desktop stays running with the window closed. Still to do, each on its 
   no maker SDK exists, and whether a maker shows a given app's is up to the maker. No
   Telecom/ConnectionService (the service stays `microphone`; `phoneCall` would need Telecom).
 - **macOS 27.3, to verify:** the Live Activity is built (`MacCallActivity.swift`, the shared
-  `apple/RaindropLiveActivity/` sources and a macOS widget extension) but the macOS build has not been run: it
-  needs Xcode 27.3 (the 27.2 SDK marks ActivityKit unavailable on macOS), and CI uses the latest stable Xcode, so
-  this merges into `internal` only once that is 27.3 or later. Unverified on hardware: whether
+  `apple/RaindropLiveActivity/` sources and a macOS widget extension) and needs
+  Xcode 27.3 (the 27.2 SDK marks ActivityKit unavailable on macOS). Unverified on hardware: whether
   `NSSupportsLiveActivities` is needed on a Mac, whether `Button(intent:)` and `Text(timerInterval:)` work in
   it, whether an ad-hoc-signed CI release can load the widget extension (if not, the pill shows), and the whole
   flow with a real call.
@@ -102,14 +101,22 @@ See [Background and live calls](background-and-live-calls.md).
   in for it.
 
 ### Account and moderation UI
-- **Changing your username.** `UsersApi.changeUsername` is wrapped and tested, but no screen calls it.
-  (There are no passwords to change — see [Identity](identity.md).) [Network layer](network-layer.md)
+- **Changing your username** is done. (There are no passwords to change — see [Identity](identity.md).)
+  [Members](members-presence.md#changing-your-username)
 - **Account recovery** is done: typing the words back, the emergency kit, the check and its reminders,
   new backup codes, getting in with only the words after a wait the person's other devices can stop,
   an opt-in copy of the identity in iCloud Keychain / Google Block Store (not checked on real accounts
   yet), and the server owner's claim code for a new identity to take an account back.
   [Identity](identity.md#reclaiming-an-account)
-- **Identity, still to do.** Replacing the root after a device is stolen unlocked; carrying pinned
+- **Replacing the identity** after a device is stolen unlocked is done: *I lost a device* (every server,
+  a new authenticator, a second look for a device that slipped in) and *Replace my identity* (the
+  recovery words give a new root on every server, with a journal that survives a crash and offline
+  servers finished when reached, other devices paired again, the cloud copy of the old root deleted).
+  **Run against a live server on SQLite only; the server's migration and store are untested on
+  PostgreSQL and SQL Server, deleting the cloud copy is untested on real iCloud Keychain and Block Store,
+  and the screens have not been tried on a real device.** Its limits are in
+  [Identity](identity.md#limits).
+- **Identity, still to do.** Carrying pinned
   ("verified") identities in the vault; a prompt on paired devices when a new one starts pairing;
   removing a paired device from the device list; biometric unlock is not yet checked on Android, iOS
   or Windows hardware. [Identity](identity.md#limits)

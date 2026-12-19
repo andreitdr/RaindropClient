@@ -10,11 +10,15 @@ import '../../../core/network/notifications_api.dart';
 import '../../../core/network/users_api.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/panel.dart';
+import '../../../core/widgets/section_heading.dart';
 import '../../chat/widgets/disappearing.dart';
 import '../../home/layout/main_layout_ids.dart';
+import '../../members/controllers/own_username.dart';
 import '../../members/widgets/member_avatar.dart';
+import '../../members/widgets/open_reports_badge.dart';
 import '../../members/widgets/profile_editor.dart';
 import '../../notifications/controllers/notification_state.dart';
 import '../../notifications/widgets/notification_menu.dart';
@@ -32,8 +36,7 @@ import 'channel_name_dialog.dart';
 import 'text_entry_dialog.dart';
 
 /// The second pane: the active server's name up top, its channel list in
-/// the middle, and a persistent footer showing who's signed in — the
-/// familiar three-tier layout of a chat client's channel sidebar.
+/// the middle, and a persistent footer showing who's signed in.
 class ChannelSidebar extends ConsumerWidget {
   const ChannelSidebar({
     super.key,
@@ -80,7 +83,6 @@ class ChannelSidebar extends ConsumerWidget {
               right: false,
               child: _SidebarHeader(server: server),
             ),
-            const Divider(height: 1),
             Expanded(
               child: channelsAsync.when(
                 loading: () => const Center(child: AdaptiveActivityIndicator()),
@@ -97,7 +99,7 @@ class ChannelSidebar extends ConsumerWidget {
                             : null,
                       )
                     : ListView(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: const EdgeInsets.only(bottom: Gap.m),
                         children: [
                           for (final section in sectionsOf(
                             channels,
@@ -448,22 +450,38 @@ class _SidebarHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => context.push(serverSettingsRoute(server.id)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                server.displayName,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-                overflow: TextOverflow.ellipsis,
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.s, Gap.s, Gap.s, 0),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Corner.control),
+        onTap: () => context.push(serverSettingsRoute(server.id)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Gap.s, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        server.displayName,
+                        maxLines: 1,
+                        style: theme.textTheme.titleLarge?.place,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    OpenReportsBadge(serverId: server.id),
+                  ],
+                ),
               ),
-            ),
-            const Icon(Icons.settings_outlined, size: 18),
-          ],
+              Icon(
+                Icons.settings_outlined,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -641,30 +659,19 @@ class _CategorySection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final textTheme = Theme.of(context).textTheme;
     final category = section.category;
     final canDrag = mayArrange && isDesktopPlatform;
 
     Widget header = Padding(
       padding: EdgeInsets.fromLTRB(
         16,
-        onCreate == null && category == null ? 12 : 4,
+        onCreate == null && category == null ? 14 : 8,
         8,
-        4,
+        2,
       ),
       child: Row(
         children: [
-          Expanded(
-            child: Text(
-              section.title.toUpperCase(),
-              overflow: TextOverflow.ellipsis,
-              style: textTheme.labelSmall?.copyWith(
-                letterSpacing: 0.6,
-                color: textTheme.bodySmall?.color?.withValues(alpha: 0.7),
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+          Expanded(child: SectionHeading(section.title)),
           if (onCreate != null)
             IconButton(
               icon: const Icon(Icons.add, size: 18),
@@ -696,12 +703,14 @@ class _CategorySection extends ConsumerWidget {
       ),
     );
     if (canDrag) {
-      // Dropped on the heading: at the end here.
+      // Dropped on the heading: at the end here. Its own name, since the
+      // builder runs after [header] has become the target around it.
+      final inner = header;
       header = DragTarget<Channel>(
         onWillAcceptWithDetails: (_) => true,
         onAcceptWithDetails: (d) => _move(context, ref, d.data.id),
         builder: (context, candidates, _) =>
-            _DropHighlight(active: candidates.isNotEmpty, child: header),
+            _DropHighlight(active: candidates.isNotEmpty, child: inner),
       );
     }
 
@@ -775,20 +784,12 @@ class _DirectSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-          child: Text(
-            'DIRECT MESSAGES',
-            style: textTheme.labelSmall?.copyWith(
-              letterSpacing: 0.6,
-              color: textTheme.bodySmall?.color?.withValues(alpha: 0.7),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+        const SectionHeading(
+          'Direct messages',
+          padding: EdgeInsets.fromLTRB(16, 14, 8, 6),
         ),
         for (final channel in channels)
           _ChannelTile(
@@ -881,7 +882,7 @@ enum _ChannelAction {
 /// there when the account may do them. A channel with none of these has no
 /// menu at all.
 ///
-/// An unread channel has a dot and a bolder name; a muted one is dimmed with
+/// An unread channel has a lamp and a bolder name; a muted one is dimmed with
 /// a crossed-out bell, and never shows as unread.
 class _ChannelTile extends ConsumerStatefulWidget {
   const _ChannelTile({
@@ -1156,18 +1157,18 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
     final nameColor = selected || unread
         ? scheme.onSurface
         : muted
-        ? scheme.onSurfaceVariant.withValues(alpha: 0.55)
+        ? scheme.onSurfaceVariant.withValues(alpha: 0.75)
         : scheme.onSurfaceVariant;
 
     Widget tile = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
-        color: selected
-            ? scheme.primary.withValues(alpha: 0.16)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
+        // The same color as the sheet, so the channel and its conversation
+        // read as one thing.
+        color: selected ? context.surfaces.chat : Colors.transparent,
+        borderRadius: BorderRadius.circular(Corner.control),
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(Corner.control),
           onTap: widget.onTap,
           child: Padding(
             padding: EdgeInsets.fromLTRB(
@@ -1184,7 +1185,7 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
                   color: selected
                       ? scheme.primary
                       : muted
-                      ? scheme.onSurfaceVariant.withValues(alpha: 0.55)
+                      ? scheme.onSurfaceVariant.withValues(alpha: 0.75)
                       : scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 8),
@@ -1200,44 +1201,49 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
                     ),
                   ),
                 ),
-                if (muted)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Icon(
-                      Icons.notifications_off_outlined,
-                      size: 14,
-                      color: scheme.onSurfaceVariant.withValues(alpha: 0.55),
-                    ),
-                  )
-                else if (unread)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 4),
-                    child: UnreadDot(),
-                  ),
-                if (showMoreButton)
-                  // Kept in the layout while hidden so the row does not
-                  // change height, or reflow its name, when the pointer
-                  // arrives.
-                  Visibility(
-                    visible: _hovered,
-                    maintainSize: true,
-                    maintainAnimation: true,
-                    maintainState: true,
-                    child: Builder(
-                      builder: (buttonContext) => IconButton(
-                        icon: const Icon(Icons.more_horiz, size: 18),
-                        tooltip: 'Channel options',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () {
-                          final box =
-                              buttonContext.findRenderObject() as RenderBox;
-                          _openMenu(
-                            box.localToGlobal(box.size.bottomLeft(Offset.zero)),
-                          );
-                        },
+                // The bell or the lamp, and over them the menu's button while
+                // the pointer is here. It keeps its room while hidden, so the
+                // row does not change height, or reflow its name, when the
+                // pointer arrives.
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    if (!showMoreButton || !_hovered)
+                      if (muted)
+                        Icon(
+                          Icons.notifications_off_outlined,
+                          size: 14,
+                          color: scheme.onSurfaceVariant.withValues(
+                            alpha: 0.75,
+                          ),
+                        )
+                      else if (unread)
+                        const UnreadDot(),
+                    if (showMoreButton)
+                      Visibility(
+                        visible: _hovered,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: Builder(
+                          builder: (buttonContext) => IconButton(
+                            icon: const Icon(Icons.more_horiz, size: 18),
+                            tooltip: 'Channel options',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              final box =
+                                  buttonContext.findRenderObject() as RenderBox;
+                              _openMenu(
+                                box.localToGlobal(
+                                  box.size.bottomLeft(Offset.zero),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -1259,7 +1265,7 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
         data: channel,
         feedback: Material(
           elevation: 4,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(Corner.control),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Text(channel.name),
@@ -1286,20 +1292,23 @@ class _ChannelTileState extends ConsumerState<_ChannelTile> {
   }
 }
 
-class _UserPanel extends StatelessWidget {
+class _UserPanel extends ConsumerWidget {
   const _UserPanel({required this.serverId, required this.currentUser});
 
   final String serverId;
   final UserProfile currentUser;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Not [currentUser]'s, which is the name the session opened with.
+    final username =
+        ref.watch(ownUsernameProvider(serverId)) ?? currentUser.username;
     return SafeArea(
       top: false,
       left: false,
       right: false,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.s, Gap.s),
         // The name has a row of its own, so the buttons beside it never cut
         // it short: at the column's default width a username of 25
         // characters shows whole. Longer ones (the server allows 32) still
@@ -1320,8 +1329,7 @@ class _UserPanel extends StatelessWidget {
                         child: MemberAvatar(
                           serverId: serverId,
                           userId: currentUser.userId,
-                          name: currentUser.username,
-                          fontSize: 13,
+                          name: username,
                         ),
                       ),
                     ),
@@ -1346,14 +1354,11 @@ class _UserPanel extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    currentUser.username,
+                    username,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -1361,7 +1366,7 @@ class _UserPanel extends StatelessWidget {
             // Under the name, lined up with it. Mute, deafen, camera and
             // User settings by default; the layout decides.
             const Padding(
-              padding: EdgeInsets.only(left: 36, top: 4),
+              padding: EdgeInsets.only(left: 32, top: 2),
               child: LayoutSlot(MainSlots.userPanel),
             ),
           ],

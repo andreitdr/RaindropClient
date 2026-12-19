@@ -24,28 +24,28 @@ class RailButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Tooltip(
         message: tooltip,
         child: InkWell(
-          borderRadius: BorderRadius.circular(26),
+          customBorder: const CircleBorder(),
           onTap: onTap,
           child: Container(
-            width: 52,
-            height: 52,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               color: outlined ? Colors.transparent : context.surfaces.raised,
               border: outlined
-                  ? Border.all(color: scheme.primary.withValues(alpha: 0.6))
+                  ? Border.all(color: scheme.outline, width: 1.5)
                   : null,
-              borderRadius: BorderRadius.circular(26),
+              shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
             child: Icon(
               icon,
               color:
                   iconColor ??
-                  (outlined ? scheme.primary : scheme.onSurfaceVariant),
+                  (outlined ? scheme.onSurface : scheme.onSurfaceVariant),
             ),
           ),
         ),

@@ -70,6 +70,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PinnedIdentity dco_decode_box_autoadd_pinned_identity(dynamic raw);
 
   @protected
+  RecoveryAuthority dco_decode_box_autoadd_recovery_authority(dynamic raw);
+
+  @protected
   VideoEffectsConfig dco_decode_box_autoadd_video_effects_config(dynamic raw);
 
   @protected
@@ -183,6 +186,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProcessedMessage dco_decode_processed_message(dynamic raw);
 
   @protected
+  RecoveryAuthority dco_decode_recovery_authority(dynamic raw);
+
+  @protected
   SealedAttachment dco_decode_sealed_attachment(dynamic raw);
 
   @protected
@@ -266,6 +272,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PinnedIdentity sse_decode_box_autoadd_pinned_identity(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecoveryAuthority sse_decode_box_autoadd_recovery_authority(
     SseDeserializer deserializer,
   );
 
@@ -403,6 +414,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProcessedMessage sse_decode_processed_message(SseDeserializer deserializer);
 
   @protected
+  RecoveryAuthority sse_decode_recovery_authority(SseDeserializer deserializer);
+
+  @protected
   SealedAttachment sse_decode_sealed_attachment(SseDeserializer deserializer);
 
   @protected
@@ -506,6 +520,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_pinned_identity(
     PinnedIdentity self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_recovery_authority(
+    RecoveryAuthority self,
     SseSerializer serializer,
   );
 
@@ -689,6 +709,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_processed_message(
     ProcessedMessage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_recovery_authority(
+    RecoveryAuthority self,
     SseSerializer serializer,
   );
 

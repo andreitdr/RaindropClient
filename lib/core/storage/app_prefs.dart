@@ -208,6 +208,30 @@ class AppPrefs {
   Future<void> setAcknowledgedRecoveries(Set<String> keys) =>
       _prefs.setStringList(_kAcknowledgedRecoveries, keys.toList()..sort());
 
+  /// When the person last replaced their identity from this device, or null:
+  /// a device that was stolen may still be signed in to the account their
+  /// backups go to.
+  DateTime? get identityReplacedAt {
+    final at = _prefs.getInt(_kIdentityReplacedAt);
+    return at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
+  }
+
+  Future<void> recordIdentityReplaced(DateTime at) =>
+      _prefs.setInt(_kIdentityReplacedAt, at.millisecondsSinceEpoch);
+
+  /// What is left of cutting off a lost device (`LostDevicePending`), or
+  /// null when nothing is. Holds no secret.
+  Map<String, dynamic>? get lostDevicePendingJson {
+    final raw = _prefs.getString(_kLostDevicePending);
+    if (raw == null) return null;
+    return (jsonDecode(raw) as Map).cast<String, dynamic>();
+  }
+
+  Future<void> setLostDevicePendingJson(Map<String, dynamic>? pending) =>
+      pending == null
+      ? _prefs.remove(_kLostDevicePending)
+      : _prefs.setString(_kLostDevicePending, jsonEncode(pending));
+
   /// When this device last rotated its keys in each channel's group, and how
   /// many messages it sent there since, by `serverId/channelId`.
   Map<String, ({DateTime rotatedAt, int sent})> get keyRotations {
@@ -241,6 +265,8 @@ class AppPrefs {
   }
 
   static const _kKeyRotations = 'crypto.key_rotations';
+  static const _kLostDevicePending = 'identity.lost_device_pending';
+  static const _kIdentityReplacedAt = 'identity.replacedAt';
   static const _kRecoveryWaits = 'identity.recovery_waits';
   static const _kAcknowledgedRecoveries = 'identity.acknowledged_recoveries';
   static const _kRecoveryWordsSetAt = 'identity.recovery_words_set_at';

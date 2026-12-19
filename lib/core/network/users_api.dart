@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../crypto/identity_crypto.dart' show RecoveryAuthority;
 import 'grpc/protocol.dart' as pb;
 import 'grpc/wire.dart';
 import 'raindrop_channel.dart';
@@ -258,6 +259,7 @@ class UsersApi {
     String? authenticatorCode,
     String? claimCode,
     String? inviteCode,
+    ({Uint8List signature, RecoveryAuthority next})? replacement,
   }) async => SessionResult.fromProto(
     (await _channel.call(
       (o) => _users.completeAuth(
@@ -271,6 +273,16 @@ class UsersApi {
           authenticatorCode: authenticatorCode,
           claimCode: claimCode,
           inviteCode: inviteCode,
+          identityReplacement: replacement == null
+              ? null
+              : pb.IdentityReplacement(
+                  signature: replacement.signature,
+                  next: pb.RecoveryAuthority(
+                    lookupId: replacement.next.lookupId,
+                    publicKey: replacement.next.publicKey,
+                    sealedKey: replacement.next.sealedKey,
+                  ),
+                ),
         ),
         options: o,
       ),

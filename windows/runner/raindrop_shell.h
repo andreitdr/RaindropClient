@@ -82,6 +82,10 @@ class RaindropShell {
   // Explorer restarting forgets every notification-area icon; it broadcasts
   // this when it is back, and the icon is added again.
   UINT taskbar_created_ = 0;
+
+  // Posted by a second launch of Raindrop (single_instance.h): show the
+  // window, from the notification area too.
+  UINT show_window_ = 0;
 };
 
 #endif  // RUNNER_RAINDROP_SHELL_H_

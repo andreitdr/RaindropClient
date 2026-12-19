@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/tokens.dart';
 import 'layout_edit_barrier.dart';
 import 'layout_scope.dart';
 
@@ -80,7 +81,7 @@ class _EditableSlot extends StatelessWidget {
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         border: Border.all(color: scheme.primary.withValues(alpha: 0.5)),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Corner.control),
       ),
       child: Flex(
         direction: axis,

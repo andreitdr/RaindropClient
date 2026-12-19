@@ -29,6 +29,15 @@ String? _library() {
   return null;
 }
 
+// The core takes ids only as canonical lower-case UUIDs.
+const _alice = 'a11ce000-0000-4000-8000-000000000001';
+const _bob = 'b0b00000-0000-4000-8000-000000000002';
+const _carol = 'ca401000-0000-4000-8000-000000000003';
+const _aliceLaptop = 'a11ce000-0000-4000-8000-0000000000d1';
+const _bobPhone = 'b0b00000-0000-4000-8000-0000000000d2';
+const _bobNewPhone = 'b0b00000-0000-4000-8000-0000000000d3';
+const _carolDesktop = 'ca401000-0000-4000-8000-0000000000d4';
+
 Uint8List _bytes(String s) => Uint8List.fromList(utf8.encode(s));
 
 void main() {
@@ -54,8 +63,8 @@ void main() {
   test('two engines talk through the real bridge', () async {
     final alice = await engine('alice', 1);
     final bob = await engine('bob', 2);
-    await alice.createIdentity(userId: 'alice', deviceId: 'a1');
-    await bob.createIdentity(userId: 'bob', deviceId: 'b1');
+    await alice.createIdentity(userId: _alice, deviceId: _aliceLaptop);
+    await bob.createIdentity(userId: _bob, deviceId: _bobPhone);
 
     await alice.createGroup(channel);
     final commit = await alice.addMembers(
@@ -72,7 +81,7 @@ void main() {
       message: ciphertext,
     );
     expect(utf8.decode(received!.payload), 'hello over ffi');
-    expect(received.senderUserId, 'alice');
+    expect(received.senderUserId, _alice);
     expect((await bob.cachedMessages(channel)).single.messageId, 'm1');
 
     final aliceKey = await alice.exportSecret(
@@ -112,10 +121,10 @@ void main() {
     );
 
     final alice = await engine('alice2', 5);
-    await alice.createIdentity(userId: 'alice', deviceId: 'a1');
+    await alice.createIdentity(userId: _alice, deviceId: _aliceLaptop);
     await alice.createGroup(channel);
     final bob = await engine('bob2', 6);
-    await bob.createIdentity(userId: 'bob', deviceId: 'b1');
+    await bob.createIdentity(userId: _bob, deviceId: _bobPhone);
     final commit = await alice.addMembers(
       channel,
       await bob.generateKeyPackages(1),
@@ -125,7 +134,7 @@ void main() {
 
     // A second "bob" with a different identity key is refused.
     final impostor = await engine('impostor', 7);
-    await impostor.createIdentity(userId: 'bob', deviceId: 'b2');
+    await impostor.createIdentity(userId: _bob, deviceId: _bobNewPhone);
     final bobsKey = (await bob.device())!.userIdentityKey;
     final impostorsKey = (await impostor.device())!.userIdentityKey;
     await expectLater(
@@ -133,7 +142,7 @@ void main() {
       throwsA(
         isA<CryptoException>()
             .having((e) => e.kind, 'kind', CryptoErrorKind.identityChanged)
-            .having((e) => e.userId, 'userId', 'bob')
+            .having((e) => e.userId, 'userId', _bob)
             // Both keys, so the person can compare them.
             .having((e) => e.pinnedKey, 'pinnedKey', bobsKey)
             .having((e) => e.presentedKey, 'presentedKey', impostorsKey),
@@ -142,9 +151,9 @@ void main() {
 
     expect(
       safetyNumber(
-        userA: 'alice',
+        userA: _alice,
         keyA: (await alice.device())!.userIdentityKey,
-        userB: 'bob',
+        userB: _bob,
         keyB: (await bob.device())!.userIdentityKey,
       ),
       hasLength(60),
@@ -154,10 +163,10 @@ void main() {
   test('a refused join is listed as pending, and accepting the presented key '
       'clears it and lets the join through', () async {
     final alice = await engine('alice4', 21);
-    await alice.createIdentity(userId: 'alice', deviceId: 'a1');
+    await alice.createIdentity(userId: _alice, deviceId: _aliceLaptop);
     await alice.createGroup(channel);
     final bob = await engine('bob4', 22);
-    await bob.createIdentity(userId: 'bob', deviceId: 'b1');
+    await bob.createIdentity(userId: _bob, deviceId: _bobPhone);
     final commit = await alice.addMembers(
       channel,
       await bob.generateKeyPackages(1),
@@ -168,10 +177,10 @@ void main() {
 
     // Carol already trusts another key for bob.
     final carol = await engine('carol4', 23);
-    await carol.createIdentity(userId: 'carol', deviceId: 'c1');
+    await carol.createIdentity(userId: _carol, deviceId: _carolDesktop);
     final oldKey = Uint8List(32)..fillRange(0, 32, 7);
     await carol.importPins([
-      PinnedUser(userId: 'bob', identityKey: oldKey, verified: false),
+      PinnedUser(userId: _bob, identityKey: oldKey, verified: false),
     ]);
     expect(await carol.pendingIdentityChanges(), isEmpty);
 
@@ -187,7 +196,7 @@ void main() {
 
     final pending = await carol.pendingIdentityChanges();
     expect(pending, hasLength(1));
-    expect(pending.single.userId, 'bob');
+    expect(pending.single.userId, _bob);
     expect(pending.single.pinnedKey, oldKey);
     expect(pending.single.presentedKey, bobsKey);
     expect(pending.single.leftGroupIds, [channel]);
@@ -195,7 +204,7 @@ void main() {
       '6f1c2d3e-4a5b-4c6d-8e7f-001122334455',
     });
 
-    await carol.acceptChangedIdentity('bob', bobsKey);
+    await carol.acceptChangedIdentity(_bob, bobsKey);
     expect(await carol.pendingIdentityChanges(), isEmpty);
     await carol.joinByExternalCommit(channel, info);
     expect(await carol.hasGroup(channel), isTrue);
@@ -205,10 +214,10 @@ void main() {
     'an external join is for the channel asked, and merged at once',
     () async {
       final alice = await engine('alice3', 11);
-      await alice.createIdentity(userId: 'alice', deviceId: 'a1');
+      await alice.createIdentity(userId: _alice, deviceId: _aliceLaptop);
       await alice.createGroup(channel);
       final carol = await engine('carol3', 12);
-      await carol.createIdentity(userId: 'carol', deviceId: 'c1');
+      await carol.createIdentity(userId: _carol, deviceId: _carolDesktop);
       final info = await alice.groupInfo(channel);
 
       // A group info for another channel is refused and nothing is stored.
@@ -292,7 +301,7 @@ void main() {
 
   test('an own commit this device discarded is resyncRequired', () async {
     final alice = await engine('alice3', 8);
-    await alice.createIdentity(userId: 'alice', deviceId: 'a1');
+    await alice.createIdentity(userId: _alice, deviceId: _aliceLaptop);
     await alice.createGroup(channel);
     final before = await alice.epoch(channel);
 
@@ -383,8 +392,8 @@ void main() {
     () async {
       final alice = await engine('alice-gen', 7);
       final bob = await engine('bob-gen', 8);
-      await alice.createIdentity(userId: 'alice', deviceId: 'a1');
-      await bob.createIdentity(userId: 'bob', deviceId: 'b1');
+      await alice.createIdentity(userId: _alice, deviceId: _aliceLaptop);
+      await bob.createIdentity(userId: _bob, deviceId: _bobPhone);
       final next = groupIdForChannel('6f1c2d3e-4a5b-4c6d-8e7f-001122334455', 1);
 
       // Generation 0, with a message bob has read.

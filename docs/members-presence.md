@@ -80,15 +80,36 @@ text — which is what makes the two groups readable at a glance without needing
 Only `online` gets a dedicated color (`AppSurfaces.onlineIndicator`, see [Theming](theming.md));
 `offline` borrows `colorScheme.onSurfaceVariant` at reduced opacity.
 
-Tapping a member opens a sheet with their picture and about line at the top (see [Profiles](#profiles)) and their roles, which a caller holding `manage_roles` can change; see
+Tapping a member opens their card (a popover beside their row on the desktops and on a tablet, a sheet from
+the bottom on a phone; see [Native feel per platform](native-feel-per-platform.md#sheets-popovers-and-dialogs))
+with their picture and about line at the top (see [Profiles](#profiles)) and their roles, which a caller holding `manage_roles` can change; see
 [Roles](roles.md#roles-from-the-member-list).
+
+## Changing your username
+
+[`showUsernameDialog`](../lib/features/members/widgets/username_dialog.dart) claims another username on one
+server (`UserService.ChangeUsername`). `UsernameTile` opens it, from *Your profile* (tap your avatar in the
+sidebar's user panel) and from *Your account* in Server settings.
+
+- **Rules.** [`validateUsername`](../lib/features/members/models/username.dart) mirrors the server's
+  `UsernamePolicy`, to say what is wrong before a round trip. The server stays the authority: a refusal
+  (`username_taken`, `invalid_username`, `rate_limited`) is shown in the dialog, which stays open. Changing only
+  the capitals is allowed.
+- **The old name is free at once** for anyone to take, and the dialog says so.
+- **Showing it.** `ServerSession.currentUser` keeps the name the session opened with, so show the signed-in
+  person's name with [`ownUsernameProvider`](../lib/features/members/controllers/own_username.dart), never
+  from the session. It reads `userLookupProvider`, so it follows a rename made on another device too, and
+  `change` refreshes the lookup and the roster itself in case the event stream is down. The session is not
+  replaced: that would rebuild the chat, the call, the channel groups and the event stream.
+- **Known limit.** The server replays no events, so a rename missed while the stream was down leaves a name
+  that was already looked up as it was until the app restarts.
 
 ## Profiles
 
 A member can set a picture and an "about" line on a server. Usernames stay the only names: there is no display
 name. The server cannot read a profile; see [Members](../../RaindropServer/docs/members.md#profiles) for its
 side. Needs the capability `members.profiles.v1` (`profilesCapability`, `profilesSupportedProvider`); without it
-nothing here shows.
+nothing here shows but the username in the editor.
 
 - **Content.** [`MemberProfile`](../lib/features/members/models/member_profile.dart): an optional square JPEG
   and an `about` line of at most 190 characters (`ProfileContent` in `payload.proto`). `profilePictureFrom`
@@ -112,8 +133,8 @@ nothing here shows.
 - **Showing.** [`MemberAvatar`](../lib/features/members/widgets/member_avatar.dart) shows the picture, or the
   initial, in message rows, the member list, the sidebar's user panel and the member sheet.
 - **Editing.** Tapping your own avatar in the sidebar's user panel opens
-  [`showProfileEditor`](../lib/features/members/widgets/profile_editor.dart): choose, change or remove the
-  picture, write *About you*, and *Save* (`ProfilesController.setOwn`, `MembersApi.setProfile`). An empty profile
+  [`showProfileEditor`](../lib/features/members/widgets/profile_editor.dart), which also has
+  [your username](#changing-your-username): choose, change or remove the picture, write *About you*, and *Save* (`ProfilesController.setOwn`, `MembersApi.setProfile`). An empty profile
   removes it.
 - **Known limits.** There is no key rotation: someone who once read a message from you can keep seeing your
   profile changes, even after you block them. Profiles are per server; there is no "set on all servers".
@@ -149,13 +170,22 @@ and [Live updates](live-updates.md). The server's side: [Members](../../Raindrop
 ## Reported messages
 
 [`ReportsScreen`](../lib/features/members/screens/reports_screen.dart) at `/servers/:serverId/reports`,
-"Reported messages", is where moderators read what members reported (`manage_messages` server-wide, and the
-server's `moderation.reports.v1` capability, `reportsSupportedProvider`; `mayReviewReports` decides the
-permission). Server settings → Members links to it, see [Settings](settings.md#serversettingsscreen). A
-segmented button switches between **Open** and **Closed** (resolved and dismissed).
+"Reported messages", is where administrators read what members reported (the `administrator` permission, which the
+owner has too, and the server's `moderation.reports.v1` capability, `reportsSupportedProvider`;
+`mayReviewReports` decides the permission, and `manage_messages` alone is not enough). Server settings →
+Members links to it, see [Settings](settings.md#serversettingsscreen). A segmented button switches between
+**Open** and **Closed** (resolved and dismissed).
 [`reportsProvider`](../lib/features/members/controllers/reports_controller.dart), keyed by server and tab, pages
-`TextMessagesApi.reports` newest first (`ReportsPage`, with *Load more* while there is a next cursor), and
+`TextMessagesApi.reports` newest first (`ReportsPage`, with *Load more* while there is a next cursor, even when
+everything read so far has been dealt with), and
 follows `message.reported` and `message.report_updated` ([Live updates](live-updates.md)).
+
+`openReportCountProvider`, by server, is how many reports are open, derived from the open tab of
+`reportsProvider` and so live too. It is null, and reads nothing, without the capability or the permission. Only
+what has been read is counted, so with pages left it says "50+".
+[`OpenReportsBadge`](../lib/features/members/widgets/open_reports_badge.dart) shows it beside the server's name
+in the [sidebar](channels.md#channelsidebar) (with a flag) and on the Server settings tile, and nothing at zero.
+It is in `onSurfaceVariant`, since the attention colour is for unread messages and mentions.
 
 Each card shows the author and where the message was (`#channel`, a direct message, or a channel you cannot see
 or that was deleted), the quoted text, the reason, who reported it and when, and, once closed, who closed it and

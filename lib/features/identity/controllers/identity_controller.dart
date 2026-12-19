@@ -9,7 +9,9 @@ import '../../../core/platform/platform_info.dart';
 import '../../../core/storage/app_prefs.dart';
 import '../../../core/storage/identity_store.dart';
 import '../../../core/theme/theme_controller.dart';
+import '../models/identity_replacement.dart';
 import '../models/recovery_check.dart';
+import 'identity_replacement.dart';
 
 /// The person's identity on this device, or null before one was created,
 /// paired or recovered — which is the first thing the app asks for.
@@ -25,8 +27,27 @@ final identityProvider =
 class IdentityController extends AsyncNotifier<ClientIdentity?> {
   static const _store = IdentityStore();
 
+  /// The last change of the identity asked for. Each reads the identity and
+  /// writes all of it back, so they run one at a time ([_serial]).
+  Future<void> _tail = Future.value();
+
   @override
-  Future<ClientIdentity?> build() => _store.read();
+  Future<ClientIdentity?> build() async {
+    final stored = await _store.read();
+    // A replacement is written down before the identity it brings, so a
+    // close in between is made good here.
+    final replacement = await _store.replacement();
+    if (replacement == null) return stored;
+    try {
+      final next = IdentityReplacement.decode(replacement).next;
+      if (stored != null && listEquals(stored.root, next.root)) return stored;
+      await _store.write(next);
+      return next;
+    } on Object catch (e) {
+      debugPrint('identity: could not read the replacement: $e');
+      return stored;
+    }
+  }
 
   /// A brand-new person: makes the root and a recovery key. Returns the 24
   /// words, which exist nowhere once this returns but in what the caller
@@ -34,32 +55,126 @@ class IdentityController extends AsyncNotifier<ClientIdentity?> {
   Future<String> create() async {
     final root = await IdentityCrypto.newRoot();
     final recovery = await IdentityCrypto.newRecoveryKey();
-    await _install(ClientIdentity(root: root, recoverySeed: recovery.seed));
+    await _serial(
+      () => _install(
+        ClientIdentity(
+          root: root,
+          recoverySeed: recovery.seed,
+          recoveryRecipient: recovery.recipient,
+        ),
+      ),
+    );
     return recovery.words;
   }
 
   /// Takes on an identity that came from another device (pairing) or from
-  /// the recovery words.
-  Future<void> adopt(ClientIdentity identity) => _install(identity);
-
-  /// Replaces the recovery key. The old words stop working once every
-  /// server's copy of the sealed root has been replaced, which the vault
-  /// sync does as each server is next reached.
-  Future<String> newRecoveryKey() async {
-    final current = await _require();
-    final recovery = await IdentityCrypto.newRecoveryKey();
-    await _install(current.copyWith(recoverySeed: recovery.seed));
-    return recovery.words;
+  /// the recovery words. It ends a replacement this device had begun.
+  Future<void> adopt(ClientIdentity identity) async {
+    await _serial(() async {
+      await _store.saveReplacement(null);
+      await _install(identity);
+    });
+    ref.invalidate(identityReplacementProvider);
   }
 
-  /// Records the authenticator's secret (or that there is none any more).
-  Future<void> setAuthenticator(Uint8List? secret) async {
+  /// Takes on the identity that replaces this one
+  /// (`IdentityReplacementController.begin`, which wrote it down first).
+  Future<void> replace(ClientIdentity next) => _serial(() => _install(next));
+
+  /// Keeps what later makes recovery authorities, from the current [words].
+  /// Nothing happens when they have stopped being the current ones since they
+  /// were checked.
+  Future<void> keepRecipient(String words) => _serial(() async {
     final current = await _require();
+    if (!await recoveryWordsMatch(current, words)) return;
+    await _install(
+      current.copyWith(
+        recoveryRecipient: await IdentityCrypto.recipientFromWords(
+          normalizeRecoveryWords(words),
+        ),
+      ),
+    );
+  });
+
+  /// Replaces the recovery key with [recovery], whose words the person has
+  /// confirmed. The old words stop recovering the account once every
+  /// server's copy of the sealed root has been replaced, which the vault
+  /// sync does as each server is next reached, on this device and the
+  /// person's others. Each server's recovery authority is
+  /// `rotateRecoveryAuthority`'s business.
+  Future<void> changeRecoveryKey(NewRecoveryKey recovery) => _serial(() async {
+    final current = await _require();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await _install(
+      current.copyWith(
+        recoverySeed: recovery.seed,
+        // Just after the last change when the device that made it had a clock
+        // ahead of this one's.
+        recoveryUpdatedAtMs: now > current.recoveryUpdatedAtMs
+            ? now
+            : current.recoveryUpdatedAtMs + 1,
+        recoveryRecipient: recovery.recipient,
+      ),
+    );
+  });
+
+  /// Takes on the seed of words the person made on another device at
+  /// [updatedAtMs]. Nothing happens unless that is newer than what this device
+  /// holds and its identity is still the one with [root]: a vault of the
+  /// identity this one replaced must not bring its seed into this one. The
+  /// recipient does not come with a new seed: a stolen device could otherwise
+  /// have this one make recovery authorities for words of the thief's. So the
+  /// person is asked to type the words here once.
+  Future<void> takeRecoverySeed(
+    Uint8List seed,
+    int updatedAtMs, {
+    required Uint8List root,
+  }) => _serial(() async {
+    final current = await future;
+    if (current == null ||
+        !listEquals(current.root, root) ||
+        updatedAtMs <= current.recoveryUpdatedAtMs) {
+      return;
+    }
+    await _install(
+      current.copyWith(
+        recoverySeed: seed,
+        recoveryUpdatedAtMs: updatedAtMs,
+        clearRecipient: !listEquals(current.recoverySeed, seed),
+      ),
+    );
+  });
+
+  /// Records the authenticator's secret (or that there is none any more).
+  /// With [root], only while the identity is the one with it; with
+  /// [replacing], only while that is the secret held.
+  Future<void> setAuthenticator(
+    Uint8List? secret, {
+    Uint8List? root,
+    Uint8List? replacing,
+  }) => _serial(() async {
+    final current = await _require();
+    if (root != null && !listEquals(current.root, root)) return;
+    if (replacing != null &&
+        !listEquals(current.authenticatorSecret, replacing)) {
+      return;
+    }
     await _install(
       secret == null
           ? current.copyWith(clearAuthenticator: true)
           : current.copyWith(authenticatorSecret: secret),
     );
+  });
+
+  /// Runs [change] once [build] and every change before it have ended, however
+  /// they ended: a [build] still running would put back what it read. Not to
+  /// be called from inside a [change], which would wait for itself.
+  Future<void> _serial(Future<void> Function() change) {
+    final result = _tail
+        .then((_) => future)
+        .then((_) => change(), onError: (_) => change());
+    _tail = result.then((_) {}, onError: (_) {});
+    return result;
   }
 
   Future<void> _install(ClientIdentity identity) async {

@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 /// of relying on this — see `core/theme/theme_definition.dart`.
 const Color raindropSeed = Color(0xFF4C6FFF);
 
-/// Background tiers used by the Discord-style three-pane layout, independent
-/// of Material's ColorScheme surface roles so the rail/sidebar/chat panes can
-/// step in darkness the way a chat client's do. One instance of this lives
+/// What the app is painted on, independent of Material's ColorScheme surface
+/// roles: the ground ([rail], [sidebar]) that everything lies on, the sheet
+/// ([chat]) the conversation is on, and what is [raised] above either.
+/// One instance of this lives
 /// inside every [AppThemeDefinition] and is what a theme JSON file's
 /// `surfaces` object deserializes into.
 class AppSurfaces extends ThemeExtension<AppSurfaces> {
@@ -18,6 +19,7 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
     required this.chat,
     required this.raised,
     required this.onlineIndicator,
+    required this.attention,
   });
 
   final Color rail;
@@ -26,20 +28,30 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
   final Color raised;
   final Color onlineIndicator;
 
+  /// The one warm color: only what wants the person, such as something unread
+  /// or a message that mentions them.
+  final Color attention;
+
+  /// [attention] for a theme that names none, as those saved before it existed.
+  static Color defaultAttention(Brightness brightness) =>
+      brightness == Brightness.dark ? dark.attention : light.attention;
+
   static const dark = AppSurfaces(
-    rail: Color(0xFF16171F),
-    sidebar: Color(0xFF1C1E29),
-    chat: Color(0xFF23252F),
-    raised: Color(0xFF2B2D3A),
-    onlineIndicator: Color(0xFF3BD16F),
+    rail: Color(0xFF15222C),
+    sidebar: Color(0xFF15222C),
+    chat: Color(0xFF1D2D39),
+    raised: Color(0xFF283B49),
+    onlineIndicator: Color(0xFF4FCB8D),
+    attention: Color(0xFFF2B45C),
   );
 
   static const light = AppSurfaces(
-    rail: Color(0xFFE7E9F5),
-    sidebar: Color(0xFFF1F2FA),
-    chat: Color(0xFFFAFAFF),
+    rail: Color(0xFFD8E2E8),
+    sidebar: Color(0xFFD8E2E8),
+    chat: Color(0xFFF6FAFB),
     raised: Color(0xFFFFFFFF),
-    onlineIndicator: Color(0xFF2FB765),
+    onlineIndicator: Color(0xFF167247),
+    attention: Color(0xFFB56A00),
   );
 
   @override
@@ -49,6 +61,7 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
     Color? chat,
     Color? raised,
     Color? onlineIndicator,
+    Color? attention,
   }) {
     return AppSurfaces(
       rail: rail ?? this.rail,
@@ -56,6 +69,7 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
       chat: chat ?? this.chat,
       raised: raised ?? this.raised,
       onlineIndicator: onlineIndicator ?? this.onlineIndicator,
+      attention: attention ?? this.attention,
     );
   }
 
@@ -68,6 +82,7 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
       chat: Color.lerp(chat, other.chat, t)!,
       raised: Color.lerp(raised, other.raised, t)!,
       onlineIndicator: Color.lerp(onlineIndicator, other.onlineIndicator, t)!,
+      attention: Color.lerp(attention, other.attention, t)!,
     );
   }
 }

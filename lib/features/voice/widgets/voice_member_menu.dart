@@ -4,14 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/channels_api.dart';
 import '../../../core/network/voice_api.dart';
-import '../../../core/platform/platform_info.dart';
 import '../../../core/voice/voice_engine.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../servers/controllers/server_permissions.dart';
 import '../../servers/controllers/session_controller.dart';
 import '../controllers/member_media_controller.dart';
 
 /// The menu for one member in a call — right-click on desktop, long press on
-/// touch: how loud they are here, muting them here, and (for a moderator)
+/// touch (a menu where it was pressed on a tablet, a sheet on a phone): how loud they are here, muting them here, and (for a moderator)
 /// muting them for everyone.
 ///
 /// Volume and the local mute change only this device and apply the moment
@@ -29,7 +29,8 @@ Future<void> showVoiceMemberMenu(
     displayName: displayName,
   );
 
-  if (isDesktopPlatform && position != null) {
+  // A menu at the pointer, or where a tablet was pressed; a sheet on a phone.
+  if (!prefersBottomSheet(context) && position != null) {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     await showMenu<void>(
       context: context,
@@ -47,9 +48,9 @@ Future<void> showVoiceMemberMenu(
     return;
   }
 
-  await showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
+  await showAdaptiveSheet<void>(
+    context,
+    maxWidth: 360,
     builder: (_) => SafeArea(child: controls),
   );
 }

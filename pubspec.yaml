@@ -87,3 +87,11 @@ flutter:
   uses-material-design: true
   assets:
     - assets/themes/
+    # Its licence, shown on the licences page (registerFontLicense).
+    - assets/fonts/OFL.txt
+  fonts:
+    # Variable: weight, and the flare that names of places are set in
+    # (core/theme/tokens.dart).
+    - family: Commissioner
+      fonts:
+        - asset: assets/fonts/Commissioner.ttf

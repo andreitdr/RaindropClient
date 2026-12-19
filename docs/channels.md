@@ -66,7 +66,7 @@ down to what the sidebar and chat pane actually need:
 and greyed out in the sidebar rather than crashing it. `arrangeChannels` puts a list in the server's order:
 channels in no category first, then each category's, each by position, then name. `sectionsOf` turns that
 into the sidebar's `ChannelSection`s. First come the channels in no category, grouped by type (`Text
-Channels`, `Voice Channels`, `Other`); a type with none is dropped, unless `alwaysShowText` /
+channels`, `Voice channels`, `Other`); a type with none is dropped, unless `alwaysShowText` /
 `alwaysShowVoice` is set, which the sidebar does for a member who may create channels, so the "+" for each
 kind has a heading to sit on. Then every category, empty or not, with its channels of any type. Direct channels are in none of
 these: `sectionsOf` and `moveChannel` leave them out, and `directChannels` lists them.
@@ -111,9 +111,13 @@ every build (see [Architecture overview](architecture-overview.md)).
 [`channel_sidebar.dart`](../lib/features/channels/widgets/channel_sidebar.dart) — the second pane of
 the shell: the active server's name (tapping it opens `/settings`), the channel list in its sections, and a
 persistent footer showing the signed-in user (avatar with an online dot, username, a settings
-shortcut).
+shortcut). The username comes from `ownUsernameProvider`, so it follows a
+[rename](members-presence.md#changing-your-username); tapping the avatar opens *Your profile*.
 
-- **Create** — a "+" on the *Text Channels* and *Voice Channels* headings, shown only when the account
+- **Open reports** — for an administrator, a small flag and the number of open reports beside the server's name,
+  hidden at zero (`OpenReportsBadge`, see [Reported messages](members-presence.md#reported-messages)). A long
+  server name is cut short before it.
+- **Create** — a "+" on the *Text channels* and *Voice channels* headings, shown only when the account
   has `create_channels` (both headings are shown even when empty, for that reason);
   `ChannelsController.create(name, type:)` passes the kind through. A server with genuinely zero
   channels shows an empty state that offers "Create a text channel" and "Create a voice channel" to a

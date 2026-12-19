@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/crypto/crypto_engine.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/e2ee_api.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../controllers/device_setup_controller.dart' show identityFingerprint;
@@ -111,8 +113,9 @@ class IdentityChangeDialog extends ConsumerWidget {
               Text(
                 'This device trusted one key for $userName since it first saw '
                 'them. They now present a different one. That happens when '
-                'they reinstall Raindrop or restore from a backup — and it '
-                'is also what somebody pretending to be them would look like.',
+                'they replace their identity because a device was stolen, and '
+                'it is also what somebody pretending to be them would look '
+                'like.',
               ),
               const SizedBox(height: 16),
               evidence.when(
@@ -204,6 +207,26 @@ class _Evidence extends StatelessWidget {
   final IdentityEvidence evidence;
   final String userName;
 
+  /// Why the server says the key changed, for the key on screen only. Its
+  /// claim, and worded as one.
+  String? _reason() {
+    final at = evidence.resetAt;
+    if (at == null ||
+        !listEquals(evidence.registeredKey, change.presentedKey)) {
+      return null;
+    }
+    final date = DateFormat.yMMMMd().format(at.toLocal());
+    return switch (evidence.resetReason) {
+      IdentityResetReason.recoveryWords =>
+        'The server says they replaced their identity with their recovery '
+            'words on $date. Ask them whether that is so.',
+      IdentityResetReason.claimed =>
+        'The server says whoever runs it gave the account to a new identity '
+            'on $date. Ask them whether that is so.',
+      IdentityResetReason.unknown => null,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final pinned = change.pinnedKey;
@@ -232,6 +255,14 @@ class _Evidence extends StatelessWidget {
           presented: change.presentedKey,
           userName: userName,
         ),
+        if (_reason() case final reason?) ...[
+          const SizedBox(height: 12),
+          Text(
+            reason,
+            key: const Key('identity-reset-reason'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
       ],
     );
   }

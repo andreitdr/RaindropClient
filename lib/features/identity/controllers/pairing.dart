@@ -94,6 +94,10 @@ class PairingPayload {
         'v': 1,
         'root': base64.encode(identity.root),
         'recoverySeed': base64.encode(identity.recoverySeed),
+        if (identity.recoveryUpdatedAtMs > 0)
+          'recoveryUpdatedAt': identity.recoveryUpdatedAtMs,
+        if (identity.recoveryRecipient != null)
+          'recoveryRecipient': base64.encode(identity.recoveryRecipient!),
         if (identity.authenticatorSecret != null)
           'authenticator': base64.encode(identity.authenticatorSecret!),
         'vault': vault.toJson(),
@@ -107,10 +111,15 @@ class PairingPayload {
       final json = jsonDecode(utf8.decode(bytes));
       if (json is! Map || json['v'] != 1) return null;
       final authenticator = json['authenticator'] as String?;
+      final recipient = json['recoveryRecipient'] as String?;
       return PairingPayload(
         identity: ClientIdentity(
           root: base64.decode(json['root'] as String),
           recoverySeed: base64.decode(json['recoverySeed'] as String),
+          recoveryUpdatedAtMs: json['recoveryUpdatedAt'] as int? ?? 0,
+          recoveryRecipient: recipient == null
+              ? null
+              : base64.decode(recipient),
           authenticatorSecret: authenticator == null
               ? null
               : base64.decode(authenticator),

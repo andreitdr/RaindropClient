@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/tokens.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../models/message_updates.dart';
 
@@ -24,7 +25,7 @@ class MessageReactions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 4),
+    padding: const EdgeInsets.only(top: 5, bottom: 2),
     child: Wrap(
       spacing: 4,
       runSpacing: 4,
@@ -77,11 +78,11 @@ class _ReactionChip extends ConsumerWidget {
         label: '${reaction.emoji}, ${users.length}: $names',
         excludeSemantics: true,
         child: Material(
-          color: mine
-              ? scheme.primary.withValues(alpha: 0.18)
-              : scheme.surfaceContainerHighest,
+          color: mine ? scheme.primaryContainer : scheme.surfaceContainer,
           shape: StadiumBorder(
-            side: BorderSide(color: mine ? scheme.primary : Colors.transparent),
+            side: BorderSide(
+              color: mine ? scheme.primary : scheme.outlineVariant,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -95,7 +96,10 @@ class _ReactionChip extends ConsumerWidget {
                   const SizedBox(width: 4),
                   Text(
                     '${users.length}',
-                    style: Theme.of(context).textTheme.labelMedium,
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelMedium
+                        ?.steadyDigits,
                   ),
                 ],
               ),

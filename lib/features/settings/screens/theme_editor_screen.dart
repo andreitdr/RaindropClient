@@ -7,6 +7,8 @@ import 'package:uuid/uuid.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../core/theme/theme_definition.dart';
+import '../widgets/theme_miniature.dart';
+import '../../../core/widgets/readable_width.dart';
 
 /// Create or edit a custom theme. Editing a built-in theme (`light`/`dark`)
 /// forks it into a new custom one with a generated id — [starting] carries
@@ -32,6 +34,7 @@ class _ThemeEditorScreenState extends ConsumerState<ThemeEditorScreen> {
   late Color _chat;
   late Color _raised;
   late Color _onlineIndicator;
+  late Color _attention;
 
   @override
   void initState() {
@@ -47,6 +50,7 @@ class _ThemeEditorScreenState extends ConsumerState<ThemeEditorScreen> {
     _chat = base.surfaces.chat;
     _raised = base.surfaces.raised;
     _onlineIndicator = base.surfaces.onlineIndicator;
+    _attention = base.surfaces.attention;
   }
 
   @override
@@ -68,6 +72,7 @@ class _ThemeEditorScreenState extends ConsumerState<ThemeEditorScreen> {
         chat: _chat,
         raised: _raised,
         onlineIndicator: _onlineIndicator,
+        attention: _attention,
       ),
     );
     ref.read(themeCatalogProvider.notifier).addOrUpdate(theme);
@@ -88,6 +93,7 @@ class _ThemeEditorScreenState extends ConsumerState<ThemeEditorScreen> {
         chat: _chat,
         raised: _raised,
         onlineIndicator: _onlineIndicator,
+        attention: _attention,
       ),
     );
 
@@ -97,8 +103,14 @@ class _ThemeEditorScreenState extends ConsumerState<ThemeEditorScreen> {
         actions: [TextButton(onPressed: _save, child: const Text('Save'))],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: readablePadding(context),
         children: [
+          // First, so a color is seen changing where it is used.
+          SizedBox(
+            height: 200,
+            child: ThemeMiniatureFrame(child: ThemeMiniature(theme: preview)),
+          ),
+          const SizedBox(height: 16),
           Form(
             key: _formKey,
             child: TextFormField(
@@ -158,10 +170,12 @@ class _ThemeEditorScreenState extends ConsumerState<ThemeEditorScreen> {
             value: _onlineIndicator,
             onChanged: (c) => setState(() => _onlineIndicator = c),
           ),
+          _ColorField(
+            label: 'Unread and mentions',
+            value: _attention,
+            onChanged: (c) => setState(() => _attention = c),
+          ),
           const SizedBox(height: 20),
-          Text('Preview', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 8),
-          _ThemePreview(theme: preview),
         ],
       ),
     );
@@ -248,57 +262,6 @@ class _ColorFieldState extends State<_ColorField> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// A miniature, non-interactive stand-in for the server rail + sidebar so a
-/// color change is visible immediately instead of only after saving.
-class _ThemePreview extends StatelessWidget {
-  const _ThemePreview({required this.theme});
-
-  final AppThemeDefinition theme;
-
-  @override
-  Widget build(BuildContext context) {
-    final themeData = theme.toThemeData();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: SizedBox(
-        height: 120,
-        child: Theme(
-          data: themeData,
-          child: Row(
-            children: [
-              Container(width: 48, color: theme.surfaces.rail),
-              Container(width: 96, color: theme.surfaces.sidebar),
-              Expanded(
-                child: Container(
-                  color: theme.surfaces.chat,
-                  alignment: Alignment.center,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.surfaces.raised,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'Aa',
-                      style: TextStyle(
-                        color: themeData.colorScheme.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

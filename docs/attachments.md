@@ -12,6 +12,7 @@ ciphertext, and the rules it enforces (size, allowed and blocked extensions) are
 | `AttachmentCipher` / `RustAttachmentCipher` | `core/crypto/attachment_cipher.dart` | Encrypts and decrypts files in the Rust core's `raindrop/attachment/v1` format, through the bridge (`bridge/api/attachment.dart`). Paths cross the bridge, not bytes. `attachmentCiphertextLength` is the same length formula in Dart |
 | `AttachmentsApi`, `AttachmentPolicy` | `core/network/attachments_api.dart` | `raindrop.v1.AttachmentService`: policy, create, `upload` (a client stream: a header, then frames of at most the server's `frame_bytes`, 256 KiB), status, complete, cancel, and `download` (a server stream from an offset, appended into a file to resume). `AttachmentPolicy.refusalFor` applies the server's rules before anything is sent. Also `extensionOf`, `formatBytes` |
 | `AttachmentDescriptor`, `ThumbnailDescriptor` | `core/crypto/message_payload.dart` | What a `files` message says about each file, inside the encryption |
+| `checkFileContent`, `FileFormat` | `core/media/file_signature.dart` | What a file really is from its first bytes, and whether that is what its extension says (see [Content check](#content-check)) |
 | `AttachmentCache` | `core/storage/attachment_cache.dart` | Where ciphertext, plaintext and uploads live on disk, and `safeFileName` |
 | `attachmentPolicyProvider`, `AttachmentTransfers` | `features/chat/controllers/attachment_transfers.dart` | The server's rules (null when it takes no files), plus uploading and opening files on one server |
 | `ChatAttachment` | `features/chat/models/message.dart` | A file in a message, outgoing (path plus progress) or received (descriptor plus server record) |
@@ -23,7 +24,9 @@ ciphertext, and the rules it enforces (size, allowed and blocked extensions) are
    the chat (`desktop_drop`) queues files. Each is checked with `AttachmentPolicy.refusalFor` first:
    blocked or unlisted extension, no extension, too large (per-extension limits included), and at most
    `maximumFilesPerMessage` per message. A refused file never gets further, and a snackbar says why
-   ("`.exe` files aren't allowed on this server"). On a phone, a picked file with no path (a content
+   ("`.exe` files aren't allowed on this server"), and so is a file whose content is not what its
+   extension says ("movie.mp4: This .mp4 file is actually a Windows program."; see
+   [Content check](#content-check)). On a phone, a picked file with no path (a content
    URI) is copied into the temporary folder first.
 2. **When the button shows.** The server offers `attachments.v1` and has attachments enabled, the
    channel grants `attach_files` and `send_messages` (`Channel.canAttachFiles`), and this device
@@ -63,6 +66,8 @@ with the server's `MessageAttachmentRef` for the same id:
 - **Extension mismatch**: the extension the sender declared to the server differs from the one in the
   name inside the message, which means a client lied to get past the server's type rules. The file is
   never previewed; its card carries a warning.
+- **Content mismatch**: the decrypted file's first bytes are not what its extension says. It is
+  never previewed or played (see [Content check](#content-check)).
 - A payload type this build does not know shows "This message needs a newer version of Raindrop"
   instead of the lock of an undecryptable message.
 
@@ -92,6 +97,39 @@ away. Each file is fetched and decrypted once per run. Thumbnails are decrypted 
 **Save** asks where first on desktop (`file_selector`'s `getSaveLocation`), then copies the decrypted
 file there. On phones, `FilePicker.saveFile` takes the bytes. The app never opens or runs a received
 file itself.
+
+## Content check
+
+A file's extension is only the sender's claim, and the server cannot check it: it never sees a
+file's plaintext. So a `.mp4` could hold a Windows program, an HLS playlist that makes a player
+fetch URLs, or anything else crafted for a different decoder than the one its name picks. This device
+is the only place the claim can be checked, and `core/media/file_signature.dart` does it from the
+first 4 KiB (`fileSignatureBytes`):
+
+- `sniffFileFormat` names the format from its magic number: images (PNG, JPEG, GIF, WebP, BMP), ISO
+  media (MP4, MOV, M4A, `ftyp` or an older QuickTime atom), Matroska/WebM, Ogg, WAV, AVI, FLAC,
+  MP3 (ID3 or a frame sync), AAC (ADTS, ADIF), PDF, RTF, ZIP (and Office/OpenDocument/JAR/APK),
+  OLE (old Office, MSI), 7z, RAR, gzip, xz, bzip2, Zstandard, and programs: a Windows PE (`MZ` **and**
+  `PE\0\0` where the header points, so text starting "MZ" is not one), ELF, Mach-O and Java class.
+- `expectedFormats` maps each extension it can check to the formats it may hold. A file with one of
+  these extensions **must** be one of them; empty or unrecognised content does not pass. Any other
+  extension (`.txt`, `.csv`, none) passes unless the content is a program.
+- `FileContentCheck.matches` is the answer and `problem` says why not, in words.
+- `FileContentCheck.disguisedProgram`: it does not match **and** it is a program (a `.mp4`, `.txt` or
+  extensionless file that is a PE, ELF, Mach-O or Java class). There is no honest reason to name a
+  program after something else, so this one is blocked outright, with no way to override it.
+
+Where it is applied:
+
+| When | Where | On a mismatch |
+|---|---|---|
+| Queueing a file | `ChatView._addFiles` | Not queued; a snackbar says what it really is |
+| Uploading | `AttachmentTransfers.upload` | `AttachmentRefused`, nothing encrypted or sent (a client that skips the composer still cannot send it) |
+| Opening a received file | `AttachmentTransfers.open`, after decrypting, against the name in the message | `AttachmentContentMismatch`: previews show "…It was not opened." and never hand it to the image decoder or the player |
+| Saving | `FileCard._fetch` | A disguised program cannot be saved: `open` refuses it even with `allowMismatch`, its decrypted copy is deleted from the temporary folder at once, and the card drops its Save button and says "Blocked". Any other mismatch asks first ("This file is not what it says", **Save anyway**), naming what it really is; only then `open(allowMismatch: true)` |
+| Thumbnails | `AttachmentTransfers.thumbnail` | Anything but a JPEG is refused before `Image.memory` |
+
+The result is cached with the decrypted file, so each file is checked once per run.
 
 ## On disk (`AttachmentCache`)
 
@@ -137,6 +175,8 @@ that those are the files stored with the message.
   cannot read is dropped; the v2 attestation bytes match the server's golden vector.
 - `test/core/network/attachments_api_test.dart`: policy refusals, the allow-list, `extensionOf`, the
   length formula, `formatBytes`, `safeFileName`.
+- `test/core/media/file_signature_test.dart`: each signature, a `.mp4` that is a program or a
+  playlist, which mismatches are disguised programs, text beginning "MZ", extensions with no signature, reading from disk.
 - `test/core/crypto/attachment_cipher_test.dart` (real Rust library): a file round-trips through the
   bridge; a substituted or tampered file is refused and leaves nothing behind.
 - `test/integration/e2ee_attachments_test.dart` (live server): uploads a file holding a known secret

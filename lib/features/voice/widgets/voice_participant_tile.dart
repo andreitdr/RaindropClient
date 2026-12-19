@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/voice_api.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/ripple.dart';
+import '../../members/widgets/member_avatar.dart';
 import '../../servers/controllers/user_lookup.dart';
 import '../controllers/member_media_controller.dart';
 import '../controllers/voice_call_controller.dart';
@@ -52,23 +55,23 @@ class VoiceParticipantTile extends ConsumerWidget {
       child: Opacity(
         opacity: participant.connected ? 1 : 0.55,
         child: Container(
-          width: 150,
-          padding: const EdgeInsets.all(12),
+          width: 156,
+          padding: const EdgeInsets.fromLTRB(Gap.m, 20, Gap.m, Gap.m),
           decoration: BoxDecoration(
             color: context.surfaces.raised,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: speaking
-                  ? context.surfaces.onlineIndicator
-                  : Colors.transparent,
-              width: 2,
-            ),
+            borderRadius: BorderRadius.circular(Corner.card),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              VoiceAvatar(name: name, speaking: speaking, radius: 28),
-              const SizedBox(height: 8),
+              VoiceAvatar(
+                serverId: serverId,
+                userId: participant.userId,
+                name: name,
+                speaking: speaking,
+                radius: 32,
+              ),
+              const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -129,7 +132,13 @@ class VoiceParticipantRow extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(36, 2, 12, 2),
           child: Row(
             children: [
-              VoiceAvatar(name: name, speaking: speaking, radius: 10),
+              VoiceAvatar(
+                serverId: serverId,
+                userId: participant.userId,
+                name: name,
+                speaking: speaking,
+                radius: 10,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -156,47 +165,39 @@ class VoiceParticipantRow extends ConsumerWidget {
   }
 }
 
-/// An initial in a circle, ringed while its owner is talking.
+/// A member's picture in a call, with ripples spreading from it while its
+/// owner is talking.
 class VoiceAvatar extends StatelessWidget {
   const VoiceAvatar({
     super.key,
+    required this.serverId,
+    required this.userId,
     required this.name,
     required this.speaking,
     required this.radius,
   });
 
+  final String serverId;
+  final String userId;
   final String name;
   final bool speaking;
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: speaking
-              ? context.surfaces.onlineIndicator
-              : Colors.transparent,
-          width: 2,
-        ),
-      ),
-      child: CircleAvatar(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(2),
+    child: Ripple(
+      active: speaking,
+      // As far as the space around it goes: a row's is much tighter.
+      reach: radius < 16 ? 3 : 12,
+      child: MemberAvatar(
+        serverId: serverId,
+        userId: userId,
+        name: name,
         radius: radius,
-        backgroundColor: scheme.secondaryContainer,
-        child: Text(
-          name.isEmpty ? '?' : name.substring(0, 1).toUpperCase(),
-          style: TextStyle(
-            color: scheme.onSecondaryContainer,
-            fontWeight: FontWeight.w700,
-            fontSize: radius * 0.8,
-          ),
-        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Why somebody cannot be heard, as small icons: deafened, muted by

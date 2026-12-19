@@ -140,10 +140,10 @@ class TextChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$listPins, request, options: options);
   }
 
-  /// Reports, newest reported first, one page at a time. With a channel_id, that channel's: needs
-  /// manage_messages there. Without one, every channel's, direct channels' included: needs
-  /// manage_messages server-wide. Statuses, paging and the empty channel_id need the capability
-  /// "moderation.reports.v1"; an older server answers only a channel's, in full.
+  /// Reports, newest reported first, one page at a time: a channel's with a channel_id, else every
+  /// channel's, direct channels' included. Needs administrator. Statuses, paging and the empty
+  /// channel_id need the capability "moderation.reports.v1"; an older server answers only a channel's,
+  /// in full.
   $grpc.ResponseFuture<$0.ListReportsResponse> listReports(
     $0.ListReportsRequest request, {
     $grpc.CallOptions? options,
@@ -151,8 +151,8 @@ class TextChannelServiceClient extends $grpc.Client {
     return $createUnaryCall(_$listReports, request, options: options);
   }
 
-  /// Close a report as resolved or dismissed, or open it again. Needs manage_messages where its message
-  /// was, or server-wide for a direct channel's or a deleted channel's. Capability "moderation.reports.v1".
+  /// Close a report as resolved or dismissed, or open it again. Needs administrator.
+  /// Capability "moderation.reports.v1".
   $grpc.ResponseFuture<$0.ResolveReportResponse> resolveReport(
     $0.ResolveReportRequest request, {
     $grpc.CallOptions? options,

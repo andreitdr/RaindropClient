@@ -658,7 +658,7 @@ class ChatController
         final transfers = ref.read(attachmentTransfersProvider(arg.serverId));
         for (final file in sending.attachments) {
           if ((file.descriptor, file.localPath) case (final d?, final path?)) {
-            transfers.rememberSent(d.attachmentId, path);
+            transfers.rememberSent(d.attachmentId, path, file.extension);
           }
         }
       }
@@ -940,7 +940,7 @@ class ChatController
 
   // ── Reporting ────────────────────────────────────────────────────────────
 
-  /// Reports somebody else's encrypted message to the channel's moderators.
+  /// Reports somebody else's encrypted message to the server's administrators.
   /// This reveals its text to the server: that is the point of a report, and
   /// the UI asks first. The author's attestation goes with it, so the server
   /// can check the text is what their device really wrote.
@@ -1017,8 +1017,8 @@ class ChatController
     }
   }
 
-  /// [unsigned], attested, so a recipient can prove to moderators who wrote
-  /// it — under the v2 context when there are files, which covers them too.
+  /// [unsigned], attested, so a recipient can prove to administrators who
+  /// wrote it — under the v2 context when there are files, which covers them too.
   Future<MessagePayload> _attested(
     ChannelGroups groups,
     MessagePayload unsigned,

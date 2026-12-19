@@ -46,6 +46,10 @@ abstract class CryptoSession implements RustOpaqueInterface {
     required int limit,
   });
 
+  /// Makes the staged identity this device's own, once the server has accepted it. Keeps the cached
+  /// messages and drops every group's state: join each again.
+  Future<DeviceIdentity> commitStagedIdentity();
+
   Future<void> createGroup({required List<int> groupId});
 
   Future<DeviceIdentity> createIdentity({
@@ -76,6 +80,8 @@ abstract class CryptoSession implements RustOpaqueInterface {
   Future<DeviceIdentity?> device();
 
   Future<void> discardPendingCommit({required List<int> groupId});
+
+  Future<void> discardStagedIdentity();
 
   Future<Uint8List> encrypt({
     required List<int> groupId,
@@ -186,6 +192,10 @@ abstract class CryptoSession implements RustOpaqueInterface {
   /// Drops the MLS state for a group about to be rejoined, keeping its cached and held messages.
   Future<void> resetGroup({required List<int> groupId});
 
+  /// The leaves in a group that are this person's devices from before they replaced their identity:
+  /// remove them right after joining.
+  Future<Uint32List> retiredMembers({required List<int> groupId});
+
   /// The indexed messages of `channels` (each one's sixteen bytes) that have every word of `query`, or
   /// one that starts with it, newest first.
   Future<List<SearchHit>> search({
@@ -215,6 +225,12 @@ abstract class CryptoSession implements RustOpaqueInterface {
     required List<int> nonce,
   });
 
+  /// [`CryptoSession::sign_auth_challenge`], as the staged identity.
+  Future<Uint8List> signAuthChallengeStaged({
+    required List<int> serverKey,
+    required List<int> nonce,
+  });
+
   /// Signs a message attestation over `canonical` with this device's key.
   Future<Uint8List> signMessageAttestation({required List<int> canonical});
 
@@ -223,6 +239,18 @@ abstract class CryptoSession implements RustOpaqueInterface {
 
   /// Signs the server's session-binding challenge with this device's key.
   Future<Uint8List> signSessionChallenge({required List<int> nonce});
+
+  /// Prepares the identity that is to replace this device's own, beside it. Asking again for the same
+  /// account and root returns the one already staged.
+  Future<DeviceIdentity> stageIdentityFromRootFor({
+    required List<int> root,
+    required List<int> serverKey,
+    required String userId,
+    required String deviceId,
+  });
+
+  /// The identity staged on this device, if one is waiting.
+  Future<DeviceIdentity?> stagedIdentity();
 }
 
 class CachedMessage {

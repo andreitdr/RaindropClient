@@ -352,7 +352,7 @@ abstract interface class CryptoEngine {
 
   /// Signs a message attestation — this device's statement that it wrote a
   /// message, over [canonical] (see `MessagePayload.attestationBytes`) — so a
-  /// recipient can prove it to moderators if they report the message.
+  /// recipient can prove it to administrators if they report the message.
   Future<Uint8List> signMessageAttestation(Uint8List canonical);
 
   /// The same for a message that carries files, whose canonical bytes also
@@ -390,6 +390,11 @@ abstract interface class CryptoEngine {
   Future<int> epoch(Uint8List groupId);
 
   Future<List<GroupMemberInfo>> members(Uint8List groupId);
+
+  /// The leaf indexes in a group that are this person's own devices from
+  /// before they replaced their identity. Whoever holds one could read what
+  /// is sent, so they are removed before anything is.
+  Future<List<int>> retiredMembers(Uint8List groupId);
 
   /// The signed group state other devices join from. Upload after every
   /// merged commit.

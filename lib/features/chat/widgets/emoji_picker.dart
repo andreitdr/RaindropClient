@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
+
 /// The reactions one tap away.
 const quickReactions = ['👍', '❤️', '😂', '🎉', '😮', '😢'];
 
@@ -59,7 +62,7 @@ class EmojiButton extends StatelessWidget {
     label: 'React with $emoji',
     excludeSemantics: true,
     child: InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(Corner.control),
       onTap: () => onPicked(emoji),
       child: SizedBox.square(
         dimension: 44,
@@ -69,14 +72,18 @@ class EmojiButton extends StatelessWidget {
   );
 }
 
-/// Asks for an emoji in a sheet, as a phone does it. Null when none was picked.
-Future<String?> pickEmoji(BuildContext context) => showModalBottomSheet<String>(
-  context: context,
-  showDragHandle: true,
-  builder: (context) => SafeArea(
-    child: SizedBox(
-      height: 320,
-      child: EmojiGrid(onPicked: (emoji) => Navigator.pop(context, emoji)),
-    ),
-  ),
-);
+/// Asks for an emoji: in a sheet on a phone, beside [anchor] or in a dialog
+/// elsewhere ([showAdaptiveSheet]). Null when none was picked.
+Future<String?> pickEmoji(BuildContext context, {Rect? anchor}) =>
+    showAdaptiveSheet<String>(
+      context,
+      anchor: anchor,
+      maxWidth: 360,
+      contentPadding: const EdgeInsets.all(8),
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: 320,
+          child: EmojiGrid(onPicked: (emoji) => Navigator.pop(context, emoji)),
+        ),
+      ),
+    );

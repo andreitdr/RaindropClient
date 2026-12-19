@@ -101,11 +101,11 @@ server may have taken it; the next successful sync settles it. Only a definitive
 the device's Ed25519 signature over the channel, client message id, time, type and body
 (`MessagePayload.attestationBytes`). Somebody else's decrypted, attested message offers *Report
 message* (a flag on hover on desktop, the long-press sheet on touch). The dialog says plainly that the
-text will be shown to the server's moderators. `ChatController.report` sends the text and attestation (an
+text will be shown to the server's administrators. `ChatController.report` sends the text and attestation (an
 edit's, with its `update_id`, when `report(message, edit:)` is given one),
 and the server verifies them against the author's device key before accepting the report. A message
 with files is attested under v2, which also covers each file's id and hash, and its report sends those
-files too (`ChatMessage.payloadType` remembers which was signed). Moderators read the reports in the
+files too (`ChatMessage.payloadType` remembers which was signed). Administrators read the reports in the
 [reported messages](members-presence.md#reported-messages) screen.
 
 **Files.** `ChatController.send(text, files:)` encrypts and uploads each file (with progress on the
@@ -365,8 +365,9 @@ Never on a message that is already a tombstone, or one that has not reached the 
 failed — those are discarded, not deleted). The server checks all of it again regardless.
 
 In [`message_row.dart`](../lib/features/chat/widgets/message_row.dart): on desktop the row's hover toolbar
-has a delete button; on touch a long press opens a bottom sheet ("Copy text", and "Delete message"
-when allowed). Both confirm with `showAdaptiveConfirm` — the server keeps a copy of a deleted message for
+has a delete button; on touch a long press opens the message's actions ("Copy text", and "Delete message"
+when allowed) — a bottom sheet on a phone, a popover where the finger pressed on a tablet
+([`showAdaptiveSheet`](native-feel-per-platform.md#sheets-popovers-and-dialogs)). Both confirm with `showAdaptiveConfirm` — the server keeps a copy of a deleted message for
 its owner (see the server's [deleted-message archive](../../RaindropServer/docs/messages.md#the-deleted-message-archive)),
 so the dialog says so rather than promising the message is gone. Selecting text is a long press on touch
 and a right-click on desktop — the gestures the row uses — so message text is `SelectableText` only on
@@ -434,3 +435,12 @@ messages they wrote.
 - [End-to-end encryption](crypto.md#searching) — the search index in the encrypted store.
 - [Network layer](network-layer.md) — `TextMessagesApi`'s exact request/response shapes.
 - [Wire format](wire-format.md) — protobuf, outside and inside the encryption.
+
+## Grouping and days
+
+Messages by one person within five minutes of each other are one group: only the first shows the picture,
+name and time (`continuesPrevious` in [`message_grouping.dart`](../lib/features/chat/models/message_grouping.dart)).
+A reply, another day or a message whose author is wrong starts a new one. A grouped message's time shows under
+the pointer on a desktop and at the top of the long-press sheet on touch. The date stands above the first
+message of each day (`startsDay`), drawn inside that message's own list item: opening a channel at a message
+counts on one item per message.

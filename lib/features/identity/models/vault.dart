@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
+import '../../../core/crypto/secret_id.dart';
+
+export '../../../core/crypto/secret_id.dart';
 
 /// One server the person is on, as every device of theirs needs to know it:
 /// where it is, the keys to trust it by, and the account there. Each device
@@ -64,6 +66,8 @@ class VaultDevice {
     required this.name,
     required this.platform,
     required this.updatedAtMs,
+    this.deviceIds = const {},
+    this.removed = false,
   });
 
   final String installId;
@@ -71,11 +75,40 @@ class VaultDevice {
   final String platform;
   final int updatedAtMs;
 
+  /// This device's id on each server it has signed in to, by `host:port`:
+  /// the only thing that links its name here to the nameless device a server
+  /// lists, and so what removing a lost device goes by. Empty in an entry
+  /// written before this was carried.
+  final Map<String, String> deviceIds;
+
+  /// The person took this device off their accounts. The entry stays,
+  /// because merging never drops one; it is only no longer shown.
+  final bool removed;
+
+  VaultDevice copyWith({
+    String? name,
+    int? updatedAtMs,
+    Map<String, String>? deviceIds,
+    bool? removed,
+  }) => VaultDevice(
+    installId: installId,
+    name: name ?? this.name,
+    platform: platform,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+    deviceIds: deviceIds ?? this.deviceIds,
+    removed: removed ?? this.removed,
+  );
+
   Map<String, dynamic> toJson() => {
     'id': installId,
     'name': name,
     'platform': platform,
     'updatedAt': updatedAtMs,
+    if (deviceIds.isNotEmpty)
+      'deviceIds': {
+        for (final key in deviceIds.keys.toList()..sort()) key: deviceIds[key],
+      },
+    if (removed) 'removed': true,
   };
 
   factory VaultDevice.fromJson(Map<String, dynamic> j) => VaultDevice(
@@ -83,6 +116,8 @@ class VaultDevice {
     name: j['name'] as String,
     platform: j['platform'] as String,
     updatedAtMs: j['updatedAt'] as int,
+    deviceIds: ((j['deviceIds'] as Map?) ?? const {}).cast<String, String>(),
+    removed: j['removed'] as bool? ?? false,
   );
 }
 
@@ -101,6 +136,9 @@ class Vault {
     this.devices = const {},
     this.authenticatorId = '',
     this.authenticatorUpdatedAtMs = 0,
+    this.recoveryId = '',
+    this.recoveryUpdatedAtMs = 0,
+    this.recoverySeed,
   });
 
   /// By `host:port`.
@@ -117,6 +155,25 @@ class Vault {
   final String authenticatorId;
   final int authenticatorUpdatedAtMs;
 
+  /// Which recovery words the person has, as a short fingerprint of their
+  /// seed ([recoveryIdOf]), since they last made new ones. Zero for the time
+  /// when they never have.
+  final String recoveryId;
+  final int recoveryUpdatedAtMs;
+
+  /// That seed, so the person's other devices stop sealing the root for the
+  /// old words. Only in the sealed copies ([toBytes]), never in [toJson].
+  /// The copy this device keeps says nothing of the words at all: what it
+  /// knows of them is in its identity. Whoever opens a vault
+  /// holds the root already, which is all the seed leads to: the words, and
+  /// the key that makes recovery authorities, do not follow from it.
+  final Uint8List? recoverySeed;
+
+  /// The devices the person still has, by name.
+  List<VaultDevice> get activeDevices =>
+      devices.values.where((d) => !d.removed).toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
   bool get isEmpty => servers.isEmpty && devices.isEmpty;
 
   Vault withAuthenticator(String id, int updatedAtMs) => Vault(
@@ -124,6 +181,21 @@ class Vault {
     devices: devices,
     authenticatorId: id,
     authenticatorUpdatedAtMs: updatedAtMs,
+    recoveryId: recoveryId,
+    recoveryUpdatedAtMs: recoveryUpdatedAtMs,
+    recoverySeed: recoverySeed,
+  );
+
+  /// With [seed] as the current recovery words', since [updatedAtMs]; null
+  /// for a vault that says nothing about them.
+  Vault withRecovery(Uint8List? seed, int updatedAtMs) => Vault(
+    servers: servers,
+    devices: devices,
+    authenticatorId: authenticatorId,
+    authenticatorUpdatedAtMs: authenticatorUpdatedAtMs,
+    recoveryId: seed == null ? '' : recoveryIdOf(seed),
+    recoveryUpdatedAtMs: seed == null ? 0 : updatedAtMs,
+    recoverySeed: seed,
   );
 
   Vault merge(Vault other) {
@@ -143,6 +215,9 @@ class Vault {
     }
     final theirsIsNewer =
         other.authenticatorUpdatedAtMs > authenticatorUpdatedAtMs;
+    final recovery = other.recoveryUpdatedAtMs > recoveryUpdatedAtMs
+        ? other
+        : this;
     return Vault(
       servers: mergedServers,
       devices: mergedDevices,
@@ -150,6 +225,9 @@ class Vault {
       authenticatorUpdatedAtMs: theirsIsNewer
           ? other.authenticatorUpdatedAtMs
           : authenticatorUpdatedAtMs,
+      recoveryId: recovery.recoveryId,
+      recoveryUpdatedAtMs: recovery.recoveryUpdatedAtMs,
+      recoverySeed: recovery.recoverySeed,
     );
   }
 
@@ -161,6 +239,9 @@ class Vault {
     devices: devices ?? this.devices,
     authenticatorId: authenticatorId,
     authenticatorUpdatedAtMs: authenticatorUpdatedAtMs,
+    recoveryId: recoveryId,
+    recoveryUpdatedAtMs: recoveryUpdatedAtMs,
+    recoverySeed: recoverySeed,
   );
 
   Vault withServer(VaultServer server) =>
@@ -181,9 +262,15 @@ class Vault {
       'id': authenticatorId,
       'updatedAt': authenticatorUpdatedAtMs,
     },
+    if (recoveryUpdatedAtMs > 0)
+      'recovery': {'id': recoveryId, 'updatedAt': recoveryUpdatedAtMs},
   };
 
-  factory Vault.fromJson(Map<String, dynamic> j) {
+  /// [now] is the clock the times are held to ([_time]); tests pass their own.
+  factory Vault.fromJson(Map<String, dynamic> j, {DateTime? now}) {
+    final latest =
+        (now ?? DateTime.now()).millisecondsSinceEpoch +
+        maxClockAhead.inMilliseconds;
     final servers = [
       for (final s in (j['servers'] as List? ?? const []))
         VaultServer.fromJson((s as Map).cast<String, dynamic>()),
@@ -193,24 +280,55 @@ class Vault {
         VaultDevice.fromJson((d as Map).cast<String, dynamic>()),
     ];
     final authenticator = (j['authenticator'] as Map?) ?? const {};
+    final recovery = (j['recovery'] as Map?) ?? const {};
+    final recoveryTime = _time(recovery['updatedAt'], latest);
+    // Without a time there is no recovery entry, whatever else it says.
+    final seed = recoveryTime > 0 ? recovery['seed'] as String? : null;
     return Vault(
       servers: {for (final s in servers) s.key: s},
       devices: {for (final d in devices) d.installId: d},
       authenticatorId: authenticator['id'] as String? ?? '',
-      authenticatorUpdatedAtMs: authenticator['updatedAt'] as int? ?? 0,
+      authenticatorUpdatedAtMs: _time(authenticator['updatedAt'], latest),
+      recoveryId: recoveryTime > 0 ? recovery['id'] as String? ?? '' : '',
+      recoveryUpdatedAtMs: recoveryTime,
+      recoverySeed: seed == null ? null : base64.decode(seed),
     );
   }
 
-  /// The bytes that are sealed. Entries are written in key order, so two
-  /// vaults holding the same things encode the same.
-  Uint8List toBytes() => Uint8List.fromList(utf8.encode(jsonEncode(toJson())));
+  /// How far ahead of this device's clock a time may be, to allow for other
+  /// devices' clocks being wrong.
+  static const maxClockAhead = Duration(hours: 24);
+
+  /// A time later than [latest] is nobody's: a thief could write one, and it
+  /// would win every merge, with no later change ever newer.
+  static int _time(Object? value, int latest) =>
+      value is int && value > 0 && value <= latest && value < 4503599627370496
+      ? value
+      : 0;
+
+  /// The bytes that are sealed, with the recovery seed. Entries are written
+  /// in key order, so two vaults holding the same things encode the same.
+  Uint8List toBytes() {
+    final json = toJson();
+    if (recoveryUpdatedAtMs > 0 && recoverySeed != null) {
+      (json['recovery'] as Map)['seed'] = base64.encode(recoverySeed!);
+    }
+    return Uint8List.fromList(utf8.encode(jsonEncode(json)));
+  }
 
   /// Null for bytes that are not a vault this build understands.
-  static Vault? tryFromBytes(Uint8List bytes) {
+  static Vault? tryFromBytes(Uint8List bytes, {DateTime? now}) {
     try {
       final json = jsonDecode(utf8.decode(bytes));
       if (json is! Map || json['v'] != 1) return null;
-      return Vault.fromJson(json.cast<String, dynamic>());
+      final vault = Vault.fromJson(json.cast<String, dynamic>(), now: now);
+      final seed = vault.recoverySeed;
+      // What it says about the words is of use only with the seed it names.
+      return seed != null &&
+              seed.length == 32 &&
+              recoveryIdOf(seed) == vault.recoveryId
+          ? vault
+          : vault.withRecovery(null, 0);
     } on Object {
       return null;
     }
@@ -219,16 +337,3 @@ class Vault {
   bool sameAs(Vault other) =>
       jsonEncode(toJson()) == jsonEncode(other.toJson());
 }
-
-/// A short fingerprint of an authenticator secret, for [Vault.authenticatorId].
-/// One-way, and sixteen hex characters of it: enough to tell two secrets
-/// apart, nothing somebody holding the vault can use.
-String authenticatorIdOf(Uint8List? secret) => secret == null
-    ? ''
-    : sha256
-          .convert([
-            ...utf8.encode('raindrop/authenticator-id/v1\n'),
-            ...secret,
-          ])
-          .toString()
-          .substring(0, 16);

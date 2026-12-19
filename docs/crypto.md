@@ -165,6 +165,16 @@ before each search. The user-facing side is in [Messages & chat](messages-chat.m
   (`pendingIdentityChangesProvider`), `IdentityChangeBanner` above the chat and, for each key, the
   dialog (below).
 - **Safety numbers.** `safetyNumber` gives the 60 digits two users compare.
+- **Replacing the identity.** `MlsCryptoEngine` (not the `CryptoEngine` interface, apart from
+  `retiredMembers`) passes through the core's staged identity: `stageIdentityFromRoot` prepares a new
+  device key and certificate beside the current ones, `signAuthChallengeStaged` signs in as it,
+  `commitStagedIdentity` makes it the device's own (cached messages and pins stay; every group's MLS state
+  goes, to be rejoined), and `retiredMembers(groupId)` lists the leaves of their old devices still in a
+  group (their own user id under any identity key but this device's, so a newly paired device knows them too), which
+  `ChannelGroups` removes right after joining. `IdentityCrypto` adds `recipientFromWords`,
+  `authorityLookupId`, `newRecoveryAuthority` and `signReplacement` (`backupLocked` when the words
+  are not the ones the authority was sealed for), and `identityKey(root, serverKey)`; `NewRecoveryKey`
+  carries the `recipient`. See [Identity](identity.md#replacing-the-identity).
 - **No key backup.** The device does not keep the account's identity secret, and the engine no longer
   restores from or seals a per-server backup, or links a device (`SealedKeyBackup`, `DeviceLinkCode`
   and their engine methods are gone). A new device gets the identity from the person's root secret
@@ -307,6 +317,8 @@ data-carrying enums, so there is still no `build_runner` step.
   - the search index (queueing, matching, edits, and that a deleted or edited-away word is not found)
   - certificates and safety numbers
   - recovery-key words
+  - the recovery authority (sealing, opening, the signature) and the staged identity: committing it keeps
+    the history and leaves the groups, and a join lets only this person's own old devices pass, also on a device that never knew their key
   - profile sealing (the key per server, the owner and key binding) and the profile keys of other members
   - multi-device scenarios: add, external join, removal, commit races, restart, a store that still holds
     the old identity and link secrets cleaned on opening, an impostor refused, a changed key held, a commit from one refused, a standalone proposal refused
@@ -318,8 +330,9 @@ data-carrying enums, so there is still no `build_runner` step.
   `channel_group_generations_test.dart`, and `channel_messages_test.dart` for reading messages in order,
   from their real author, and not once deleted, edits and reactions included, and that a profile key is kept
   only from a text or files message its proven sender wrote) and the dialog
-  (`identity_change_dialog_test.dart`): recovery, settling, generations and the safety-number dialog
-  against fakes.
+  (`identity_change_dialog_test.dart`): recovery, settling, generations, the safety-number dialog, the
+  server's stated reason for a changed key, and removing this person's retired devices before anything is
+  sent (and sending nothing while they cannot be removed), against fakes.
 - **Dart, the camera effects' C ABI** (`test/core/video/camera_effects_test.dart`): the same library,
   but it calls the per-frame function *by address*, with padded strides in real native memory, the
   way a capture pipeline does. It is the one place the C signature the platform code copies is
@@ -344,6 +357,8 @@ data-carrying enums, so there is still no `build_runner` step.
   register owning the server. The
   recovery-wait case also needs `RAINDROP_TEST_SHORT_RECOVERY=1` and a server whose `raindrop.json`
   sets `users.recoveryWaitDays` to seconds' worth (`0.0002` is about 17 s).
+  `test/integration/identity_replacement_test.dart` replaces an owner's identity with a thief sharing the
+  root, a contact and the owner's other device on the server (see [Identity](identity.md#tests)).
   `test/integration/reclaim_test.dart` takes an account back with a claim code typed into the
   server's console, so it needs the server started as `tail -f <commands> | dotnet ServerCli.dll >
   <log>` and `RAINDROP_TEST_CONSOLE=<commands>`, `RAINDROP_TEST_CONSOLE_LOG=<log>`.
@@ -383,7 +398,7 @@ data-carrying enums, so there is still no `build_runner` step.
   and an edited-away or deleted word is not.
 - **Reports against a live server** (`test/integration/e2ee_reports_test.dart`). It checks that the
   Dart attestation and the C# verification agree byte for byte, with non-ASCII text, that altered text
-  is refused, and that only the channel's moderators can list reports.
+  is refused, and that only the server's administrators can list reports.
 - **Disappearing messages against a live server** (`test/integration/disappearing_test.dart`): the channel's timer,
   a message sent under it carries its time, and the device that read it forgets it then.
 - **Call keys against a live server** (`test/integration/e2ee_voice_test.dart`). It covers:

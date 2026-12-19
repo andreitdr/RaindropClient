@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/server_profile.dart';
+import '../../../core/widgets/readable_width.dart';
+import '../../members/controllers/own_username.dart';
 import '../../members/controllers/reports_controller.dart';
 import '../../members/screens/moderation_screen.dart';
 import '../../members/screens/reports_screen.dart';
+import '../../members/widgets/open_reports_badge.dart';
+import '../../members/widgets/username_dialog.dart';
 import '../../roles/controllers/roles_controller.dart';
 import '../../roles/screens/roles_screen.dart';
 import '../../security/widgets/encryption_settings_section.dart';
@@ -14,6 +18,7 @@ import '../../servers/controllers/servers_controller.dart';
 import '../../servers/widgets/server_actions.dart';
 import '../widgets/settings_app_bar.dart';
 import '../widgets/settings_section_label.dart';
+import '../widgets/settings_shell.dart';
 
 /// Server settings (`/servers/:serverId/settings`): what belongs to one
 /// server on this device — its end-to-end encryption, and the ways out of it.
@@ -23,6 +28,8 @@ import '../widgets/settings_section_label.dart';
 /// It needs no session, so it opens for a server that is down or signed out
 /// too: the encryption section says what it can, and removing the server
 /// from this device never waits on it.
+///
+/// On a wide window this is the [SettingsShell], opened at this server.
 class ServerSettingsScreen extends ConsumerWidget {
   const ServerSettingsScreen({super.key, required this.serverId});
 
@@ -30,6 +37,10 @@ class ServerSettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (useSettingsSideNav(context)) {
+      return SettingsShell(initial: SettingsDestination.server(serverId));
+    }
+
     final server = ref
         .watch(serversControllerProvider)
         .where((s) => s.id == serverId)
@@ -52,82 +63,113 @@ class ServerSettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: settingsAppBar(context, title: Text(server.displayName)),
       body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+        padding: readablePadding(context),
+        children: [ServerSettingsBody(server: server)],
+      ),
+    );
+  }
+}
+
+/// What Server settings holds for one server — its address, your username
+/// there, the ways to its roles and moderation, its encryption, and leaving it —
+/// without the page around it, so the wide [SettingsShell] shows the same.
+class ServerSettingsBody extends ConsumerWidget {
+  const ServerSettingsBody({super.key, required this.server});
+
+  final ServerProfile server;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            leading: const Icon(Icons.dns_outlined),
+            title: Text(server.displayName),
+            subtitle: Text('${server.host}:${server.port}'),
+          ),
+        ),
+        if (ref.watch(ownUsernameProvider(server.id)) != null) ...[
+          const SizedBox(height: 16),
+          const SettingsSectionLabel('Your account'),
+          Card(
+            margin: EdgeInsets.zero,
+            child: UsernameTile(serverId: server.id),
+          ),
+        ],
+        // Only for a server that offers role management and is signed in:
+        // the catalogue is what the Roles page is built from.
+        if (ref.watch(permissionCatalogueProvider(server.id)).valueOrNull !=
+            null) ...[
+          const SizedBox(height: 16),
+          const SettingsSectionLabel('Members'),
           Card(
             margin: EdgeInsets.zero,
             child: ListTile(
-              leading: const Icon(Icons.dns_outlined),
-              title: Text(server.displayName),
-              subtitle: Text('${server.host}:${server.port}'),
+              leading: const Icon(Icons.shield_outlined),
+              title: const Text('Roles'),
+              subtitle: const Text(
+                'What members of this server may do, and who holds which role.',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push(rolesRoute(server.id)),
             ),
           ),
-          // Only for a server that offers role management and is signed in:
-          // the catalogue is what the Roles page is built from.
-          if (ref.watch(permissionCatalogueProvider(server.id)).valueOrNull !=
-              null) ...[
-            const SizedBox(height: 16),
-            const SettingsSectionLabel('Members'),
+          if (mayModerate(
+            ref.watch(serverPermissionsProvider(server.id)).valueOrNull,
+          )) ...[
+            const SizedBox(height: 8),
             Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: const Icon(Icons.shield_outlined),
-                title: const Text('Roles'),
+                leading: const Icon(Icons.person_off_outlined),
+                title: const Text('Removed members and invites'),
                 subtitle: const Text(
-                  'What members of this server may do, and who holds which role.',
+                  'Who is kicked or banned, and the invites that let new '
+                  'members in.',
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push(rolesRoute(server.id)),
+                onTap: () => context.push(moderationRoute(server.id)),
               ),
             ),
-            if (mayModerate(
-              ref.watch(serverPermissionsProvider(server.id)).valueOrNull,
-            )) ...[
-              const SizedBox(height: 8),
-              Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  leading: const Icon(Icons.person_off_outlined),
-                  title: const Text('Removed members and invites'),
-                  subtitle: const Text(
-                    'Who is kicked or banned, and the invites that let new '
-                    'members in.',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push(moderationRoute(server.id)),
-                ),
-              ),
-            ],
-            if (ref.watch(reportsSupportedProvider(server.id)) &&
-                mayReviewReports(
-                  ref.watch(serverPermissionsProvider(server.id)).valueOrNull,
-                )) ...[
-              const SizedBox(height: 8),
-              Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  leading: const Icon(Icons.flag_outlined),
-                  title: const Text('Reported messages'),
-                  subtitle: const Text(
-                    'Messages members reported to the moderators.',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push(reportsRoute(server.id)),
-                ),
-              ),
-            ],
           ],
-          const SizedBox(height: 16),
-          const SettingsSectionLabel('Encryption'),
-          EncryptionSettingsSection(
-            serverId: server.id,
-            serverName: server.displayName,
-          ),
-          const SizedBox(height: 16),
-          const SettingsSectionLabel('Leave this server'),
-          _ExitCard(server: server),
+          if (ref.watch(reportsSupportedProvider(server.id)) &&
+              mayReviewReports(
+                ref.watch(serverPermissionsProvider(server.id)).valueOrNull,
+              )) ...[
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.flag_outlined),
+                title: const Text('Reported messages'),
+                subtitle: const Text(
+                  'Messages members reported to the administrators.',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OpenReportsBadge(serverId: server.id, showFlag: false),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
+                onTap: () => context.push(reportsRoute(server.id)),
+              ),
+            ),
+          ],
         ],
-      ),
+        const SizedBox(height: 16),
+        const SettingsSectionLabel('Encryption'),
+        EncryptionSettingsSection(
+          serverId: server.id,
+          serverName: server.displayName,
+        ),
+        const SizedBox(height: 16),
+        const SettingsSectionLabel('Leave this server'),
+        _ExitCard(server: server),
+      ],
     );
   }
 }

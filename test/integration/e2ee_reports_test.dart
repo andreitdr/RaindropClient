@@ -125,8 +125,8 @@ void main() {
       );
       await report();
 
-      // Alice created the channel, so she moderates it and sees the report;
-      // Bob does not.
+      // Alice was the first to sign up, so she owns the server and sees the
+      // report; Bob is no administrator and does not.
       final listed = (await messages.reports(
         aliceToken,
         channelId: channelId,

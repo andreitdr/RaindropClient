@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/drop.dart';
 import '../../security/widgets/recovery_words_dialog.dart';
 import '../controllers/app_lock.dart';
 import '../controllers/cloud_backup.dart';
@@ -111,76 +113,73 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Welcome to Raindrop',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'There are no passwords here. You are recognised by '
-                      'your devices: this one is unlocked with your '
-                      'fingerprint, face or PIN, and signs in to your servers '
-                      'for you.',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 24),
-                    if (restorable != null) ...[
-                      Text(
-                        'Your Raindrop identity is backed up in '
-                        '${restorable.storeName}.',
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      FilledButton(
-                        onPressed: _busy
-                            ? null
-                            : () => _restore(restorable.backup),
-                        child: Text('Restore from ${restorable.storeName}'),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    FilledButton(
-                      onPressed: _busy ? null : _create,
-                      child: _busy
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: AdaptiveActivityIndicator(size: 18),
-                            )
-                          : const Text("I'm new to Raindrop"),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _open(const PairNewDeviceScreen()),
-                      child: const Text('I use Raindrop on another device'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _open(const RecoverScreen()),
-                      child: const Text('Use my recovery words'),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
-                    ],
-                  ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FallingDrop(),
                 ),
-              ),
+                const SizedBox(height: Gap.l),
+                Text(
+                  'Welcome to Raindrop',
+                  style: theme.textTheme.headlineLarge?.place,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'There are no passwords here. You are recognised by '
+                  'your devices: this one is unlocked with your '
+                  'fingerprint, face or PIN, and signs in to your servers '
+                  'for you.',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                if (restorable != null) ...[
+                  Text(
+                    'Your Raindrop identity is backed up in '
+                    '${restorable.storeName}.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: _busy ? null : () => _restore(restorable.backup),
+                    child: Text('Restore from ${restorable.storeName}'),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                FilledButton(
+                  onPressed: _busy ? null : _create,
+                  child: _busy
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: AdaptiveActivityIndicator(size: 18),
+                        )
+                      : const Text("I'm new to Raindrop"),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _open(const PairNewDeviceScreen()),
+                  child: const Text('I use Raindrop on another device'),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _busy ? null : () => _open(const RecoverScreen()),
+                  child: const Text('Use my recovery words'),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _error!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
