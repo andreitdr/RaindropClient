@@ -32,7 +32,7 @@ For a change that spans RaindropCrypto too, add `-f crypto_ref=<branch>`.
 
 | Job | Runners | Does |
 |---|---|---|
-| `build` | `linux` (`ubuntu-latest`), `macos` (`macos-latest`), `windows` (`windows-latest`), `android` (`ubuntu-latest`), `ios` (`macos-latest`); `fail-fast: false` | `flutter pub get`, `flutter analyze` (on Linux only — it is platform-independent), then `flutter build <platform> --release` (`apk` for Android, `ios --no-codesign` for iOS) |
+| `build` | `linux` (`ubuntu-latest`), `macos` (`xcode-27`), `windows` (`windows-latest`), `android` (`ubuntu-latest`), `ios` (`macos-latest`); `fail-fast: false` | `flutter pub get`, `flutter analyze` (on Linux only — it is platform-independent), then `flutter build <platform> --release` (`apk` for Android, `ios --no-codesign` for iOS) |
 | `test` | `ubuntu-latest`, after `build` | `flutter test` — the unit tests. The integration tests skip themselves because `RAINDROP_TEST_SERVER` is unset |
 
 **Warnings are errors, on every platform.** A release cannot be published while any platform has a
@@ -44,8 +44,9 @@ compilation error or a warning: `release.yml` runs this workflow first and packa
 | Dart | `flutter analyze --fatal-infos --fatal-warnings` in the Linux job (infos — lints, deprecations — fail too) |
 | Rust (the crypto core and camera effects) | `RaindropCrypto`'s `[workspace.lints.rust] warnings = "deny"`, which holds inside the build hook's cargo build for all five targets |
 | Swift, iOS (Runner, RaindropBroadcast, RaindropLiveActivity) | `SWIFT_TREAT_WARNINGS_AS_ERRORS` in [`ios/Flutter/Warnings.xcconfig`](../ios/Flutter/Warnings.xcconfig), included by `Debug`/`Release.xcconfig`, `Broadcast.xcconfig` and `LiveActivity.xcconfig` |
-| Swift, macOS (Runner) | the same in [`macos/Runner/Configs/Warnings.xcconfig`](../macos/Runner/Configs/Warnings.xcconfig) |
+| Swift, macOS (Runner, RaindropLiveActivity) | the same in [`macos/Runner/Configs/Warnings.xcconfig`](../macos/Runner/Configs/Warnings.xcconfig) |
 | Objective-C, camera-effects plugin | `.treatAllWarnings(as: .error)` in both `Package.swift` files (tools 6.2, hence the newest stable Xcode on the Apple runners) |
+| macOS Live Activity | Building macOS needs Xcode 27.3 (the macOS 27.3 SDK; the 27.2 SDK marks ActivityKit unavailable on macOS). `ci.yml` and `release.yml` build macOS on GitHub's `xcode-27` runner with Xcode 27.3, because `macos-latest` has nothing newer than 26.6; iOS stays on `macos-latest`. Their ad-hoc signing step also drops the empty `keychain-access-groups` entitlement, which Xcode 27.3 refuses to sign without a provisioning profile |
 | Kotlin / Java, Android app | `allWarningsAsErrors` and `-Xlint:all -Werror` in `android/app/build.gradle.kts` |
 | Java, the two local plugins | `-Xlint:all -Werror` in their `android/build.gradle` |
 | C++, Windows and Linux runners | `/W4 /WX` and `-Wall -Werror` in `apply_standard_settings` (Flutter's template); this covers each runner's `raindrop_shell` too |
@@ -129,7 +130,7 @@ Triggered by a pushed version tag matching `v[0-9]+.[0-9]+.[0-9]+` (a release, t
    | Platform | Runner | Artefact |
    |---|---|---|
    | Linux | `ubuntu-22.04` (deliberately the oldest supported: a bundle runs on the glibc it was built with or newer) | AppImage, `.deb` and `.rpm`, via [`packaging/linux/bundle-libs.sh`](../packaging/linux/bundle-libs.sh) (which copies in libmpv) and [`build-packages.sh`](../packaging/linux/build-packages.sh) |
-   | macOS | `macos-latest` | `.dmg` with the app and an Applications shortcut (`ditto` keeps symlinks and signatures). Apple silicon only — see below |
+   | macOS | `xcode-27` | `.dmg` with the app and an Applications shortcut (`ditto` keeps symlinks and signatures). Apple silicon only — see below |
    | Windows x64 | `windows-latest` | `RaindropClient-<version>-windows-x64.zip` with the Visual C++ runtime DLLs copied in beside the exe, so a clean PC can run it |
    | Windows ARM64 | `windows-11-arm` (Flutter builds for the machine it runs on) | `RaindropClient-<version>-windows-arm64.zip`, the same with the ARM64 runtime. Flutter comes from a clone of its release tag (subosito/flutter-action installs only x64 on Windows), clang from Visual Studio for tract-linalg, and OpenSSL builds without NASM |
 

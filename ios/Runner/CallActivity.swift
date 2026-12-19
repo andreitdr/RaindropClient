@@ -1,6 +1,7 @@
 import ActivityKit
 import Flutter
 import Foundation
+import UIKit
 
 /// The call as a Live Activity: started, kept current and ended here, drawn by
 /// the RaindropLiveActivity extension.
@@ -136,24 +137,21 @@ final class CallActivity {
   }
 }
 
-@available(iOS 16.1, *)
-extension CallActivityAttributes.ContentState {
-  /// Reads Dart's `CallSessionDescription.toMap()` leniently: a key this build
-  /// does not know is ignored, and a missing one reads as the quiet default.
-  init(_ map: [String: Any]) {
-    title = map["title"] as? String ?? "In a voice call"
-    body = map["body"] as? String ?? ""
-    if let milliseconds = map["connectedAt"] as? NSNumber {
-      connectedAt = Date(timeIntervalSince1970: milliseconds.doubleValue / 1000)
-    } else {
-      connectedAt = nil
-    }
-    micOn = map["micOn"] as? Bool ?? true
-    deafened = map["deafened"] as? Bool ?? false
-    reconnecting = map["reconnecting"] as? Bool ?? false
-    participants = (map["participants"] as? NSNumber)?.intValue ?? 0
-    sharingScreen = map["sharingScreen"] as? Bool ?? false
-    encrypted = map["encrypted"] as? Bool ?? false
-    concealed = map["concealed"] as? Bool ?? false
+/// The link a tap on the Live Activity opens the app with, `raindrop://call`
+/// (`apple/RaindropLiveActivity/RaindropLiveActivity.swift`): it becomes the
+/// `open` action, and Dart shows the call. It names no call — the app knows
+/// which it is in — so any other `raindrop://` link is not this one's to take.
+final class CallActivityLink: NSObject, FlutterSceneLifeCycleDelegate {
+  static let shared = CallActivityLink()
+
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) -> Bool {
+    guard URLContexts.contains(where: { Self.opensCall($0.url) }) else { return false }
+    MainActor.assumeIsolated { CallActivityRelay.send?("open") }
+    return true
+  }
+
+  /// Whether [url] is the activity's own link.
+  static func opensCall(_ url: URL) -> Bool {
+    url.scheme == "raindrop" && url.host == "call"
   }
 }

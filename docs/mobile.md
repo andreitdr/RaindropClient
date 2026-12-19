@@ -58,15 +58,16 @@ milliseconds since the epoch). `VoiceCallController` opens the session once the 
 it again only when it really changed.
 
 The way back is `CallSessionHost.actions`, a stream of `CallSessionAction` (`toggleMute`,
-`toggleDeafen`, `leave`) for the controls pressed on the surface outside the app. The controller applies
+`toggleDeafen`, `leave`, `open`) for the controls pressed on the surface outside the app. The controller applies
 each as the call bar's button would, so a mute pressed while the microphone has failed retries it. The
 channel hosts (`ChannelCallSessionHost`, which Android's, iOS's and the desktops' extend) relay the
 channel method `action`, whose argument is the action's name; a name this build does not know is
-ignored. Every platform sends it: on Android, the notification's Mute and Leave (deafen is not in it).
+ignored. Every platform sends it: on iOS, a tap on the Live Activity sends `open`; on Android, the notification's Mute and Leave (deafen is not in it).
 
 `CallSessionHost.showsCallOutsideApp` says whether the host shows the call somewhere the person may do
-without, which is what puts the setting in [Settings](settings.md#background). It is true on iOS only,
-where the call is a Live Activity and the setting reads **Show calls as a Live Activity**, and on Android,
+without, which is what puts the setting in [Settings](settings.md#background). It is true on iOS,
+where the call is a Live Activity and the setting reads **Show calls as a Live Activity** (as on a Mac on
+macOS 27.3 or later), and on Android,
 where it reads **Show calls in the status bar** and turns off the call chip and Live Update (not the
 notification, which is the price of the call running at all). It is false on the desktops, which always
 show their call.
@@ -76,7 +77,11 @@ show their call.
 On an iPhone or iPad the call is shown as a Live Activity: the Lock Screen on every iPhone, the Dynamic
 Island on those that have one. `IosCallSessionHost` sends the description to `ios/Runner/CallActivity.swift`,
 which starts, updates and ends the activity (local only, `pushType: nil`, so no push server is involved)
-and relays the Mute, Deafen and Leave buttons back as `action`; `ios/RaindropLiveActivity/` draws it. What
+and relays the Mute, Deafen and Leave buttons back as `action`; the shared `apple/RaindropLiveActivity/`
+sources draw it (the iOS extension, `ios/RaindropLiveActivity/`, holds only its `Info.plist` and
+build settings). The summary shows a camera icon while the camera is on, and a tap opens
+`raindrop://call`, which `CallActivityLink` turns into an `open` action: Dart selects the call's server
+and voice channel. What
 a person sees, how it is built and what it cannot do are in
 [Background and live calls](background-and-live-calls.md#on-an-iphone-or-ipad). In short: iOS starts an
 activity only for an app in the foreground (met, because joining is in the foreground and a rejoin keeps
@@ -227,8 +232,8 @@ which compiles and embeds the extension without any of that.
 **It does not run in the Simulator.** ReplayKit broadcasts need a real device, so this is one part of
 the app that can only be tried on one.
 
-**A second extension.** `ios/RaindropLiveActivity` is a widget extension (`com.apple.widgetkit-extension`)
-for the call's [Live Activity](background-and-live-calls.md#on-an-iphone-or-ipad), added by
+**A second extension.** `ios/RaindropLiveActivity` is a widget extension (`com.apple.widgetkit-extension`),
+compiling the shared `apple/RaindropLiveActivity/` sources, for the call's [Live Activity](background-and-live-calls.md#on-an-iphone-or-ipad), added by
 `tool/ios/add_live_activity_extension.rb` and embedded in the same *Embed Foundation Extensions* phase.
 It is `com.raindrop.raindropClient.RaindropLiveActivity`, under the same team, and needs its own App ID
 on the developer account — but no App Group or other capability. Automatic signing registers it; a

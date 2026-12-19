@@ -154,6 +154,10 @@ struct NotchView: View {
           Image(systemName: "rectangle.on.rectangle")
             .help("You are sharing your screen")
         }
+        if call.cameraOn {
+          Image(systemName: "video.fill")
+            .help("Your camera is on")
+        }
         if call.encrypted {
           Image(systemName: "lock.fill")
             .help("End-to-end encrypted")

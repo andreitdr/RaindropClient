@@ -1,0 +1,14 @@
+// The Mac Live Activity extension's build settings. Its sources are shared with
+// iOS's, in apple/RaindropLiveActivity/.
+//
+// Only Flutter's generated variables are taken, for the two version numbers:
+// an extension has to carry the same version as the app it ships inside.
+// Deliberately NOT Flutter-Debug.xcconfig or Flutter-Release.xcconfig, which
+// are Runner's: a widget extension links none of the app's plugins.
+#include? "../Flutter/ephemeral/Flutter-Generated.xcconfig"
+
+MARKETING_VERSION = $(FLUTTER_BUILD_NAME)
+CURRENT_PROJECT_VERSION = $(FLUTTER_BUILD_NUMBER)
+
+#include "../Runner/Configs/Warnings.xcconfig"
+#include "../Runner/Configs/Architectures.xcconfig"

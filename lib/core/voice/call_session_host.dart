@@ -55,6 +55,7 @@ class CallSessionDescription {
     this.reconnecting = false,
     this.participants = 0,
     this.sharingScreen = false,
+    this.cameraOn = false,
     this.encrypted = false,
     this.concealed = false,
     this.showOutsideApp = true,
@@ -88,6 +89,9 @@ class CallSessionDescription {
   /// This member is sharing their screen.
   final bool sharingScreen;
 
+  /// This member's camera is on.
+  final bool cameraOn;
+
   /// The call's media is end-to-end encrypted.
   final bool encrypted;
 
@@ -99,7 +103,9 @@ class CallSessionDescription {
   /// The person wants the call shown prominently outside the app — the
   /// Dynamic Island and the Lock Screen, Android's Live Update chip and the
   /// Now Bar. A platform that has to show *something* for a call to keep
-  /// running (Android's ongoing notification) still does, just not promoted.
+  /// running (Android's ongoing notification) still does, just not promoted;
+  /// a Mac, which always shows the call, shows it at the notch or in the menu
+  /// bar itself instead of as a Live Activity.
   final bool showOutsideApp;
 
   /// The description as a platform channel carries it.
@@ -112,6 +118,7 @@ class CallSessionDescription {
     'reconnecting': reconnecting,
     'participants': participants,
     'sharingScreen': sharingScreen,
+    'cameraOn': cameraOn,
     'encrypted': encrypted,
     'concealed': concealed,
     'showOutsideApp': showOutsideApp,
@@ -128,6 +135,7 @@ class CallSessionDescription {
       other.reconnecting == reconnecting &&
       other.participants == participants &&
       other.sharingScreen == sharingScreen &&
+      other.cameraOn == cameraOn &&
       other.encrypted == encrypted &&
       other.concealed == concealed &&
       other.showOutsideApp == showOutsideApp;
@@ -142,6 +150,7 @@ class CallSessionDescription {
     reconnecting,
     participants,
     sharingScreen,
+    cameraOn,
     encrypted,
     concealed,
     showOutsideApp,
@@ -161,7 +170,11 @@ enum CallSessionAction {
   toggleDeafen,
 
   /// Hang up.
-  leave;
+  leave,
+
+  /// Bring the call up in the app: its server and voice channel. The platform
+  /// has already brought the window forward.
+  open;
 
   /// The action [name] stands for, or null for one this build has never
   /// heard of.
@@ -375,6 +388,26 @@ class DesktopCallSessionHost extends ChannelCallSessionHost {
   Future<bool> setScreenCapture(bool capturing) async => true;
 }
 
+/// A Mac's call surface. From macOS 27.3 that is a Live Activity — in the
+/// Dynamic Island on a Mac that has one, in the menu bar on every other —
+/// started, kept current and ended by `macos/Runner/MacCallActivity.swift`
+/// and drawn by the `RaindropLiveActivity` extension it shares with iOS.
+///
+/// Where there is none — an older macOS, the setting off, Live Activities
+/// turned off in System Settings, or this call's activity dismissed — the
+/// shell shows the call at the notch or in the menu bar itself, as on every
+/// Mac before. So the person chooses only *how* the call shows, never whether.
+class MacCallSessionHost extends DesktopCallSessionHost {
+  const MacCallSessionHost({required this.liveActivities});
+
+  /// Whether this Mac can show the call as a Live Activity
+  /// ([supportsMacLiveActivities]): what puts the choice in Settings.
+  final bool liveActivities;
+
+  @override
+  bool get showsCallOutsideApp => liveActivities;
+}
+
 /// An iPhone's or iPad's Live Activity — the Dynamic Island, and the Lock
 /// Screen on every iPhone — over the channel `ios/Runner/CallActivity.swift`
 /// answers.
@@ -403,7 +436,9 @@ class IosCallSessionHost extends ChannelCallSessionHost {
 CallSessionHost createCallSessionHost() => switch (currentPlatform) {
   RaindropPlatform.android => const AndroidCallSessionHost(),
   RaindropPlatform.ios => const IosCallSessionHost(),
-  RaindropPlatform.macos ||
+  RaindropPlatform.macos => MacCallSessionHost(
+    liveActivities: supportsMacLiveActivities,
+  ),
   RaindropPlatform.windows ||
   RaindropPlatform.linux => const DesktopCallSessionHost(),
   _ => const InactiveCallSessionHost(),

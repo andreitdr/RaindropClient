@@ -10,7 +10,7 @@ import 'settings_section_label.dart';
 
 /// Device settings' **Background** section: whether closing the window keeps
 /// Raindrop running (desktops), and whether a call is shown outside the app
-/// (phones).
+/// (phones, and a Mac that can show it as a Live Activity).
 ///
 /// Each row appears only where this build can honour it — a residency that
 /// is [AppResidency.available], a call host that

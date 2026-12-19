@@ -10,12 +10,15 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/network/e2ee_api.dart';
 import '../../../core/network/event_stream.dart';
 import '../../../core/network/voice_api.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/voice/call_session_host.dart';
 import '../../../core/voice/voice_engine.dart';
 import '../../channels/controllers/channels_controller.dart';
+import '../../channels/controllers/selected_channel_controller.dart';
 import '../../identity/controllers/app_lock.dart';
 import '../../security/controllers/channel_groups.dart';
 import '../../servers/controllers/server_events.dart';
+import '../../servers/controllers/servers_controller.dart';
 import '../../servers/controllers/session_controller.dart';
 import '../../settings/controllers/background_settings_controller.dart';
 import '../models/member_media.dart';
@@ -321,6 +324,7 @@ CallSessionDescription describeCall({
   reconnecting: call.status == VoiceCallStatus.reconnecting,
   participants: participants,
   sharingScreen: call.screenShare.on,
+  cameraOn: call.cameraOn,
   encrypted: call.encryption != VoiceEncryption.none,
   concealed: locked,
   showOutsideApp: showOutsideApp,
@@ -444,7 +448,8 @@ class VoiceCallController extends Notifier<VoiceCallState> {
     ref.listen(backgroundSettingsProvider, (_, _) => _refreshSession());
 
     // The surface's own buttons: mute, deafen and hang up from the notch, the
-    // Dynamic Island, the notification or the tray.
+    // Dynamic Island, the notification or the tray, and a click that opens the
+    // call.
     final actions = ref
         .read(callSessionHostProvider)
         .actions
@@ -1749,7 +1754,22 @@ class VoiceCallController extends Notifier<VoiceCallState> {
         settings.toggleDeafen();
       case CallSessionAction.leave:
         unawaited(leave());
+      case CallSessionAction.open:
+        _openCall();
     }
+  }
+
+  /// Shows the call in the app — its server and voice channel, which opens
+  /// the voice view — for a click on the call's surface outside the app. The
+  /// platform has already brought the window forward; a locked app shows the
+  /// lock first, as it does for everything else.
+  void _openCall() {
+    final serverId = state.serverId;
+    final channelId = state.channelId;
+    if (serverId == null || channelId == null) return;
+    ref.read(activeServerIdProvider.notifier).select(serverId);
+    ref.read(selectedChannelIdProvider.notifier).select(channelId);
+    appRouter.go('/');
   }
 
   // ── Ending ─────────────────────────────────────────────────────────────────

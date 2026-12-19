@@ -38,7 +38,8 @@ jobs:
           # glibc it was built with and runs on that version or newer, so older = more distributions.
           # `target` is what `flutter build` is asked for; `bundle` is where that build lands.
           - { name: linux, os: ubuntu-22.04, target: linux, bundle: build/linux/x64/release/bundle }
-          - { name: macos, os: macos-latest, target: macos, bundle: build/macos/Build/Products/Release/raindrop_client.app }
+          # The Mac's Live Activity extension needs the macOS 27.3 SDK, which macos-latest does not have yet.
+          - { name: macos, os: xcode-27, xcode: '27.3', target: macos, bundle: build/macos/Build/Products/Release/raindrop_client.app }
           - { name: windows, os: windows-latest, target: windows, arch: x64, bundle: build/windows/x64/runner/Release }
           # Native ARM64 Windows: Flutter builds for the machine it runs on, so it needs an ARM64 runner.
           - { name: windows-arm64, os: windows-11-arm, target: windows, arch: arm64, bundle: build/windows/arm64/runner/Release }
@@ -82,7 +83,7 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@v1
         if: matrix.name == 'macos'
         with:
-          xcode-version: latest-stable
+          xcode-version: ${{ matrix.xcode }}
 
       - name: Linux build and packaging tools
         if: matrix.name == 'linux'
@@ -155,6 +156,11 @@ jobs:
             s/DEVELOPMENT_TEAM = [A-Z0-9]+;/DEVELOPMENT_TEAM = "";/;
           ' macos/Runner.xcodeproj/project.pbxproj
           grep -c 'Apple Development' macos/Runner.xcodeproj/project.pbxproj && exit 1 || true
+          # Xcode 27.3 refuses to sign ad hoc with a keychain-access-groups entitlement, even an empty one
+          # ("requires a provisioning profile"). Ours is empty, so nothing is lost without it.
+          for f in macos/Runner/*.entitlements; do
+            /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$f"
+          done
 
       # rusqlite's bundled SQLCipher compiles OpenSSL from source, which needs a full Perl and (on x64)
       # NASM. Strawberry Perl is x64 only; the ARM64 runner runs it under Windows' x64 emulation.

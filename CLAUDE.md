@@ -88,7 +88,7 @@ Unit tests live under `test/` (`flutter test`) — pure logic only (models, merg
 the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`), and where sheets, popovers and readable columns go (`test/core/widgets/adaptive_layout_test.dart`), and the settings navigation pane (`test/features/settings/settings_shell_test.dart`)
 and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
-`test/core/platform/app_residency_test.dart`), and notifications
+`test/core/platform/app_residency_test.dart`, `test/core/platform/mac_version_test.dart`), and notifications
 (`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and what a file really is from its first bytes (`test/core/media/file_signature_test.dart`), and how a refusal's
 `RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and changing a username (`test/features/members/username_test.dart`, `username_dialog_test.dart`, `test/integration/username_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
@@ -181,7 +181,8 @@ core/
                 showing the call outside the app with its mute/deafen/leave controls coming back
                 as `actions`: on Android it is the foreground service (a call notification, a
                 status bar chip and an Android 16 Live Update), on iOS a Live Activity
-                (IosCallSessionHost, drawn by the `ios/RaindropLiveActivity` extension), and on the
+                (IosCallSessionHost, drawn by the shared `apple/RaindropLiveActivity` sources), on macOS
+                27.3+ a Live Activity too (MacCallSessionHost, extending DesktopCallSessionHost), and on the
                 desktops (DesktopCallSessionHost) the call in the notch or the menu bar, the
                 notification-area icon, or the tray; InactiveCallSessionHost is for tests)
   video/      — VoiceCameraEffect (what the user chose to do to their camera's background) and
@@ -763,8 +764,10 @@ camera and moderate; the media goes over the transport it names on join (`liveki
   it really changes, with only the app lock's generic words while locked. Showing it outside the app
   is built on the desktops (a Mac's notch and menu bar, Windows' notification-area icon, Linux's tray;
   written in each runner, not with `tray_manager`) and on iOS (a Live Activity: `ios/Runner/CallActivity.swift`
-  starts and updates it, the `ios/RaindropLiveActivity` extension draws it, and swiping the app away
-  ends it), and on Android (`CallForegroundService`: a `CallStyle` notification with Mute and Leave, a
+  starts and updates it, the `apple/RaindropLiveActivity` sources draw it, and swiping the app away
+  ends it) and on macOS 27.3+ (the same Live Activity, started by `macos/Runner/MacCallActivity.swift`
+  and drawn by a macOS widget extension, falling back to the notch or menu bar; a click sends the
+  `open` action, which selects the call's server and voice channel), and on Android (`CallForegroundService`: a `CallStyle` notification with Mute and Leave, a
   status bar chip and a requested Live Update, a plain ongoing one when the person turns it off, and
   swiping the app away ends the call): `docs/background-and-live-calls.md`. Quitting is never done by
   `AppResidency`; every way out goes through Flutter's exit request, where `leaveNow` leaves the call.
@@ -779,8 +782,9 @@ camera and moderate; the media goes over the transport it names on join (`liveki
 - Push-to-talk, **camera effects on Windows and Linux** (they run on macOS, iOS and Android), a
   window's sound on macOS and Linux, sixty frames a second from an iOS screen share, a hardware codec
   for shares, microphone gain; changing your username from the app.
-- **Showing a call outside the app** on macOS 27.3 (Live Activities, waiting on its release). The three
-  desktops show it and stay running with the window closed (the notch and menu bar, the
+- **Showing a call outside the app:** macOS 27.3's Live Activities are built but untried with a real
+  call, and building macOS needs Xcode 27.3. The three desktops show it and stay running with the window
+  closed (the notch and menu bar, the
   notification-area icon, the tray), an iPhone or iPad shows it as a Live Activity and an Android phone
   as a call notification; the Mac, the Live Activity and Android's notification are not yet tried with
   a real call (and Settings does not yet show when Android's promotion is turned off for the app), and the Windows and Linux runners have never

@@ -123,6 +123,14 @@ void main() {
       expect(description.encrypted, isTrue);
     });
 
+    test('says when the camera is on', () {
+      expect(describe().cameraOn, isFalse);
+      expect(
+        describe(call: _inGeneral.copyWith(cameraOn: true)).cameraOn,
+        isTrue,
+      );
+    });
+
     test('carries the person’s choice about showing it outside the app', () {
       expect(describe(showOutsideApp: false).showOutsideApp, isFalse);
     });

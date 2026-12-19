@@ -137,6 +137,37 @@ int? windowsBuildOf(String version) {
   return match == null ? null : int.tryParse(match.group(1)!);
 }
 
+/// The first macOS that lets an app show a Live Activity of its own — in the
+/// Dynamic Island on a Mac that has one, and in the menu bar on every other.
+const macLiveActivitiesMinimum = (27, 3);
+
+/// The major and minor version in a macOS version string, as
+/// `Platform.operatingSystemVersion` gives it (`Version 27.3 (Build 27D60)`),
+/// or null when it names none.
+(int, int)? macOSVersionOf(String version) {
+  final match = RegExp(r'Version (\d+)(?:\.(\d+))?').firstMatch(version);
+  if (match == null) return null;
+  final major = int.tryParse(match.group(1)!);
+  if (major == null) return null;
+  return (major, int.tryParse(match.group(2) ?? '0') ?? 0);
+}
+
+/// Whether macOS version string [version] is at least
+/// [macLiveActivitiesMinimum].
+bool macOSVersionHasLiveActivities(String version) {
+  final parsed = macOSVersionOf(version);
+  if (parsed == null) return false;
+  final (major, minor) = parsed;
+  final (minMajor, minMinor) = macLiveActivitiesMinimum;
+  return major > minMajor || (major == minMajor && minor >= minMinor);
+}
+
+/// Whether this is a Mac that can show a call as a Live Activity. Below
+/// that, the Mac shows the call in the notch or the menu bar itself.
+bool get supportsMacLiveActivities =>
+    currentPlatform == RaindropPlatform.macos &&
+    macOSVersionHasLiveActivities(Platform.operatingSystemVersion);
+
 /// Why the sound of window [windowId] cannot be shared from this machine, or
 /// null when it can — which is only ever on Windows 11.
 ///
@@ -228,17 +259,18 @@ String get keepRunningSettingDetail => switch (currentPlatform) {
 };
 
 /// What Device settings calls showing a call outside the app — named for
-/// where this phone shows it. On iOS that is Apple's own name for it, which
-/// covers the Lock Screen on every iPhone and the Dynamic Island on those
-/// that have one.
+/// where this device shows it. On iOS and macOS that is Apple's own name for
+/// it, which covers the Lock Screen on every iPhone, the Dynamic Island on
+/// the iPhones and Macs that have one, and the menu bar on every other Mac.
 String get showCallSettingTitle => switch (currentPlatform) {
-  RaindropPlatform.ios => 'Show calls as a Live Activity',
+  RaindropPlatform.ios ||
+  RaindropPlatform.macos => 'Show calls as a Live Activity',
   RaindropPlatform.android => 'Show calls in the status bar',
   _ => 'Show calls outside the app',
 };
 
 /// What Device settings says showing a call outside the app means on this
-/// phone.
+/// device.
 String get showCallSettingDetail => switch (currentPlatform) {
   RaindropPlatform.ios =>
     'The call, its timer, and mute and hang-up on the Lock Screen and in the '
@@ -247,6 +279,10 @@ String get showCallSettingDetail => switch (currentPlatform) {
     'The call and its timer as a chip in the status bar, and as a Live Update '
         'on Android 16 — on Samsung phones, in the Now Bar. Off, the call stays '
         'in the notification shade, which it needs to keep running.',
+  RaindropPlatform.macos =>
+    'The call, its timer, and mute and hang-up in the Dynamic Island, or in '
+        'the menu bar on a Mac without one. Off, Raindrop shows the call at '
+        'the notch or in the menu bar itself.',
   _ =>
     'The call, its timer, and mute and hang-up, while you are in another app.',
 };
