@@ -781,7 +781,7 @@ camera and moderate; the media goes over the transport it names on join (`liveki
 
 - Push-to-talk, **camera effects on Windows and Linux** (they run on macOS, iOS and Android), a
   window's sound on macOS and Linux, sixty frames a second from an iOS screen share, a hardware codec
-  for shares, microphone gain; changing your username from the app.
+  for shares, microphone gain.
 - **Showing a call outside the app:** macOS 27.3's Live Activities are built but untried with a real
   call, and building macOS needs Xcode 27.3. The three desktops show it and stay running with the window
   closed (the notch and menu bar, the
