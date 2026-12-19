@@ -260,8 +260,8 @@ class _MessageRowState extends ConsumerState<MessageRow> {
           children: [
             const Text(
               'This message is end-to-end encrypted, so the server cannot read '
-              'it. Reporting it shows its text to this server\'s moderators, '
-              'with proof that its author sent it.',
+              'it. Reporting it shows its text to this server\'s '
+              'administrators, with proof that its author sent it.',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -295,7 +295,7 @@ class _MessageRowState extends ConsumerState<MessageRow> {
         reason: reason.isEmpty ? null : reason,
       );
       messenger.showSnackBar(
-        const SnackBar(content: Text('Reported to the moderators.')),
+        const SnackBar(content: Text('Reported to the administrators.')),
       );
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));

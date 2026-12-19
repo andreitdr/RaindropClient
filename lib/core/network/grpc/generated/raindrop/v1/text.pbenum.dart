@@ -24,11 +24,11 @@ class ReportStatus extends $pb.ProtobufEnum {
   static const ReportStatus REPORT_STATUS_OPEN =
       ReportStatus._(1, _omitEnumNames ? '' : 'REPORT_STATUS_OPEN');
 
-  /// A moderator acted on it.
+  /// An administrator acted on it.
   static const ReportStatus REPORT_STATUS_RESOLVED =
       ReportStatus._(2, _omitEnumNames ? '' : 'REPORT_STATUS_RESOLVED');
 
-  /// A moderator decided it needed nothing.
+  /// An administrator decided it needed nothing.
   static const ReportStatus REPORT_STATUS_DISMISSED =
       ReportStatus._(3, _omitEnumNames ? '' : 'REPORT_STATUS_DISMISSED');
 

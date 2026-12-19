@@ -25,12 +25,12 @@ import '../widgets/member_removal.dart';
 /// The route of one server's reported messages.
 String reportsRoute(String serverId) => '/servers/$serverId/reports';
 
-/// What a moderator can do with one report.
+/// What an administrator can do with one report.
 enum ReportAction { resolve, dismiss, reopen, jump, delete, kick, ban }
 
-/// One server's reported messages (`/servers/:serverId/reports`), for a
-/// member holding `manage_messages` server-wide: every channel's, direct
-/// messages' included, open or closed. A moderator resolves or dismisses
+/// One server's reported messages (`/servers/:serverId/reports`), for its
+/// administrators ([mayReviewReports]): every channel's, direct messages'
+/// included, open or closed. An administrator resolves or dismisses
 /// each, and from here can delete the message, open it in its channel, or
 /// kick or ban its author. Those actions never close a report by themselves.
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -87,21 +87,27 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             ),
           const SizedBox(height: 16),
           SettingsSectionLabel(
-            _tab == ReportsTab.open ? 'Waiting for a moderator' : 'Dealt with',
+            _tab == ReportsTab.open
+                ? 'Waiting for an administrator'
+                : 'Dealt with',
           ),
           ...switch (reports) {
-            AsyncData(value: final state) when state.reports.isEmpty => [
-              Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  title: Text(
-                    _tab == ReportsTab.open
-                        ? 'Nothing is waiting for a moderator.'
-                        : 'No report has been resolved or dismissed yet.',
+            // Everything read may have been dealt with while pages are left:
+            // then there is only "Load more".
+            AsyncData(value: final state)
+                when state.reports.isEmpty && !state.hasMore =>
+              [
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    title: Text(
+                      _tab == ReportsTab.open
+                          ? 'Nothing is waiting for an administrator.'
+                          : 'No report has been resolved or dismissed yet.',
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
             AsyncData(value: final state) => [
               for (final report in state.reports)
                 _ReportCard(
@@ -201,8 +207,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     );
   }
 
-  /// Asks for an optional note; null when the moderator cancels, empty when
-  /// they wrote none.
+  /// Asks for an optional note; null when the administrator cancels, empty
+  /// when they wrote none.
   Future<String?> _askNote(ReportStatus status) async {
     final controller = TextEditingController();
     final resolving = status == ReportStatus.resolved;
@@ -216,9 +222,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           children: [
             Text(
               resolving
-                  ? 'Say what was done about it, for the other moderators.'
-                  : 'Dismiss it when it needed nothing. The other moderators '
-                        'see who dismissed it and why.',
+                  ? 'Say what was done about it, for the other administrators.'
+                  : 'Dismiss it when it needed nothing. The other '
+                        'administrators see who dismissed it and why.',
             ),
             const SizedBox(height: 12),
             TextField(

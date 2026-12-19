@@ -872,7 +872,7 @@ class MessageReport extends $pb.GeneratedMessage {
   @$pb.TagNumber(13)
   $1.Timestamp ensureResolvedAt() => $_ensure(12);
 
-  /// What the moderator who closed it wrote, at most 500 characters.
+  /// What the administrator who closed it wrote, at most 500 characters.
   @$pb.TagNumber(14)
   $core.String get resolutionNote => $_getSZ(13);
   @$pb.TagNumber(14)

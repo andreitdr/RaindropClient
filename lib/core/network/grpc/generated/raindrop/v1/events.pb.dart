@@ -775,7 +775,7 @@ class ServerEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   $1.ChannelMessage ensureMessageDeleted() => $_ensure(2);
 
-  /// To members with manage_messages in the channel, or server-wide for a direct channel.
+  /// To administrators, whichever channel the message was in.
   @$pb.TagNumber(4)
   $1.MessageReport get messageReported => $_getN(3);
   @$pb.TagNumber(4)

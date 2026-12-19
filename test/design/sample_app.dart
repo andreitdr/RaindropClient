@@ -37,6 +37,7 @@ import 'package:raindrop_client/features/home/layout/main_layout.dart';
 import 'package:raindrop_client/features/home/screens/home_shell.dart';
 import 'package:raindrop_client/features/members/controllers/members_controller.dart';
 import 'package:raindrop_client/features/members/controllers/profiles.dart';
+import 'package:raindrop_client/features/members/controllers/reports_controller.dart';
 import 'package:raindrop_client/features/members/models/member.dart';
 import 'package:raindrop_client/features/notifications/controllers/notification_state.dart';
 import 'package:raindrop_client/features/search/widgets/message_search_panel.dart';
@@ -430,6 +431,9 @@ Future<Widget> sampleApp({
         ),
       ),
       serverPermissionsProvider.overrideWith(_Permissions.new),
+      openReportCountProvider.overrideWith(
+        (ref, _) => (count: 3, hasMore: false),
+      ),
       channelsProvider.overrideWith(_Channels.new),
       channelCategoriesProvider.overrideWith(
         (ref, _) => const [

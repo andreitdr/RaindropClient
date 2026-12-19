@@ -9,7 +9,7 @@ import '../../servers/controllers/live_sync.dart';
 import '../../servers/controllers/server_permissions.dart';
 import '../../servers/controllers/session_controller.dart';
 
-/// Whether moderators can review reports on this server
+/// Whether administrators can review reports on this server
 /// (`moderation.reports.v1`).
 final reportsSupportedProvider = Provider.family<bool, String>(
   (ref, serverId) =>
@@ -21,10 +21,11 @@ final reportsSupportedProvider = Provider.family<bool, String>(
       false,
 );
 
-/// Whether a member holding [mine] may review a server's reports: every
-/// channel's, direct channels' included, needs `manage_messages` server-wide.
+/// Whether a member holding [mine] may review a server's reports: only its
+/// administrators do, the owner included. The server lists `administrator`
+/// among the permissions of each of them; `manage_messages` is not enough.
 bool mayReviewReports(MyRoles? mine) =>
-    mine != null && mine.can(ChannelPermissionNames.manageMessages);
+    mine != null && mine.can(ChannelPermissionNames.administrator);
 
 /// The two lists the reports screen shows.
 enum ReportsTab {
@@ -98,6 +99,42 @@ final reportsProvider = AsyncNotifierProvider.autoDispose
     .family<ReportsController, ReportsState, ReportsScope>(
       ReportsController.new,
     );
+
+/// How many reports are open on a server, as far as they have been read.
+typedef OpenReportCount = ({int count, bool hasMore});
+
+extension OpenReportCountLabel on OpenReportCount {
+  /// Whether there is nothing to show. Not so when everything read has been
+  /// dealt with but there are pages left.
+  bool get isZero => count == 0 && !hasMore;
+
+  /// The number to show: "3", or "50+" when there are more than were read.
+  String get label => hasMore ? '${count == 0 ? 1 : count}+' : '$count';
+
+  /// The same in words, for tooltips and screen readers.
+  String get description =>
+      label == '1' ? '1 open report' : '$label open reports';
+}
+
+/// How many reports wait on a server, derived from [reportsProvider]'s open
+/// tab and so just as live. Null for a member who may not review them, on a
+/// server without the capability, and until they are read; nothing is asked
+/// of the server in the first two cases.
+final openReportCountProvider = Provider.autoDispose
+    .family<OpenReportCount?, String>((ref, serverId) {
+      if (!ref.watch(reportsSupportedProvider(serverId)) ||
+          !mayReviewReports(
+            ref.watch(serverPermissionsProvider(serverId)).valueOrNull,
+          )) {
+        return null;
+      }
+      final open = ref
+          .watch(reportsProvider((serverId: serverId, tab: ReportsTab.open)))
+          .valueOrNull;
+      return open == null
+          ? null
+          : (count: open.reports.length, hasMore: open.hasMore);
+    });
 
 class ReportsController
     extends AutoDisposeFamilyAsyncNotifier<ReportsState, ReportsScope> {

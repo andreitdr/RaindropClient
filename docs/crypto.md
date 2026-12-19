@@ -398,7 +398,7 @@ data-carrying enums, so there is still no `build_runner` step.
   and an edited-away or deleted word is not.
 - **Reports against a live server** (`test/integration/e2ee_reports_test.dart`). It checks that the
   Dart attestation and the C# verification agree byte for byte, with non-ASCII text, that altered text
-  is refused, and that only the channel's moderators can list reports.
+  is refused, and that only the server's administrators can list reports.
 - **Disappearing messages against a live server** (`test/integration/disappearing_test.dart`): the channel's timer,
   a message sent under it carries its time, and the device that read it forgets it then.
 - **Call keys against a live server** (`test/integration/e2ee_voice_test.dart`). It covers:

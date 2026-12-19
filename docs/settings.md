@@ -163,8 +163,9 @@ that is down or signed out too.
   ("Removed members and invites") for that server: bans with *Let back in*, invites with *Withdraw*, and
   *Make an invite*. Shown only when the caller holds `kick_members`, `ban_members` or `create_invites`.
 - **Members → Reported messages** — opens [`ReportsScreen`](members-presence.md#reported-messages) for that
-  server. Shown only when the server advertises `moderation.reports.v1` and the caller holds
-  `manage_messages` server-wide.
+  server. Shown only when the server advertises `moderation.reports.v1` and the caller is an
+  administrator (`administrator`, which the owner has too). It shows how many reports are open, hidden at zero
+  (`openReportCountProvider`).
 - **Leave this server** — *Leave server* (`showLeaveServerDialog`) and *Remove from this device*
   (`confirmRemoveServer`). Once the server is gone from `serversControllerProvider` — from here or
   anywhere else — the page closes itself.

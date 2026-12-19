@@ -8,6 +8,7 @@ import '../../members/controllers/own_username.dart';
 import '../../members/controllers/reports_controller.dart';
 import '../../members/screens/moderation_screen.dart';
 import '../../members/screens/reports_screen.dart';
+import '../../members/widgets/open_reports_badge.dart';
 import '../../members/widgets/username_dialog.dart';
 import '../../roles/controllers/roles_controller.dart';
 import '../../roles/screens/roles_screen.dart';
@@ -145,9 +146,15 @@ class ServerSettingsBody extends ConsumerWidget {
                 leading: const Icon(Icons.flag_outlined),
                 title: const Text('Reported messages'),
                 subtitle: const Text(
-                  'Messages members reported to the moderators.',
+                  'Messages members reported to the administrators.',
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OpenReportsBadge(serverId: server.id, showFlag: false),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
                 onTap: () => context.push(reportsRoute(server.id)),
               ),
             ),

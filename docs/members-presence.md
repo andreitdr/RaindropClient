@@ -170,13 +170,22 @@ and [Live updates](live-updates.md). The server's side: [Members](../../Raindrop
 ## Reported messages
 
 [`ReportsScreen`](../lib/features/members/screens/reports_screen.dart) at `/servers/:serverId/reports`,
-"Reported messages", is where moderators read what members reported (`manage_messages` server-wide, and the
-server's `moderation.reports.v1` capability, `reportsSupportedProvider`; `mayReviewReports` decides the
-permission). Server settings → Members links to it, see [Settings](settings.md#serversettingsscreen). A
-segmented button switches between **Open** and **Closed** (resolved and dismissed).
+"Reported messages", is where administrators read what members reported (the `administrator` permission, which the
+owner has too, and the server's `moderation.reports.v1` capability, `reportsSupportedProvider`;
+`mayReviewReports` decides the permission, and `manage_messages` alone is not enough). Server settings →
+Members links to it, see [Settings](settings.md#serversettingsscreen). A segmented button switches between
+**Open** and **Closed** (resolved and dismissed).
 [`reportsProvider`](../lib/features/members/controllers/reports_controller.dart), keyed by server and tab, pages
-`TextMessagesApi.reports` newest first (`ReportsPage`, with *Load more* while there is a next cursor), and
+`TextMessagesApi.reports` newest first (`ReportsPage`, with *Load more* while there is a next cursor, even when
+everything read so far has been dealt with), and
 follows `message.reported` and `message.report_updated` ([Live updates](live-updates.md)).
+
+`openReportCountProvider`, by server, is how many reports are open, derived from the open tab of
+`reportsProvider` and so live too. It is null, and reads nothing, without the capability or the permission. Only
+what has been read is counted, so with pages left it says "50+".
+[`OpenReportsBadge`](../lib/features/members/widgets/open_reports_badge.dart) shows it beside the server's name
+in the [sidebar](channels.md#channelsidebar) (with a flag) and on the Server settings tile, and nothing at zero.
+It is in `onSurfaceVariant`, since the attention colour is for unread messages and mentions.
 
 Each card shows the author and where the message was (`#channel`, a direct message, or a channel you cannot see
 or that was deleted), the quoted text, the reason, who reported it and when, and, once closed, who closed it and

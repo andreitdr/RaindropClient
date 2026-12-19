@@ -641,8 +641,9 @@ settings → Members links to it for a caller holding `kick_members`, `ban_membe
 `features/members/controllers/reports_controller.dart`, capability `moderation.reports.v1`) lists reports Open or Closed,
 paged, kept current by `message.reported` / `message.report_updated`; its menu resolves, dismisses or reopens (optional
 note), jumps to the message, deletes it, kicks or bans the author (the dialogs are `askKickLength` / `confirmBan` in
-`member_removal.dart`), and nothing closes a report by itself; Server settings → Members links to it for a caller holding
-`manage_messages` server-wide.
+`member_removal.dart`), and nothing closes a report by itself; Server settings → Members links to it for a caller
+holding `administrator` (the owner included; `manage_messages` is not enough). `openReportCountProvider` counts the open
+ones ("50+" with pages left) for `OpenReportsBadge`, on that tile and beside the server's name in the sidebar.
 `Wire.userState` maps `removed`, and `member.left` carries a `reason` (`left`, `kicked`, `banned`) the roster
 ignores. See `docs/members-presence.md`.
 

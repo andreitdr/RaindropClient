@@ -114,6 +114,9 @@ persistent footer showing the signed-in user (avatar with an online dot, usernam
 shortcut). The username comes from `ownUsernameProvider`, so it follows a
 [rename](members-presence.md#changing-your-username); tapping the avatar opens *Your profile*.
 
+- **Open reports** — for an administrator, a small flag and the number of open reports beside the server's name,
+  hidden at zero (`OpenReportsBadge`, see [Reported messages](members-presence.md#reported-messages)). A long
+  server name is cut short before it.
 - **Create** — a "+" on the *Text channels* and *Voice channels* headings, shown only when the account
   has `create_channels` (both headings are shown even when empty, for that reason);
   `ChannelsController.create(name, type:)` passes the kind through. A server with genuinely zero

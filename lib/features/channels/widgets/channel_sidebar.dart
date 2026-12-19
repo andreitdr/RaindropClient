@@ -18,6 +18,7 @@ import '../../chat/widgets/disappearing.dart';
 import '../../home/layout/main_layout_ids.dart';
 import '../../members/controllers/own_username.dart';
 import '../../members/widgets/member_avatar.dart';
+import '../../members/widgets/open_reports_badge.dart';
 import '../../members/widgets/profile_editor.dart';
 import '../../notifications/controllers/notification_state.dart';
 import '../../notifications/widgets/notification_menu.dart';
@@ -460,11 +461,18 @@ class _SidebarHeader extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  server.displayName,
-                  maxLines: 1,
-                  style: theme.textTheme.titleLarge?.place,
-                  overflow: TextOverflow.ellipsis,
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        server.displayName,
+                        maxLines: 1,
+                        style: theme.textTheme.titleLarge?.place,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    OpenReportsBadge(serverId: server.id),
+                  ],
                 ),
               ),
               Icon(

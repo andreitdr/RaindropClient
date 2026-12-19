@@ -19,7 +19,7 @@ const typingCapability = 'typing.v1';
 /// Messages can be pinned to their channel on this server.
 const pinsCapability = 'messages.pins.v1';
 
-/// Moderators can review reports on this server: every channel's at once,
+/// Administrators can review reports on this server: every channel's at once,
 /// paged and filtered by status, and resolve or dismiss them.
 const reportsCapability = 'moderation.reports.v1';
 
@@ -235,10 +235,10 @@ enum ReportStatus {
   /// Nobody has dealt with it yet.
   open,
 
-  /// A moderator acted on it.
+  /// An administrator acted on it.
   resolved,
 
-  /// A moderator decided it needed nothing.
+  /// An administrator decided it needed nothing.
   dismissed;
 
   /// Off the wire: unspecified (an older server) or unknown reads as open.
@@ -257,8 +257,9 @@ enum ReportStatus {
   bool get isClosed => this != open;
 }
 
-/// A reported message, for moderators. [body] was revealed by the reporter
-/// and verified by the server against the author's device attestation.
+/// A reported message, for administrators. [body] was revealed by the
+/// reporter and verified by the server against the author's device
+/// attestation.
 class MessageReport {
   const MessageReport({
     required this.reportId,
@@ -291,7 +292,7 @@ class MessageReport {
   final ReportStatus status;
 
   /// Who closed it; null while open, or when the server owner closed it at
-  /// the console.
+  /// the console or on the web dashboard.
   final String? resolvedBy;
   final DateTime? resolvedAtUtc;
   final String? resolutionNote;
@@ -515,7 +516,7 @@ class TextMessagesApi {
         token: token,
       );
 
-  /// Reports an end-to-end encrypted message to the channel's moderators,
+  /// Reports an end-to-end encrypted message to the server's administrators,
   /// revealing its text. [attestation] is the author's device signature from
   /// the message's payload over the other fields, which the server checks
   /// against that device's key — `invalid_attestation` if it does not match.
@@ -563,8 +564,8 @@ class TextMessagesApi {
   );
 
   /// One page of reported messages, newest reported first. With [channelId],
-  /// that channel's (needs `manage_messages` there); without, every channel's,
-  /// direct channels' included (needs it server-wide). [statuses] filters
+  /// that channel's; without, every channel's, direct channels' included.
+  /// Either way only administrators may read them. [statuses] filters
   /// (empty: all) and [before] is a `nextCursor` from a previous page. All but
   /// [channelId] need the server's [reportsCapability].
   Future<ReportsPage> reports(

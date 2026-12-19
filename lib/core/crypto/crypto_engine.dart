@@ -352,7 +352,7 @@ abstract interface class CryptoEngine {
 
   /// Signs a message attestation — this device's statement that it wrote a
   /// message, over [canonical] (see `MessagePayload.attestationBytes`) — so a
-  /// recipient can prove it to moderators if they report the message.
+  /// recipient can prove it to administrators if they report the message.
   Future<Uint8List> signMessageAttestation(Uint8List canonical);
 
   /// The same for a message that carries files, whose canonical bytes also

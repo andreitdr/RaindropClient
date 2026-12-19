@@ -19,8 +19,8 @@ import '../network/grpc/protocol.dart' as pb;
 ///
 /// [attestation] is the sending device's Ed25519 signature over
 /// [attestationBytes]. Recipients do not need it (MLS already tells them who
-/// sent the message); it is what lets one of them *prove* it to moderators,
-/// who cannot decrypt anything, when reporting the message.
+/// sent the message); it is what lets one of them *prove* it to the
+/// administrators, who cannot decrypt anything, when reporting the message.
 ///
 /// [type] is an open string (`text`, `files`, and `edit` or `reaction` for an
 /// update to another message, its [targetMessageId]) so a plugin or a later build can
