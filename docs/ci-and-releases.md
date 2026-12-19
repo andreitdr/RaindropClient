@@ -133,6 +133,7 @@ Triggered by a pushed version tag matching `v[0-9]+.[0-9]+.[0-9]+` (a release, t
    | macOS | `xcode-27` | `.dmg` with the app and an Applications shortcut (`ditto` keeps symlinks and signatures). Apple silicon only — see below |
    | Windows x64 | `windows-latest` | `RaindropClient-<version>-windows-x64.zip` with the Visual C++ runtime DLLs copied in beside the exe, so a clean PC can run it |
    | Windows ARM64 | `windows-11-arm` (Flutter builds for the machine it runs on) | `RaindropClient-<version>-windows-arm64.zip`, the same with the ARM64 runtime. Flutter comes from a clone of its release tag (subosito/flutter-action installs only x64 on Windows), clang from Visual Studio for tract-linalg, and OpenSSL builds without NASM |
+   | Android | `ubuntu-latest` | `RaindropClient-<version>-android.apk`, signed with the release key when the `ANDROID_*` secrets are set and a throwaway debug key otherwise ([Android](mobile.md#android-1)) |
 
    The Linux packages **recommend**, and do not depend on, the tray icon's library: `libayatana-appindicator3-1`
    in the `.deb`, `libayatana-appindicator-gtk3` in the `.rpm` (`build-packages.sh`). The runner opens it
@@ -179,8 +180,9 @@ clean and in sync with origin, so a beta cannot be tagged until `internal` is pu
 
 ## What CI does not do
 
-- **No mobile artefacts.** Desktop only; no `.apk`, `.aab` or TestFlight build. See
-  [Roadmap](roadmap.md).
+- **No store builds.** A release has an Android `.apk` ([how it is signed](mobile.md#android-1)), but no `.aab`
+  for Google Play, and nothing for iPhone or iPad: `ci.yml` only compiles iOS, and there is no TestFlight
+  build. See [Roadmap](roadmap.md).
 - **No real code signing or notarisation.** macOS builds are ad-hoc signed, Windows unsigned.
 - **No Intel Mac build.** The macOS app is arm64 only: `ARCHS = arm64` in
   [`macos/Runner/Configs/Architectures.xcconfig`](../macos/Runner/Configs/Architectures.xcconfig), and

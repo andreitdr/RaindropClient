@@ -140,9 +140,10 @@ See [Background and live calls](background-and-live-calls.md).
     time, and iPhones a paid Apple Developer team (`ios/Flutter/Push.xcconfig`).
 
 ### Protocol and packaging
-- **Mobile release artefacts.** `release.yml` packages Linux (AppImage/deb/rpm), macOS (dmg) and
-  Windows (zip); there is no signed `.apk`/`.aab` or TestFlight build.
-  [CI & releases](ci-and-releases.md)
+- **Store builds for phones.** `release.yml` packages Linux (AppImage/deb/rpm), macOS (dmg), Windows (zip)
+  and Android (apk), but there is no `.aab` or TestFlight build. The APK carries the runner's throwaway debug
+  key until the repository has the `ANDROID_*` signing secrets, so a newer one only installs after the old one
+  is uninstalled ([Android and iOS](mobile.md#android-1)). [CI & releases](ci-and-releases.md)
 - **Code signing and notarisation.** CI switches macOS to ad-hoc signing, so released desktop builds
   are unsigned.
 
