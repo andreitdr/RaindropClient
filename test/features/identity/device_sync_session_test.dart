@@ -26,7 +26,8 @@ const _channelId = '6f1c2d3e-4a5b-4c6d-8e7f-001122334455';
 final _channel = groupIdForChannel(_channelId);
 
 Future<void> _until(FutureOr<bool> Function() done, [String? what]) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  // Far longer than it takes, for a machine that is busy with other things.
+  final deadline = DateTime.now().add(const Duration(seconds: 20));
   while (!await done()) {
     if (DateTime.now().isAfter(deadline)) fail('waited too long: $what');
     await Future<void>.delayed(const Duration(milliseconds: 10));

@@ -8,6 +8,7 @@ import 'package:raindrop_client/core/crypto/identity_crypto.dart';
 import 'package:raindrop_client/core/sync/sync_link.dart';
 
 import '../../support/crypto_library.dart';
+import '../../support/socket_options.dart';
 
 void main() {
   setUpAll(loadCryptoLibrary);
@@ -138,6 +139,27 @@ void main() {
       expect(await isCutOff(third), isFalse);
     }, skip: needsCryptoLibrary);
   });
+
+  test('a connection reset during the handshake is closed, and the error goes '
+      'nowhere else', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    closing.add(() async => server.close());
+    server.listen((socket) {
+      socket.done.ignore();
+      socket.listen((_) => reset(socket), onError: (_) {});
+    });
+    await expectLater(
+      TcpSyncLink.dial(
+        InternetAddress.loopbackIPv4,
+        server.port,
+        root: root,
+        key: phone.secret,
+      ),
+      throwsA(isA<SyncLinkClosed>()),
+    );
+    // One that nobody caught would fail the test.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }, skip: needsCryptoLibrary);
 
   group('a link whose frames are not taken', () {
     /// Two linked devices, the first of which holds at most [limit] bytes of

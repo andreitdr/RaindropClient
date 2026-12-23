@@ -488,8 +488,8 @@ What cannot be solved, and what is not yet proved:
 
 - `local_network_test.dart`: which addresses are local.
 - `peer_discovery_test.dart`: the limits on what is kept, and which make room.
-- `sync_link_test.dart`: the listener turning away other addresses, its pending places, and the limit on frames not
-  taken.
+- `sync_link_test.dart`: the listener turning away other addresses, its pending places, a connection reset during the
+  handshake, and the limit on frames not taken.
 
 `test/features/identity/`:
 
@@ -518,3 +518,5 @@ and `test/core/theme/theme_catalog_test.dart` (a shipped theme cannot be replace
 
 `test/support/` holds the doubles they share; `sync_harness.dart` is the device and the network the controller's tests
 run on. `test/integration/device_sync_test.dart` runs two devices against a live server with the real Rust core.
+Most of these need the Rust library built, or skip themselves: see
+[CI & releases](ci-and-releases.md#the-rust-library-for-the-tests).

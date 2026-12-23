@@ -43,6 +43,9 @@ class TcpSyncLink implements SyncLink {
     required this.dialed,
     required this.maxQueued,
   }) {
+    // A connection that is reset says so here as well as to [_read], which
+    // closes the link; nobody waits for this one.
+    _socket.done.ignore();
     unawaited(_read());
   }
 

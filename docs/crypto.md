@@ -337,7 +337,9 @@ data-carrying enums, so there is still no `build_runner` step.
 - **Dart** (`test/core/crypto/mls_crypto_engine_test.dart`): runs the facade against the real library
   (including `resetGroup` versus `deleteGroup`, `joinByExternalCommit`'s
   checks and pending identity changes). Build it first with `cargo build -p raindrop_crypto_ffi` in
-  `RaindropCrypto/`; without it, the test skips itself.
+  `RaindropCrypto/`; without it, the test skips itself, as do the others that need the library (file
+  encryption, device sync, erasing a server, the camera effects). CI builds it: see
+  [CI & releases](ci-and-releases.md#the-rust-library-for-the-tests).
 - **`ChannelGroups`** (`test/features/security/channel_groups_test.dart`,
   `channel_group_generations_test.dart`, and `channel_messages_test.dart` for reading messages in order,
   from their real author, and not once deleted, edits and reactions included, and that a profile key is kept
