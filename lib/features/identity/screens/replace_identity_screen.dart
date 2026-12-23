@@ -75,6 +75,8 @@ class _ReplaceIdentityScreenState extends ConsumerState<ReplaceIdentityScreen> {
     String? error;
     try {
       error = await _replace(current);
+    } on NoServerToReplaceOn {
+      error = _noServer;
     } on CryptoException catch (e) {
       error = e.kind == CryptoErrorKind.malformed
           ? 'Those are not 24 valid recovery words. Check for a typo.'
@@ -90,9 +92,18 @@ class _ReplaceIdentityScreenState extends ConsumerState<ReplaceIdentityScreen> {
     }
   }
 
+  static const _noServer =
+      'There is no server on this device, so there is nowhere to replace your '
+      'identity. Add your servers back first.';
+
   /// Returns what to tell the person when it stopped before anything changed.
   Future<String?> _replace(ClientIdentity? current) async {
     final recovered = widget.recovered;
+    final Vault vault = recovered?.vault ?? ref.read(vaultProvider);
+    // `begin` refuses it too, but the person would have new words by then.
+    if (!ref.read(vaultProvider.notifier).hasServersWith(vault)) {
+      return _noServer;
+    }
     final words = recovered?.words ?? normalizeRecoveryWords(_words.text);
     if (words.split(' ').length != 24) return 'Enter all 24 words.';
     final oldSeed = await IdentityCrypto.seedFromWords(words);
@@ -113,8 +124,13 @@ class _ReplaceIdentityScreenState extends ConsumerState<ReplaceIdentityScreen> {
     const nothingChanged =
         'Nothing has changed. Your old recovery words still work, and the '
         'new ones do not.';
-    final Vault vault = recovered?.vault ?? ref.read(vaultProvider);
-    final servers = vault.servers.keys.toList()..sort();
+    // What this device lists counts too: another device may have removed a
+    // server that is kept here, and the account is still there.
+    final servers = {
+      ...vault.activeServers.map((s) => s.key),
+      for (final s in await ref.read(vaultProvider.notifier).activeAndListed())
+        s.key,
+    }.toList()..sort();
     final root = await IdentityCrypto.newRoot();
     final recovery = await IdentityCrypto.newRecoveryKey();
     if (!mounted) return null;
@@ -231,11 +247,38 @@ class _ReplaceIdentityScreenState extends ConsumerState<ReplaceIdentityScreen> {
     );
   }
 
+  /// The servers the account would keep the old identity on: hidden here, or
+  /// removed from all the person's devices, and not listed here. By name and
+  /// address when the vault knows a name, sorted, each once.
+  List<String> _leftOut() {
+    final listed = {
+      for (final s in ref.watch(serversControllerProvider))
+        '${s.host}:${s.port}',
+    };
+    final vault = ref.watch(vaultProvider);
+    final keys = {
+      ...ref.watch(appPrefsProvider).hiddenServers,
+      for (final s in vault.servers.values)
+        if (s.removed) s.key,
+    }..removeAll(listed);
+    final named = [
+      for (final key in keys)
+        switch (vault.servers[key]) {
+          final entry?
+              when entry.displayName.isNotEmpty &&
+                  entry.displayName != entry.host =>
+            '${entry.displayName} ($key)',
+          _ => key,
+        },
+    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return named;
+  }
+
   Widget _form(BuildContext context, ClientIdentity? identity) {
     final theme = Theme.of(context);
     final needsCode =
         widget.recovered != null || identity?.authenticatorSecret == null;
-    final hidden = ref.watch(appPrefsProvider).hiddenServers.toList()..sort();
+    final left = widget.recovered == null ? _leftOut() : const <String>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -251,12 +294,13 @@ class _ReplaceIdentityScreenState extends ConsumerState<ReplaceIdentityScreen> {
           'What the stolen device has already read stays on it.',
           style: theme.textTheme.bodySmall,
         ),
-        if (widget.recovered == null && hidden.isNotEmpty) ...[
+        if (left.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(
-            'You removed ${hidden.join(', ')} from this device, so your '
-            'account there would keep the old identity. If you still have '
-            'one, add the server back before you go on.',
+            'Not on this device: ${left.join(', ')}. Your account there '
+            'would keep the old identity, and whoever has the stolen device '
+            'could still use it. If you still use one, add the server back '
+            'before you go on.',
             style: theme.textTheme.bodyMedium,
           ),
         ],

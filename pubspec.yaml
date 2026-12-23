@@ -7,6 +7,10 @@ environment:
   sdk: ^3.13.2
 
 dependencies:
+  # Finding the person's other devices on the same network (core/sync/): the
+  # system's own DNS-SD on each platform (Bonjour, NsdManager, Windows' DNS
+  # API, Avahi over D-Bus).
+  bonsoir: ^7.1.5
   crypto: ^3.0.7
   desktop_drop: ^0.8.4
   file_picker: ^13.1.0

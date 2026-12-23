@@ -7,8 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raindrop_client/core/crypto/crypto_engine.dart';
 import 'package:raindrop_client/core/network/api_exception.dart';
 import 'package:raindrop_client/core/network/e2ee_api.dart';
+import 'package:raindrop_client/features/identity/controllers/device_sync.dart';
 import 'package:raindrop_client/features/security/controllers/channel_groups.dart';
 import 'package:raindrop_client/features/security/controllers/identity_changes.dart';
+
+import '../../support/counting_sync.dart';
 
 const _channel = '6f1c2d3e-4a5b-4c6d-8e7f-001122334455';
 final _group = groupIdForChannel(_channel);
@@ -592,6 +595,50 @@ void main() {
     expect(unreadable.payload, isNull);
   });
 
+  test('a message already shown, whose copy has left the cache because its '
+      'sender\'s key changed, is held and announced like a fresh one', () async {
+    final engine = _FakeEngine(onProcess: _refuseForBob)
+      ..cached = DecryptedMessage(
+        groupId: _group,
+        messageId: 'm1',
+        senderUserId: 'bob',
+        senderDeviceId: 'b1',
+        epoch: 5,
+        sentAt: DateTime.utc(2026),
+        payload: Uint8List.fromList([1]),
+      );
+    final groups = _groups(engine, _FakeApi());
+    final changes = <IdentityChange>[];
+    groups.identityChanges.listen(changes.add);
+
+    Future<OpenedMessage> read() => groups.decryptOrHeld(
+      channelId: _channel,
+      messageId: 'm1',
+      sentAt: DateTime.utc(2026),
+      ciphertext: Uint8List.fromList([9]),
+      epoch: 5,
+      authorId: 'bob',
+      senderDeviceId: 'b1',
+    );
+
+    final shown = await read();
+    expect(shown.held, isFalse);
+    expect(shown.payload, isNotNull);
+    await pumpEventQueue();
+    expect(changes, isEmpty);
+
+    // Read again later: another device's copy was found to be under a key this
+    // device refuses, so the core holds it and says so.
+    engine
+      ..cached = null
+      ..receiveError = _bobChanged;
+    final held = await read();
+    expect(held.held, isTrue);
+    expect(held.payload, isNull);
+    await pumpEventQueue();
+    expect(changes.single.presentedKey, _bobsNewKey);
+  });
+
   test(
     'a message whose catch-up is refused is still read from the cache',
     () async {
@@ -638,10 +685,13 @@ void main() {
   group('the pending identity changes the person sees', () {
     const server = 'server-1';
 
+    final sync = CountingSync();
+
     ProviderContainer containerFor(ChannelGroups groups) {
       final container = ProviderContainer(
         overrides: [
           channelGroupsProvider.overrideWith((ref, serverId) async => groups),
+          deviceSyncProvider.overrideWith(() => sync),
         ],
       );
       addTearDown(container.dispose);
@@ -669,6 +719,9 @@ void main() {
           .accept(_bobsChange);
 
       expect(engine.accepted, ['bob']);
+      // The other devices are compared with again: what they offered under
+      // this key was passed over and comes in now.
+      expect(sync.compared, 1);
       expect(engine.externalJoins, 1);
       expect(engine.held, isTrue);
       expect(

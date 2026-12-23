@@ -15,6 +15,7 @@ import '../../../core/storage/secure_store.dart';
 import '../../../core/widgets/adaptive.dart';
 import '../../servers/controllers/servers_controller.dart';
 import '../controllers/identity_controller.dart';
+import '../controllers/vault_follower.dart';
 import '../controllers/vault_sync.dart';
 import '../models/vault.dart';
 import '../stolen_account.dart';
@@ -104,11 +105,19 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
         recoveryRecipient: await IdentityCrypto.recipientFromWords(words),
       );
       await ref.read(identityProvider.notifier).adopt(identity);
+      final profile = ServerProfile(
+        id: id,
+        host: host,
+        port: port,
+        displayName: host,
+      );
+      ref.read(serversControllerProvider.notifier).add(profile);
+      // Before the vault is taken on below: the server the person recovers
+      // from stays, even when the vault they get from it calls it removed.
       ref
-          .read(serversControllerProvider.notifier)
-          .add(
-            ServerProfile(id: id, host: host, port: port, displayName: host),
-          );
+          .read(vaultProvider.notifier)
+          .addedHere(profile, fingerprint: presented, identityKey: serverKey);
+      ref.read(vaultFollowerProvider).pushSoon();
       // Every other server the person is on, from the vault that came with
       // the root: they all start signing in now, so a device that has to
       // wait out a lost authenticator waits on all of them at once.
@@ -166,14 +175,15 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
     final vault = found.vault;
     final account = found.account;
 
+    final existing = vault?.servers['$host:$port'];
     final here = (vault ?? const Vault()).withServer(
       VaultServer(
         host: host,
         port: port,
-        displayName: vault?.servers['$host:$port']?.displayName ?? host,
+        displayName: existing?.displayName ?? host,
         fingerprint: fingerprint,
         identityKey: serverKey,
-        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        updatedAtMs: timeAfter(existing?.updatedAtMs ?? 0),
         accountId: account,
       ),
     );

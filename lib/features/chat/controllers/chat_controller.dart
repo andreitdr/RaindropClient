@@ -136,6 +136,17 @@ class ChatController
   bool _loaded = false;
   final _early = <ChatMessage>[];
 
+  /// The messages shown without their text because this device could not read
+  /// them (and those whose edits or reactions it could not), as the server sent
+  /// them. Another of the person's devices may hand the key over later, and
+  /// [historyArrived] then looks them up again without asking the server.
+  final _unread = <String, ChannelMessage>{};
+
+  /// Which build of this controller is running, for work that outlasts one.
+  int _build = 0;
+  bool _rereading = false;
+  bool _rereadAgain = false;
+
   /// The edits and reactions that arrived while this channel has been open.
   var _updates = UpdateLog();
 
@@ -188,6 +199,10 @@ class ChatController
     _disposed = false;
     _loaded = false;
     _early.clear();
+    _unread.clear();
+    _build++;
+    _rereading = false;
+    _rereadAgain = false;
     _updates = UpdateLog();
     _reacting.clear();
     ref.onDispose(() {
@@ -367,6 +382,83 @@ class ChatController
     return echo == null
         ? pending
         : pending.where((m) => m.id != echo.id).toList();
+  }
+
+  /// Another of the person's devices handed over messages of this channel, or
+  /// news of deleted ones. What could not be read is looked up again in this
+  /// device's cache, in place: a read from the server would drop a message
+  /// still being sent, the older pages and the place in the list. The server
+  /// lists every message already held, so nothing is fetched for them.
+  ///
+  /// A deletion needs nothing here: the server sends the tombstone, which
+  /// replaces the message as it always does.
+  void historyArrived() {
+    if (_disposed) return;
+    if (state.hasError) {
+      // Never loaded: there is nothing to read in place.
+      ref.invalidateSelf();
+      return;
+    }
+    if (state.valueOrNull == null) return;
+    if (_unread.isEmpty) {
+      // Nothing waits for a key, but a copy shown may now be held.
+      unawaited(_resync());
+      return;
+    }
+    // One at a time, and once more if another call came meanwhile.
+    if (_rereading) {
+      _rereadAgain = true;
+      return;
+    }
+    unawaited(_rereadUnread());
+  }
+
+  Future<void> _rereadUnread() async {
+    final build = _build;
+    _rereading = true;
+    try {
+      do {
+        _rereadAgain = false;
+        await _lookUpAgain();
+      } while (_rereadAgain && !_disposed && build == _build);
+    } on ApiException catch (e) {
+      debugPrint('chat: could not look the unread messages up again: $e');
+    } finally {
+      if (build == _build) _rereading = false;
+    }
+  }
+
+  Future<void> _lookUpAgain() async {
+    final build = _build;
+    final before = state.valueOrNull;
+    if (before == null) return;
+    final shown = {for (final m in before.messages) m.id};
+    _unread.removeWhere((id, _) => !shown.contains(id));
+    final since = _updates.mark();
+    final decoded = await _decodeAll(_unread.values.toList());
+    final latest = state.valueOrNull;
+    if (_disposed || build != _build || latest == null) return;
+
+    final held = {for (final m in latest.messages) m.id: m};
+    final changed = <ChatMessage>[];
+    for (final read in _asOf(since, decoded)) {
+      final was = held[read.id];
+      if (was == null || was.deleted) continue;
+      final updates = _updates.merge(was.updates ?? [], read.updates ?? []);
+      final readNow =
+          was.security == MessageSecurity.undecryptable &&
+          read.security != MessageSecurity.undecryptable;
+      final sameUpdates = listEquals(
+        [for (final u in updates) u.id],
+        [for (final u in was.updates ?? <ChatUpdate>[]) u.id],
+      );
+      if (!readNow && sameUpdates) continue;
+      changed.add((readNow ? read : was).copyWith(updates: updates));
+    }
+    if (changed.isEmpty) return;
+    state = AsyncData(
+      latest.copyWith(messages: mergeMessages(latest.messages, changed)),
+    );
   }
 
   /// Re-reads the newest page and folds it into what we already have — after
@@ -1099,12 +1191,15 @@ class ChatController
         if (m.deleted && m.encrypted) m.messageId: m.sentAtUtc,
     };
     if (deleted.isNotEmpty) unawaited(_groups?.forget(arg.channelId, deleted));
-    return [
-      for (final m in messages)
-        (await _decode(m)).copyWith(
-          updates: [for (final u in m.updates) ?await _openUpdate(u)],
-        ),
-    ];
+    final decoded = <ChatMessage>[];
+    for (final m in messages) {
+      final opened = [for (final u in m.updates) await _openUpdate(u)];
+      final message = await _decode(m);
+      // An edit or reaction not read yet keeps the message in [_unread] too.
+      if (opened.contains(null) && !m.deleted) _unread[m.messageId] = m;
+      decoded.add(message.copyWith(updates: [...opened.nonNulls]));
+    }
+    return decoded;
   }
 
   /// An edit or reaction, or null for one that does nothing here: not for this
@@ -1169,6 +1264,11 @@ class ChatController
         (payload.type == MessagePayload.textType ||
             payload.type == MessagePayload.filesType);
     final readable = understood && !m.deleted;
+    if (payload == null && !held && !wrongAuthor && !m.deleted) {
+      _unread[m.messageId] = m;
+    } else {
+      _unread.remove(m.messageId);
+    }
     return ChatMessage(
       id: m.messageId,
       authorId: m.authorId,

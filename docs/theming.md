@@ -94,7 +94,10 @@ JSON array in `AppPrefs.customThemesJson` (plain `SharedPreferences` — see [St
 `SharedPreferences`, not a file on disk, since that's the storage layer every other piece of small
 local app state already goes through.
 
+- The person's own themes and the chosen one follow their other devices through the vault
+  ([Device sync](device-sync.md#settings-that-follow)).
 - `themeCatalogProvider` — the built-in-plus-custom list the Settings screen's theme selector renders.
+- `ThemeCatalogController.addOrUpdate` and `remove` refuse a shipped theme's id, so a copy from the vault cannot replace or delete one.
 - `activeThemeIdProvider` — which theme id is currently selected. `kSystemThemeId` (`"system"`) is the
   special "match OS" pseudo-entry.
 - `resolveActiveTheme({activeId, catalog, platformBrightness})` — turns the selected id into an actual

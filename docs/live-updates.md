@@ -126,7 +126,7 @@ moment it goes live the poll stops.
 | `MembersController` ([Members & presence](members-presence.md)) | `member.joined`, `.renamed`, `.left`, `.presence` | re-read roster | 15 s |
 | `ChannelsController` ([Channels](channels.md)) | `channel.created`, `.renamed`, `.updated`, `.deleted`; `channel.layout` replaces the categories and places; `role.*` and `member.roles` trigger a re-read | re-read list | none |
 | `serverPermissionsProvider` ([Channels](channels.md#creating-renaming-and-deleting)) | `role.*` and `member.roles` → re-read what this account may do server-wide | re-read | none |
-| `userLookupProvider` ([Servers & sessions](servers-and-sessions.md#user-lookup-cache)) | `member.renamed`, `.left`, `.joined` for that UUID → re-lookup | — | — |
+| `userLookupProvider` ([Messages & chat](messages-chat.md#resolving-author-names)) | `member.renamed`, `.left`, `.joined` for that UUID → re-lookup | — | — |
 | `voiceRosterProvider` ([Voice](voice.md#state)) | `voice.state` (upsert), `voice.left` (remove), `channel.deleted` (drop the call); `role.*` and `member.roles` trigger a re-read | re-read | 15 s |
 | `notificationStateProvider` ([Notifications](notifications.md#notificationstateprovider)) | `message.created` / `.deleted`, `notifications.read_markers`, `notifications.mute`; `channel.*` and role events trigger a re-read | re-read the state | 30 s |
 | `voiceCallProvider` ([Voice](voice.md#state)) | `voice.state` / `voice.left` about this client in its call → moderator mute, or the call ending with a reason | — | — |

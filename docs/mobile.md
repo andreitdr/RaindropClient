@@ -371,6 +371,7 @@ Declared up front, asked for when first used, and every one of them optional exc
 | Notifications (Android 13+; iOS asks too) | New-message notifications and pushes, and the ongoing-call notification | No notifications for messages, and the call still runs, unshown |
 | Promoted notifications (Android 16, `POST_PROMOTED_NOTIFICATIONS`; not asked at runtime) | The call as a Live Update | The ordinary call notification; the person can also turn it off per app |
 | Screen capture (asked by the system, every share) | Sharing your screen into a call | You can watch shares, not start one |
+| Local network (iOS asks; Android needs no permission while `targetSdk` is 36, and `ACCESS_LOCAL_NETWORK` from 37) | Copying messages between the person's own devices, straight over the network they share ([Device sync](device-sync.md)). `NSLocalNetworkUsageDescription` and `NSBonjourServices` are in `Info.plist`. Asked when the first device is paired, not at launch | The devices cannot find each other; nothing else is affected |
 | Bluetooth (Android) | A Bluetooth headset in a call | The phone's own speakers |
 
 iOS usage strings live in `ios/Runner/Info.plist` and are written to say what Raindrop does with each
@@ -393,6 +394,7 @@ one, not to recite the API.
   [Background and live calls](background-and-live-calls.md).
 - **Sixty frames a second from an iPhone or iPad's screen**, and **the sound of a shared screen** on
   either system. See [Voice](voice.md#on-a-phone).
+- **Device sync needs both apps open on the same network.** Nothing runs in the background on a phone yet (a transfer resumes when both are in front again), and iOS's local network question and Android have not been tried on a real device. See [Device sync](device-sync.md#limits).
 - **Push-to-talk** is missing on every platform, not only here.
 
 ## Related

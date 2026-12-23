@@ -460,11 +460,14 @@ abstract interface class CryptoEngine {
   });
 
   /// Keeps this device's own message, which it cannot decrypt from the
-  /// server's echo.
+  /// server's echo. [message] is the exact MLS message that was sent: its hash
+  /// is kept, so another ciphertext served under the id elsewhere is not taken
+  /// for it. Anything but an application message of the group is refused.
   Future<void> rememberSent({
     required Uint8List groupId,
     required String messageId,
     required DateTime sentAt,
+    required Uint8List message,
     required Uint8List payload,
   });
 
@@ -475,6 +478,13 @@ abstract interface class CryptoEngine {
     int limit = 50,
   });
 
+  /// When the newest message this device read or sent itself in the group was
+  /// sent; null for none. Messages another of the person's devices handed over
+  /// do not count: what is older than them may still be waiting to be read.
+  Future<DateTime?> lastReceived(Uint8List groupId);
+
+  /// Erases a message that was deleted on the server. The person's other
+  /// devices learn of it from this one, and none brings it back.
   Future<void> forgetMessage(Uint8List groupId, String messageId);
 
   // ── Forgetting on time ──
@@ -494,6 +504,10 @@ abstract interface class CryptoEngine {
   /// Erases every cached message sent before [cutoff], for good. Returns how
   /// many.
   Future<int> forgetMessagesSentBefore(DateTime cutoff);
+
+  /// Whether this store holds any message, cached or held: whether keeping
+  /// messages for less long could erase anything here at all.
+  Future<bool> hasMessages();
 
   // ── Profiles ──
 

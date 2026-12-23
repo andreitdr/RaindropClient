@@ -4,6 +4,16 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Raindrop uses the camera to show you in a call, and to scan the code another of your devices shows when you link it.</string>
+	<!-- Keeping the person's paired devices the same, straight from one to the other
+	     (lib/core/sync/). The system asks the first time, which is after a device has been
+	     paired: nothing looks at the network before. The service type must match
+	     BonsoirPeerDiscovery.serviceType. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Raindrop copies your messages between your own devices directly, over the network they share.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_raindrop-sync._tcp</string>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Raindrop uses the microphone so you can talk in voice channels.</string>
 	<key>CFBundleDevelopmentRegion</key>

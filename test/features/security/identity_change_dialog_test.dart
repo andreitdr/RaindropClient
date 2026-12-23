@@ -11,11 +11,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raindrop_client/core/crypto/crypto_engine.dart';
 import 'package:raindrop_client/core/network/e2ee_api.dart';
+import 'package:raindrop_client/features/identity/controllers/device_sync.dart';
 import 'package:raindrop_client/features/security/controllers/channel_groups.dart';
 import 'package:raindrop_client/features/security/controllers/identity_changes.dart';
 import 'package:raindrop_client/features/security/widgets/identity_change_banner.dart';
 import 'package:raindrop_client/features/security/widgets/identity_change_dialog.dart';
 import 'package:raindrop_client/features/servers/controllers/user_lookup.dart';
+
+import '../../support/counting_sync.dart';
 
 const _server = 'server-1';
 const _channel = '6f1c2d3e-4a5b-4c6d-8e7f-001122334455';
@@ -77,15 +80,14 @@ IdentityEvidence _evidence({
   bool failed = false,
   DateTime? resetAt,
   IdentityResetReason resetReason = IdentityResetReason.unknown,
-}) =>
-    IdentityEvidence(
-      pinnedSafetyNumber: _pinnedNumber,
-      presentedSafetyNumber: _presentedNumber,
-      registeredKey: registered,
-      registeredLookupFailed: failed,
-      resetAt: resetAt,
-      resetReason: resetReason,
-    );
+}) => IdentityEvidence(
+  pinnedSafetyNumber: _pinnedNumber,
+  presentedSafetyNumber: _presentedNumber,
+  registeredKey: registered,
+  registeredLookupFailed: failed,
+  resetAt: resetAt,
+  resetReason: resetReason,
+);
 
 class _Harness {
   _Harness({
@@ -95,6 +97,7 @@ class _Harness {
        evidence = evidence ?? _evidence(registered: _newKey);
 
   final _Engine engine;
+  final sync = CountingSync();
   final FutureOr<IdentityEvidence> evidence;
 
   Widget app(Widget Function(BuildContext) home) => ProviderScope(
@@ -107,6 +110,7 @@ class _Harness {
           self: const DeviceRef(userId: 'alice', deviceId: 'a1'),
         ),
       ),
+      deviceSyncProvider.overrideWith(() => sync),
       identityEvidenceProvider.overrideWith((ref, arg) async => evidence),
       // Names come from the server; the fallback (the id's first part) will do.
       userLookupProvider.overrideWith((ref, who) async => null),
@@ -402,6 +406,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(harness.engine.accepted.single.key, _newKey);
+    expect(harness.sync.compared, 1);
     expect(find.byKey(const Key('identity-banner-bob')), findsNothing);
   });
 }

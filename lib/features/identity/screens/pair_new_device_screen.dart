@@ -19,7 +19,7 @@ import '../../servers/controllers/servers_controller.dart';
 import '../../servers/controllers/session_controller.dart';
 import '../controllers/identity_controller.dart';
 import '../controllers/pairing.dart';
-import '../controllers/vault_sync.dart';
+import '../controllers/pairing_adopt.dart';
 import '../widgets/server_address_fields.dart';
 
 /// The new device's side of pairing. It has no account anywhere, so it is
@@ -165,10 +165,32 @@ class _PairNewDeviceScreenState extends ConsumerState<PairNewDeviceScreen> {
       }
       return;
     }
-    await ref.read(identityProvider.notifier).adopt(payload.identity);
-    await ref
-        .read(vaultProvider.notifier)
-        .adoptServers(payload.vault, payload.identity);
+    // This device may be in use: it is asked first, as the other device gets
+    // its messages. Nothing is taken on before the answer.
+    final taken = await takePairingPayload(
+      ref.read,
+      payload,
+      confirm: ({required sameRoot}) async {
+        if (!mounted) return false;
+        final yes = await showAdaptiveConfirm(
+          context,
+          title: 'Is this your own device?',
+          message: ownDeviceMessage(sameRoot: sameRoot),
+          confirmLabel: 'They are both mine',
+          destructive: true,
+        );
+        // Left while it was open: nothing is taken on, and `ref` is gone.
+        return yes && mounted;
+      },
+    );
+    if (!taken) {
+      if (!mounted) return;
+      setState(() {
+        _code = null;
+        _error = 'Nothing was changed on this device. Start again to pair it.';
+      });
+      return;
+    }
     // Servers this device had already, when it is being paired again after
     // the identity was replaced: each can be signed in to now.
     for (final server in ref.read(serversControllerProvider)) {

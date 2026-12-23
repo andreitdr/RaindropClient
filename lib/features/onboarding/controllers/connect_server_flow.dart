@@ -11,6 +11,8 @@ import '../../../core/network/users_api.dart';
 import '../../../core/storage/identity_store.dart';
 import '../../../core/storage/secure_store.dart';
 import '../../identity/device_sign_in.dart';
+import '../../identity/controllers/vault_follower.dart';
+import '../../identity/controllers/vault_sync.dart';
 import '../../identity/models/vault.dart';
 import '../../security/controllers/device_setup_controller.dart';
 import '../../servers/controllers/servers_controller.dart';
@@ -186,6 +188,7 @@ class ConnectServerFlow {
         presentedFingerprint: pinned,
       );
     }
+    final identityKey = await secure.pinnedIdentityKey(guid);
     await secure.saveSessionToken(guid, session.token);
 
     final profile = ServerProfile(
@@ -208,6 +211,16 @@ class ConnectServerFlow {
           ),
         );
     _persisted = true;
+    // The one place a person adds a server (a claim code or a deep link ends
+    // here too): the vault takes it as theirs, whatever it said of the address
+    // before, and the open servers hear of it soon. Nothing is awaited from here
+    // to the end, so the follower never sees the vault without the server.
+    if (pinned != null && identityKey != null) {
+      ref
+          .read(vaultProvider.notifier)
+          .addedHere(profile, fingerprint: pinned, identityKey: identityKey);
+      ref.read(vaultFollowerProvider).pushSoon();
+    }
     ref.read(serversControllerProvider.notifier).add(profile);
     ref.read(activeServerIdProvider.notifier).select(guid);
   }

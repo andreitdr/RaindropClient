@@ -49,6 +49,9 @@ Everything that belongs to this device, whichever server is open (on a wide wind
 
 ### Theme
 
+The chosen theme, the person's own themes, the layout and per-member call volumes follow the person to their
+other devices through the vault ([Device sync](device-sync.md#settings-that-follow)).
+
 Lists "Match system" (selects `kSystemThemeId`) plus every theme in `themeCatalogProvider`
 (built-in + custom — see [Theming](theming.md)). Each row shows a color swatch (the theme's
 `seedColor`) and a checkmark when active; custom themes additionally get edit and delete icon buttons
@@ -68,12 +71,17 @@ layout is in use.
 
 [`ChatSettingsSection`](../lib/features/settings/widgets/chat_settings_section.dart), between Layout and
 Voice & video: **Show when I am typing** (`sendTypingProvider`, saved in `AppPrefs` as
-`chat.send_typing`, on by default). Off, others never hear that you are writing; you still see them. See
+`chat.send_typing`, on by default; follows the person's devices as `chat.typing`). Off, others never hear that you are writing; you still see them. See
 [Messages & chat](messages-chat.md#typing).
 
-**Keep messages on this device** (`keepMessagesProvider`, `AppPrefs.keepMessagesDays`, saved as
-`chat.keep_messages_days`) is Forever by default, or 1 year, 90 days or 30 days, for every server. Messages older
-than that are erased from this device for good: it cannot read them again, and search no longer finds them. Choosing
+**Keep messages** (`keepMessagesProvider`, `AppPrefs.keepMessagesDays`, saved as
+`chat.keep_messages_days`) is Forever by default, or 1 year, 90 days or 30 days (any count from 30 to 36500 days is valid), for every server. Messages older
+than that are erased for good, from this device at once and from each of the person's others once they say so there
+(the choice travels as the vault's `chat.keep_days`, and a device that keeps messages for longer
+[asks first](device-sync.md#nothing-is-erased-without-asking); a longer time is simply followed); only a choice made after
+that was introduced travels, never a value a device already had. A device that holds no messages yet (just paired, or just set up
+with the recovery words) takes the vault's days without asking, as it has nothing to erase ([Device sync](device-sync.md#nothing-is-erased-without-asking)). Erased messages cannot be read again, and search no
+longer finds them. Choosing
 a shorter time asks first, since it erases at once; choosing a longer one does not. `messageJanitorProvider` does
 the erasing. See [Messages & chat](messages-chat.md#disappearing-messages).
 
@@ -133,7 +141,7 @@ It has a page of its own because it belongs to the person rather than to this de
 
 Every server from `serversControllerProvider` (see [Servers & sessions](servers-and-sessions.md)) with
 its `host:port`. Tapping a row opens that server's settings; its ⋮ menu offers **Leave server** and
-**Remove from this device** — the same entries, and the same code, as the rail's server menu
+**Remove server…** — the same entries, and the same code, as the rail's server menu
 ([`server_actions.dart`](../lib/features/servers/widgets/server_actions.dart); see
 [Leaving or removing a server](servers-and-sessions.md#leaving-or-removing-a-server)).
 
@@ -168,7 +176,7 @@ that is down or signed out too.
   server. Shown only when the server advertises `moderation.reports.v1` and the caller is an
   administrator (`administrator`, which the owner has too). It shows how many reports are open, hidden at zero
   (`openReportCountProvider`).
-- **Leave this server** — *Leave server* (`showLeaveServerDialog`) and *Remove from this device*
+- **Leave this server** — *Leave server* (`showLeaveServerDialog`) and *Remove server…*
   (`confirmRemoveServer`). Once the server is gone from `serversControllerProvider` — from here or
   anywhere else — the page closes itself.
 
@@ -176,7 +184,7 @@ that is down or signed out too.
 
 [`theme_editor_screen.dart`](../lib/features/settings/screens/theme_editor_screen.dart) — a
 color-by-hex-field form for `name`, `brightness`, `seedColor`, and the five `AppSurfaces` colors (see
-[Theming](theming.md#appsurfaces--the-pane-color-tiers)).
+[Theming](theming.md#appsurfaces--what-things-are-painted-on)).
 
 Takes two navigation `extra` arguments (see [Routing](routing.md)):
 

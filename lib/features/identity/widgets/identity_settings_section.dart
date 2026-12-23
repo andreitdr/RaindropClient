@@ -23,6 +23,8 @@ import '../controllers/app_lock.dart';
 import '../controllers/cloud_backup.dart';
 import '../controllers/identity_controller.dart';
 import '../controllers/identity_replacement.dart';
+import '../controllers/device_list_watch.dart';
+import '../controllers/device_sync.dart';
 import '../controllers/pairing.dart';
 import '../controllers/vault_sync.dart';
 import '../device_sign_in.dart';
@@ -30,7 +32,9 @@ import '../models/recovery_check.dart';
 import '../recovery_authority.dart';
 import '../controllers/lost_device.dart';
 import 'authenticator_dialogs.dart';
+import 'device_sync_widgets.dart';
 import 'lock_gate.dart';
+import 'text_prompt.dart';
 import 'lost_device_flow.dart';
 import 'old_words_dialog.dart';
 
@@ -48,6 +52,9 @@ class IdentitySettingsSection extends ConsumerWidget {
     if (identity == null) return const SizedBox.shrink();
 
     final devices = vault.activeDevices;
+    final approved = ref.watch(
+      deviceSyncProvider.select((sync) => sync.approved),
+    );
     final holdsAuthenticator = identity.authenticatorSecret != null;
     final accountHasAuthenticator = vault.authenticatorId.isNotEmpty;
     // The vault learns of a new device only at its next sync; the server's
@@ -61,6 +68,11 @@ class IdentitySettingsSection extends ConsumerWidget {
               (ref.watch(ownDevicesProvider(s.id)).valueOrNull?.length ?? 0) >
               1,
         );
+    for (final server in ref.watch(serversControllerProvider)) {
+      if (ref.exists(serverSessionProvider(server.id))) {
+        ref.watch(deviceListWatchProvider(server.id));
+      }
+    }
     final onlyDevice =
         !otherDeviceOnAServer && devices.every((d) => d.installId == installId);
     final checkDue = ref.watch(recoveryCheckDueProvider);
@@ -155,11 +167,12 @@ class IdentitySettingsSection extends ConsumerWidget {
           ),
           for (final device in devices)
             if (device.installId != installId)
-              ListTile(
-                leading: Icon(_platformIcon(device.platform)),
-                title: Text(device.name),
-                subtitle: const Text('Paired'),
+              PairedDeviceTile(
+                device: device,
+                icon: _platformIcon(device.platform),
               ),
+          for (final peer in unlistedPeers(approved, vault, own: installId))
+            UnlistedDeviceTile(peer: peer),
           const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.add_link),
@@ -280,7 +293,7 @@ class IdentitySettingsSection extends ConsumerWidget {
 
   Future<void> _rename(BuildContext context, WidgetRef ref) async {
     final prefs = ref.read(appPrefsProvider);
-    final name = await _ask(
+    final name = await askForText(
       context,
       title: 'Name this device',
       label: 'Name',
@@ -297,7 +310,7 @@ class IdentitySettingsSection extends ConsumerWidget {
   // ── Pairing ──
 
   Future<void> _pair(BuildContext context, WidgetRef ref) async {
-    final text = await _ask(
+    final text = await askForText(
       context,
       title: 'Pair a device',
       label: 'Pairing code',
@@ -350,36 +363,57 @@ class IdentitySettingsSection extends ConsumerWidget {
         code.commitment,
       );
       if (!context.mounted) return;
-      final confirmed = await showAdaptiveConfirm(
+      final confirmed = await askToPair(context, asking.deviceName);
+      if (confirmed == null || !context.mounted) return;
+      if (!await confirmUnlock(
         context,
-        title: 'Pair "${asking.deviceName}"?',
-        message:
-            'It will be able to sign in to every server you are on, read '
-            'new messages and pair further devices. Only continue if this '
-            'is your device and you are looking at the code on its screen.',
-        confirmLabel: 'Pair',
-      );
-      if (!confirmed || !context.mounted) return;
-      if (!await confirmUnlock(context, ref, reason: 'Pair a device')) return;
+        ref,
+        reason: confirmed.history
+            ? 'Pair a device and share your messages'
+            : 'Pair a device',
+      )) {
+        return;
+      }
 
       final identity = await ref.read(identityProvider.future);
       if (identity == null) return;
-      final payload = PairingPayload(
-        identity: identity,
-        vault: await ref.read(vaultProvider.notifier).current(),
-      );
-      await relay.e2eeApi.approvePairing(
-        relay.token,
-        code.pairingId,
-        await IdentityCrypto.approvePairing(
-          offer: offer,
-          commitment: code.commitment,
-          codeSecret: code.codeSecret,
-          payload: payload.toBytes(),
-        ),
-      );
-      if (context.mounted) {
+      final known = ref.read(deviceSyncProvider).approved.keys.toSet();
+      final sync = confirmed.history
+          ? await ref.read(deviceSyncProvider.notifier).invite()
+          : null;
+      var approved = false;
+      try {
+        final payload = PairingPayload(
+          identity: identity,
+          vault: await ref.read(vaultProvider.notifier).current(),
+          sync: sync,
+        );
+        await relay.e2eeApi.approvePairing(
+          relay.token,
+          code.pairingId,
+          await IdentityCrypto.approvePairing(
+            offer: offer,
+            commitment: code.commitment,
+            codeSecret: code.codeSecret,
+            payload: payload.toBytes(),
+          ),
+        );
+        approved = true;
+      } finally {
+        // Nothing was handed over, so nobody may use the ticket.
+        if (!approved && sync != null) {
+          await ref.read(deviceSyncProvider.notifier).takeBack(sync);
+        }
+      }
+      if (!context.mounted) return;
+      if (sync == null) {
         _snack(context, '"${asking.deviceName}" is being paired.');
+      } else {
+        await showHistoryGoing(
+          context,
+          deviceName: asking.deviceName,
+          known: known,
+        );
       }
     } on CryptoException catch (e) {
       if (!context.mounted) return;
@@ -421,12 +455,9 @@ class IdentitySettingsSection extends ConsumerWidget {
     await _syncAll(ref);
     if (!context.mounted) return;
     final recovery = await IdentityCrypto.newRecoveryKey();
+    final servers = await _serverAddresses(ref);
     if (!context.mounted) return;
-    await showRecoveryWordsDialog(
-      context,
-      recovery.words,
-      servers: _serverAddresses(ref),
-    );
+    await showRecoveryWordsDialog(context, recovery.words, servers: servers);
     await ref.read(identityProvider.notifier).changeRecoveryKey(recovery);
     // Each server's copy of the sealed root is replaced with one the new
     // words open, and so is the platform backup's copy of the seed.
@@ -603,7 +634,7 @@ class IdentitySettingsSection extends ConsumerWidget {
           debugPrint('recovery authority: not handed over: $e');
           return false;
         }
-        code = await _ask(
+        code = await askForText(
           context,
           title: code == null
               ? 'Code for ${on.session.profile.displayName}'
@@ -619,9 +650,13 @@ class IdentitySettingsSection extends ConsumerWidget {
     }
   }
 
-  /// Every server in the vault, as `host:port`, for the emergency kit.
-  static List<String> _serverAddresses(WidgetRef ref) =>
-      ref.read(vaultProvider).servers.values.map((s) => s.key).toList()..sort();
+  /// Every server the person is on, as `host:port`, for the emergency kit:
+  /// the vault's and those kept on this device ([VaultController.activeAndListed]).
+  static Future<List<String>> _serverAddresses(WidgetRef ref) async =>
+      (await ref.read(vaultProvider.notifier).activeAndListed())
+          .map((s) => s.key)
+          .toList()
+        ..sort();
 
   Future<void> _checkRecoveryWords(BuildContext context, WidgetRef ref) async {
     final identity = await ref.read(identityProvider.future);
@@ -801,12 +836,15 @@ class IdentitySettingsSection extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     List<String> codes,
-  ) => showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) =>
-        BackupCodesDialog(codes: codes, servers: _serverAddresses(ref)),
-  );
+  ) async {
+    final servers = await _serverAddresses(ref);
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => BackupCodesDialog(codes: codes, servers: servers),
+    );
+  }
 
   Future<void> _removeAuthenticator(BuildContext context, WidgetRef ref) async {
     final confirmed = await showAdaptiveConfirm(
@@ -850,57 +888,6 @@ typedef _ReadyServer = ({
   Uint8List serverKey,
   List<String> capabilities,
 });
-
-/// One line of text from the person, with an optional scan button.
-Future<String?> _ask(
-  BuildContext context, {
-  required String title,
-  required String label,
-  required String action,
-  String initial = '',
-  Future<String?> Function()? scan,
-}) async {
-  final controller = TextEditingController(text: initial);
-  final result = await showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: label,
-          suffixIcon: scan == null
-              ? null
-              : IconButton(
-                  tooltip: 'Scan',
-                  icon: const Icon(Icons.qr_code_scanner),
-                  onPressed: () async {
-                    final scanned = await scan();
-                    if (scanned != null && context.mounted) {
-                      Navigator.pop(context, scanned);
-                    }
-                  },
-                ),
-        ),
-        onSubmitted: (value) => Navigator.pop(context, value),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, controller.text),
-          child: Text(action),
-        ),
-      ],
-    ),
-  );
-  controller.dispose();
-  return result;
-}
 
 /// Asks for all 24 recovery words and pops them once they are the current
 /// ones. Compared on this device against the seed it keeps; nothing is sent.
@@ -1167,7 +1154,7 @@ class _AppLockTileState extends ConsumerState<_AppLockTile> {
   Future<void> _changePin() async {
     if (!await confirmUnlock(context, ref, reason: 'Change your PIN')) return;
     if (!mounted) return;
-    final pin = await _ask(
+    final pin = await askForText(
       context,
       title: 'New PIN',
       label: 'At least 6 characters',

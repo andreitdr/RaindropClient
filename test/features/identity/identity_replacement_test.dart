@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raindrop_client/core/models/server_profile.dart';
 import 'package:raindrop_client/core/network/api_exception.dart';
 import 'package:raindrop_client/core/storage/app_prefs.dart';
 import 'package:raindrop_client/core/storage/identity_store.dart';
@@ -19,6 +20,7 @@ import 'package:raindrop_client/features/identity/models/identity_backup.dart';
 import 'package:raindrop_client/features/identity/models/identity_replacement.dart';
 import 'package:raindrop_client/features/identity/models/vault.dart';
 import 'package:raindrop_client/features/identity/screens/replace_identity_screen.dart';
+import 'package:raindrop_client/features/servers/controllers/servers_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Uint8List _filled(int value) => Uint8List(32)..fillRange(0, 32, value);
@@ -314,6 +316,110 @@ void main() {
 
     await show(ClientIdentity(root: _filled(1), recoverySeed: _filled(2)));
     expect(code, findsOneWidget);
+  });
+
+  testWidgets('with no server on this device it says so before anything '
+      'else', (tester) async {
+    Future<void> show({required bool listed}) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      await const IdentityStore().write(_next);
+      final container = await _container();
+      await container.read(identityProvider.future);
+      if (listed) {
+        container
+            .read(serversControllerProvider.notifier)
+            .add(
+              const ServerProfile(
+                id: 'a',
+                host: 'one.example',
+                port: 5001,
+                displayName: 'Home',
+              ),
+            );
+      }
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          key: UniqueKey(),
+          container: container,
+          child: const MaterialApp(home: ReplaceIdentityScreen()),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+    }
+
+    final refusal = find.text(
+      'There is no server on this device, so there is nowhere to replace your '
+      'identity. Add your servers back first.',
+    );
+    await show(listed: false);
+    expect(refusal, findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing, reason: 'no new words yet');
+
+    await show(listed: true);
+    expect(refusal, findsNothing);
+    expect(find.text('Enter all 24 words.'), findsOneWidget);
+  });
+
+  testWidgets('it names each server left on the old identity once', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await const IdentityStore().write(_next);
+    final container = await _container();
+    await container.read(identityProvider.future);
+    VaultServer entry(String host, {bool removed = false}) => VaultServer(
+      host: host,
+      port: 5001,
+      displayName: host == 'gone.example' ? 'Old club' : host,
+      fingerprint: 'AB',
+      identityKey: _filled(7),
+      updatedAtMs: 1,
+      accountId: host,
+      removed: removed,
+    );
+    // Removed everywhere, removed and also hidden here, and still listed.
+    await container
+        .read(appPrefsProvider)
+        .setIdentityVaultJson(
+          const Vault()
+              .withServer(entry('gone.example', removed: true))
+              .withServer(entry('both.example', removed: true))
+              .withServer(entry('here.example', removed: true))
+              .toJson(),
+        );
+    await container.read(appPrefsProvider).setHiddenServers({
+      'hidden.example:5001',
+      'both.example:5001',
+    });
+    container
+        .read(serversControllerProvider.notifier)
+        .add(
+          const ServerProfile(
+            id: 'here.example',
+            host: 'here.example',
+            port: 5001,
+            displayName: 'Here',
+          ),
+        );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: ReplaceIdentityScreen()),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.text(
+        'Not on this device: both.example:5001, hidden.example:5001, '
+        'Old club (gone.example:5001). Your account there would keep the old '
+        'identity, and whoever has the stolen device could still use it. If '
+        'you still use one, add the server back before you go on.',
+      ),
+      findsOneWidget,
+    );
   });
 
   test('each way it can stand on a server says what to do', () {

@@ -159,13 +159,16 @@ class CloudBackupController extends AsyncNotifier<CloudBackupState> {
   Future<IdentityBackup?> _payload() async {
     final identity = await ref.read(identityProvider.future);
     if (identity == null) return null;
+    final vaults = ref.read(vaultProvider.notifier);
+    await vaults.current();
     return IdentityBackup(
       root: identity.root,
       recoverySeed: identity.recoverySeed,
       recoveryUpdatedAtMs: identity.recoveryUpdatedAtMs,
       recoveryRecipient: identity.recoveryRecipient,
-      servers: (await ref.read(vaultProvider.notifier).current()).servers.values
-          .toList(),
+      // Not `activeServers`: a server kept here that another device removed
+      // would be missing, and restoring would not bring it back.
+      servers: await vaults.activeAndListed(),
     );
   }
 

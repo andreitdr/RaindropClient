@@ -57,7 +57,11 @@ class _StolenServersDialogState extends State<_StolenServersDialog> {
                     }
                   }),
                   title: Text(server.displayName),
-                  subtitle: Text(server.key),
+                  subtitle: Text(
+                    server.removed
+                        ? '${server.key}\nRemoved from all your devices'
+                        : server.key,
+                  ),
                 ),
             ],
           ),

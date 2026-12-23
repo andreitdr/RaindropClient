@@ -4,24 +4,34 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/crypto/crypto_engine.dart';
+import '../../../core/storage/app_prefs.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../security/controllers/channel_groups.dart';
 
-/// How long this device keeps the messages it has read, on every server: null
-/// for as long as they last, or a number of days. Whatever is older is erased
+/// How long the person's devices keep the messages they have read, on every
+/// server: null for as long as they last, or a number of days. Whatever is older is erased
 /// for good — the server's copy is ciphertext this device cannot open again.
 final keepMessagesProvider = NotifierProvider<KeepMessagesController, int?>(
   KeepMessagesController.new,
 );
 
 class KeepMessagesController extends Notifier<int?> {
-  /// The choices Settings offers, in days.
+  /// The choices Settings offers, in days: each one within [kMinKeepDays] and
+  /// [kMaxKeepDays], which is where a value is checked.
   static const choices = [30, 90, 365];
 
   @override
   int? build() => ref.read(appPrefsProvider).keepMessagesDays;
 
+  /// Refuses a value out of range, so that nothing can store one.
   Future<void> set(int? days) async {
+    if (days != null && !isValidKeepDays(days)) {
+      throw ArgumentError.value(
+        days,
+        'days',
+        'not $kMinKeepDays to $kMaxKeepDays',
+      );
+    }
     state = days;
     await ref.read(appPrefsProvider).setKeepMessagesDays(days);
   }

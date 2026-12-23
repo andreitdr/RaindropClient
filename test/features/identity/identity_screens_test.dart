@@ -51,9 +51,7 @@ void main() {
   ) async {
     // No local_auth plugin answers in a test, which is exactly a device with
     // no biometrics or system lock to use.
-    await tester.pumpWidget(
-      await _app(const LockGate(child: Text('the app'))),
-    );
+    await tester.pumpWidget(await _app(const LockGate(child: Text('the app'))));
     // Asking the platform how it unlocks is a real platform call.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 200)),
@@ -84,9 +82,8 @@ void main() {
         await _app(
           const SignInPane(profile: _server),
           overrides: [
-            signInFailureProvider(
-              _server.id,
-            ).overrideWith((ref) => ApiException(401, code, 'refused')),
+            signInFailureProvider(_server.id)
+                .overrideWith((ref) => ApiException(401, code, 'refused')),
           ],
         ),
       );
@@ -95,7 +92,7 @@ void main() {
     testWidgets('an authenticator code', (tester) async {
       await show(tester, 'authenticator_required');
       expect(find.text('Authenticator code'), findsOneWidget);
-      expect(find.text('Remove from this device'), findsOneWidget);
+      expect(find.text('Remove server…'), findsOneWidget);
     });
 
     testWidgets('a way to wait, when the codes are lost too', (tester) async {
@@ -145,15 +142,16 @@ void main() {
       expect(find.text('I lost my authenticator and codes'), findsNothing);
     });
 
-    testWidgets('pairing again, when another identity has it', (
-      tester,
-    ) async {
+    testWidgets('pairing again, when another identity has it', (tester) async {
       await show(tester, 'identity_mismatch');
       expect(find.byType(TextField), findsNothing);
-      expect(find.textContaining('belongs to a different identity'), findsOneWidget);
+      expect(
+        find.textContaining('belongs to a different identity'),
+        findsOneWidget,
+      );
       expect(find.text('Try again'), findsNothing);
       expect(find.text('Pair again'), findsOneWidget);
-      expect(find.text('Remove from this device'), findsOneWidget);
+      expect(find.text('Remove server…'), findsOneWidget);
     });
 
     testWidgets('a username, when the account is gone', (tester) async {
@@ -176,7 +174,9 @@ void main() {
     final port = TextEditingController();
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: ServerAddressFields(host: host, port: port)),
+        home: Scaffold(
+          body: ServerAddressFields(host: host, port: port),
+        ),
       ),
     );
     final field = tester.widget<TextField>(find.byType(TextField).first);
@@ -203,9 +203,12 @@ void main() {
     expect(find.text("Can't reach Home"), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
 
-    await tester.tap(find.text('Remove from this device'));
+    await tester.tap(find.text('Remove server…'));
     await tester.pumpAndSettle();
     // The confirmation says what removing does and does not do.
-    expect(find.textContaining('Your account stays on the server'), findsOneWidget);
+    expect(
+      find.textContaining('Your account stays on the server'),
+      findsOneWidget,
+    );
   });
 }

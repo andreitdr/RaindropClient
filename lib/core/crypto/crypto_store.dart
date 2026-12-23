@@ -60,6 +60,10 @@ class CryptoStores {
     await _secure.deleteCryptoStoreKey(serverId);
   }
 
+  /// Deletes only [serverId]'s key, which leaves its store unreadable.
+  Future<void> deleteKey(String serverId) =>
+      _secure.deleteCryptoStoreKey(serverId);
+
   Future<void> _deleteFiles(String path) async {
     for (final suffix in const ['', '-wal', '-shm']) {
       final file = File('$path$suffix');

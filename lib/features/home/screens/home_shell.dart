@@ -24,7 +24,9 @@ import '../../security/widgets/encryption_setup_pane.dart';
 import '../../security/widgets/recovery_alert.dart';
 import '../../identity/controllers/identity_controller.dart';
 import '../../identity/screens/welcome_screen.dart';
+import '../../identity/widgets/device_sync_widgets.dart';
 import '../../identity/widgets/lock_gate.dart';
+import '../../identity/widgets/vault_questions.dart';
 import '../../members/controllers/members_controller.dart';
 import '../../members/widgets/member_list.dart';
 import '../../onboarding/screens/connect_server_screen.dart';
@@ -64,7 +66,7 @@ class HomeShell extends ConsumerWidget {
       child: LayoutScope(
         config: ref.watch(layoutConfigProvider),
         buttons: mainLayoutButtons,
-        child: const MainView(),
+        child: const HistoryArriving(child: VaultQuestions(child: MainView())),
       ),
     );
   }

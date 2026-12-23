@@ -90,7 +90,7 @@ and two that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`, `test/core/platform/mac_version_test.dart`), and notifications
 (`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and what a file really is from its first bytes (`test/core/media/file_signature_test.dart`), and how a refusal's
-`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and changing a username (`test/features/members/username_test.dart`, `username_dialog_test.dart`, `test/integration/username_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and changing a username (`test/features/members/username_test.dart`, `username_dialog_test.dart`, `test/integration/username_test.dart`), and reports (`test/features/members/reports_test.dart`, `test/integration/e2ee_reports_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and device sync (`test/core/sync/*`, `test/features/identity/{sync_peers,device_sync_session,device_sync,device_sync_pairs,device_sync_removal,device_sync_identity,device_sync_dialling,device_sync_widgets,device_list_watch,pairing_adopt,vault_follower,vault_keep_days,vault_settings,vault_time_limit,text_prompt}_test.dart`, `test/features/home/vault_questions_test.dart`, `test/features/servers/servers_erasure_test.dart`, `test/features/chat/history_arrived_test.dart`, `test/core/theme/theme_catalog_test.dart`, `test/support/`, `test/integration/device_sync_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). Note that
 `flutter test` reports `defaultTargetPlatform` as **android**, so anything that branches on the platform
 has to say which one it means (`debugDefaultTargetPlatformOverride`) rather than relying on the default.
 To check the network layer against a real server, run the server per its own CLAUDE.md
@@ -191,8 +191,11 @@ core/
                 library. No frame comes through Dart; the work is ../RaindropCrypto's raindrop_video
   crypto/     — CryptoEngine (end-to-end encryption, MLS) + MlsCryptoEngine over the generated Rust
                 bridge in crypto/bridge/ (never import it elsewhere), AttachmentCipher (files, per-file
-                keys) + RustAttachmentCipher, and CryptoStores (one SQLCipher store per server, its
-                key in SecureStore)
+                keys) + RustAttachmentCipher, CryptoStores (one SQLCipher store per server, its
+                key in SecureStore), and DeviceChannel and SyncedStore (the Noise channel and the store
+                comparison between a person's devices)
+  sync/       — device sync's network half: SyncLink (a TCP connection with the Noise channel on top) +
+                SyncListener, and PeerDiscovery (`bonsoir`, `_raindrop-sync._tcp`, a random name and the daily tag)
   storage/    — AppPrefs (plain prefs), SecureStore (Keychain/Credential Manager/libsecret/Keystore; also each server's push key and
                 gateway token: pushTarget/savePushTarget/deletePushTarget),
                 and AttachmentCache (encrypted attachments, and the temporary plaintext folder)
@@ -204,7 +207,8 @@ features/
   identity/   — the person's one identity: IdentityController, AppLock + LockGate (unlocking),
                 signInWithDevice, the Vault and its sync, pairing, the welcome / pair / recover
                 screens, the Identity & devices section, I lost a device, replacing the identity
-                (the journal, the recovery authority)
+                (the journal, the recovery authority), device sync (SyncPeers, deviceSyncProvider,
+                DeviceSyncSession) and the VaultFollower that makes settings follow
   onboarding/ — ConnectServerFlow + the connect and sign-in screens
   servers/    — ServersController (the local server list), ServerSession, serverEventsProvider +
                 LiveSync (following the event stream), the per-server UUID→name lookup cache, the
@@ -353,13 +357,28 @@ which each server gets a **recovery authority**). The app shows nothing until an
 with another device, or recovery words) and the device is unlocked (`LockGate`/`AppLock`: the system's
 biometrics or passcode through `local_auth`, or an app PIN where there is neither). A vault sealed on
 every server carries the server list and device names between devices (`VaultController.sync`), so a
-server joined on one device appears on the others. An optional authenticator is what a device new to an
+server joined on one device appears on the others, and so do the settings in `Vault.settings` (theme, layout,
+and so on: `VaultFollower`). **Nothing the vault says erases messages here without the person's answer on this
+device**, because a stolen device can write it too: a server removed elsewhere and a shorter `chat.keep_days` are
+questions (`vaultQuestionsProvider`, asked by the `VaultQuestions` widget in `HomeShell`; a no is kept in `AppPrefs`). An optional authenticator is what a device new to an
 account must also present, so leaked recovery words are not the account.
 
 *New recovery words* (`identity_settings_section.dart`) ask for the current words, then `rotateRecoveryAuthority`
 (`recovery_authority.dart`) retires them on every reachable server; servers still on older words are found by
 `ensureRecoveryAuthority` into `olderWordsProvider` and listed under "Retire older recovery words". The vault carries
 the recovery seed (`Vault.recovery*`, newest wins; only sealed copies hold the seed) so paired devices follow.
+
+**Device sync** ([`docs/device-sync.md`](docs/device-sync.md)). A paired device gets the whole message history
+straight from the device that paired it, and the person's devices then keep each other the same by talking
+directly on the same network: no server, relay, STUN or third party. The comparing and the Noise channel are the
+core's (`SyncedStore`, `DeviceChannel`); `core/sync/` is the TCP link and Bonjour/DNS-SD discovery;
+`deviceSyncProvider` (`DeviceSyncController`, watched by the root) is on the network only while the app is
+unlocked, in front on a phone, and has a device to meet, and runs one `DeviceSyncSession` per connection
+(frames in RaindropProto's `device_sync.proto`). **Holding the root is not enough to be let in**: a device is
+approved by pairing (a ticket in `PairingPayload.sync`), by comparing a 20-digit number on both screens, or by an
+approved device vouching (`SyncPeers`, keystore key `client.device_sync`); keys of removed devices are never
+approved again. Both apps must be open on the same network, files are not copied, and iOS's local network
+question, Android, and Windows and Linux discovery are untried on real hardware.
 
 **A device stolen while unlocked has the identity**, so removing it is not enough: *I lost a device*
 (`LostDeviceController`) removes it on every server and replaces the authenticator, and *Replace my
@@ -386,11 +405,15 @@ fails to sign in with `banned`, and `SignInPane` says "A moderator removed you f
 `SecureStore`; the identity lives in `IdentityStore` (`client.*` keys, untouched by removing a server);
 `AppPrefs` holds the non-secret server list, the merged vault and UI settings.
 
+**Removing a server** asks *Only this device* or *All my devices* (`features/servers/controllers/server_removal.dart`,
+`widgets/remove_server.dart`): the second marks it `VaultServer.removed` in the vault, so each device takes it off as
+it hears of it.
+
 **Leaving is the server rail's right-click menu** (`features/servers/widgets/server_actions.dart`,
 shared with Server settings and Device settings' server list): "Leave server" asks
 whether to erase the account and has the person unlock the device (`UserService.LeaveServer`,
-`preserveData` inverted), hangs up a call on that server, then forgets the server locally. "Remove from
-this device" (`confirmRemoveServer`, also on the unreachable and sign-in panes and in Settings) is
+`preserveData` inverted), hangs up a call on that server, then forgets the server locally. The menu's
+"Remove server…" (`confirmRemoveServer`, also on the unreachable and sign-in panes and in Settings) is
 local and never waits on the server, so it works for one that is down or gone; the account stays on the
 server, reachable only by the person's paired devices or recovery words.
 
@@ -460,7 +483,7 @@ is set up: `ChatController` encrypts through `ChannelGroups` (`features/security
 `_decode`, and each `ChatMessage` carries a `MessageSecurity` — `encrypted`, `undecryptable` (sent
 before this device joined; shown with a lock), `awaitingIdentity` (held until the sender's changed key is
 accepted), `wrongAuthor` (the server names a different author than the encryption proves; hidden), or
-`plaintext` (pre-encryption; open-lock marker). **Messages must be decrypted oldest first**: a skipped one
+`plaintext` (pre-encryption; open-lock marker). **Messages must be decrypted oldest first** (`ChannelGroups` finds what was missed from `CryptoEngine.lastReceived`, which ignores messages another device handed over): a skipped one
 loses its key for good, so `ChannelGroups` reads missed history before anything newer, and each message as
 it arrives whichever channel is open. See `docs/messages-chat.md#end-to-end-encryption`.
 
@@ -512,8 +535,9 @@ every server: at once and every minute it runs `CryptoEngine.forgetExpiredMessag
 `forgetMessagesSentBefore` when the person keeps less. `MessageSearch` forgets expired messages before each search.
 `widgets/disappearing.dart` has `disappearingSupportedProvider`, `showDisappearingDialog` (which says people can
 still copy or screenshot), `DisappearingBadge` (in `ChatTopBar.status`) and backs the channel menu's "Disappearing
-messages…" (direct channels too). Settings > Chat has "Keep messages on this device" (Forever, 1 year, 90 days,
-30 days), which asks before erasing.
+messages…" (direct channels too). Settings > Chat has "Keep messages" (Forever, 1 year, 90 days,
+30 days), which asks before erasing and travels to the person's other devices (`chat.keep_days` in the vault), each
+of which asks too before it keeps less, unless it holds no messages yet (`holdsMessages`, `CryptoEngine.hasMessages`).
 
 **Search** (`docs/messages-chat.md#searching`) runs on the device, because the server cannot read messages.
 The index is an FTS5 table in the crypto store, beside the message cache (same file and key); a trigger

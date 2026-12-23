@@ -6,15 +6,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raindrop_client/core/models/server_profile.dart';
 import 'package:raindrop_client/core/storage/app_prefs.dart';
 import 'package:raindrop_client/core/storage/cloud_backup_store.dart';
 import 'package:raindrop_client/core/storage/identity_store.dart';
+import 'package:raindrop_client/core/storage/secure_store.dart';
 import 'package:raindrop_client/core/theme/theme_controller.dart';
 import 'package:raindrop_client/features/identity/controllers/cloud_backup.dart';
 import 'package:raindrop_client/features/identity/controllers/identity_controller.dart';
+import 'package:raindrop_client/features/identity/controllers/vault_sync.dart';
 import 'package:raindrop_client/features/identity/models/identity_backup.dart';
 import 'package:raindrop_client/features/identity/models/vault.dart';
 import 'package:raindrop_client/features/identity/screens/welcome_screen.dart';
+import 'package:raindrop_client/features/servers/controllers/servers_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeStore implements CloudBackupStore {
@@ -170,6 +174,65 @@ void main() {
       expect(
         IdentityBackup.tryFromBytes(store.bytes!)!.recoverySeed,
         _filled(3),
+      );
+    });
+
+    test('lists a server kept here that another device removed', () async {
+      // Server 1 is kept on this device; server 2 is not listed and removed.
+      await container
+          .read(appPrefsProvider)
+          .setIdentityVaultJson(
+            const Vault()
+                .withServer(
+                  _server(1)
+                      .copyWith(accountId: 'a', removed: true, updatedAtMs: 9),
+                )
+                .withServer(_server(2).copyWith(removed: true, updatedAtMs: 9))
+                .withServer(_server(3))
+                .toJson(),
+          );
+      await const SecureStore().pinFingerprint('a', 'CD' * 32);
+      await const SecureStore().pinIdentityKey('a', _filled(1, 65));
+      container
+          .read(serversControllerProvider.notifier)
+          .add(
+            const ServerProfile(
+              id: 'a',
+              host: 'server1.example',
+              port: 5001,
+              displayName: 'Server 1',
+            ),
+          );
+
+      final listed = await container
+          .read(vaultProvider.notifier)
+          .activeAndListed();
+      expect(listed.map((s) => s.key).toSet(), {
+        'server1.example:5001',
+        'server3.example:5001',
+      });
+      expect(listed.every((s) => !s.removed), isTrue);
+
+      await container.read(cloudBackupProvider.notifier).enable();
+      final backup = IdentityBackup.tryFromBytes(store.bytes!)!;
+      expect(backup.vault.servers.keys.toSet(), {
+        'server1.example:5001',
+        'server3.example:5001',
+      });
+      expect(
+        backup.vault.servers['server1.example:5001']!.removed,
+        isFalse,
+        reason: 'or restoring would not bring it back',
+      );
+      expect(
+        backup.vault.servers['server1.example:5001']!.fingerprint,
+        'CD' * 32,
+        reason: 'the pins this device holds',
+      );
+      expect(
+        container.read(vaultProvider).servers['server1.example:5001']!.removed,
+        isTrue,
+        reason: 'the vault itself is left as it is',
       );
     });
 

@@ -58,50 +58,124 @@ Future<bool> showAdaptiveConfirm(
   required String message,
   String confirmLabel = 'Confirm',
   bool destructive = false,
-}) async {
-  if (isApplePlatform) {
-    final result = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          CupertinoDialogAction(
-            isDestructiveAction: destructive,
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(confirmLabel),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
+}) async =>
+    await _showAdaptive(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      cancelLabel: 'Cancel',
+      destructive: destructive,
+      mustAnswer: false,
+    ) ??
+    false;
+
+/// [showAdaptiveConfirm] for a question the app raises by itself, where no is
+/// an answer too ([declineLabel]): only its two buttons close it, not a click
+/// beside it, Escape or Android's back button. Null when it went away without
+/// an answer, as it does once [withdrawn] completes, or when something more
+/// urgent opens over it.
+Future<bool?> showAdaptiveQuestion(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  required String declineLabel,
+  bool destructive = false,
+  Future<void>? withdrawn,
+}) => _showAdaptive(
+  context,
+  title: title,
+  message: message,
+  confirmLabel: confirmLabel,
+  cancelLabel: declineLabel,
+  destructive: destructive,
+  mustAnswer: true,
+  withdrawn: withdrawn,
+);
+
+Future<bool?> _showAdaptive(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  required String cancelLabel,
+  required bool destructive,
+  required bool mustAnswer,
+  Future<void>? withdrawn,
+}) {
+  BuildContext? shown;
+  void withdraw() {
+    final dialog = shown;
+    if (dialog == null || !dialog.mounted) return;
+    final route = ModalRoute.of(dialog);
+    // Not popped: something else may be on top of it.
+    if (route != null && route.isActive) Navigator.removeRoute(dialog, route);
   }
 
-  final result = await showDialog<bool>(
+  void onBuild(BuildContext dialog) {
+    shown = dialog;
+    if (mustAnswer && ModalRoute.isCurrentOf(dialog) == false) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => withdraw());
+    }
+  }
+
+  withdrawn?.then((_) => withdraw());
+
+  if (isApplePlatform) {
+    return showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        onBuild(ctx);
+        return PopScope(
+          canPop: !mustAnswer,
+          child: CupertinoAlertDialog(
+            title: Text(title),
+            content: Text(message),
+            actions: [
+              CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(cancelLabel),
+              ),
+              CupertinoDialogAction(
+                isDestructiveAction: destructive,
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(confirmLabel),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  return showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
+    barrierDismissible: !mustAnswer,
+    builder: (ctx) {
+      onBuild(ctx);
+      return PopScope(
+        canPop: !mustAnswer,
+        child: AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(cancelLabel),
+            ),
+            FilledButton(
+              style: destructive
+                  ? FilledButton.styleFrom(
+                      backgroundColor: Theme.of(ctx).colorScheme.error,
+                    )
+                  : null,
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(confirmLabel),
+            ),
+          ],
         ),
-        FilledButton(
-          style: destructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: Theme.of(ctx).colorScheme.error,
-                )
-              : null,
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(confirmLabel),
-        ),
-      ],
-    ),
+      );
+    },
   );
-  return result ?? false;
 }

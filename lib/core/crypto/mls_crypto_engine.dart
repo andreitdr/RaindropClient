@@ -2,11 +2,12 @@ import 'dart:typed_data';
 
 import 'bridge/api/session.dart' as rust;
 import 'crypto_engine.dart';
+import 'synced_store.dart';
 
 /// [CryptoEngine] over the Rust core (`RaindropCrypto/crates/raindrop_crypto`,
 /// OpenMLS underneath), reached through the generated bridge in `bridge/`.
 /// The only file outside `bridge/` that imports it.
-class MlsCryptoEngine implements CryptoEngine {
+class MlsCryptoEngine implements CryptoEngine, SyncedStore {
   MlsCryptoEngine._(this._session);
 
   final rust.CryptoSession _session;
@@ -349,12 +350,14 @@ class MlsCryptoEngine implements CryptoEngine {
     required Uint8List groupId,
     required String messageId,
     required DateTime sentAt,
+    required Uint8List message,
     required Uint8List payload,
   }) => _guard(
     () => _session.rememberSent(
       groupId: groupId,
       messageId: messageId,
       sentAtUnixMs: sentAt.millisecondsSinceEpoch,
+      message: message,
       payload: payload,
     ),
   );
@@ -371,6 +374,14 @@ class MlsCryptoEngine implements CryptoEngine {
       limit: limit,
     );
     return messages.map(_cached).toList();
+  });
+
+  @override
+  Future<DateTime?> lastReceived(Uint8List groupId) => _guard(() async {
+    final at = await _session.lastReceived(groupId: groupId);
+    return at == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(at.toInt(), isUtc: true);
   });
 
   @override
@@ -402,6 +413,9 @@ class MlsCryptoEngine implements CryptoEngine {
       sentBeforeUnixMs: cutoff.millisecondsSinceEpoch,
     ),
   );
+
+  @override
+  Future<bool> hasMessages() => _guard(_session.hasMessages);
 
   @override
   Future<bool> rememberProfileKey(String userId, Uint8List key) =>
@@ -476,6 +490,75 @@ class MlsCryptoEngine implements CryptoEngine {
       length: length,
     ),
   );
+
+  // ── The person's other devices ──
+
+  @override
+  Future<Uint8List> syncStoreId() => _guard(_session.syncStoreId);
+
+  @override
+  Future<int> syncHead() =>
+      _guard(() async => (await _session.syncHead()).toInt());
+
+  @override
+  Future<int> syncReceived(Uint8List peerKey, Uint8List storeId) => _guard(
+    () async => (await _session.syncReceived(
+      peerKey: peerKey,
+      storeId: storeId,
+    )).toInt(),
+  );
+
+  @override
+  Future<void> syncRestart() => _guard(_session.syncRestart);
+
+  @override
+  Future<({Uint8List bytes, bool more})> syncOffer(int after, DateTime now) =>
+      _guard(() async {
+        final offer = await _session.syncOffer(
+          after: after,
+          nowUnixMs: now.millisecondsSinceEpoch,
+        );
+        return (bytes: offer.bytes, more: offer.more);
+      });
+
+  @override
+  Future<Uint8List?> syncWant(Uint8List offer, SyncLimits limits) => _guard(
+    () => _session.syncWant(
+      offer: offer,
+      nowUnixMs: limits.now.millisecondsSinceEpoch,
+      keepSinceUnixMs: limits.keepSince?.millisecondsSinceEpoch,
+    ),
+  );
+
+  @override
+  Future<Uint8List> syncRecords(Uint8List want) =>
+      _guard(() => _session.syncRecords(want: want));
+
+  @override
+  Future<SyncOutcome> syncApply(
+    Uint8List peerKey,
+    Uint8List offer,
+    Uint8List? records,
+    SyncLimits limits,
+  ) => _guard(() async {
+    final applied = await _session.syncApply(
+      peerKey: peerKey,
+      offer: offer,
+      records: records,
+      nowUnixMs: limits.now.millisecondsSinceEpoch,
+      keepSinceUnixMs: limits.keepSince?.millisecondsSinceEpoch,
+    );
+    return SyncOutcome(
+      messages: applied.messages,
+      forgotten: applied.forgotten,
+      people: applied.people,
+      channelIds: {
+        for (final group in applied.groupIds) ?channelIdForGroup(group),
+      },
+      received: applied.received.toInt(),
+      more: applied.more,
+    );
+  });
 
   // ── Translation ──
 

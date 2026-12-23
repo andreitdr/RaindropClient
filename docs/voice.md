@@ -627,7 +627,7 @@ call, and dropped with `watching` when they leave it.
 | `voiceSettingsProvider` (`voice_settings_controller.dart`) | Your mute/deafen, output volume, devices, echo cancellation / noise suppression / auto gain, and the share quality last chosen (`shareQuality`) | global, persisted |
 | `voiceShareLimitProvider` (`voice_call_controller.dart`) | The most a share from this device may be sent at in the call it is in: the server owner's ceiling and the platform's, whichever is lower | derived |
 | `voiceShareSendStatsProvider` (`voice_call_controller.dart`) | What this client's share is really going out at, every 2 s while one runs; null otherwise | global |
-| `memberAudioProvider` (`member_media_controller.dart`) | Per-member volume, local mute, hidden camera and **share volume** (`MemberMedia.screenVolume`), keyed `serverId/userId` | global, persisted |
+| `memberAudioProvider` (`member_media_controller.dart`) | Per-member volume, local mute, hidden camera and **share volume** (`MemberMedia.screenVolume`), keyed `serverId/userId`; the same on all the person's devices ([Device sync](device-sync.md#settings-that-follow)) | global, persisted |
 
 **The roster** follows the event stream through `LiveSync`, like every other list. It applies:
 

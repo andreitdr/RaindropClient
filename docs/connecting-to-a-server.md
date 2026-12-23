@@ -61,13 +61,17 @@ On success, `flow.persist(ref, session: ..., displayName: ...)`:
 
 1. Pins the certificate fingerprint observed during the flow — **only if nothing was pinned for this
    id yet** (trust-on-first-use; see
-   [Network layer](network-layer.md#certificatepinner--trust-on-first-use)) — and the server's identity
+   [Network layer](network-layer.md#certificatepinner-trust-on-first-use)) — and the server's identity
    key, which later lets the client follow a replaced certificate and is what every sign-in is derived
    from and signed against.
 2. Saves the session token to `SecureStore`.
 3. Hands the new `ServerSession` over via `serverSessionProvider(guid).notifier.adopt(...)`, before the
    next step, so the session provider's first build takes this session rather than opening a second.
-4. Registers the server with `ServersController` and makes it the active server.
+4. Tells the vault the person added it here (`VaultController.addedHere`, with the pins from step 1) and pushes
+   that soon to the open servers, then registers the server with `ServersController` and makes it the active
+   server. This is the one place a person adds a server (claim codes and deep links end here too): the entry for
+   the address is written anew, for this account, not removed and newer than what was there, so an older
+   removal from another device does not take the server off again ([Device sync](device-sync.md#removing-a-server)).
 
 A flow abandoned after it made this device's keys deletes them (`flow.dispose(container)`): nothing
 lists the server, so nothing would ever use or remove them. It takes the app's `ProviderContainer`, not a

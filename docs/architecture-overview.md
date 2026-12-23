@@ -16,6 +16,10 @@ lib/
                   on every desktop: the menu bar, the notification area, the tray)
     theme/      — AppThemeDefinition (JSON-backed theme model), AppTheme's ThemeData builder, the
                   AppSurfaces color-role extension, and the catalog/active-theme controllers
+    crypto/     — CryptoEngine (MLS, over the generated Rust bridge), CryptoStores, and DeviceChannel and
+                  SyncedStore (the Noise channel and store comparison between a person's devices)
+    sync/       — SyncLink and SyncListener (TCP with the Noise channel on top) and PeerDiscovery (DNS-SD),
+                  for device sync; see device-sync.md
     widgets/    — Panel (flat chrome surface), AdaptiveSwitch/AdaptiveActivityIndicator/showAdaptiveConfirm
     network/    — RaindropChannel (one TLS-pinned gRPC connection per server), the code generated
                   from RaindropProto (grpc/generated/, through grpc/protocol.dart), CertificatePinner,
@@ -34,6 +38,8 @@ lib/
     models/     — ServerProfile, the one cross-feature domain model
     router/     — go_router route table
   features/
+    identity/   — the person's identity, the vault, pairing, recovery and device sync; see identity.md
+                  and device-sync.md
     onboarding/ — ConnectServerFlow + the connect/auth/reauth screens
     servers/    — ServersController (the local server list), ServerSession, the per-server UUID→name
                   lookup cache, the left-hand server rail

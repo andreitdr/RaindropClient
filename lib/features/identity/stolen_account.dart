@@ -64,9 +64,12 @@ Future<StolenAccount> findStolenAccount({
 /// other than the one the person typed, as far as they can be trusted: the
 /// copy is one the stolen device could have changed.
 ///
-/// [choose] shows the person the other servers and gives back the keys
-/// (`host:port`) they kept, or null when they cancelled, which gives null
-/// here and nothing else. Those kept are then asked for their own account
+/// [choose] shows the person the other servers, the ones the copy calls
+/// removed too (the mark may be the thief's, and the account is still there),
+/// and gives back the keys (`host:port`) they kept, or null when they
+/// cancelled, which gives null here and nothing else. A removed one that is
+/// kept is written as not removed, and newer, so that the replacement reaches
+/// it; one that is not kept is left out like any other. Those kept are then asked for their own account
 /// ([authorityAccount], each within [timeout], all at once): a found account
 /// replaces the vault's, and a server that has none for these words, does not
 /// answer, or answers with another identity ([authorityAccount] throws or
@@ -90,7 +93,13 @@ Future<Vault?> vetStolenVault({
     kept = Vault(
       servers: {
         for (final e in vault.servers.entries)
-          if (!dropped.contains(e.key)) e.key: e.value,
+          if (!dropped.contains(e.key))
+            e.key: e.value.removed
+                ? e.value.copyWith(
+                    removed: false,
+                    updatedAtMs: timeAfter(e.value.updatedAtMs),
+                  )
+                : e.value,
       },
       devices: vault.devices,
       authenticatorId: vault.authenticatorId,
@@ -119,7 +128,7 @@ Future<Vault?> vetStolenVault({
         displayName: server.displayName,
         fingerprint: server.fingerprint,
         identityKey: server.identityKey,
-        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        updatedAtMs: timeAfter(server.updatedAtMs),
         accountId: account,
       ),
     );

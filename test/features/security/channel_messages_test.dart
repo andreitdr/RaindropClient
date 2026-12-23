@@ -35,6 +35,18 @@ class _Engine implements CryptoEngine {
   /// The profile keys kept, by member.
   final profileKeys = <String, Uint8List>{};
 
+  /// Messages another of the person's devices handed over, by id.
+  final synced = <String>{};
+
+  @override
+  Future<DateTime?> lastReceived(Uint8List groupId) async {
+    final read = [
+      for (final message in cache.values)
+        if (!synced.contains(message.messageId)) message.sentAt,
+    ]..sort();
+    return read.lastOrNull;
+  }
+
   /// When each cached message disappears, by id.
   final expiries = <String, DateTime>{};
 
@@ -274,6 +286,26 @@ void main() {
       expect((await open(groups(), 8)).payload, [108]);
       expect(engine.order.last, 8);
       expect(pagesRead, 1);
+    });
+
+    test('also when another device handed over a newer one', () async {
+      sent = [1, 2, 3, 4, 5, 6];
+      await open(groups(), 2);
+      // The phone gave this device 5; nobody has read 3 and 4 here.
+      engine.cache['m5'] = DecryptedMessage(
+        groupId: groupIdForChannel(_channel),
+        messageId: 'm5',
+        senderUserId: 'bob',
+        senderDeviceId: 'b1',
+        epoch: 5,
+        sentAt: at(5),
+        payload: Uint8List.fromList([105]),
+      );
+      engine.synced.add('m5');
+
+      expect((await open(groups(), 6)).payload, [106]);
+      expect((await open(groups(), 3)).payload, [103]);
+      expect((await open(groups(), 4)).payload, [104]);
     });
 
     test('each before the commit that would lose its key', () async {

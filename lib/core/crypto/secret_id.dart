@@ -12,6 +12,9 @@ String authenticatorIdOf(Uint8List? secret) =>
 /// The same of a recovery seed.
 String recoveryIdOf(Uint8List seed) => _idOf('raindrop/recovery-id/v1\n', seed);
 
+/// The same of a root, for what this device keeps that is only good with it.
+String rootIdOf(Uint8List root) => _idOf('raindrop/root-id/v1\n', root);
+
 String _idOf(String context, Uint8List secret) => sha256
     .convert([...utf8.encode(context), ...secret])
     .toString()

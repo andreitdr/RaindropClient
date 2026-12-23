@@ -82,7 +82,7 @@ class ServerUnreachablePane extends ConsumerWidget {
                   // it off this device cannot depend on it answering.
                   TextButton(
                     onPressed: () => confirmRemoveServer(context, ref, profile),
-                    child: const Text('Remove from this device'),
+                    child: const Text('Remove server…'),
                   ),
                   // No channel list here, so no button beside the person's
                   // name: this is the way to this device's settings.

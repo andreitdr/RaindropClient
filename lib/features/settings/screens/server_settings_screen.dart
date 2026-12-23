@@ -198,9 +198,10 @@ class _ExitCard extends ConsumerWidget {
           const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.remove_circle_outline),
-            title: const Text('Remove from this device'),
+            title: const Text('Remove server…'),
             subtitle: const Text(
-              'Only this device forgets it. Your account stays on the server.',
+              'This device forgets it, or all of yours do. Your account stays '
+              'on the server.',
             ),
             onTap: () =>
                 runServerAction(context, ref, server, ServerAction.remove),

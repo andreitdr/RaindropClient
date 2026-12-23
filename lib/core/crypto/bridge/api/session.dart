@@ -122,6 +122,10 @@ abstract class CryptoSession implements RustOpaqueInterface {
 
   Future<bool> hasGroup({required List<int> groupId});
 
+  /// Whether this store holds any message, cached or held: whether keeping messages for less long could
+  /// erase anything here at all.
+  Future<bool> hasMessages();
+
   /// Takes pins from the vault; a user this device has already pinned is left as it is.
   Future<void> importPins({required List<PinnedIdentity> pins});
 
@@ -133,6 +137,10 @@ abstract class CryptoSession implements RustOpaqueInterface {
   });
 
   Future<Uint8List> joinFromWelcome({required List<int> welcome});
+
+  /// When the newest message this device read or sent itself in a group was sent (Unix milliseconds):
+  /// what came from another device does not count.
+  Future<PlatformInt64?> lastReceived({required List<int> groupId});
 
   Future<void> markVerified({
     required String userId,
@@ -177,10 +185,12 @@ abstract class CryptoSession implements RustOpaqueInterface {
     required List<int> key,
   });
 
+  /// Stores this device's own message. `message` is the exact MLS message that was sent.
   Future<void> rememberSent({
     required List<int> groupId,
     required String messageId,
     required PlatformInt64 sentAtUnixMs,
+    required List<int> message,
     required List<int> payload,
   });
 
@@ -251,6 +261,48 @@ abstract class CryptoSession implements RustOpaqueInterface {
 
   /// The identity staged on this device, if one is waiting.
   Future<DeviceIdentity?> stagedIdentity();
+
+  /// Takes in what was offered by the device with the 32-byte sync key `peer_key`, with the records that came for
+  /// `sync_want`.
+  Future<SyncApplied> syncApply({
+    required List<int> peerKey,
+    required List<int> offer,
+    Uint8List? records,
+    required PlatformInt64 nowUnixMs,
+    PlatformInt64? keepSinceUnixMs,
+  });
+
+  /// The newest position in this store's log.
+  Future<PlatformInt64> syncHead();
+
+  /// What this store's log has after `after`, as names and times.
+  Future<SyncOffer> syncOffer({
+    required PlatformInt64 after,
+    required PlatformInt64 nowUnixMs,
+  });
+
+  /// How far this store has read the log of the store with `store_id`, as shown by the device with the 32-byte
+  /// sync key `peer_key`.
+  Future<PlatformInt64> syncReceived({
+    required List<int> peerKey,
+    required List<int> storeId,
+  });
+
+  /// The content of what another device asks for.
+  Future<Uint8List> syncRecords({required List<int> want});
+
+  /// Compares everything again with every device, next time.
+  Future<void> syncRestart();
+
+  /// This store's id, for another device to keep its position in this store's log by.
+  Future<Uint8List> syncStoreId();
+
+  /// What to ask the other device for, of what it offered; `None` for nothing.
+  Future<Uint8List?> syncWant({
+    required List<int> offer,
+    required PlatformInt64 nowUnixMs,
+    PlatformInt64? keepSinceUnixMs,
+  });
 }
 
 class CachedMessage {
@@ -686,4 +738,76 @@ class SearchHit {
           senderUserId == other.senderUserId &&
           sentAtUnixMs == other.sentAtUnixMs &&
           snippet == other.snippet;
+}
+
+/// What `sync_apply` changed.
+class SyncApplied {
+  final int messages;
+  final int forgotten;
+
+  /// Pins and profile keys that were not here.
+  final int people;
+
+  /// The groups whose messages changed.
+  final List<Uint8List> groupIds;
+
+  /// How far into the other store's log this one has now read.
+  final PlatformInt64 received;
+  final bool more;
+
+  const SyncApplied({
+    required this.messages,
+    required this.forgotten,
+    required this.people,
+    required this.groupIds,
+    required this.received,
+    required this.more,
+  });
+
+  @override
+  int get hashCode =>
+      messages.hashCode ^
+      forgotten.hashCode ^
+      people.hashCode ^
+      groupIds.hashCode ^
+      received.hashCode ^
+      more.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncApplied &&
+          runtimeType == other.runtimeType &&
+          messages == other.messages &&
+          forgotten == other.forgotten &&
+          people == other.people &&
+          groupIds == other.groupIds &&
+          received == other.received &&
+          more == other.more;
+}
+
+/// What a store has to tell another of the person's devices.
+class SyncOffer {
+  /// For `sync_want` and `sync_apply` on the other device.
+  final Uint8List bytes;
+  final int entries;
+  final bool more;
+
+  const SyncOffer({
+    required this.bytes,
+    required this.entries,
+    required this.more,
+  });
+
+  @override
+  int get hashCode => bytes.hashCode ^ entries.hashCode ^ more.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncOffer &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          entries == other.entries &&
+          more == other.more;
 }

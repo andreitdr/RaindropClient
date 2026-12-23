@@ -8,6 +8,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// so `AppPrefs`'s default doesn't need a Flutter UI import.
 const kSystemThemeId = 'system';
 
+/// The days "Keep messages for" may be, besides for ever. Fewer erases nearly
+/// everything, and more overflows the date arithmetic: a vault can bring any
+/// number, so these are checked wherever a value is read or set.
+const kMinKeepDays = 30;
+const kMaxKeepDays = 36500;
+
+bool isValidKeepDays(int days) => days >= kMinKeepDays && days <= kMaxKeepDays;
+
 /// Thin wrapper around [SharedPreferences] for small, non-sensitive UI
 /// settings (the active theme, custom themes, which server was open last).
 /// Anything sensitive — GUIDs, pinned fingerprints, session tokens — lives
@@ -28,6 +36,9 @@ class AppPrefs {
   static const _kMemberAudio = 'voice.member_audio';
   static const _kIdentityVault = 'identity.vault';
   static const _kHiddenServers = 'identity.hidden_servers';
+  static const _kServersToErase = 'servers.to_erase';
+  static const _kDeclinedRemovals = 'identity.declined_removals';
+  static const _kDeclinedKeepDaysAt = 'identity.declined_keep_days_at';
   static const _kDeviceName = 'identity.device_name';
   static const _kBackgroundSettings = 'settings.background';
 
@@ -104,8 +115,13 @@ class AppPrefs {
   static const _kSendTyping = 'chat.send_typing';
 
   /// How many days this device keeps messages it has read; null for as long
-  /// as they last.
-  int? get keepMessagesDays => _prefs.getInt(_kKeepMessagesDays);
+  /// as they last. A stored value out of range can only have come from a vault
+  /// of an earlier build: it reads as null (which erases nothing) and stays
+  /// stored until the person chooses.
+  int? get keepMessagesDays {
+    final days = _prefs.getInt(_kKeepMessagesDays);
+    return days != null && isValidKeepDays(days) ? days : null;
+  }
 
   Future<void> setKeepMessagesDays(int? days) => days == null
       ? _prefs.remove(_kKeepMessagesDays)
@@ -147,8 +163,64 @@ class AppPrefs {
   Future<void> setHiddenServers(Set<String> servers) =>
       _prefs.setStringList(_kHiddenServers, servers.toList()..sort());
 
+  /// Accounts taken off this device whose messages and keys may not be erased
+  /// yet. Written before the server leaves the list and cleared when the
+  /// erasing is done, so an interrupted removal is finished at the next start.
+  Set<String> get serversToErase =>
+      (_prefs.getStringList(_kServersToErase) ?? const []).toSet();
+
+  Future<void> setServersToErase(Set<String> ids) => ids.isEmpty
+      ? _prefs.remove(_kServersToErase)
+      : _prefs.setStringList(_kServersToErase, ids.toList()..sort());
+
+  /// The servers the person removed on another of their devices and chose to
+  /// keep on this one, by account id, with the time of the removal they said
+  /// no to: a later one is asked about again.
+  Map<String, int> get declinedRemovals {
+    final raw = _prefs.getString(_kDeclinedRemovals);
+    if (raw == null) return const {};
+    return (jsonDecode(raw) as Map).cast<String, int>();
+  }
+
+  Future<void> setDeclinedRemovals(Map<String, int> declined) =>
+      declined.isEmpty
+      ? _prefs.remove(_kDeclinedRemovals)
+      : _prefs.setString(_kDeclinedRemovals, jsonEncode(declined));
+
+  /// When "Keep messages for" was last changed to a shorter time on another
+  /// device and the person said no to it here, or null.
+  int? get declinedKeepDaysAt => _prefs.getInt(_kDeclinedKeepDaysAt);
+
+  Future<void> setDeclinedKeepDaysAt(int? at) => at == null
+      ? _prefs.remove(_kDeclinedKeepDaysAt)
+      : _prefs.setInt(_kDeclinedKeepDaysAt, at);
+
   /// What this device calls itself in the person's device list.
   String? get deviceName => _prefs.getString(_kDeviceName);
+
+  /// When each of the person's other devices was last level with this one, by
+  /// install id.
+  Map<String, DateTime> get deviceSyncTimes {
+    final raw = _prefs.getString(_kDeviceSyncTimes);
+    if (raw == null) return const {};
+    return {
+      for (final entry in (jsonDecode(raw) as Map).entries)
+        entry.key as String: DateTime.fromMillisecondsSinceEpoch(
+          entry.value as int,
+        ),
+    };
+  }
+
+  Future<void> setDeviceSyncTimes(Map<String, DateTime> times) =>
+      _prefs.setString(
+        _kDeviceSyncTimes,
+        jsonEncode({
+          for (final entry in times.entries)
+            entry.key: entry.value.millisecondsSinceEpoch,
+        }),
+      );
+
+  static const _kDeviceSyncTimes = 'identity.device_sync_times';
 
   Future<void> setDeviceName(String name) =>
       _prefs.setString(_kDeviceName, name);
