@@ -138,6 +138,29 @@ void main() {
       );
       expect(await isCutOff(third), isFalse);
     }, skip: needsCryptoLibrary);
+
+    test('does not share its port with another program', () async {
+      final interfaces = await NetworkInterface.list(includeLoopback: true);
+      final addresses = [
+        InternetAddress.anyIPv4,
+        for (final interface in interfaces) ...interface.addresses,
+      ];
+      for (final address in addresses) {
+        // Several, as they come in a row when one program asks for them.
+        final others = [
+          for (var i = 0; i < 20; i++) await ServerSocket.bind(address, 0),
+        ];
+        try {
+          final held = [for (final other in others) other.port];
+          final listener = await _offering(held, listens);
+          expect(held, isNot(contains(listener.port)), reason: '$address');
+        } finally {
+          for (final other in others) {
+            await other.close();
+          }
+        }
+      }
+    }, skip: needsCryptoLibrary);
   });
 
   test('a connection reset during the handshake is closed, and the error goes '
@@ -242,6 +265,31 @@ void main() {
           .timeout(const Duration(seconds: 20));
     }, skip: needsCryptoLibrary);
   });
+}
+
+/// Runs [body] on a system whose choice of a free port falls on [ports] first,
+/// one after another, where they can be had at all: macOS gives out a port that
+/// another program holds, Linux never does.
+Future<T> _offering<T>(List<int> ports, Future<T> Function() body) {
+  final outside = Zone.current;
+  final left = ports.iterator;
+  return IOOverrides.runZoned(
+    body,
+    serverSocketBind:
+        (address, wanted, {backlog = 0, v6Only = false, shared = false}) {
+          Future<ServerSocket> bind(int port) => outside.run(
+            () => ServerSocket.bind(
+              address,
+              port,
+              backlog: backlog,
+              v6Only: v6Only,
+              shared: shared,
+            ),
+          );
+          if (wanted != 0 || !left.moveNext()) return bind(wanted);
+          return bind(left.current).onError<SocketException>((_, _) => bind(0));
+        },
+  );
 }
 
 Future<void> _until(bool Function() done) async {

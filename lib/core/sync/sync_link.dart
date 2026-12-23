@@ -259,13 +259,7 @@ class SyncListener {
     required Uint8List key,
     Future<bool> Function(InternetAddress address)? isLocal,
   }) async {
-    ServerSocket server;
-    try {
-      server = await ServerSocket.bind(InternetAddress.anyIPv6, 0);
-    } on SocketException {
-      // No IPv6 on this device.
-      server = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
-    }
+    final server = await _bind();
     final listener = SyncListener._(
       server,
       server.port,
@@ -277,6 +271,78 @@ class SyncListener {
     );
     return listener;
   }
+
+  /// A socket on a free port, for both IPv4 and IPv6 where there is IPv6.
+  static Future<ServerSocket> _bind() async {
+    if (Platform.isMacOS || Platform.isIOS) return _bindOnApple();
+    try {
+      return await ServerSocket.bind(InternetAddress.anyIPv6, 0);
+    } on SocketException {
+      // No IPv6 on this device.
+      return ServerSocket.bind(InternetAddress.anyIPv4, 0);
+    }
+  }
+
+  /// As [_bind], where a port the system gives out as free may be another
+  /// program's. Dart sets SO_REUSEADDR, and Apple's systems then only refuse a
+  /// port that is held at the very same address. A socket for IPv4 and IPv6 is
+  /// let in beside one for 127.0.0.1 or for all of IPv4, and that one, being
+  /// more particular, gets the connections.
+  ///
+  /// So every address is tried by itself. All of IPv4 is first, and held until
+  /// the listener is there: from then on the listener keeps others off it, and
+  /// would have kept this one off as well.
+  static Future<ServerSocket> _bindOnApple() async {
+    for (var tried = 1; ; tried++) {
+      final claim = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
+      final port = claim.port;
+      var server = claim;
+      var taken = false;
+      try {
+        server = await ServerSocket.bind(InternetAddress.anyIPv6, port);
+      } on SocketException catch (e) {
+        // Without IPv6 on this device, the claim is the one to listen on.
+        taken = _isTaken(e);
+      }
+      taken = taken || await _isHeldAtOneAddress(port);
+      // Listening on a port that is shared is still better than not at all.
+      if (!taken || tried == _maxPorts) {
+        if (server != claim) await claim.close();
+        return server;
+      }
+      if (server != claim) await server.close();
+      await claim.close();
+    }
+  }
+
+  /// How many ports [_bindOnApple] tries. Few are held by others, but the
+  /// system gives ports out one after another, so a program that asked for
+  /// several has them in a row. A try takes less than a millisecond.
+  static const _maxPorts = 100;
+
+  /// Whether another program holds [port] at one of this device's addresses.
+  static Future<bool> _isHeldAtOneAddress(int port) async {
+    for (final address in [
+      InternetAddress.loopbackIPv4,
+      InternetAddress.loopbackIPv6,
+      ...await ownAddresses(),
+    ]) {
+      try {
+        final probe = await ServerSocket.bind(address, port);
+        await probe.close();
+      } on SocketException catch (e) {
+        if (_isTaken(e)) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Whether Apple's systems refused a socket over its port, and not because
+  /// this device has no IPv6 (EAFNOSUPPORT, 47) or not that address any more
+  /// (EADDRNOTAVAIL, 49). Not only EADDRINUSE: a port this program holds itself
+  /// is refused by Dart, with a code of its own.
+  static bool _isTaken(SocketException e) =>
+      !const {47, 49}.contains(e.osError?.errorCode);
 
   static Future<bool> _onLocalNetwork(InternetAddress address) async =>
       isOnLocalNetwork(address, await ownAddresses());
