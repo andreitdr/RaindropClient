@@ -301,7 +301,8 @@ ConnectedDevice? saying(ProviderContainer container, String id) => container
     .firstOrNull;
 
 Future<void> until(FutureOr<bool> Function() done, [String? what]) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  // Far longer than it takes, for a machine that is busy with other things.
+  final deadline = DateTime.now().add(const Duration(seconds: 20));
   while (!await done()) {
     if (DateTime.now().isAfter(deadline)) fail('waited too long: $what');
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -532,6 +533,13 @@ class SyncHarness {
     ConnectedDevice? shown() => saying(container, name);
     await until(() => shown()?.checkNumber != null, 'the number of $name');
     return shown()!;
+  }
+
+  /// The number shown at the other end of [session], once it has one: either
+  /// end may be first.
+  Future<String> numberAt(DeviceSyncSession session) async {
+    await until(() => session.checkNumber != null, 'the number over there');
+    return session.checkNumber!;
   }
 
   /// Both know each other, as after a pairing.

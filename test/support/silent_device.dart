@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:raindrop_client/core/crypto/device_channel.dart';
 import 'package:raindrop_client/core/network/grpc/protocol.dart' as pb;
 
+import 'socket_options.dart';
+
 /// A device of the person's that proves who it is and then reads nothing, as
 /// one that hangs does, or one that means to: what it is sent stays where it
 /// is until the buffers are full.
@@ -20,6 +22,7 @@ class SilentDevice {
     required SyncKey key,
   }) async {
     final socket = await Socket.connect(InternetAddress.loopbackIPv4, port);
+    keepReceiveBufferSmall(socket);
     // Being cut off is what it is there for.
     socket.done.ignore();
     final channel = await DeviceChannel.dial(root: root, key: key.secret);

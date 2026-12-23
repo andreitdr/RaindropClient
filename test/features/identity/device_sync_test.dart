@@ -84,7 +84,7 @@ void main() {
     expect(h.container.read(deviceSyncProvider).approved, isEmpty);
     expect(await h.count(h.laptop.open[testAccount]!), 0);
     // Both screens show one number.
-    expect(waiting.checkNumber, session.checkNumber);
+    expect(waiting.checkNumber, await h.numberAt(session));
 
     expect(await h.sync().approve(waiting), isTrue);
     await until(() => session.messages == 1);
@@ -110,6 +110,7 @@ void main() {
     expect(await h.sync().approve(shown()!), isFalse);
     expect(h.container.read(deviceSyncProvider).approved, isEmpty);
 
+    await until(() => somebody.theirNonce != null, 'its part of the number');
     await somebody.reveals();
     expect((await h.numberOf('laptop')).checkNumber, somebody.number);
     // It goes with the connection.
@@ -271,7 +272,7 @@ void main() {
     );
     final first = await h.laptopConnects();
     final compared = await h.numberOf('laptop');
-    expect(compared.checkNumber, first.checkNumber);
+    expect(compared.checkNumber, await h.numberAt(first));
 
     // The connection is lost, and they find each other again.
     await first.close();
@@ -281,7 +282,7 @@ void main() {
     );
     final second = await h.laptopConnects();
     final now = await h.numberOf('laptop');
-    expect(now.checkNumber, second.checkNumber);
+    expect(now.checkNumber, await h.numberAt(second));
     expect(now.checkNumber, isNot(compared.checkNumber));
 
     // It was lost while the person unlocked: what they compared was the same
@@ -313,6 +314,7 @@ void main() {
       key: key,
     );
     await tablet.greets();
+    await until(() => tablet.theirNonce != null, 'its part of the number');
     await tablet.reveals();
     expect((await h.numberOf('tablet')).checkNumber, tablet.number);
 

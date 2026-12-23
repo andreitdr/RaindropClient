@@ -228,7 +228,7 @@ void main() {
       final talking = await h.connects(again);
       await until(() => talking.stage == DeviceSyncStage.waitingThere);
       final waiting = await h.numberOf('laptop');
-      expect(waiting.checkNumber, talking.checkNumber);
+      expect(waiting.checkNumber, await h.numberAt(talking));
       expect(await h.count(again.open[testAccount]!), 0);
 
       expect(await h.sync().approve(waiting), isTrue);

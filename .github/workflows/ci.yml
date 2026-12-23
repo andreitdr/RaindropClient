@@ -270,6 +270,10 @@ jobs:
       - name: Rust toolchain for the app
         working-directory: RaindropCrypto/crates/raindrop_crypto_ffi
         run: rustup toolchain install
+      # After the toolchains, whose versions are part of the cache's key.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: RaindropCrypto
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -277,6 +281,16 @@ jobs:
           cache: true
 
       - run: flutter pub get
+
+      # The tests of the crypto core, device sync and the camera effects open the library cargo leaves in
+      # RaindropCrypto/target/debug, not the one the build hook makes for the app, and skip themselves
+      # when it is not there. Built inside the crate, so with the app's pinned toolchain. The last line
+      # fails the job if the library is anywhere else, since the tests would then skip without a word.
+      - name: Rust library for the tests
+        working-directory: RaindropCrypto/crates/raindrop_crypto_ffi
+        run: |
+          cargo build --locked
+          test -f ../../target/debug/libraindrop_crypto_ffi.so
 
       # Integration tests skip themselves unless RAINDROP_TEST_SERVER is set, so this runs the unit tests.
       - name: Test

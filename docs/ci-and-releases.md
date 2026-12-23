@@ -33,7 +33,7 @@ For a change that spans RaindropCrypto too, add `-f crypto_ref=<branch>`.
 | Job | Runners | Does |
 |---|---|---|
 | `build` | `linux` (`ubuntu-latest`), `macos` (`xcode-27`), `windows` (`windows-latest`), `android` (`ubuntu-latest`), `ios` (`macos-latest`); `fail-fast: false` | `flutter pub get`, `flutter analyze` (on Linux only — it is platform-independent), then `flutter build <platform> --release` (`apk` for Android, `ios --no-codesign` for iOS) |
-| `test` | `ubuntu-latest`, after `build` | `flutter test` — the unit tests. The integration tests skip themselves because `RAINDROP_TEST_SERVER` is unset |
+| `test` | `ubuntu-latest`, after `build` | `cargo build` of `raindrop_crypto_ffi` in RaindropCrypto (cached), then `flutter test` — the unit tests, with those of the crypto core, device sync and the camera effects, which need [that library](#the-rust-library-for-the-tests). The integration tests skip themselves because `RAINDROP_TEST_SERVER` is unset |
 
 **Warnings are errors, on every platform.** A release cannot be published while any platform has a
 compilation error or a warning: `release.yml` runs this workflow first and packages nothing unless every
@@ -74,7 +74,8 @@ the job before anything was built.
 **The Rust toolchain is pinned for the app.** The build hook needs the exact toolchain and targets in
 RaindropCrypto's `crates/raindrop_crypto_ffi/rust-toolchain.toml`, so every job that builds or tests
 the client runs `rustup toolchain install` (step "Rust toolchain for the app") before it. Only builds
-started inside that folder see the pin; RaindropCrypto's own CI still uses stable.
+started inside that folder see the pin, which is why the `test` job builds the tests' library there too;
+RaindropCrypto's own CI still uses stable.
 
 **Android needs room.** It builds the Rust core three times (one per ABI), each in release with fat
 LTO and one codegen unit, with OpenSSL and SQLCipher from source, next to the NDK and Gradle. On a
@@ -97,15 +98,35 @@ Three workarounds in the build. The first two are runner-only and undone with th
   it). See
   [Building on Windows](building-on-windows.md#path-length).
 
-Integration tests are **not** run in CI: they need a live server with a fresh database. Run them
-locally — see [Crypto](crypto.md#tests) for the full set and the `RAINDROP_TEST_SERVER` form.
+### The Rust library for the tests
 
-Two more gaps worth naming, both local-only on purpose:
+About 200 unit tests in 14 files run the real Rust core: the crypto facade and file encryption
+(`test/core/crypto/`), device sync (`test/core/sync/`, `test/features/identity/`), erasing a server
+(`test/features/servers/servers_erasure_test.dart`) and the camera effects
+(`test/core/video/camera_effects_test.dart`; the segmentation model is committed in RaindropCrypto, so they
+need nothing more). They open the library from `../RaindropCrypto/target/debug/`, which neither `flutter build`
+nor `flutter test` produces — the build hook builds into its own tree — and **skip themselves when it is not
+there**. So the `test` job builds it first:
 
-- The two tests that load the Rust library directly (`test/core/crypto/mls_crypto_engine_test.dart`
-  and `test/core/video/camera_effects_test.dart`) look for it under
-  `../RaindropCrypto/target/debug/`, which a `flutter build` does not produce — the build hook builds into
-  its own tree. They skip themselves in CI and run after a `cargo build -p raindrop_crypto_ffi`.
+- `cargo build --locked` runs inside `crates/raindrop_crypto_ffi`, and so with the app's pinned toolchain. The
+  step then checks that `libraindrop_crypto_ffi.so` is where the tests look, since they would otherwise skip
+  without failing anything.
+- `Swatinem/rust-cache` keeps RaindropCrypto's `target/` between runs. Without a cache the build takes several
+  minutes, with one less than a minute. GitHub lets a tag use only the caches of the default branch (`main`),
+  so a beta's run may build from scratch. The build hook's own tree is not cached.
+
+Locally, run `cargo build -p raindrop_crypto_ffi` in `RaindropCrypto/` before `flutter test`, and again after
+changing the Rust code.
+
+These tests run on Linux in CI and mostly on a Mac locally, so they must not count on either. A socket closed
+with something unread is reset on Linux and closed quietly on macOS, and Linux grows its receive buffers much
+further; `test/support/socket_options.dart` makes the two alike where it matters. Wait for a state with `until`
+rather than for a fixed time, and for both ends when both are compared.
+
+### What CI does not cover
+
+- **Integration tests are not run**: they need a live server with a fresh database. Run them locally — see
+  [Crypto](crypto.md#tests) for the full set and the `RAINDROP_TEST_SERVER` form.
 - **Android and iOS are compiled in CI but never run**, so the Android half of
   [`native/raindrop_camera_effects`](voice.md#camera-effects) — the JNI binding in particular, which
   resolves by name at the first frame rather than at compile time — is only verified by running the
