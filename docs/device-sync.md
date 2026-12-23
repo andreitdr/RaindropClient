@@ -44,6 +44,12 @@ nor connect.** Setting a clock right is the cure; nothing in the app says so yet
 [`SyncLink`](../lib/core/sync/sync_link.dart) is the connection: TCP with the core's Noise channel on top
 (`TcpSyncLink`; `SyncListener` is the other end).
 
+**The listener's port is its own.** It listens for IPv4 and IPv6 on whatever port the system gives it. macOS and iOS
+also give out a port that another program holds for IPv4 only or at one address (Dart sets `SO_REUSEADDR`), and that
+program then gets the connections. So on those two `SyncListener` tries the port at each address, and takes another if
+one is held, up to 100 times. The other systems refuse such a port themselves. A program that later takes the port at
+one address, and also sets `SO_REUSEADDR`, is not kept off it.
+
 `deviceSyncProvider` (`DeviceSyncController`, watched once by the app's root) is on the network **only** while the app
 is unlocked, in front (on a phone), and there is a device to meet: an approved one, one being looked for in a screen
 that is open, or an unused pairing ticket. So the system's question about the local network comes when the person first
@@ -488,8 +494,8 @@ What cannot be solved, and what is not yet proved:
 
 - `local_network_test.dart`: which addresses are local.
 - `peer_discovery_test.dart`: the limits on what is kept, and which make room.
-- `sync_link_test.dart`: the listener turning away other addresses, its pending places, and the limit on frames not
-  taken.
+- `sync_link_test.dart`: the listener turning away other addresses, its pending places, a port of its own, and the
+  limit on frames not taken.
 
 `test/features/identity/`:
 
