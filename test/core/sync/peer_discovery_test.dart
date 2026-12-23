@@ -96,7 +96,30 @@ void main() {
     expect(now().map((p) => p.name), isNot(contains('new')));
   });
 
-  test('keeps 4 addresses, private and link-local before the rest', () async {
+  test('keeps 4 addresses, private and link-local before the rest', () {
+    // Without an interface: which names are accepted depends on the machine
+    // (Linux refuses one it does not have, macOS does not).
+    final best = bestAddresses(
+      [
+        '8.8.8.8',
+        '1.1.1.1',
+        '2001:db8::1',
+        'fe80::1',
+        '10.0.0.7',
+        '203.0.113.9',
+        '192.168.1.9',
+        'fe80::2',
+      ].map(InternetAddress.new),
+    );
+    expect(best.map((a) => a.address), [
+      'fe80::1',
+      '10.0.0.7',
+      '192.168.1.9',
+      'fe80::2',
+    ]);
+  });
+
+  test('keeps 4 addresses of a device, private ones before the rest', () async {
     resolved(
       service(
         'many',
@@ -104,21 +127,33 @@ void main() {
           '8.8.8.8',
           '1.1.1.1',
           '2001:db8::1',
-          'fe80::1%en0',
           '10.0.0.7',
           '203.0.113.9',
           '192.168.1.9',
-          'fe80::2%en0',
         ],
       ),
     );
     await Future<void>.delayed(Duration.zero);
     expect(now().single.addresses.map((a) => a.address), [
-      'fe80::1%en0',
       '10.0.0.7',
       '192.168.1.9',
-      'fe80::2%en0',
+      '8.8.8.8',
+      '1.1.1.1',
     ]);
+  });
+
+  test('a link-local address that names its interface is kept', () async {
+    final interfaces = await NetworkInterface.list(includeLoopback: true);
+    final address = [
+      for (final interface in interfaces) 'fe80::1%${interface.name}',
+    ].where((a) => InternetAddress.tryParse(a) != null).firstOrNull;
+    if (address == null) {
+      markTestSkipped('this machine has no interface with IPv6');
+      return;
+    }
+    resolved(service('a', addresses: ['8.8.8.8', address]));
+    await Future<void>.delayed(Duration.zero);
+    expect(now().single.addresses.map((a) => a.address), [address, '8.8.8.8']);
   });
 
   test('a link-local address without its interface is dropped', () async {
