@@ -189,7 +189,7 @@ It is in `onSurfaceVariant`, since the attention colour is for unread messages a
 
 Each card shows the author and where the message was (`#channel`, a direct message, or a channel you cannot see
 or that was deleted), the quoted text, the reason, who reported it and when, and, once closed, who closed it and
-the note. Its menu (`reportActionsFor`):
+the note. A message that was only files says it had no text. Its menu (`reportActionsFor`):
 
 - **Resolve…** and **Dismiss…** ask for an optional note (`resolveReport`); **Reopen** on a closed report.
 - **Jump to message**, only when the channel is one this account can see: it selects the channel and the message
@@ -200,6 +200,13 @@ the note. Its menu (`reportActionsFor`):
 
 After a delete, kick or ban a SnackBar offers **Mark resolved**: no action closes a report by itself. The
 server's side: [Messages](../../RaindropServer/docs/messages.md#reporting-an-encrypted-message).
+
+A message's files are under its text ([`ReportFiles`](../lib/features/members/widgets/report_files.dart)).
+Nothing is fetched, not even a preview, until **Show N files** is tapped; then they are the chat's own
+`MessageAttachments` previews, with the same disguised-file checks, fetched through the report. They are named
+"Reported file 1.jpg" and so on, since nothing proves what the author called them. A key that does not open its
+file says so. With no keys (the reporter's app sent none, or the report was closed more than a week ago) the
+card says the files cannot be opened.
 
 ## Related
 

@@ -148,6 +148,12 @@ Reporting a message with files sends `attachments: attestedFiles` with the v2 at
 `ChatMessage.payloadType` remembers which payload type was signed. The server checks the signature and
 that those are the files stored with the message.
 
+Where the server has `moderation.report_files.v1`, the report also reveals the keys of the files and their
+thumbnails (`revealedFilesOf`), and the dialog says so. `reportAttachments`
+([`report_files.dart`](../lib/features/members/models/report_files.dart)) turns a report's files into
+`ChatAttachment`s with a `reportId`, which `AttachmentTransfers` passes to `Download`, so they are previewed
+and checked like any received file. See [Members & presence](members-presence.md#reported-messages).
+
 ## Platform notes
 
 - **macOS**: `com.apple.security.files.user-selected.read-write` is in both entitlement files, for
@@ -177,10 +183,13 @@ that those are the files stored with the message.
   length formula, `formatBytes`, `safeFileName`.
 - `test/core/media/file_signature_test.dart`: each signature, a `.mp4` that is a program or a
   playlist, which mismatches are disguised programs, text beginning "MZ", extensions with no signature, reading from disk.
+- `test/features/members/report_files_test.dart`: the files of a report: what reporting reveals, and what an
+  administrator sees and fetches.
 - `test/core/crypto/attachment_cipher_test.dart` (real Rust library): a file round-trips through the
   bridge; a substituted or tampered file is refused and leaves nothing behind.
 - `test/integration/e2ee_attachments_test.dart` (live server): uploads a file holding a known secret
   in two streams, the second resuming where the server says the first got to; checks the server's refusals (blocked type, too large, impossible size, early download,
   resending); has a second member decrypt it byte for byte and resume a download; runs a v2 report (and
-  a forged one); confirms deleting the message takes the file. Grep the server's database **and
+  a forged one); confirms deleting the message takes the file; then has an administrator open a reported
+  file after its message is deleted, which needs a fresh database (the first account owns the server). Grep the server's database **and
   attachments folder** for the secret afterwards: it must appear in neither.

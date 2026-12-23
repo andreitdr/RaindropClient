@@ -23,6 +23,10 @@ const pinsCapability = 'messages.pins.v1';
 /// paged and filtered by status, and resolve or dismiss them.
 const reportsCapability = 'moderation.reports.v1';
 
+/// A report can reveal the keys of the message's files, so administrators can
+/// open them, and a message of files with no caption can be reported.
+const reportFilesCapability = 'moderation.report_files.v1';
+
 /// An encrypted file a message carries, as far as the server can describe it.
 /// Its name, type and key are inside the message's ciphertext.
 class MessageAttachmentRef {
@@ -257,6 +261,45 @@ enum ReportStatus {
   bool get isClosed => this != open;
 }
 
+/// A file of a reported message, or the preview its sender made of one
+/// ([isThumbnail]). All but [key] is what the server stored when the file was
+/// sent, so the reporter had no say in it.
+class ReportedFile {
+  const ReportedFile({
+    required this.attachmentId,
+    required this.kind,
+    required this.extension,
+    required this.ciphertextSize,
+    required this.ciphertextSha256,
+    this.key,
+  });
+
+  final String attachmentId;
+
+  /// `file` or `thumbnail`.
+  final String kind;
+
+  /// As the sender declared it to the server; empty for none.
+  final String extension;
+  final int ciphertextSize;
+  final Uint8List ciphertextSha256;
+
+  /// The file's own key, as the reporter revealed it. Null when their app sent
+  /// none, and once the server has erased it, a week after the report closed.
+  final Uint8List? key;
+
+  bool get isThumbnail => kind == 'thumbnail';
+
+  factory ReportedFile.fromProto(pb.ReportedFile m) => ReportedFile(
+    attachmentId: m.attachmentId,
+    kind: Wire.attachmentKind(m.kind),
+    extension: m.extension_3,
+    ciphertextSize: m.ciphertextSize.toInt(),
+    ciphertextSha256: Uint8List.fromList(m.ciphertextSha256),
+    key: m.hasKey() && m.key.length == 32 ? Uint8List.fromList(m.key) : null,
+  );
+}
+
 /// A reported message, for administrators. [body] was revealed by the
 /// reporter and verified by the server against the author's device
 /// attestation.
@@ -277,6 +320,7 @@ class MessageReport {
     this.resolvedAtUtc,
     this.resolutionNote,
     this.direct = false,
+    this.files = const [],
   });
 
   final String reportId;
@@ -301,6 +345,9 @@ class MessageReport {
   /// it, and only its two members can open it.
   final bool direct;
 
+  /// The files the message carried, each followed by its preview.
+  final List<ReportedFile> files;
+
   factory MessageReport.fromProto(pb.MessageReport m) => MessageReport(
     reportId: m.reportId,
     messageId: m.messageId,
@@ -317,6 +364,7 @@ class MessageReport {
     resolvedAtUtc: Wire.optionalTime(m.hasResolvedAt(), m.resolvedAt),
     resolutionNote: m.hasResolutionNote() ? m.resolutionNote : null,
     direct: m.direct,
+    files: [for (final f in m.files) ReportedFile.fromProto(f)],
   );
 }
 
@@ -522,6 +570,9 @@ class TextMessagesApi {
   /// against that device's key — `invalid_attestation` if it does not match.
   ///
   /// [updateId]: the text is an edit's, as are the other fields.
+  ///
+  /// [revealedFiles]: the keys of the message's files and their previews, for
+  /// administrators to open them. Needs the server's [reportFilesCapability].
   Future<void> report(
     String token, {
     required String messageId,
@@ -533,6 +584,7 @@ class TextMessagesApi {
     String? reason,
     String? updateId,
     List<({String attachmentId, Uint8List ciphertextSha256})>? attachments,
+    List<({String attachmentId, Uint8List key})> revealedFiles = const [],
   }) => _channel.call(
     (o) => _text.reportMessage(
       pb.ReportMessageRequest(
@@ -557,6 +609,10 @@ class TextMessagesApi {
                     ),
                 ],
               ),
+        revealedFiles: [
+          for (final f in revealedFiles)
+            pb.RevealedFile(attachmentId: f.attachmentId, key: f.key),
+        ],
       ),
       options: o,
     ),

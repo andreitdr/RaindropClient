@@ -366,9 +366,9 @@ data-carrying enums, so there is still no `build_runner` step.
   `test/integration/support/sign_up.dart` (`signUp`, `signUpIn`, `newPerson`, `loadCrypto`, and
   `integrationSkip`), so **all of them need the Rust library built** (`cargo build -p
   raindrop_crypto_ffi` in `RaindropCrypto/`) as well as a server: they skip themselves unless
-  `RAINDROP_TEST_SERVER=host:port` names a server and the library exists. `roles_test.dart` and
-  `e2ee_reports_test.dart` still need a fresh database each, since they rely on the first account to
-  register owning the server. The
+  `RAINDROP_TEST_SERVER=host:port` names a server and the library exists. `roles_test.dart`,
+  `e2ee_reports_test.dart` and `e2ee_attachments_test.dart` still need a fresh database each, since they
+  rely on the first account to register owning the server. The
   recovery-wait case also needs `RAINDROP_TEST_SHORT_RECOVERY=1` and a server whose `raindrop.json`
   sets `users.recoveryWaitDays` to seconds' worth (`0.0002` is about 17 s).
   `test/integration/identity_replacement_test.dart` replaces an owner's identity with a thief sharing the

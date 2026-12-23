@@ -121,7 +121,9 @@ server may have taken it; the next successful sync settles it. Only a definitive
 the device's Ed25519 signature over the channel, client message id, time, type and body
 (`MessagePayload.attestationBytes`). Somebody else's decrypted, attested message offers *Report
 message* (a flag on hover on desktop, the long-press sheet on touch). The dialog says plainly that the
-text will be shown to the server's administrators. `ChatController.report` sends the text and attestation (an
+text will be shown to the server's administrators. For a message with files, where the server has
+`moderation.report_files.v1` (`reportsRevealFilesProvider`), it says text and files, and that the files are
+kept until a week after the report is closed; only then does `report(revealFiles: true)` send their keys. `ChatController.report` sends the text and attestation (an
 edit's, with its `update_id`, when `report(message, edit:)` is given one),
 and the server verifies them against the author's device key before accepting the report. A message
 with files is attested under v2, which also covers each file's id and hash, and its report sends those
