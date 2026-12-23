@@ -29,10 +29,11 @@ class ChatSettingsSection extends ConsumerWidget {
           ),
           const Divider(height: 1),
           ListTile(
-            title: const Text('Keep messages on this device'),
+            title: const Text('Keep messages'),
             subtitle: const Text(
-              'Older messages are erased from this device for good: it cannot '
-              'read them again, and search no longer finds them.',
+              'Older messages are erased for good: your devices cannot read '
+              'them again, and search no longer finds them. Your other devices '
+              'ask you before they erase any.',
             ),
             trailing: DropdownButton<int?>(
               value: keepDays,
@@ -65,10 +66,10 @@ class ChatSettingsSection extends ConsumerWidget {
         context,
         title: 'Keep messages for ${keepLabel(days)}?',
         message:
-            'Every message on this device older than ${keepLabel(days)} is '
-            'erased now, and each one after that as it gets that old. This '
-            'cannot be undone: this device will not be able to read them '
-            'again.',
+            'Every message older than ${keepLabel(days)} is erased now, and '
+            'each one after that as it gets that old: on this device, and on '
+            'each of your other devices once you say so there. This cannot be '
+            'undone: none of them will be able to read them again.',
         confirmLabel: 'Erase older messages',
         destructive: true,
       );

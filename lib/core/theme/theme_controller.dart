@@ -44,18 +44,26 @@ class ThemeCatalogController extends Notifier<List<AppThemeDefinition>> {
     return [...builtIn, ...custom];
   }
 
+  /// Whether [id] is a shipped theme's. Those are never saved over or removed,
+  /// whoever asks, so a copy arriving from elsewhere (the vault) cannot change
+  /// what the app ships.
+  bool isBuiltInId(String id) =>
+      ref.read(builtInThemesProvider).any((theme) => theme.id == id);
+
   /// Saves a custom theme, replacing any existing one with the same id.
   /// Refuses to touch a built-in theme's id — the editor always assigns a
   /// fresh id when it starts from one, so this should never be hit, but
   /// it's the invariant this controller exists to protect.
   void addOrUpdate(AppThemeDefinition theme) {
-    if (theme.isBuiltIn) return;
+    if (theme.isBuiltIn || isBuiltInId(theme.id)) return;
     final others = state.where((t) => t.id != theme.id).toList();
     state = [...others, theme];
     _persistCustom();
   }
 
+  /// Deletes a custom theme. A built-in one's id is refused, as in [addOrUpdate].
   void remove(String id) {
+    if (isBuiltInId(id)) return;
     state = state.where((t) => t.id != id).toList();
     _persistCustom();
   }

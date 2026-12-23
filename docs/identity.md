@@ -24,6 +24,7 @@ its [Users](../../RaindropServer/docs/users.md#signing-in-with-a-device-key) and
 | `client.recovery_recipient` | The public half of a key only the 24 words can open: enough to give a server a [recovery authority](#replacing-the-identity), not to use one. Absent in an identity made before this was kept |
 | `client.identity_replacement` | A [replacement of the identity](#replacing-the-identity) in progress, until every server has been seen to |
 | `client.authenticator` | The authenticator's secret, when there is one — see [Authenticator](#authenticator) |
+| `client.device_sync` | This install's [device sync](device-sync.md#who-is-let-in) key, the devices the person approved to sync with it (each with the devices it came through), and unused pairing tickets (each with the time it was given out; any device removal cancels them). Tied to the root: with another root it starts again with nobody approved |
 | `client.install_id` | A random id for this install, for the device list. Not secret, sent to no server |
 | `client.pin_lock` | A token sealed under the app PIN, only on a device that unlocks with one |
 
@@ -98,7 +99,8 @@ Each device's entry carries its id on each server
 (`deviceIds`, by `host:port`, written once a session there has confirmed it) and whether the person
 took it off their accounts (`removed`): [I lost a device](#i-lost-a-device) goes by them, since a server
 lists devices with no names. Kept locally in `AppPrefs` (`identity.vault` — none of
-it is secret) and, sealed under the root, on every server they are on.
+it is secret) and, sealed under the root, on every server they are on. A build from before a field existed drops
+that field when it writes the vault ([limits](device-sync.md#limits)).
 
 `VaultController.sync(session)` runs each time a session's device setup completes:
 read that server's copy, merge with the local one, **add any server this device had not heard of**
@@ -112,7 +114,7 @@ one per server, so `takeRecoverySeed` refuses a seed that is not newer, or that 
 another root, and a sync stops when the identity it began with has been replaced. Every change of the
 identity runs one at a time (`IdentityController._serial`).
 
-**Times are held to the clock.** Reading a vault (a server's copy, a pairing payload) treats a recovery or authenticator time more than 24 hours after this device's clock as 0 (`Vault.maxClockAhead`), so a thief's far-future time cannot win every merge for good; a recovery time of 0 means no recovery entry. `sync` returns whether that server's copy is known to be sealed for the current words (written now, or already up to date).
+**Times are held to the clock.** Reading a vault (a server's copy, another device's, a pairing payload, this device's own) treats any time more than 24 hours after this device's clock as 0 (`timeFrom`, `maxClockAhead`), so a thief's far-future time cannot win every merge for good; a recovery time of 0 means no recovery entry, and a setting without a time is left out. A server or device timed so stays as the oldest entry there is, so anything real takes its place, and a removal on it does not count. What is written over an entry is always timed after it (`timeAfter`), also when that is ahead of this clock. At one and the same time a removal wins, then the entry that says more, then the one written larger, so that two devices settle on the same. `sync` returns whether that server's copy is known to be sealed for the current words (written now, or already up to date).
 
 *New recovery words* sync every reachable server first, so times already out there are known, and again after the change. If the identity then holds other words (another device changed them), the person is told the new words did not take effect and the older ones are not retired. The final "no longer work anywhere" message is only given when every server's sealed root was replaced; otherwise the dialog names the servers where the older words can still recover the account until this device next reaches them.
 
@@ -120,7 +122,16 @@ identity runs one at a time (`IdentityController._serial`).
 - **Removing a server from a device is local.** It is recorded in `AppPrefs.hiddenServers`, which
   stops the vault putting it back; adding it again un-hides it.
 - **Device names live here and nowhere else.** No server is told what a device is called.
-- Not carried yet: pinned identities ("verified" marks) of other members.
+- **The vault also carries settings** (`Vault.settings`: the chosen theme and the person's own themes, the layout, per-member
+  call volumes, whether others see typing, how long messages are kept; the newest change wins, at most 64 KiB) and
+  `VaultServer.removed`, set when the person removes a server from all their devices (for the entry's own account only,
+  not for whatever else answers at its address); adding a server on a device writes its entry anew, not removed and
+  newer (`VaultController.addedHere`, from `ConnectServerFlow.persist` and `RecoverScreen`; nothing else counts as
+  adding). `VaultFollower` makes each
+  device follow them, so they reach devices that never share a network. What would erase messages (a removed server, a
+  shorter time to keep them) is [asked about first](device-sync.md#nothing-is-erased-without-asking) on each device. See [Device sync](device-sync.md#settings-that-follow).
+- Pins ("verified" marks) of other members travel by [device sync](device-sync.md), between devices on the same
+  network, not in the vault.
 
 ## Pairing a device
 
@@ -138,7 +149,15 @@ the server; v1 codes are refused.
 here); the person confirms the new device's name and unlocks; a `PairingPayload` — root, recovery seed,
 authenticator secret, vault — is sealed to the offer and the code secret and posted (`ApprovePairing`).
 
-The payload carries the recovery recipient and the time of the recovery words too. The new device opens it, adopts the identity, and `adoptServers` adds every server in the vault. It
+The payload carries the recovery recipient and the time of the recovery words too. The approval question has a
+*Copy my message history* choice, on by default: with it the payload also carries a `SyncInvitation` (a one-time
+ticket, where the approving device is listening, the devices it approved; the ticket is cancelled by any removal of a device, or if the approval does not complete), and the new device then gets the whole
+message history straight from the approving device over the network they share, with a progress dialog on each
+([Device sync](device-sync.md)). Without it, or from a build that cannot, the new device has the identity and the
+server list but no history. The new device opens it, adopts the identity, and `adoptServers` adds every server in the vault. A device that already lists a server (so may hold messages) is first asked *Is this your own
+device?* (`takePairingPayload`, also when the identity is the same, as the other device may lack the history): the other device gets
+all its messages and, with another identity, the account here. *Cancel* changes nothing and the screen offers to start again; a fresh
+device is not asked. It
 refuses (`verification`) an approval the relay sealed itself, which cannot know the code secret.
 
 ## Recovery words
@@ -154,7 +173,9 @@ There the account is the one the server's recovery authority names (`findStolenA
 holding the words can overwrite them: junk or a vault naming another account is ignored, and the vault's or the
 root's account is used only when the server has no authority for the words.
 The vault's other servers are hints as well: the person is asked which are theirs (`vetStolenVault`, `stolen_servers_dialog.dart`),
-only those ticked go on, and each asks its own authority for the account (pinned to the vault's fingerprint and identity key,
+all of them offered, ticked, and those the copy calls removed marked "Removed from all your devices" (a thief with the root can put
+that mark on any server, and the account is still there). Only those ticked go on, a removed one written as not removed and newer
+so that the replacement reaches it, and each asks its own authority for the account (pinned to the vault's fingerprint and identity key,
 8 s, all at once; a server that cannot be reached or answers as another keeps the vault's id).
 
 Settings → Identity & devices → New recovery words first asks for the current words (skippable with "I don't
@@ -183,8 +204,8 @@ Words nobody wrote down are no way back, so the app works at making sure they we
   to the words, none out without them.
 - **The emergency kit** ([`emergency_kit.dart`](../lib/features/identity/emergency_kit.dart)): a
   one-page PDF, made with the pure-Dart `pdf` package and saved where the person chooses (a save dialog
-  on the desktops, the system's own on phones), holding the words, the servers in the vault (recovering
-  needs one address; blank lines for more) and what to do. The backup codes dialog offers the same kit
+  on the desktops, the system's own on phones), holding the words, the servers in the vault and those kept on this device (`VaultController.activeAndListed`;
+  recovering needs one address; blank lines for more) and what to do. The backup codes dialog offers the same kit
   with the codes. **It can only be made while they are on screen**: the device keeps the seed, never
   the words, and servers keep only hashes of the codes. The kit uses the PDF's built-in Helvetica,
   which has no Unicode — only words, codes and addresses go in it.
@@ -231,7 +252,8 @@ see the server's [E2EE doc](../../RaindropServer/docs/e2ee.md#recovering-without
 which the account's other devices are told about and can stop.
 
 - **Recovering adds every server at once.** `GetSealedRoot` returns the vault beside the sealed root;
-  `RecoverScreen` opens it with the root and `VaultController.adoptServers` adds every server in it.
+  `RecoverScreen` opens it with the root, records the server recovered from with `addedHere` (so it stays even if
+  the vault calls it removed) and `VaultController.adoptServers` adds every other server in it.
 - **Starting the wait.** `SignInPane`, asking for a code, offers *I lost my authenticator and codes*.
   After a confirmation that says what it is, `ServerSessionController.requestRecovery` signs a fresh
   challenge with this device's key (`requestRecoveryWithDevice`, beside `signInWithDevice`) and calls
@@ -262,7 +284,9 @@ plainly wherever it is offered (`cloudBackupExplanation`): the identity becomes 
 account. Windows and Linux have nowhere to keep one; Identity & devices says so.
 
 - **What is kept** ([`IdentityBackup`](../lib/features/identity/models/identity_backup.dart)): a
-  version byte and JSON holding the root, the recovery seed, and the vault's servers with their pins —
+  version byte and JSON holding the root, the recovery seed, and the person's servers with their pins (`VaultController.activeAndListed`:
+  the vault's active ones and those listed on this device, written as not removed even when another device removed them,
+  or restoring would not bring them back; the vault is not changed) —
   as many as fit Block Store's 4 KB per entry, most recently changed first (one reachable server is
   enough; its vault brings the rest). **Never the authenticator secret**: like the words, a restored
   device still needs a code, a backup code or [the wait](#waiting-out-a-lost-authenticator). The recovery
@@ -305,7 +329,18 @@ offers.
 1. **Which device.** One from the vault, or every device but this one (the safe choice when unsure).
    `devicesToRemove` matches the vault's device ids to the server's list; a device the vault cannot account
    for is counted and shown, not passed over. The vault is a guide, not proof.
-2. **Remove it on each server** (`RevokeDevice`) and mark it removed in the vault.
+2. **Cut it off first.** Its device sync connections end and its key is taken off the approved list before any server
+   is asked, so it stops receiving over the local network at once. The key is never approved again, on this device and
+   on each that hears of it directly. One that only reads it in the vault takes the device off, without a ban, until
+   they meet ([why](device-sync.md#two-ways-to-be-out)). **Every device it introduced goes with it**, since it may have planted one ([Device
+   sync](device-sync.md#a-device-goes-with-the-one-that-introduced-it)); its row in the dialog names them
+   before it is chosen ("… was added through it and has to be paired again"). They stay signed in to the
+   servers. Then **remove it on each server** (`RevokeDevice`), and mark it removed in the vault last, since
+   which device is which is read from the vault entry. The mark is newer than that entry, and than its approval to sync.
+   A device removed by mistake (or one that was the person's own, introduced by a lost one) has a way back for
+   direct sync: on that device, Sync… on the other's row and then *Start again on this device* gives it a new sync key,
+   which the others approve by comparing the number ([why and how](device-sync.md#coming-back-after-being-banned)).
+   Nothing else changes: same identity, servers and messages.
 3. **A new authenticator.** The lost device still holds the old secret and could add itself back, so the
    person sets up a new one (the same dialog as [Authenticator](#authenticator)). On each server the
    device is removed first, the authenticator enrolled, then the account's devices listed again and any
@@ -344,10 +379,21 @@ recovery words.
    gets here from the words alone.
 2. New recovery words (typed back), a new authenticator, new backup codes, then one confirmation that says
    what it costs. Until then nothing has changed.
-3. `IdentityReplacementController.begin`: the cloud copy of the old root is deleted, every server's
-   account id is written into the vault (it no longer follows from the root), the **journal** is written
+3. `IdentityReplacementController.begin`: every server's account id is written into the vault (it no longer
+   follows from the root), the cloud copy of the old root is deleted, the **journal** is written
    to the keystore (`client.identity_replacement`) before the new identity is installed, and then this
-   device takes it. Every other device is marked removed in the vault.
+   device takes it. Every other device is marked removed in the vault, and every server listed here is written into it
+   as the person's again, not removed, newer and with this device's pins (`VaultController.addListedAgain`): a removal
+   in there may be the thief's, and would keep the server from each device paired afterwards. For the same reason this
+   device's own "Keep messages for" goes over a shorter one, and what the person
+   [said no to](device-sync.md#nothing-is-erased-without-asking) is forgotten. All of it happens with
+   [device sync](device-sync.md#who-is-let-in) off: the stolen device may be connected to this one, and is cut off
+   before anything else.
+
+**With no server on this device it refuses.** The identity is replaced on the servers listed here, so with none it would
+be replaced nowhere, and say that it was. `ReplaceIdentityScreen` asks `VaultController.hasServersWith` before
+anything else, before the person writes down new words, and `begin` throws `NoServerToReplaceOn` before it writes or
+deletes anything: the identity, the cloud copy and the vault stay as they were. The person adds their servers back first.
 
 **Each server** is seen to when its session next opens
 ([`replaceIdentityOnServer`](../lib/features/identity/identity_replacer.dart), called from
@@ -437,17 +483,28 @@ console, which prints a one-time claim code `RDC1-<account id>-<secret>`, good f
   - A thief can still leave a server or erase the account before being shut out.
   - An offline server accepts the stolen device until it is reached. Servers without the capability keep
     the old identity: use *I lost a device*, or a claim code. Servers removed from this device must be
-    added back before replacing.
+    added back before replacing; with none left here it refuses to begin.
+- **Servers not on this device keep the old identity**: those hidden here and those the vault calls removed (from all
+  devices, or by a thief who holds the root). The replace screen names them, by name and address when the vault knows
+  a name, once each and sorted: "Not on this device: …. Your account there would keep the old identity, and whoever has
+  the stolen device could still use it. If you still use one, add the server back before you go on." The stolen-device
+  path offers the vault's removed servers for the same reason.
 - Removing a server from a device deletes that device's keys for it, so adding it back registers a new
   device there (the old one is revoked on the way out when the server is reachable). A server allows
   ten devices per account.
-- Message history does not follow a newly paired device.
+- Message history follows a newly paired device only over the network the two share, and only while both apps are
+  open; files are not copied (a message carries each file's key and the server still has the file); synced history
+  is the other device's word, not proved again by MLS once its keys are gone. A device that was paired before device
+  sync existed, or joined with the recovery words or a cloud backup, is approved by comparing a number on both screens, which is new for each connection.
+  See [Device sync](device-sync.md#the-number) and [its limits](device-sync.md#limits).
 
 ## Tests
 
+Device sync has its own: [Device sync](device-sync.md#tests).
+
 `test/features/identity/identity_replacement_test.dart` (the journal: written, resumed after a close, its
 secrets dropped once nothing is pending; the recipient carried by pairing and the backup; when a code
-is asked for; what each status says), `lost_device_test.dart` (which devices are removed, the vault's device
+is asked for; the refusal with no server; the servers named as left on the old identity; what each status says), `lost_device_test.dart` (which devices are removed, the vault's device
 ids and removals, what is left to do surviving a restart, the result dialog) and
 `test/integration/identity_replacement_test.dart` (against a live server: the owner keeps the account and a
 thief loses it, a lost reply, an account with no authority, a thief who changed the authenticator, words
@@ -455,7 +512,7 @@ alone, words that guard nothing, and the app doing it when a session opens),
 `test/features/identity/identity_logic_test.dart` (authenticator codes against RFC 6238, the pairing
 code, vault merging, the pairing payload), `recovery_check_test.dart` (typing the words back, the
 reminder schedule, the emergency kit, the stored wait), `cloud_backup_test.dart` (what the backup
-holds and its size limit, when it is written, refreshed and taken back, the restore offer), `identity_screens_test.dart` (the sign-in pane's
+holds, including a server kept here that another device removed, and its size limit, when it is written, refreshed and taken back, the restore offer), `identity_screens_test.dart` (the sign-in pane's
 waiting and stopped states) and `test/integration/identity_test.dart`, which runs the
 whole flow — two devices, the vault, recovery with an authenticator and a backup code, a wait that one device
 stops and another sees through, pairing through the relay — against a live server with the real Rust core (`RAINDROP_TEST_SERVER`; see

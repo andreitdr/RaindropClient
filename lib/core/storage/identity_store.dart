@@ -78,6 +78,7 @@ class IdentityStore {
   static const _authenticatorKey = 'client.authenticator';
   static const _installKey = 'client.install_id';
   static const _pinLockKey = 'client.pin_lock';
+  static const _syncKey = 'client.device_sync';
 
   Future<ClientIdentity?> read() async {
     final root = await _bytes(_rootKey);
@@ -135,6 +136,7 @@ class IdentityStore {
     await _storage.delete(key: _replacementKey);
     await _storage.delete(key: _authenticatorKey);
     await _storage.delete(key: _pinLockKey);
+    await _storage.delete(key: _syncKey);
   }
 
   /// A random id for this install, so the device list in the vault can tell
@@ -161,6 +163,13 @@ class IdentityStore {
   Future<void> saveReplacement(String? json) => json == null
       ? _storage.delete(key: _replacementKey)
       : _storage.write(key: _replacementKey, value: json);
+
+  /// This device's sync key and the devices the person approved to sync with
+  /// it (`SyncPeers`, as JSON).
+  Future<String?> syncPeers() => _storage.read(key: _syncKey);
+
+  Future<void> saveSyncPeers(String json) =>
+      _storage.write(key: _syncKey, value: json);
 
   /// The time in [stored] if it was written for [seed], else 0. An older
   /// build changes the seed and leaves the time as it was.

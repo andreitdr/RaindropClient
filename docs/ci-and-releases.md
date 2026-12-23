@@ -138,7 +138,7 @@ Triggered by a pushed version tag matching `v[0-9]+.[0-9]+.[0-9]+` (a release, t
    The Linux packages **recommend**, and do not depend on, the tray icon's library: `libayatana-appindicator3-1`
    in the `.deb`, `libayatana-appindicator-gtk3` in the `.rpm` (`build-packages.sh`). The runner opens it
    with `dlopen` at runtime, so **no new build dependency** was added (nor a Dart package), and the
-   AppImage uses the host's copy when there is one. The Windows and Linux tray code first really builds in
+   AppImage uses the host's copy when there is one. They also recommend Avahi (`avahi-daemon`, `avahi`), which the device sync's discovery uses on Linux ([Device sync](device-sync.md)). The Windows and Linux tray code first really builds in
    this workflow.
 
 3. **`release`** — reads the changelog from the annotated tag (its message minus the subject line,

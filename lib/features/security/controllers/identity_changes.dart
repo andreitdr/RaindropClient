@@ -8,6 +8,7 @@ import '../../../core/crypto/mls_crypto_engine.dart' as crypto;
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/e2ee_api.dart';
 import '../../chat/controllers/chat_controller.dart';
+import '../../identity/controllers/device_sync.dart';
 import '../../servers/controllers/session_controller.dart';
 import 'channel_groups.dart';
 import 'device_setup_controller.dart';
@@ -91,6 +92,9 @@ class PendingIdentityChanges
     for (final channelId in change.channelIds) {
       ref.invalidate(chatProvider((serverId: arg, channelId: channelId)));
     }
+    // Accepting forgot where the other devices' logs were read up to, so what
+    // they offered under this key and was passed over comes in now.
+    ref.read(deviceSyncProvider.notifier).compareAgain();
   }
 }
 

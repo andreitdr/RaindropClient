@@ -87,7 +87,7 @@ List<PopupMenuEntry<ServerAction>> serverActionItems(
       value: ServerAction.remove,
       child: ListTile(
         leading: Icon(Icons.remove_circle_outline),
-        title: Text('Remove from this device'),
+        title: Text('Remove server…'),
         contentPadding: EdgeInsets.zero,
         dense: true,
       ),

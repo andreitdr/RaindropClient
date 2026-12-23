@@ -6,7 +6,8 @@ of independent Raindrop servers, each with its own pinned certificate, its own i
 install, and its own encrypted local store.
 
 Messages, files and call media are **end-to-end encrypted** with MLS (RFC 9420): the app drives each
-channel's MLS group itself, through a Rust core it compiles into the binary.
+channel's MLS group itself, through a Rust core it compiles into the binary. A person's paired devices keep
+each other's message history and settings the same, directly over the network they share.
 
 ## The three Raindrop projects
 
@@ -28,6 +29,7 @@ Start with:
 - [Roadmap](docs/roadmap.md) — what is implemented, what is not, what is not planned
 - [Connecting to a server](docs/connecting-to-a-server.md) and [Servers & sessions](docs/servers-and-sessions.md)
 - [Crypto](docs/crypto.md) — the Rust core, the bridge, and what building it needs
+- [Device sync](docs/device-sync.md) — history for a newly paired device, and keeping devices the same
 - [CI & releases](docs/ci-and-releases.md) — the workflows and the desktop packaging
 
 ## Running it

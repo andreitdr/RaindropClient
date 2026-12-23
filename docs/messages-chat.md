@@ -37,7 +37,8 @@ is set up, and then messages stay plaintext as before.
      `type` an open string). Version 1 MessagePack payloads from older clients still decode; see
      [Wire format](wire-format.md#inside-an-end-to-end-encrypted-message).
   2. It is encrypted in the channel's group and sent with `SendEncryptedMessage`.
-  3. It is then kept in the local cache (`rememberSent`), because a device cannot decrypt what it sent.
+  3. It is then kept in the local cache (`rememberSent`, given the same ciphertext that was posted: messages, edits
+     and reactions all go through `_postEncrypted`), because a device cannot decrypt what it sent.
   4. On `stale_epoch` the group catches up and the message is encrypted once more.
   5. The server's echo can arrive before the send returns. `ChannelGroups` keeps the plaintext of
      in-flight ciphertext for exactly that case, so `_withoutEchoOf` still matches it.
@@ -48,11 +49,18 @@ is set up, and then messages stay plaintext as before.
   `MessageSecurity`:
   - `encrypted`: decrypted, or read from the local cache (the only copy once the epoch keys are gone)
   - `undecryptable`: sent before this device joined, or from a newer client. The pane shows a lock
-    and "Encrypted before this device joined".
+    and "Encrypted before this device joined". One sent before the device joined is filled in if another of the
+    person's devices hands it over ([Device sync](device-sync.md)).
   - `awaitingIdentity`: the sender's identity key changed, so the core holds the message until the
     person accepts the new key. The pane shows "Waiting for you to confirm <name>'s new key", with
     `IdentityChangeBanner` above the messages (the dialog compares the safety numbers). Accepting
     reads the channel again, so the held messages appear.
+    A message already shown can become held on a later read: it was another device's copy, and the sender's key
+    turned out to be one this device refuses, so the core drops the copy from the cache and throws
+    `identityChanged`. `decryptOrHeld` treats that as for a fresh message (held, and the change is announced, so the
+    pending question appears), and `mergeMessages` replaces the copy shown. Accepting the key also compares with the
+    person's other devices again, which is how messages they offered under that key come in
+    ([Device sync](device-sync.md#a-contacts-changed-key)).
   - `wrongAuthor`: the server says one member wrote it and the encryption proves another did
     (`decryptOrHeld` compares the two). The text is hidden, with "Hidden: the server gave the wrong
     author for this message".
@@ -65,7 +73,9 @@ later, so a message that is skipped can never be read. Reading the newest page f
 rest of a long unread stretch. So `ChannelGroups`:
 - decrypts each message as `message.created` brings it, even in a channel nobody has opened
 - after a (re)connect, and whenever a channel is opened, first reads the history back to the last
-  message in its cache (at most 2,000) and decrypts it oldest first, each message before the commit
+  message **this device read itself** in its cache (`CryptoEngine.lastReceived`; a message another of the person's
+  devices handed over does not count, since it may be newer than ones this device has yet to read) (at most
+  2,000) and decrypts it oldest first, each message before the commit
   that would take its key away
 - reads nothing newer while that history cannot be fetched
 
@@ -74,6 +84,16 @@ Edits and reactions use up their sender's keys just as messages do, so they are 
 and decrypts the updates it missed together with the messages it missed, oldest first. Missed history is
 read in pages of 50, since an older server cannot send a page of over a mebibyte and a page is cut by size
 anyway.
+
+**When another of the person's devices hands over messages** ([Device sync](device-sync.md)), an open chat does not
+reload. `ChatController` keeps, as the server sent them, the messages it shows without text because this device could
+not read them (and those with an edit or reaction it could not read). `historyArrived` (at most once a second while a
+long history comes in) looks only those up again through `_decode` / `decryptOrHeld`, one run at a time with one more
+after it if another call came meanwhile, and replaces only those whose result changed, with `mergeMessages`. So a
+message being sent, the older pages loaded, the read marker, the selection and the scroll position stay, and the
+server is not asked for anything. A message deleted on the other device needs nothing here: the server's tombstone
+arrives as an event (or on the next re-read) and replaces it. With nothing waiting the newest page is read again as
+before (a copy shown may now be held), and a chat that failed to load is loaded anew.
 
 A deleted message is erased from the local cache (`ChannelGroups.forget`) when its deletion arrives,
 or when it is found deleted in the history. `forget(channelId, {id: sentAt})` also erases the cached edits
@@ -251,7 +271,8 @@ A text or direct channel can make its messages disappear after 1 day, 1 week or 
   message and its search entry. `MessageSearch` does the same before each search.
 - **Plaintext.** The server refuses plaintext posts while a timer is on (`encryption_required`), because deleted
   plaintext is archived for the server's owner.
-- **Keeping less on this device.** See "Keep messages on this device" in [Settings](settings.md#chat).
+- **Keeping less.** See "Keep messages" in [Settings](settings.md#chat): it applies to all the person's devices.
+- **Other devices.** What one device reads arrives on the person's others over [device sync](device-sync.md); an open chat looks up again, in place, what it could not read when messages for it arrive (`ChatController.historyArrived`).
 
 ## Searching
 
@@ -423,8 +444,8 @@ something was read, and where one that was opened lands.
 
 ## Resolving author names
 
-A message carries only its author's UUID. `userLookupProvider` (see
-[Servers & sessions](servers-and-sessions.md#user-lookup-cache)) resolves it to a display name, using
+A message carries only its author's UUID. `userLookupProvider`
+([`user_lookup.dart`](../lib/features/servers/controllers/user_lookup.dart)) resolves it to a display name, using
 Riverpod's per-argument caching as the cache itself — one request per distinct author, however many
 messages they wrote.
 

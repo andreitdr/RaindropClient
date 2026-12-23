@@ -17,7 +17,17 @@ anywhere, it's pure local bookkeeping over `AppPrefs.serverProfilesJson` (see [S
   - `.add(server)` — no-ops if the id is already present.
   - `.rename(serverId, displayName)`
   - `.remove(serverId)` — also calls `SecureStore().forgetServer(serverId)` to drop its pinned
-    fingerprint and session token.
+    fingerprint and session token. The account id is first written
+    to `AppPrefs.serversToErase`, the engine is closed, and each erasing step (store key, store
+    files, pins and token, identity-replacement entry) is tried even if another throws; the id stays
+    listed until all worked. The next start (when the controller is first built) erases the listed
+    ids that are not in the server list. The callers are `removeServer` (this device or all devices)
+    and the leave dialog (with or without deleting the account). `.add` never erases anything (it
+    is synchronous, and the connect flow opens the new store before calling it): what an earlier
+    removal left of an id is erased in `cryptoEngineProvider`, before the store is opened
+    (`ServersController.finishErasure`), and only the store's key and files, not the pins. If even
+    the key cannot be deleted the store is not opened (the server shows its usual store error)
+    until a later try works. Opening the store takes the id off the list.
 - `activeServerIdProvider` → `String?`, which connected server the shell is currently showing.
   Restores the last-active server from `AppPrefs.lastServerId` on cold start if it still exists,
   otherwise falls back to the first server in the list (or `null` if there are none).
@@ -55,7 +65,7 @@ already-connected server:
 
 An error puts `ServerUnreachablePane` (`features/servers/widgets/`) in the chat pane, beside the rail
 (`HomeShell`'s `_SignedOutLayout`): "Can't reach …" naming the stored `host:port`, **Try again**, and
-**Remove from this device** — a server that is gone for good never answers, so removing it cannot
+**Remove server…** — a server that is gone for good never answers, so removing it cannot
 depend on it answering.
 
 ### When signing in needs the person
@@ -76,7 +86,7 @@ one thing missing:
 | `identity_mismatch` | The account now belongs to another identity: [replaced with the recovery words](identity.md#replacing-the-identity) from another device, or [taken back with a claim code](identity.md#reclaiming-an-account) | **Pair again** with a device that holds it; this device keeps its messages |
 | anything else | | **Try again** |
 
-All of them also offer **Remove from this device**. `ServerSessionController.signInWith(...)` is what
+All of them also offer **Remove server…**. `ServerSessionController.signInWith(...)` is what
 the pane calls, and `requestRecovery()` starts a wait.
 
 Mutating methods:
@@ -125,14 +135,19 @@ Device settings and the Server settings page use too:
   server's [Users doc](../../RaindropServer/docs/users.md#lifecycle). The person unlocks the device
   (`confirmUnlock`); the dialog hangs up a call on that server first, calls
   `serverSessionProvider(id).notifier.leave(...)`, then `ServersController.remove(id)`.
-- **Remove from this device** — `confirmRemoveServer`
+- **Remove server…** — `confirmRemoveServer`
   ([`remove_server.dart`](../lib/features/servers/widgets/remove_server.dart)), the one implementation
   behind the rail's menu, Device settings' server list, Server settings, `ServerUnreachablePane` and
-  `SignInPane`. It is local and
-  works with the server down or gone: `logout(forgetDevice: true)`, then `ServersController.remove`,
-  which also records the server in `AppPrefs.hiddenServers` so the [vault](identity.md#the-vault) does
-  not put it back. **The account is not deleted**: it stays on the server, where only this person's
-  paired devices or recovery words can sign in to it, and adding the server again arrives back at it.
+  `SignInPane`. A person with other paired devices is asked **Only this device** or **All my devices**
+  ([`removeServer`](../lib/features/servers/controllers/server_removal.dart)); one without is just asked to
+  confirm. It is local and works with the server down or gone: `logout(forgetDevice: true)`, then
+  `ServersController.remove`. *Only this device* also records the server in `AppPrefs.hiddenServers` so the
+  [vault](identity.md#the-vault) does not put it back. *All my devices* first marks it `removed` in the vault, and writes the vault to that server before signing out of it (five seconds at most, failures ignored; when no open server could be written to a snack bar says that the other devices hear of it when they are next on the same network, [Device sync](device-sync.md#removing-a-server)) (only when the entry is this server's account: after a reinstall the
+  entry at the same address may be the live server's, and then this one only goes from here), so
+  each other device asks whether to take it off too, with its messages, when it next hears of it ([Device
+  sync](device-sync.md#nothing-is-erased-without-asking)). *Keep* there keeps it on that device only, and leaves the vault
+  as it is. **The account is not deleted**: it stays on the server, where only this person's
+  paired devices or recovery words can sign in to it, and adding the server again arrives back at it, and is the person's newest word on that address (`VaultController.addedHere`), so an older removal is not asked about again.
 
 ## Related
 

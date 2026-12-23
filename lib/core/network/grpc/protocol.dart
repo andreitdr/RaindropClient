@@ -8,6 +8,7 @@ library;
 export 'generated/raindrop/v1/attachments.pbgrpc.dart';
 export 'generated/raindrop/v1/channels.pbgrpc.dart';
 export 'generated/raindrop/v1/delivery.pbgrpc.dart';
+export 'generated/raindrop/v1/device_sync.pb.dart';
 export 'generated/raindrop/v1/devices.pbgrpc.dart';
 export 'generated/raindrop/v1/events.pbgrpc.dart';
 export 'generated/raindrop/v1/members.pbgrpc.dart';

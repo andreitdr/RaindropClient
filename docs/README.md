@@ -28,6 +28,7 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
 |---|---|
 | [Architecture overview](architecture-overview.md) | `core/` vs. `features/` split, state management, folder layout |
 | [Identity, devices & signing in](identity.md) | The one identity behind every account, unlocking, passwordless sign-in, the vault, pairing, recovery words, the authenticator, losing a device, replacing the identity |
+| [Device sync](device-sync.md) | Keeping a person's devices the same by talking directly on the same network: message history for a newly paired device, who is let in, settings that follow through the vault, removing a server from all devices, what a platform needs |
 | [Theming](theming.md) | `AppThemeDefinition`, the two built-in themes, custom themes, the theme editor |
 | [Native feel per platform](native-feel-per-platform.md) | Platform branching, adaptive widgets, the responsive shell |
 | [Building on Windows](building-on-windows.md) | Everything a Windows PC needs to build and run the app — Visual Studio, Rust, Strawberry Perl, NASM, Developer Mode — with download links, the path-length workaround, and common errors |
@@ -71,7 +72,7 @@ The sibling checkouts are not optional: `native/raindrop_crypto_builder` builds
   encrypted media), live updates over the server's event stream (messages, deletions, channels, roster,
   presence and who is in which call arrive as they happen), notifications (unread dots, mute and mark as
   read, a desktop notification per new message, and encrypted pushes to phones; they say who wrote where,
-  never what), device setup and pairing for encryption,
+  never what), device setup and pairing for encryption (a paired device gets the message history directly from the one that paired it, and a person's devices stay the same on a shared network),
   theming (built-in + custom), a user-arranged main view (panes and buttons moved, resized and hidden in
   a layout editor, saved to a local file), per-platform adaptive chrome, and phones as a full target
   (calls that survive switching apps, event streams re-read on the way back, a dropped call rejoined,

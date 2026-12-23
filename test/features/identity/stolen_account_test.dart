@@ -173,6 +173,85 @@ void _vetting() {
     expect(result.servers['mine.example:5001']!.accountId, 'forged');
   });
 
+  test('a server the copy calls removed is offered, marked as such', () async {
+    final withRemoved = vault.withServer(
+      _server(
+        'gone.example',
+        account: 'gone',
+      ).copyWith(removed: true, updatedAtMs: 5),
+    );
+    List<VaultServer>? offered;
+    await vetStolenVault(
+      vault: withRemoved,
+      serverKey: _key,
+      choose: (others) async {
+        offered = others;
+        return null;
+      },
+      authorityAccount: (_) async => null,
+    );
+    expect(offered!.map((s) => s.host), contains('gone.example'));
+    expect(
+      offered!.singleWhere((s) => s.host == 'gone.example').removed,
+      isTrue,
+    );
+    expect(offered!.where((s) => s.host != 'gone.example'), hasLength(3));
+  });
+
+  test('keeping a removed server clears the mark, and it is newer', () async {
+    final removed = _server(
+      'gone.example',
+      account: 'gone',
+    ).copyWith(removed: true, updatedAtMs: 5);
+    final withRemoved = vault.withServer(removed);
+    final kept = await vetStolenVault(
+      vault: withRemoved,
+      serverKey: _key,
+      choose: (_) async => {'gone.example:5001', 'mine.example:5001'},
+      authorityAccount: (_) async => null,
+    );
+    final entry = kept!.servers['gone.example:5001']!;
+    expect(entry.removed, isFalse);
+    expect(entry.updatedAtMs, greaterThan(5));
+    expect(entry.accountId, 'gone');
+    expect(entry.fingerprint, removed.fingerprint, reason: 'pins are as read');
+    expect(kept.activeServers.map((s) => s.host), contains('gone.example'));
+
+    final dropped = await vetStolenVault(
+      vault: withRemoved,
+      serverKey: _key,
+      choose: (_) async => {'mine.example:5001'},
+      authorityAccount: (_) async => null,
+    );
+    expect(dropped!.servers.keys, isNot(contains('gone.example:5001')));
+  });
+
+  test('what is written over an entry timed ahead is newer', () async {
+    // The thief's, as far ahead as a time may be.
+    final ahead = DateTime.now().millisecondsSinceEpoch + 23 * 60 * 60 * 1000;
+    final forged = const Vault()
+        .withServer(
+          _server(
+            'mine.example',
+            account: 'forged',
+          ).copyWith(updatedAtMs: ahead),
+        )
+        .withServer(
+          _server('gone.example').copyWith(removed: true, updatedAtMs: ahead),
+        );
+    final vetted = await vetStolenVault(
+      vault: forged,
+      serverKey: _key,
+      choose: (_) async => {'mine.example:5001', 'gone.example:5001'},
+      authorityAccount: (s) async => s.host == 'mine.example' ? 'real' : null,
+    );
+    // Also once the thief's copy comes back from another server.
+    for (final merged in [vetted!.merge(forged), forged.merge(vetted)]) {
+      expect(merged.servers['mine.example:5001']!.accountId, 'real');
+      expect(merged.servers['gone.example:5001']!.removed, isFalse);
+    }
+  });
+
   test('cancelling goes nowhere', () async {
     var asked = false;
     final result = await vet(

@@ -106,6 +106,23 @@ void main() {
       expect(merged.single.content, isNull);
     });
 
+    test('a copy held for a changed key replaces the one already shown', () {
+      final merged = mergeMessages(
+        [message()],
+        [
+          ChatMessage(
+            id: 'm1',
+            authorId: 'alice',
+            content: null,
+            sentAt: DateTime.utc(2026, 1, 1),
+            security: MessageSecurity.awaitingIdentity,
+          ),
+        ],
+      );
+      expect(merged.single.security, MessageSecurity.awaitingIdentity);
+      expect(merged.single.content, isNull);
+    });
+
     test('a readable copy never overwrites a tombstone', () {
       // A re-read that began before the delete and finished after it.
       final merged = mergeMessages([message(deleted: true)], [message()]);

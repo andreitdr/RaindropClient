@@ -564,8 +564,10 @@ class ChannelGroups {
     final updates = this.updates;
     if (history == null || _readUp.contains(channelId)) return [];
 
-    final cached = await engine.cachedMessages(group, limit: 1);
-    final readUntil = cached.firstOrNull?.sentAt.subtract(_missedOverlap);
+    // Only what this device read itself: one another of the person's devices
+    // handed over may be newer than some it has yet to read.
+    final readUntil = (await engine.lastReceived(group))
+        ?.subtract(_missedOverlap);
     final oldestEpoch = await engine.epoch(group) - _pastEpochs;
 
     Future<List<_Sent>> readBack(
@@ -701,6 +703,7 @@ class ChannelGroups {
       groupId: sent.group,
       messageId: messageId,
       sentAt: sentAt,
+      message: ciphertext,
       payload: sent.payload,
     );
     await _expires(sent.group, messageId, expiresAt);

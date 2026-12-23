@@ -53,6 +53,10 @@ already adapt automatically:
 - `showAdaptiveConfirm(context, {title, message, confirmLabel, destructive})` — a confirm/cancel dialog
   styled per platform (`CupertinoAlertDialog` vs. `AlertDialog`), returning `true` only when the
   confirming action is picked.
+- `showAdaptiveQuestion(context, {title, message, confirmLabel, declineLabel, destructive, withdrawn})` — the same for
+  a question the app raises by itself: only its two buttons close it, and it returns null when it went away without an
+  answer (`withdrawn` completed, or another dialog opened over it). See
+  [Device sync](device-sync.md#nothing-is-erased-without-asking).
 
 ## Sheets, popovers and dialogs
 
@@ -146,6 +150,21 @@ how the rest works, is in [Notifications](notifications.md).
 | Linux | `linux/runner/notifications.cc` | `org.freedesktop.Notifications` over GDBus. One notification per channel, replaced rather than stacked by passing the earlier one's id as `replaces_id` |
 | Android | `MessageNotifications.kt`, `RaindropMessagingService.kt` | A notification channel `raindrop.messages`; FCM pushes. See [Android and iOS](mobile.md#notifications) |
 | iOS | `ios/Runner/Notifications.swift`, the `RaindropNotificationService` extension | APNs pushes. See [Android and iOS](mobile.md#notifications) |
+
+## Local network
+
+Finding the person's other devices on the network ([Device sync](device-sync.md)) is DNS-SD through the `bonsoir`
+package, so each platform answers with its own service: Bonjour on iOS and macOS, `NsdManager` on Android, the DNS
+API on Windows, Avahi on Linux. What that needs of each:
+
+| Platform | Needs |
+|---|---|
+| iOS, macOS | `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_raindrop-sync._tcp`) in `Info.plist`. The system asks the first time the app looks, which is when a device is first paired. macOS releases are ad-hoc signed, and Apple (TN3179) says the permission is unreliable then. The iOS simulator does not ask |
+| Android | No permission while `targetSdk` is 36; `ACCESS_LOCAL_NETWORK` from 37 |
+| Windows | No manifest entry or `Info.plist` key; not tried on real hardware |
+| Linux | The Avahi daemon. The `.deb` and `.rpm` recommend it, like the tray library |
+
+Not tried on real hardware: iOS's question, Android, Windows and Linux.
 
 ## Related
 

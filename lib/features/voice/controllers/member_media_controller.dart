@@ -9,7 +9,8 @@ import '../models/member_media.dart';
 /// differ from the default are stored, so the map does not grow a row per
 /// member anybody has ever been in a call with.
 ///
-/// All of it is local: none of it reaches the server, and nobody is told.
+/// None of it reaches the server, and nobody is told. The person's other
+/// devices have the same (`VaultFollower`).
 final memberAudioProvider =
     NotifierProvider<MemberMediaController, Map<String, MemberMedia>>(
       MemberMediaController.new,
@@ -46,8 +47,11 @@ class MemberMediaController extends Notifier<Map<String, MemberMedia>> {
     of(serverId, userId).copyWith(screenVolume: volume),
   );
 
-  void _set(String serverId, String userId, MemberMedia media) {
-    final key = memberMediaKey(serverId, userId);
+  void _set(String serverId, String userId, MemberMedia media) =>
+      replace(memberMediaKey(serverId, userId), media);
+
+  /// Sets everything about the member with [key] ([memberMediaKey]).
+  void replace(String key, MemberMedia media) {
     state = {
       for (final entry in state.entries)
         if (entry.key != key) entry.key: entry.value,

@@ -5,12 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/crypto/totp.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../controllers/device_sync.dart';
 import '../controllers/identity_controller.dart';
 import '../controllers/lost_device.dart';
 import '../controllers/vault_sync.dart';
 import '../models/vault.dart';
 import '../screens/replace_identity_screen.dart';
 import 'authenticator_dialogs.dart';
+import 'device_sync_widgets.dart';
 import 'lock_gate.dart';
 
 /// *I lost a device*: which one, removed everywhere at once, then a new
@@ -71,13 +73,15 @@ Future<void> finishLostDevice(BuildContext context, WidgetRef ref) async {
       () => controller.lockOut(secret, codes),
     );
     if (!context.mounted) return;
+    final servers = [
+      for (final s in await ref.read(vaultProvider.notifier).activeAndListed())
+        s.key,
+    ]..sort();
+    if (!context.mounted) return;
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => BackupCodesDialog(
-        codes: codes,
-        servers: ref.read(vaultProvider).servers.keys.toList()..sort(),
-      ),
+      builder: (_) => BackupCodesDialog(codes: codes, servers: servers),
     );
   }
   if (!context.mounted || results.isEmpty) return;
@@ -130,13 +134,23 @@ class _LostChoice {
   final String? installId;
 }
 
-class _WhichDeviceDialog extends StatelessWidget {
+class _WhichDeviceDialog extends ConsumerWidget {
   const _WhichDeviceDialog({required this.devices});
 
   final List<VaultDevice> devices;
 
+  /// What goes with [device], said before it is chosen.
+  Widget? _others(WidgetRef ref, VaultDevice device) {
+    final others = describeIntroduced(
+      ref.watch(deviceSyncProvider.select((sync) => sync.approved)),
+      ref.watch(vaultProvider),
+      device.installId,
+    );
+    return others == null ? null : Text(others);
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context, WidgetRef ref) => AlertDialog(
     title: const Text('Which device did you lose?'),
     content: SizedBox(
       width: 420,
@@ -155,6 +169,7 @@ class _WhichDeviceDialog extends StatelessWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(device.name),
+                subtitle: _others(ref, device),
                 onTap: () =>
                     Navigator.pop(context, _LostChoice(device.installId)),
               ),

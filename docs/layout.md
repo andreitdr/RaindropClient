@@ -111,7 +111,8 @@ directory as the crypto stores), pretty-printed JSON:
   version on the next save.
 
 It is a file rather than an `AppPrefs` key because it is meant to be the user's: exported, copied to
-another machine, imported. See [Storage](storage.md).
+another machine, imported. See [Storage](storage.md). The layout also follows the person's other devices through the
+vault ([Device sync](device-sync.md#settings-that-follow)).
 
 Loaded before `runApp` like `AppPrefs` ([Architecture overview](architecture-overview.md#load-before-runapp-pattern)):
 `layoutStoreProvider` and `initialLayoutProvider` are overridden in `main.dart`, and

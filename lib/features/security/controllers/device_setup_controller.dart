@@ -16,7 +16,13 @@ import '../../identity/controllers/lost_device.dart';
 import '../../identity/controllers/vault_sync.dart';
 import '../../identity/recovery_authority.dart';
 import '../../servers/controllers/live_sync.dart';
+import '../../servers/controllers/servers_controller.dart';
 import '../../servers/controllers/session_controller.dart';
+
+/// What opens and deletes the crypto stores; replaced in tests.
+final cryptoStoresProvider = Provider<CryptoStores>(
+  (ref) => const CryptoStores(),
+);
 
 /// The crypto engine for one server: its encrypted store, opened once and
 /// kept open while the app runs. Invalidating it closes the store; do that
@@ -25,8 +31,15 @@ final cryptoEngineProvider = FutureProvider.family<MlsCryptoEngine, String>((
   ref,
   serverId,
 ) async {
-  final engine = await const CryptoStores().open(serverId);
+  // What an earlier removal left of this server's store is erased first, so
+  // the old messages do not come back under a server added again. When its key
+  // cannot be deleted this throws and the store stays closed (the server shows
+  // the error it shows for any store that cannot be opened) until the next try.
+  final servers = ref.read(serversControllerProvider.notifier);
+  await servers.finishErasure(serverId);
+  final engine = await ref.read(cryptoStoresProvider).open(serverId);
   ref.onDispose(engine.dispose);
+  servers.storeOpened(serverId);
   return engine;
 });
 
@@ -116,7 +129,10 @@ class DeviceSetupController
             )
             // A lost device still to be cut off here, from when this server
             // could not be reached.
-            .then((_) => lost.resume(session)),
+            .then((_) => lost.resume(session))
+            // The vault may say this very server is to be removed, and its
+            // store closes under what is left to do.
+            .catchError((Object e) => debugPrint('device setup: $e')),
       );
     }
     return ready;

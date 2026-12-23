@@ -47,6 +47,16 @@
 	<string>Raindrop uses the camera to scan the code another of your devices shows, to link it securely.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Raindrop uses Face ID to check it is you before it signs in to your servers.</string>
+	<!-- Keeping the person's paired devices the same, straight from one to the other
+	     (lib/core/sync/). The system asks the first time, which is after a device has been
+	     paired: nothing looks at the network before. The service type must match
+	     BonsoirPeerDiscovery.serviceType. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Raindrop copies your messages between your own devices directly, over the network they share.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_raindrop-sync._tcp</string>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Raindrop uses the microphone so you can talk in voice channels.</string>
 	<!-- Attaching a photo or video to a message. Picking a file from Files needs no

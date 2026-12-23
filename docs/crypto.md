@@ -52,6 +52,10 @@ and the C# server.
     setup (link or recovery words).
   - `CryptoStores.initialize()` loads the native library and runs in `main.dart` before `runApp`.
   - `CryptoStores.delete` wipes a server's store and key. `ServersController.remove` calls it.
+- **`DeviceChannel`** (`device_channel.dart`) and **`SyncedStore`** (`synced_store.dart`) wrap the core's
+  [device sync](../../RaindropCrypto/docs/device-sync.md): the Noise channel two of the person's devices talk over
+  (`SyncKey`, the daily tag), and the store comparison (offer, want, records, apply). `CryptoEngine.lastReceived`
+  is when the newest message this device read itself in a group was sent. See [Device sync](device-sync.md).
 - **`AttachmentCipher`** (`attachment_cipher.dart`, implemented by `RustAttachmentCipher` over
   `bridge/api/attachment.dart`) encrypts and decrypts files in the core's `raindrop/attachment/v1`
   format, each under its own key, streaming from path to path. It is separate from `CryptoEngine`
@@ -123,7 +127,12 @@ MLS deletes each epoch's keys once the group moves on; that is what forward secr
 fetched again from the server later can no longer be decrypted. `receiveMessage` therefore writes every
 decrypted message into the encrypted store, and history is read from there (`cachedMessages`). The
 cache is the only copy of the plaintext. Your own messages go in through `rememberSent`, because a
-device cannot decrypt its own ciphertext.
+device cannot decrypt its own ciphertext; it is given that ciphertext (the exact bytes the server stores and
+other devices receive), whose hash is kept like that of a message read, and the core refuses bytes that are not an
+application message of the group.
+
+A message another of the person's devices handed over is the cache too, marked as that device's word. See
+[Device sync](device-sync.md); `receiveMessage` still reads it once with MLS while it can.
 
 ### Forgetting on time
 
@@ -132,6 +141,8 @@ messageId, expiresAt)` records when a cached message, or an update, goes; `Chann
 message it decrypts, sends (`rememberSent`) or reads while catching up. `forgetExpiredMessages(now)` erases every
 cached message whose time has come, with its search entry, and `forgetMessagesSentBefore(cutoff)` erases every one
 sent before a date, for the device's "Keep messages" setting. Both return how many went. `MessageJanitor` calls them.
+`hasMessages()` says whether the store holds any message, cached or held: a device with none takes a shorter "Keep
+messages" from another device without asking ([Device sync](device-sync.md#nothing-is-erased-without-asking)).
 
 ### Searching
 
@@ -179,7 +190,7 @@ before each search. The user-facing side is in [Messages & chat](messages-chat.m
   restores from or seals a per-server backup, or links a device (`SealedKeyBackup`, `DeviceLinkCode`
   and their engine methods are gone). A new device gets the identity from the person's root secret
   (pairing or the recovery words) when it signs in; see [Identity](identity.md).
-- **Member profiles.** `IdentityCrypto.profileKey(root, serverKey)` derives the key a person seals their
+- <a id="member-profiles"></a>**Member profiles.** `IdentityCrypto.profileKey(root, serverKey)` derives the key a person seals their
   profile under (HKDF, context `raindrop/root/profile-key/v1\n`), the same on every paired device.
   `sealProfile` and `openProfile` make and read RaindropCrypto's `RDPF` blob, bound to the owner's user id;
   a wrong key, owner or a changed blob is a `CryptoException` of kind `verification`. The keys of other members
@@ -320,6 +331,7 @@ data-carrying enums, so there is still no `build_runner` step.
   - the recovery authority (sealing, opening, the signature) and the staged identity: committing it keeps
     the history and leaves the groups, and a join lets only this person's own old devices pass, also on a device that never knew their key
   - profile sealing (the key per server, the owner and key binding) and the profile keys of other members
+  - device sync: the log, the comparing steps, deletions, the Noise channel, and a paired device reading history with real MLS (`tests/device_sync.rs`)
   - multi-device scenarios: add, external join, removal, commit races, restart, a store that still holds
     the old identity and link secrets cleaned on opening, an impostor refused, a changed key held, a commit from one refused, a standalone proposal refused
 - **Dart** (`test/core/crypto/mls_crypto_engine_test.dart`): runs the facade against the real library

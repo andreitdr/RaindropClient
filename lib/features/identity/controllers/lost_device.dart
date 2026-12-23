@@ -11,6 +11,7 @@ import '../../security/controllers/device_setup_controller.dart';
 import '../../servers/controllers/servers_controller.dart';
 import '../../servers/controllers/session_controller.dart';
 import '../models/vault.dart';
+import 'device_sync.dart';
 import 'identity_controller.dart';
 import 'vault_sync.dart';
 
@@ -159,11 +160,31 @@ class LostDeviceController extends Notifier<LostDevicePending?> {
         servers: {for (final server in servers) server.id},
       ),
     );
+    final approved = ref.read(deviceSyncProvider).approved;
+    // First, before any server is asked: until then the device goes on
+    // receiving over the local network. The connections are cut at once; the
+    // saving of the list waits its turn, so it is awaited last. Its failure is
+    // logged rather than raised, so it cannot hide what the servers say.
+    final cut = ref
+        .read(deviceSyncProvider.notifier)
+        .forget(installId)
+        .catchError(
+          (Object e) => debugPrint('lost device: could not forget it: $e'),
+        );
     final results = await Future.wait([
       for (final server in servers) _removeOn(server, installId),
     ]);
     // Only now: which device is which is read from the entry above.
-    await ref.read(vaultProvider.notifier).markRemoved(installId);
+    await ref
+        .read(vaultProvider.notifier)
+        .markRemoved(
+          installId,
+          approvedAt: {
+            for (final peer in approved.values)
+              peer.installId: peer.approvedAtMs,
+          },
+        );
+    await cut;
     return results;
   }
 
@@ -206,6 +227,13 @@ class LostDeviceController extends Notifier<LostDevicePending?> {
     final secret = await _replacedSecret();
     if (secret == null) return;
     await _lockOutOn(session.profile, secret, const []);
+  }
+
+  /// The person has the device [installId] and let it in again, so it is not
+  /// lost. Finishing would sign it out once more. Nothing changes when every
+  /// other device was to go: one of them being here says nothing of the rest.
+  void found(String installId) {
+    if (state?.installId == installId) _save(null);
   }
 
   /// [serverId] has the person's new identity, which nothing the lost device

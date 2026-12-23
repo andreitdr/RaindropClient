@@ -68,12 +68,13 @@ common=(-s dir -n raindrop-client -v "$PKG_VERSION" -C "$STAGE"
         --url "https://github.com/andreitdr/RaindropClient" --maintainer "Raindrop")
 
 # The tray icon's library is recommended, not required: the app opens it when it is there
-# (linux/runner/raindrop_shell.cc) and minimises its window instead when it is not.
+# (linux/runner/raindrop_shell.cc) and minimises its window instead when it is not. So is Avahi, which
+# finds the person's other devices on the network (lib/core/sync/peer_discovery.dart).
 fpm "${common[@]}" -t deb -a amd64 -d "libgtk-3-0 | libgtk-3-0t64" \
-  --deb-recommends libayatana-appindicator3-1 \
+  --deb-recommends libayatana-appindicator3-1 --deb-recommends avahi-daemon \
   -p "$OUT/RaindropClient-$VERSION-linux-amd64.deb" .
 fpm "${common[@]}" -t rpm -a x86_64 -d gtk3 \
-  --rpm-tag "Recommends: libayatana-appindicator-gtk3" \
+  --rpm-tag "Recommends: libayatana-appindicator-gtk3" --rpm-tag "Recommends: avahi" \
   -p "$OUT/RaindropClient-$VERSION-linux-x86_64.rpm" .
 
 ls -lh "$OUT"

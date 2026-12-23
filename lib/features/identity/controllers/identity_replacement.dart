@@ -5,13 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/identity_store.dart';
 import '../../../core/theme/theme_controller.dart';
+import '../../chat/controllers/message_janitor.dart';
 import '../../servers/controllers/servers_controller.dart';
 import '../../servers/controllers/session_controller.dart';
 import '../models/identity_replacement.dart';
 import '../models/vault.dart';
 import 'cloud_backup.dart';
+import 'device_sync.dart';
 import 'identity_controller.dart';
 import 'lost_device.dart';
+import 'vault_follower.dart';
+import 'vault_questions.dart';
 import 'vault_sync.dart';
 
 /// Replacing the person's identity after a device was stolen while unlocked:
@@ -26,6 +30,16 @@ final identityReplacementProvider =
     AsyncNotifierProvider<IdentityReplacementController, IdentityReplacement?>(
       IdentityReplacementController.new,
     );
+
+/// There is no server on this device to replace the identity on, so nothing
+/// was begun: it would have left the old one good everywhere while saying that
+/// it was replaced.
+class NoServerToReplaceOn implements Exception {
+  const NoServerToReplaceOn();
+
+  @override
+  String toString() => 'There is no server on this device.';
+}
 
 class IdentityReplacementController
     extends AsyncNotifier<IdentityReplacement?> {
@@ -52,7 +66,11 @@ class IdentityReplacementController
   /// with an authenticator whose secret this device does not hold.
   ///
   /// Nothing can be taken back after this, so [next]'s words are already
-  /// confirmed by now.
+  /// confirmed by now. Throws [NoServerToReplaceOn], with everything as it was,
+  /// when there is no server to do it on.
+  ///
+  /// All of it happens with this device off the network: the stolen one may be
+  /// connected to it, as a device of the person's.
   Future<void> begin({
     required String words,
     required ClientIdentity next,
@@ -61,14 +79,11 @@ class IdentityReplacementController
     Uint8List? oldAuthenticator,
     String? code,
     Vault vault = const Vault(),
-  }) async {
+  }) => ref.read(deviceSyncProvider.notifier).whileOff(() async {
     final vaults = ref.read(vaultProvider.notifier);
-    // A copy of the old identity is no use to the person any more. The new
-    // one is not put there by itself: the stolen device may be signed in to
-    // the same Apple or Google account, and would be handed it.
-    if (oldRoot != null) {
-      await ref.read(cloudBackupProvider.notifier).deleteCopyOf(oldRoot);
-    }
+    // Before anything is written: a thief may have had every server taken off
+    // this device.
+    if (!vaults.hasServersWith(vault)) throw const NoServerToReplaceOn();
 
     // From here on no account id follows from the root any more, so each one
     // has to be written down.
@@ -79,6 +94,16 @@ class IdentityReplacementController
     await vaults.adoptServers(known.withRecovery(null, 0), next);
 
     final servers = ref.read(serversControllerProvider);
+    // The last one may have been on its way off this device.
+    if (servers.isEmpty) throw const NoServerToReplaceOn();
+
+    // A copy of the old identity is no use to the person any more. The new
+    // one is not put there by itself: the stolen device may be signed in to
+    // the same Apple or Google account, and would be handed it.
+    if (oldRoot != null) {
+      await ref.read(cloudBackupProvider.notifier).deleteCopyOf(oldRoot);
+    }
+
     await _save(
       IdentityReplacement(
         next: next,
@@ -97,12 +122,21 @@ class IdentityReplacementController
     // The person's other devices hold the old identity: each is paired again.
     await vaults.markRemoved(null);
     vaults.markAuthenticator(next.authenticatorSecret);
+    // What the vault said until now may have been the thief's. The person goes
+    // by what is on this device, and so do the devices they pair after this.
+    await vaults.addListedAgain();
+    ref.read(vaultAnswersProvider.notifier).forgetAll();
+    if (ref.read(keepDaysToAnswerProvider) != null) {
+      vaults.recordSettings({
+        VaultFollower.keepDays: ref.read(keepMessagesProvider),
+      });
+    }
 
     for (final server in servers) {
       if (code != null && code.isNotEmpty) _codes[server.id] = code;
       _reopen(server.id);
     }
-  }
+  });
 
   /// The replacement, when [serverId] still has to be seen to.
   Future<IdentityReplacement?> pendingOn(String serverId) async {
