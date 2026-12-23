@@ -144,3 +144,14 @@ int attachmentCiphertextLength(int plaintextLength) {
       : (plaintextLength + segment - 1) ~/ segment;
   return 20 + plaintextLength + 16 * segments;
 }
+
+/// The plaintext length of a file whose ciphertext is [ciphertextLength] bytes:
+/// the inverse of [attachmentCiphertextLength]. Zero for a length no file has.
+int attachmentPlaintextLength(int ciphertextLength) {
+  const sealedSegment = 64 * 1024 + 16;
+  final sealed = ciphertextLength - 20;
+  if (sealed < 16) return 0;
+  final segments = (sealed + sealedSegment - 1) ~/ sealedSegment;
+  final plaintext = sealed - 16 * segments;
+  return plaintext < 0 ? 0 : plaintext;
+}

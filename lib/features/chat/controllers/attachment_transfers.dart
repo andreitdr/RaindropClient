@@ -337,12 +337,16 @@ class AttachmentTransfers {
     if (descriptor == null || ref == null) {
       throw const AttachmentRefused('This file is not available.');
     }
-    return _opened.putIfAbsent(descriptor.attachmentId, () async {
+    final reportId = attachment.reportId;
+    // Apart from the same file in its channel, where it goes by another name.
+    final memo = '${reportId ?? ''}/${descriptor.attachmentId}';
+    return _opened.putIfAbsent(memo, () async {
       try {
         final ciphertext = await _fetch(
           descriptor.attachmentId,
           ref.ciphertextSize,
           onProgress,
+          reportId: reportId,
         );
         final cache = await AttachmentCache.instance();
         final out = await cache.plaintextFile(descriptor.name);
@@ -357,6 +361,11 @@ class AttachmentTransfers {
           // Not the file the message names: throw the copy away so the next
           // attempt fetches it afresh rather than failing the same way.
           if (await ciphertext.exists()) await ciphertext.delete();
+          if (reportId != null) {
+            throw const AttachmentRefused(
+              'The key in this report does not open this file.',
+            );
+          }
           rethrow;
         }
         // Checked against the name in the message, which is the name it is
@@ -370,40 +379,49 @@ class AttachmentTransfers {
         if (check.disguisedProgram && await out.exists()) await out.delete();
         return (file: out, check: check);
       } catch (_) {
-        unawaited(_opened.remove(descriptor.attachmentId));
+        unawaited(_opened.remove(memo));
         rethrow;
       }
     });
   }
 
-  /// The decrypted preview image of a file.
-  Future<Uint8List> thumbnail(ThumbnailDescriptor thumbnail) =>
-      _thumbnails.putIfAbsent(thumbnail.attachmentId, () async {
-        try {
-          final ciphertext = await _fetch(thumbnail.attachmentId, null, null);
-          final jpeg = await _cipher.decryptBytes(
-            await ciphertext.readAsBytes(),
-            key: thumbnail.key,
-            expectedSha256: thumbnail.ciphertextSha256,
-          );
-          // A thumbnail is always a JPEG the sender made; anything else is
-          // not handed to the image decoder.
-          final check = checkContent('jpg', jpeg);
-          if (!check.matches) throw AttachmentContentMismatch(check);
-          return jpeg;
-        } catch (_) {
-          unawaited(_thumbnails.remove(thumbnail.attachmentId));
-          rethrow;
-        }
-      });
+  /// The decrypted preview image of a file, fetched through [reportId] when it
+  /// is shown from a report.
+  Future<Uint8List> thumbnail(
+    ThumbnailDescriptor thumbnail, {
+    String? reportId,
+  }) => _thumbnails.putIfAbsent(thumbnail.attachmentId, () async {
+    try {
+      final ciphertext = await _fetch(
+        thumbnail.attachmentId,
+        null,
+        null,
+        reportId: reportId,
+      );
+      final jpeg = await _cipher.decryptBytes(
+        await ciphertext.readAsBytes(),
+        key: thumbnail.key,
+        expectedSha256: thumbnail.ciphertextSha256,
+      );
+      // A thumbnail is always a JPEG the sender made; anything else is
+      // not handed to the image decoder.
+      final check = checkContent('jpg', jpeg);
+      if (!check.matches) throw AttachmentContentMismatch(check);
+      return jpeg;
+    } catch (_) {
+      unawaited(_thumbnails.remove(thumbnail.attachmentId));
+      rethrow;
+    }
+  });
 
   /// Downloads an attachment's ciphertext into the cache, carrying on from a
   /// partial copy when [size] says there is more to come.
   Future<File> _fetch(
     String attachmentId,
     int? size,
-    void Function(double)? onProgress,
-  ) async {
+    void Function(double)? onProgress, {
+    String? reportId,
+  }) async {
     final session = await _session();
     final cache = await AttachmentCache.instance();
     final file = await cache.ciphertextFile(serverId, attachmentId);
@@ -419,6 +437,7 @@ class AttachmentTransfers {
         attachmentId: attachmentId,
         savePath: file.path,
         fromByte: size == null ? 0 : have,
+        reportId: reportId,
         onProgress: size == null || onProgress == null
             ? null
             : (received, _) => onProgress((have + received) / size),

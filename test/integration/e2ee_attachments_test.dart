@@ -4,7 +4,8 @@
 // checks. Same setup as e2ee_messages_test.dart.
 //
 // After running it, grep the server's database files *and its attachments
-// folder* for the test's secret: it must appear in neither.
+// folder* for the test's secret: it must appear in neither. Needs a server with
+// a fresh database: the first account owns it, and opens the reported file.
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -294,6 +295,56 @@ void main() {
         attachments.download(bob.token, attachmentId: descriptor.attachmentId, savePath: '${dir.path}/late'),
         _apiError('attachment_not_found'),
       );
+
+      // Bob sends one with no caption, Alice reports it with its key, and Bob
+      // deletes it. Alice signed up first, so she owns the server: she still
+      // opens the file, through the report, and nobody else does.
+      final evidence = Uint8List.fromList('$secret, reported'.codeUnits);
+      final reported = await upload(bob, channelId, 'evidence.txt', evidence);
+      final (bare, sent) = await sendFiles(bob, channelId, '', [reported]);
+      await messages.report(
+        alice.token,
+        messageId: bare.messageId,
+        body: '',
+        clientMessageId: sent.clientMessageId,
+        clientSentAt: sent.sentAt,
+        type: sent.type,
+        attestation: sent.attestation!,
+        attachments: sent.attestedFiles,
+        revealedFiles: [
+          (attachmentId: reported.attachmentId, key: reported.key),
+        ],
+      );
+      await messages.delete(bob.token, messageId: bare.messageId);
+
+      final report = (await messages.reports(alice.token)).reports.firstWhere(
+        (r) => r.messageId == bare.messageId,
+      );
+      final listed = report.files.single;
+      expect(listed.extension, 'txt');
+      expect(attachmentPlaintextLength(listed.ciphertextSize), evidence.length);
+      await expectLater(
+        attachments.download(
+          bob.token,
+          attachmentId: listed.attachmentId,
+          savePath: '${dir.path}/not-his',
+          reportId: report.reportId,
+        ),
+        _apiError('missing_permission'),
+      );
+      await attachments.download(
+        alice.token,
+        attachmentId: listed.attachmentId,
+        savePath: '${dir.path}/evidence.rda',
+        reportId: report.reportId,
+      );
+      await cipher.decryptFile(
+        '${dir.path}/evidence.rda',
+        '${dir.path}/evidence.out',
+        key: listed.key!,
+        expectedSha256: listed.ciphertextSha256,
+      );
+      expect(File('${dir.path}/evidence.out').readAsBytesSync(), evidence);
     },
     skip: integrationSkip,
     timeout: const Timeout(Duration(minutes: 2)),

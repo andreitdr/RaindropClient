@@ -59,6 +59,7 @@ class ChatAttachment {
     this.serverRef,
     this.localPath,
     this.progress,
+    this.reportId,
   });
 
   /// The sender's file name — shown, and used to name a file saved from it,
@@ -74,6 +75,10 @@ class ChatAttachment {
 
   /// Outgoing: how much has been uploaded, 0 to 1; null before it starts.
   final double? progress;
+
+  /// Shown from a report rather than its channel: the report it is fetched
+  /// through.
+  final String? reportId;
 
   String get extension => extensionOf(name);
 
@@ -101,6 +106,7 @@ class ChatAttachment {
     serverRef: serverRef,
     localPath: localPath,
     progress: progress ?? this.progress,
+    reportId: reportId,
   );
 }
 

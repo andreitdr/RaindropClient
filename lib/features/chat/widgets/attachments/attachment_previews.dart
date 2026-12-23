@@ -116,7 +116,7 @@ class _Thumbnail extends ConsumerWidget {
     return FutureBuilder<Uint8List>(
       future: ref
           .read(attachmentTransfersProvider(serverId))
-          .thumbnail(thumbnail),
+          .thumbnail(thumbnail, reportId: attachment.reportId),
       builder: (context, snapshot) => snapshot.hasData
           ? Image.memory(
               snapshot.data!,

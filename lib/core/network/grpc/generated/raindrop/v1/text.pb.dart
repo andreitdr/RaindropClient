@@ -670,6 +670,7 @@ class MessageReport extends $pb.GeneratedMessage {
     $1.Timestamp? resolvedAt,
     $core.String? resolutionNote,
     $core.bool? direct,
+    $core.Iterable<ReportedFile>? files,
   }) {
     final result = MessageReport._();
     if (reportId != null) result.reportId = reportId;
@@ -687,6 +688,7 @@ class MessageReport extends $pb.GeneratedMessage {
     if (resolvedAt != null) result.resolvedAt = resolvedAt;
     if (resolutionNote != null) result.resolutionNote = resolutionNote;
     if (direct != null) result.direct = direct;
+    if (files != null) result.files.addAll(files);
     return result;
   }
 
@@ -722,6 +724,8 @@ class MessageReport extends $pb.GeneratedMessage {
         subBuilder: $1.Timestamp.$_createMessage)
     ..aOS(14, _omitFieldNames ? '' : 'resolutionNote')
     ..aOB(15, _omitFieldNames ? '' : 'direct')
+    ..pPM<ReportedFile>(16, _omitFieldNames ? '' : 'files',
+        subBuilder: ReportedFile.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -891,6 +895,211 @@ class MessageReport extends $pb.GeneratedMessage {
   $core.bool hasDirect() => $_has(14);
   @$pb.TagNumber(15)
   void clearDirect() => $_clearField(15);
+
+  /// The files the reported message carried, and each one's preview, in the message's order. Empty for a
+  /// message with none, and from a server without moderation.report_files.v1.
+  @$pb.TagNumber(16)
+  $pb.PbList<ReportedFile> get files => $_getList(15);
+}
+
+/// A file of a reported message, as the server knows it: everything here but the key is what the server
+/// stored when the file was sent, so a reporter cannot change it. The file's name is not here, because
+/// nothing proves it. Download it with DownloadRequest.report_id.
+class ReportedFile extends $pb.GeneratedMessage {
+  factory ReportedFile({
+    $core.String? attachmentId,
+    $2.AttachmentKind? kind,
+    $core.String? extension_3,
+    $fixnum.Int64? ciphertextSize,
+    $core.List<$core.int>? ciphertextSha256,
+    $core.List<$core.int>? key,
+  }) {
+    final result = ReportedFile._();
+    if (attachmentId != null) result.attachmentId = attachmentId;
+    if (kind != null) result.kind = kind;
+    if (extension_3 != null) result.extension_3 = extension_3;
+    if (ciphertextSize != null) result.ciphertextSize = ciphertextSize;
+    if (ciphertextSha256 != null) result.ciphertextSha256 = ciphertextSha256;
+    if (key != null) result.key = key;
+    return result;
+  }
+
+  ReportedFile._();
+
+  factory ReportedFile.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ReportedFile()..mergeFromBuffer(data, registry);
+  factory ReportedFile.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ReportedFile()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ReportedFile',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: ReportedFile.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'attachmentId')
+    ..aE<$2.AttachmentKind>(2, _omitFieldNames ? '' : 'kind',
+        enumValues: $2.AttachmentKind.values)
+    ..aOS(3, _omitFieldNames ? '' : 'extension')
+    ..aInt64(4, _omitFieldNames ? '' : 'ciphertextSize')
+    ..a<$core.List<$core.int>>(
+        5, _omitFieldNames ? '' : 'ciphertextSha256', $pb.PbFieldType.OY)
+    ..a<$core.List<$core.int>>(
+        6, _omitFieldNames ? '' : 'key', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ReportedFile clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ReportedFile copyWith(void Function(ReportedFile) updates) =>
+      super.copyWith((message) => updates(message as ReportedFile))
+          as ReportedFile;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ReportedFile() / ReportedFile.new instead')
+  static ReportedFile create() => ReportedFile._();
+  static $pb.GeneratedMessage $_createMessage() => ReportedFile._();
+  @$core.override
+  ReportedFile createEmptyInstance() => ReportedFile._();
+  @$core.pragma('dart2js:noInline')
+  static ReportedFile getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ReportedFile>(
+          ReportedFile.$_createMessage);
+  static ReportedFile? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get attachmentId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set attachmentId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAttachmentId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAttachmentId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $2.AttachmentKind get kind => $_getN(1);
+  @$pb.TagNumber(2)
+  set kind($2.AttachmentKind value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKind() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKind() => $_clearField(2);
+
+  /// As declared when it was uploaded; empty for a file without one.
+  @$pb.TagNumber(3)
+  $core.String get extension_3 => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set extension_3($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasExtension_3() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearExtension_3() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get ciphertextSize => $_getI64(3);
+  @$pb.TagNumber(4)
+  set ciphertextSize($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCiphertextSize() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCiphertextSize() => $_clearField(4);
+
+  /// 32 bytes. What the downloaded ciphertext must hash to before it is opened.
+  @$pb.TagNumber(5)
+  $core.List<$core.int> get ciphertextSha256 => $_getN(4);
+  @$pb.TagNumber(5)
+  set ciphertextSha256($core.List<$core.int> value) => $_setBytes(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasCiphertextSha256() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearCiphertextSha256() => $_clearField(5);
+
+  /// The file's raindrop/attachment/v1 key, 32 bytes, as the reporter revealed it; the server does not
+  /// check that it opens the file. Absent when the reporter's client sent none, and once the server has
+  /// erased it (a while after the report was closed): the file cannot be opened from the report then.
+  @$pb.TagNumber(6)
+  $core.List<$core.int> get key => $_getN(5);
+  @$pb.TagNumber(6)
+  set key($core.List<$core.int> value) => $_setBytes(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasKey() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearKey() => $_clearField(6);
+}
+
+/// The key of one of the reported message's files, which the reporter reveals.
+class RevealedFile extends $pb.GeneratedMessage {
+  factory RevealedFile({
+    $core.String? attachmentId,
+    $core.List<$core.int>? key,
+  }) {
+    final result = RevealedFile._();
+    if (attachmentId != null) result.attachmentId = attachmentId;
+    if (key != null) result.key = key;
+    return result;
+  }
+
+  RevealedFile._();
+
+  factory RevealedFile.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RevealedFile()..mergeFromBuffer(data, registry);
+  factory RevealedFile.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RevealedFile()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RevealedFile',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'raindrop.v1'),
+      createEmptyInstance: RevealedFile.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'attachmentId')
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'key', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RevealedFile clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RevealedFile copyWith(void Function(RevealedFile) updates) =>
+      super.copyWith((message) => updates(message as RevealedFile))
+          as RevealedFile;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RevealedFile() / RevealedFile.new instead')
+  static RevealedFile create() => RevealedFile._();
+  static $pb.GeneratedMessage $_createMessage() => RevealedFile._();
+  @$core.override
+  RevealedFile createEmptyInstance() => RevealedFile._();
+  @$core.pragma('dart2js:noInline')
+  static RevealedFile getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<RevealedFile>(
+          RevealedFile.$_createMessage);
+  static RevealedFile? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get attachmentId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set attachmentId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAttachmentId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAttachmentId() => $_clearField(1);
+
+  /// The file's raindrop/attachment/v1 key, 32 bytes.
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get key => $_getN(1);
+  @$pb.TagNumber(2)
+  set key($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKey() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKey() => $_clearField(2);
 }
 
 /// Posts a plaintext message.
@@ -1517,6 +1726,7 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
     $core.String? reason,
     AttestedFiles? attestedFiles,
     $core.String? updateId,
+    $core.Iterable<RevealedFile>? revealedFiles,
   }) {
     final result = ReportMessageRequest._();
     if (messageId != null) result.messageId = messageId;
@@ -1529,6 +1739,7 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
     if (reason != null) result.reason = reason;
     if (attestedFiles != null) result.attestedFiles = attestedFiles;
     if (updateId != null) result.updateId = updateId;
+    if (revealedFiles != null) result.revealedFiles.addAll(revealedFiles);
     return result;
   }
 
@@ -1556,6 +1767,8 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
     ..aOM<AttestedFiles>(8, _omitFieldNames ? '' : 'attestedFiles',
         subBuilder: AttestedFiles.$_createMessage)
     ..aOS(9, _omitFieldNames ? '' : 'updateId')
+    ..pPM<RevealedFile>(10, _omitFieldNames ? '' : 'revealedFiles',
+        subBuilder: RevealedFile.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1590,7 +1803,8 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearMessageId() => $_clearField(1);
 
-  /// The decrypted text the reporter reveals.
+  /// The decrypted text the reporter reveals. Empty only for a message that carries files and has no
+  /// caption (moderation.report_files.v1; an older server refuses that as invalid_message).
   @$pb.TagNumber(2)
   $core.String get body => $_getSZ(1);
   @$pb.TagNumber(2)
@@ -1670,6 +1884,12 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
   $core.bool hasUpdateId() => $_has(8);
   @$pb.TagNumber(9)
   void clearUpdateId() => $_clearField(9);
+
+  /// The keys of the message's files and their previews, so administrators can open them. One the
+  /// message does not carry is ignored. Sent with an edit too, whose attestation covers no files.
+  /// Capability moderation.report_files.v1; an older server ignores it.
+  @$pb.TagNumber(10)
+  $pb.PbList<RevealedFile> get revealedFiles => $_getList(9);
 }
 
 /// Updates a message.

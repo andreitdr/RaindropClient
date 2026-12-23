@@ -249,6 +249,12 @@ class _MessageRowState extends ConsumerState<MessageRow> {
 
   /// Reports what the message says now, or what [edit] made it say.
   Future<void> _report(ChatUpdate? edit) async {
+    final withFiles =
+        _message.attachments.isNotEmpty &&
+        await ref
+            .read(reportsRevealFilesProvider(widget.scope.serverId).future)
+            .catchError((_) => false);
+    if (!mounted) return;
     final reasonController = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
@@ -258,10 +264,17 @@ class _MessageRowState extends ConsumerState<MessageRow> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'This message is end-to-end encrypted, so the server cannot read '
-              'it. Reporting it shows its text to this server\'s '
-              'administrators, with proof that its author sent it.',
+            Text(
+              withFiles
+                  ? 'This message is end-to-end encrypted, so the server cannot '
+                        'read it. Reporting it shows its text and files to this '
+                        'server\'s administrators, with proof that its author '
+                        'sent it. The files are kept for them even if the '
+                        'message is deleted, until a week after the report is '
+                        'closed.'
+                  : 'This message is end-to-end encrypted, so the server cannot '
+                        'read it. Reporting it shows its text to this server\'s '
+                        'administrators, with proof that its author sent it.',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -293,6 +306,7 @@ class _MessageRowState extends ConsumerState<MessageRow> {
         _message,
         edit: edit,
         reason: reason.isEmpty ? null : reason,
+        revealFiles: withFiles,
       );
       messenger.showSnackBar(
         const SnackBar(content: Text('Reported to the administrators.')),
@@ -307,12 +321,13 @@ class _MessageRowState extends ConsumerState<MessageRow> {
       context,
       title: 'Delete message?',
       // The server archives deleted text only for messages it could read:
-      // an end-to-end encrypted one leaves nothing behind.
+      // an end-to-end encrypted one leaves nothing behind but a report's copy.
       message: _message.security == MessageSecurity.plaintext
           ? 'This deletes the message for everyone. The server owner keeps a '
                 'copy, because it was sent before end-to-end encryption.'
           : 'This deletes the message for everyone. It was end-to-end '
-                'encrypted, so nobody keeps a copy on the server.',
+                'encrypted, so nobody keeps a copy on the server, unless '
+                'somebody reported it to the administrators.',
       confirmLabel: 'Delete',
       destructive: true,
     );

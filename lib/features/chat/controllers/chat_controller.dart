@@ -33,6 +33,33 @@ final repliesProvider = Provider.family<bool, String>(
       ref.watch(channelGroupsProvider(serverId)).valueOrNull != null,
 );
 
+/// Whether reporting a message on this server can show the administrators its
+/// files too (`moderation.report_files.v1`).
+final reportsRevealFilesProvider = FutureProvider.family<bool, String>(
+  (ref, serverId) async =>
+      (await ref.watch(serverInfoProvider(serverId).future))?.capabilities
+          .contains(reportFilesCapability) ??
+      false,
+);
+
+/// The keys a report of [message] reveals: those of its files and of their
+/// previews, each once, in the message's order.
+List<({String attachmentId, Uint8List key})> revealedFilesOf(
+  ChatMessage message,
+) {
+  final seen = <String>{};
+  return [
+    for (final attachment in message.attachments)
+      if (attachment.descriptor case final file?) ...[
+        if (seen.add(file.attachmentId))
+          (attachmentId: file.attachmentId, key: file.key),
+        if (file.thumbnail case final preview?)
+          if (seen.add(preview.attachmentId))
+            (attachmentId: preview.attachmentId, key: preview.key),
+      ],
+  ];
+}
+
 /// Which channel on which server a timeline belongs to. Both halves matter:
 /// the same client can be signed into several servers at once, and channel
 /// ids are only unique within one.
@@ -1039,10 +1066,15 @@ class ChatController
   ///
   /// [edit] reports what the message was edited to say, rather than what it
   /// first said.
+  ///
+  /// [revealFiles] sends the keys of the message's files too, so the
+  /// administrators can open them: only where the server takes them
+  /// ([reportsRevealFilesProvider]) and the member was told so.
   Future<void> report(
     ChatMessage message, {
     ChatUpdate? edit,
     String? reason,
+    bool revealFiles = false,
   }) async {
     final session = _session;
     final attestation = edit == null ? message.attestation : edit.attestation;
@@ -1063,6 +1095,8 @@ class ChatController
       reason: reason,
       // The v2 attestation covers the files too, so they go with it.
       attachments: withFiles ? _payloadOf(message).attestedFiles : null,
+      // An edit changes the text alone: the files are still the message's.
+      revealedFiles: revealFiles ? revealedFilesOf(message) : const [],
     );
   }
 

@@ -21,6 +21,7 @@ import '../../settings/widgets/settings_app_bar.dart';
 import '../../settings/widgets/settings_section_label.dart';
 import '../controllers/reports_controller.dart';
 import '../widgets/member_removal.dart';
+import '../widgets/report_files.dart';
 
 /// The route of one server's reported messages.
 String reportsRoute(String serverId) => '/servers/$serverId/reports';
@@ -405,7 +406,17 @@ class _ReportCard extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    child: SelectableText(report.body),
+                    child: report.body.isEmpty
+                        ? Text(
+                            'The message had no text.',
+                            style: theme.textTheme.bodySmall,
+                          )
+                        : SelectableText(report.body),
+                  ),
+                  ReportFiles(
+                    key: ValueKey(report.reportId),
+                    serverId: serverId,
+                    report: report,
                   ),
                   if (report.reason case final reason?) ...[
                     const SizedBox(height: 8),

@@ -1268,10 +1268,12 @@ class DownloadRequest extends $pb.GeneratedMessage {
   factory DownloadRequest({
     $core.String? attachmentId,
     $fixnum.Int64? offset,
+    $core.String? reportId,
   }) {
     final result = DownloadRequest._();
     if (attachmentId != null) result.attachmentId = attachmentId;
     if (offset != null) result.offset = offset;
+    if (reportId != null) result.reportId = reportId;
     return result;
   }
 
@@ -1290,6 +1292,7 @@ class DownloadRequest extends $pb.GeneratedMessage {
       createEmptyInstance: DownloadRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'attachmentId')
     ..aInt64(2, _omitFieldNames ? '' : 'offset')
+    ..aOS(3, _omitFieldNames ? '' : 'reportId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1332,6 +1335,18 @@ class DownloadRequest extends $pb.GeneratedMessage {
   $core.bool hasOffset() => $_has(1);
   @$pb.TagNumber(2)
   void clearOffset() => $_clearField(2);
+
+  /// Reads the file as evidence in this report instead: needs administrator, not sight of the channel,
+  /// and works after the message is deleted for as long as the server keeps the file for the report.
+  /// Capability moderation.report_files.v1.
+  @$pb.TagNumber(3)
+  $core.String get reportId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set reportId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasReportId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearReportId() => $_clearField(3);
 }
 
 /// What a download stream carries before its data.

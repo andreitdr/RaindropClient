@@ -319,15 +319,23 @@ class AttachmentsApi {
   /// asks for the rest of the file only and appends it, to resume a download.
   /// A failure throws [ApiException]; on a resumed download, what was already
   /// in [savePath] stays.
+  ///
+  /// [reportId] reads the file as part of that report, for an administrator:
+  /// its channel need not be one they see, nor its message still there.
   Future<void> download(
     String token, {
     required String attachmentId,
     required String savePath,
     int fromByte = 0,
+    String? reportId,
     void Function(int received, int total)? onProgress,
   }) async {
     final call = _attachments.download(
-      pb.DownloadRequest(attachmentId: attachmentId, offset: Int64(fromByte)),
+      pb.DownloadRequest(
+        attachmentId: attachmentId,
+        offset: Int64(fromByte),
+        reportId: reportId,
+      ),
       options: _channel.options(token: token, timeout: null),
     );
 
