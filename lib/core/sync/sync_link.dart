@@ -168,6 +168,10 @@ class TcpSyncLink implements SyncLink {
           _queued += frame.length;
           _frames.add(frame);
         }
+        // Any number of frames can arrive in one piece, and a listener only gets
+        // them after this turn: what is left then is what is not being taken.
+        if (_queued > maxQueued) await Future<void>.delayed(Duration.zero);
+        if (_closed) break;
         if (_queued > maxQueued) {
           debugPrint('device sync: frames are not being taken');
           break;
