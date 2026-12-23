@@ -495,7 +495,7 @@ What cannot be solved, and what is not yet proved:
 - `local_network_test.dart`: which addresses are local.
 - `peer_discovery_test.dart`: the limits on what is kept, and which make room.
 - `sync_link_test.dart`: the listener turning away other addresses, its pending places, a port of its own, a connection
-  reset during the handshake, and the limit on frames not taken.
+  reset during the handshake, and the limit on frames not taken, which many arriving at once do not reach.
 
 `test/features/identity/`:
 

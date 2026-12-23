@@ -185,15 +185,23 @@ void main() {
   }, skip: needsCryptoLibrary);
 
   group('a link whose frames are not taken', () {
+    late _Relay relay;
+
     /// Two linked devices, the first of which holds at most [limit] bytes of
     /// frames not taken. Made by hand, as the listener's own use the default.
-    Future<(TcpSyncLink, TcpSyncLink)> pair(int limit) async {
+    /// With [held], what the second sends from then on stays in [relay].
+    Future<(TcpSyncLink, TcpSyncLink)> pair(
+      int limit, {
+      bool held = false,
+    }) async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       closing.add(() async => server.close());
+      relay = await _Relay.to(server.port);
+      closing.add(relay.close);
       final connecting = server.first;
       final other = TcpSyncLink.dial(
         InternetAddress.loopbackIPv4,
-        server.port,
+        held ? relay.port : server.port,
         root: root,
         key: phone.secret,
       );
@@ -206,6 +214,7 @@ void main() {
       closing.add(mine.close);
       final theirs = await other;
       closing.add(theirs.close);
+      relay.holds = held;
       return (mine, theirs);
     }
 
@@ -236,6 +245,19 @@ void main() {
       closing.add(() async => taking.cancel());
       // Ten times what it may hold, one frame at a time.
       await sends(theirs, 100, 1000);
+      await _until(() => got == 100000);
+      await mine.send(Uint8List(1));
+    }, skip: needsCryptoLibrary);
+
+    test('is not closed when many arrive at once and are taken', () async {
+      // Nothing is read here until all of it has arrived, as on a busy
+      // machine, and then in one piece.
+      final (mine, theirs) = await pair(10000, held: true);
+      var got = 0;
+      final taking = mine.frames.listen((frame) => got += frame.length);
+      closing.add(() async => taking.cancel());
+      await sends(theirs, 100, 1000);
+      await relay.lets();
       await _until(() => got == 100000);
       await mine.send(Uint8List(1));
     }, skip: needsCryptoLibrary);
@@ -290,6 +312,60 @@ Future<T> _offering<T>(List<int> ports, Future<T> Function() body) {
           return bind(left.current).onError<SocketException>((_, _) => bind(0));
         },
   );
+}
+
+/// Passes on what two devices send each other. While it [holds], what the one
+/// that dialled sends is kept, until it is let go in one piece.
+class _Relay {
+  _Relay._(this._server, this._port);
+
+  static Future<_Relay> to(int port) async {
+    final relay = _Relay._(
+      await ServerSocket.bind(InternetAddress.loopbackIPv4, 0),
+      port,
+    );
+    relay._server.listen(relay._joins);
+    return relay;
+  }
+
+  final ServerSocket _server;
+  final int _port;
+  final _held = BytesBuilder();
+  final _sockets = <Socket>[];
+  bool holds = false;
+
+  int get port => _server.port;
+
+  Future<void> _joins(Socket dialled) async {
+    final onward = await Socket.connect(InternetAddress.loopbackIPv4, _port);
+    _sockets.addAll([dialled, onward]);
+    for (final socket in _sockets) {
+      socket.done.ignore();
+    }
+    dialled.listen(
+      (bytes) => holds ? _held.add(bytes) : onward.add(bytes),
+      onError: (_) {},
+    );
+    onward.listen(dialled.add, onError: (_) {});
+  }
+
+  /// Lets go of what it held, once nothing more has come for a moment.
+  Future<void> lets() async {
+    int length;
+    do {
+      length = _held.length;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    } while (_held.length != length);
+    holds = false;
+    _sockets.last.add(_held.takeBytes());
+  }
+
+  Future<void> close() async {
+    for (final socket in _sockets) {
+      socket.destroy();
+    }
+    await _server.close();
+  }
 }
 
 Future<void> _until(bool Function() done) async {
