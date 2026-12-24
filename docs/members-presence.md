@@ -123,8 +123,8 @@ nothing here shows but the username in the editor.
   is synced.
 - **Learning others' keys.** `ChatController` adds the key to every text and files message it sends
   ([Messages & chat](messages-chat.md)). When a message is read, `ChannelGroups.decryptOrHeld` keeps its
-  sender's key, and announces it on `profileKeysLearned`, only for the member MLS proves sent it. Until a
-  member has read a message from someone, they see that person's initial.
+  sender's key, and announces it on `profileKeysLearned`, only for the member MLS proves sent it, and never from
+  an `unproven` message. Until a member has read a message from someone, they see that person's initial.
 - **Fetching.** [`profilesProvider`](../lib/features/members/controllers/profiles.dart) (per server) holds the
   profiles this device can open, in memory only. After each ready and resync it reads the roster
   (`MemberSummary.profileUpdatedAtUtc`) and fetches those that changed and whose key it has

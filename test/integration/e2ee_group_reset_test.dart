@@ -92,11 +92,10 @@ void main() {
   }
 
   Future<void> send(_Member from, String channelId, String text) async {
-    final payload = MessagePayload.text(
-      text,
-      clientMessageId: _uuid.v4(),
-    ).encode();
-    final ciphertext = await from.groups.encrypt(channelId, payload);
+    final ciphertext = await from.groups.encryptSigned(
+      channelId,
+      MessagePayload.text(text, clientMessageId: _uuid.v4()),
+    );
     final stored = await messages.sendEncrypted(
       from.token,
       channelId: channelId,

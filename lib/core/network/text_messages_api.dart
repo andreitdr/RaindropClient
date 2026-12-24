@@ -573,6 +573,9 @@ class TextMessagesApi {
   ///
   /// [revealedFiles]: the keys of the message's files and their previews, for
   /// administrators to open them. Needs the server's [reportFilesCapability].
+  ///
+  /// [senderCertificate]: the sending device's, as the encryption proved it,
+  /// for a device whose key in the group is not the one the server knows.
   Future<void> report(
     String token, {
     required String messageId,
@@ -585,6 +588,7 @@ class TextMessagesApi {
     String? updateId,
     List<({String attachmentId, Uint8List ciphertextSha256})>? attachments,
     List<({String attachmentId, Uint8List key})> revealedFiles = const [],
+    Uint8List? senderCertificate,
   }) => _channel.call(
     (o) => _text.reportMessage(
       pb.ReportMessageRequest(
@@ -596,6 +600,7 @@ class TextMessagesApi {
         attestation: attestation,
         reason: reason,
         updateId: updateId,
+        senderCertificate: senderCertificate,
         // Present only for a message that carries files, whose attestation is
         // the v2 one that also covers them — its presence is what says so.
         attestedFiles: attachments == null

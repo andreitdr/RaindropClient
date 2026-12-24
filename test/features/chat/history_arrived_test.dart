@@ -143,19 +143,25 @@ class _Groups extends Fake implements ChannelGroups {
     await gate?.future;
     running--;
     if (messageId == 'sent') {
-      return (payload: ciphertext, held: false, wrongAuthor: false);
+      return _opened(ciphertext);
     }
-    return (
-      payload: readable.contains(messageId)
+    return _opened(
+      readable.contains(messageId)
           ? MessagePayload.text(
               'text of $messageId',
               clientMessageId: messageId,
             ).encode()
           : null,
-      held: false,
-      wrongAuthor: false,
     );
   }
+
+  OpenedMessage _opened(Uint8List? payload) => (
+    payload: payload,
+    held: false,
+    wrongAuthor: false,
+    unproven: false,
+    senderCertificate: null,
+  );
 }
 
 class _Sessions extends ServerSessionController {

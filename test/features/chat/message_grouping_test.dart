@@ -45,11 +45,19 @@ void main() {
     );
   });
 
-  test('a message whose author is wrong is never part of another', () {
-    final wrong = _at(noon, security: MessageSecurity.wrongAuthor);
-    expect(continuesPrevious(first, wrong), isFalse);
-    expect(continuesPrevious(wrong, first), isFalse);
-  });
+  test(
+    'a message with a wrong author or no proof is never part of another',
+    () {
+      for (final security in [
+        MessageSecurity.wrongAuthor,
+        MessageSecurity.unproven,
+      ]) {
+        final hidden = _at(noon, security: security);
+        expect(continuesPrevious(first, hidden), isFalse);
+        expect(continuesPrevious(hidden, first), isFalse);
+      }
+    },
+  );
 
   test('midnight, where the reader is, starts a day', () {
     final late = _at(DateTime(2026, 12, 15, 23, 59));

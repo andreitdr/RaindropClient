@@ -100,9 +100,9 @@ void main() {
         'just us',
         clientMessageId: _uuid.v4(),
       );
-      final ciphertext = await alice.groups.encrypt(
+      final ciphertext = await alice.groups.encryptSigned(
         channel.channelId,
-        payload.encode(),
+        payload,
       );
       final sent = await messages.sendEncrypted(
         alice.token,
@@ -150,9 +150,9 @@ void main() {
       Future<void> say(_Member from) async => messages.sendEncrypted(
         from.token,
         channelId: channel.channelId,
-        message: await from.groups.encrypt(
+        message: await from.groups.encryptSigned(
           channel.channelId,
-          MessagePayload.text('hi', clientMessageId: _uuid.v4()).encode(),
+          MessagePayload.text('hi', clientMessageId: _uuid.v4()),
         ),
       );
       await expectLater(say(alice), _apiError('missing_permission'));

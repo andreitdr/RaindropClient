@@ -49,6 +49,14 @@ class _Engine implements CryptoEngine {
   }
 
   @override
+  Future<bool> verifyMessageAttestation({
+    required Uint8List certificate,
+    required Uint8List canonical,
+    required Uint8List signature,
+    required bool withFiles,
+  }) async => signature.first == 1;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -60,6 +68,7 @@ DecryptedMessage message(Uint8List payload) => DecryptedMessage(
   epoch: 1,
   sentAt: DateTime.utc(2026),
   payload: payload,
+  senderCertificate: Uint8List(1),
 );
 
 DecryptedMessage text(String body) =>
@@ -77,6 +86,22 @@ void main() {
     expect(engine.reads, 4);
     // What has disappeared is cleared out first, so it is never found.
     expect(engine.expiredRounds, 1);
+  });
+
+  test('a message the chat hides is not found', () async {
+    DecryptedMessage signed(String body, int by) => message(
+      MessagePayload.text(
+        body,
+        clientMessageId: 'c',
+      ).withAttestation(Uint8List(64)..[0] = by).encode(),
+    );
+    final engine = _Engine([
+      signed('proven', 1),
+      signed('broken', 2),
+      text('unsigned'),
+    ]);
+    await MessageSearch(engine).search('a', channelIds: const ['c']);
+    expect(engine.indexed.map((e) => e.text), ['proven', null, null]);
   });
 
   test('a message is found by its text', () {

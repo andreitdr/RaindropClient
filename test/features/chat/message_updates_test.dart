@@ -199,21 +199,55 @@ void main() {
         updates: [update('u1', body: 'now you see me')],
       );
       expect(m.text, 'now you see me');
+      expect(m.reportable, isFalse);
     });
 
-    test('never show through a deletion or a wrong author', () {
+    test('can be reported where the message cannot be read', () {
+      final edit = ChatUpdate(
+        id: 'u1',
+        messageId: 'm1',
+        authorId: 'alice',
+        sentAt: at(5),
+        kind: ChatUpdateKind.edit,
+        body: 'now you see me',
+        attestation: Uint8List(64),
+      );
+      final m = ChatMessage(
+        id: 'm1',
+        authorId: 'alice',
+        content: null,
+        sentAt: at(0),
+        security: MessageSecurity.undecryptable,
+        senderDeviceId: 'a1',
+        updates: [edit],
+      );
+      expect(m.reportable, isTrue);
+    });
+
+    test('never show through a deletion, a wrong author or no proof', () {
       final edits = [update('u1')];
       expect(
         message(content: null, deleted: true, updates: edits).text,
         isNull,
       );
+      for (final security in [
+        MessageSecurity.wrongAuthor,
+        MessageSecurity.unproven,
+      ]) {
+        final m = message(content: null, security: security, updates: edits);
+        expect(m.text, isNull);
+        expect(m.reportable, isFalse);
+      }
+    });
+
+    test('nothing answers a message that is not proven', () {
+      expect(canUpdateMessage(message()), isTrue);
+      final hidden = message(content: null, security: MessageSecurity.unproven);
+      expect(canUpdateMessage(hidden), isFalse);
+      expect(canEditMessage(hidden, currentUserId: 'alice'), isFalse);
       expect(
-        message(
-          content: null,
-          security: MessageSecurity.wrongAuthor,
-          updates: edits,
-        ).text,
-        isNull,
+        canDeleteMessage(hidden, currentUserId: 'bob', canManageMessages: true),
+        isTrue,
       );
     });
 

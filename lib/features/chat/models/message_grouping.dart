@@ -20,14 +20,19 @@ bool startsDay(ChatMessage? previous, ChatMessage message) {
 ///
 /// Never for a reply, which has a line of its own above the name, and never
 /// where the two differ in how far the author can be trusted: a message whose
-/// author the server got wrong must not read as part of somebody's.
+/// author the server got wrong, or that is not attested, must not read as part
+/// of somebody's.
 bool continuesPrevious(ChatMessage? previous, ChatMessage message) {
   if (previous == null || startsDay(previous, message)) return false;
   final gap = message.sentAt.difference(previous.sentAt);
   return previous.authorId == message.authorId &&
       message.replyTo == null &&
-      previous.security != MessageSecurity.wrongAuthor &&
-      message.security != MessageSecurity.wrongAuthor &&
+      !_doubtful(previous) &&
+      !_doubtful(message) &&
       !gap.isNegative &&
       gap <= kGroupingWindow;
 }
+
+bool _doubtful(ChatMessage message) =>
+    message.security == MessageSecurity.wrongAuthor ||
+    message.security == MessageSecurity.unproven;

@@ -18,9 +18,10 @@ import '../network/grpc/protocol.dart' as pb;
 /// did.
 ///
 /// [attestation] is the sending device's Ed25519 signature over
-/// [attestationBytes]. Recipients do not need it (MLS already tells them who
-/// sent the message); it is what lets one of them *prove* it to the
-/// administrators, who cannot decrypt anything, when reporting the message.
+/// [attestationBytes]. MLS already tells recipients who sent the message; this
+/// is what lets one of them *prove* it to the administrators, who cannot
+/// decrypt anything, when reporting the message. So they check it as they read
+/// one, and do not show it when it fails (`isUnproven`).
 ///
 /// [type] is an open string (`text`, `files`, and `edit` or `reaction` for an
 /// update to another message, its [targetMessageId]) so a plugin or a later build can
@@ -95,8 +96,8 @@ class MessagePayload {
   /// Whether the attestation is the v2 one, which also signs [files].
   bool get attestsFiles => type == filesType && files.isNotEmpty;
 
-  /// The sender's device signature over [attestationBytes], or null from a
-  /// client that does not attest.
+  /// The sender's device signature over [attestationBytes], or null when there
+  /// is none: on a reaction, or from a client that is not this one.
   final Uint8List? attestation;
 
   /// What an attestation signs, byte for byte as the server recomputes it
@@ -270,8 +271,14 @@ class MessagePayload {
 
   static MessagePayload? _decodeV2(Uint8List bytes) {
     final pb.MessagePayload message;
+    final DateTime sentAt;
     try {
       message = pb.MessagePayload.fromBuffer(Uint8List.sublistView(bytes, 1));
+      // Throws for a time no clock gives.
+      sentAt = DateTime.fromMillisecondsSinceEpoch(
+        message.sentAtUnixMs.toInt(),
+        isUtc: true,
+      );
     } on Object {
       return null;
     }
@@ -279,10 +286,7 @@ class MessagePayload {
       type: message.type,
       body: message.body,
       clientMessageId: message.clientMessageId,
-      sentAt: DateTime.fromMillisecondsSinceEpoch(
-        message.sentAtUnixMs.toInt(),
-        isUtc: true,
-      ),
+      sentAt: sentAt,
       files: [
         for (final file in message.files)
           ?AttachmentDescriptor.tryFromProto(file),

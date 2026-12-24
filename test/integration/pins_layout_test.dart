@@ -100,7 +100,7 @@ void main() {
         'the plan',
         clientMessageId: _uuid.v4(),
       );
-      final ciphertext = await carol.encrypt(channelId, payload.encode());
+      final ciphertext = await carol.encryptSigned(channelId, payload);
       final stored = await messages.sendEncrypted(
         carolToken,
         channelId: channelId,

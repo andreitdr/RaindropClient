@@ -73,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1036139285;
+  int get rustContentHash => 1036104865;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -619,6 +619,13 @@ abstract class RustLibApi extends BaseApi {
   Future<Uint8List> crateApiDeviceSyncSyncTag({
     required List<int> root,
     required int day,
+  });
+
+  Future<bool> crateApiSessionVerifyMessageAttestation({
+    required List<int> certificate,
+    required List<int> canonical,
+    required List<int> signature,
+    required bool withFiles,
   });
 
   VideoEffectsCapabilities crateApiVideoVideoEffectsCapabilities();
@@ -4428,6 +4435,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "sync_tag", argNames: ["root", "day"]);
 
   @override
+  Future<bool> crateApiSessionVerifyMessageAttestation({
+    required List<int> certificate,
+    required List<int> canonical,
+    required List<int> signature,
+    required bool withFiles,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(certificate, serializer);
+          sse_encode_list_prim_u_8_loose(canonical, serializer);
+          sse_encode_list_prim_u_8_loose(signature, serializer);
+          sse_encode_bool(withFiles, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 100,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSessionVerifyMessageAttestationConstMeta,
+        argValues: [certificate, canonical, signature, withFiles],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSessionVerifyMessageAttestationConstMeta =>
+      const TaskConstMeta(
+        debugName: "verify_message_attestation",
+        argNames: ["certificate", "canonical", "signature", "withFiles"],
+      );
+
+  @override
   VideoEffectsCapabilities crateApiVideoVideoEffectsCapabilities() {
     return handler.executeSync(
       SyncTask(
@@ -4436,7 +4482,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 100,
+            funcId: 101,
           )!;
         },
         codec: SseCodec(
@@ -4468,7 +4514,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 102,
             port: port_,
           );
         },
@@ -4499,7 +4545,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 103,
             port: port_,
           );
         },
@@ -4529,7 +4575,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 104,
           )!;
         },
         codec: SseCodec(
@@ -4563,7 +4609,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 104,
+            funcId: 105,
             port: port_,
           );
         },
@@ -4596,7 +4642,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 105,
+            funcId: 106,
             port: port_,
           );
         },
@@ -4631,7 +4677,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 106,
+            funcId: 107,
             port: port_,
           );
         },
@@ -4780,8 +4826,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CachedMessage dco_decode_cached_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return CachedMessage(
       groupId: dco_decode_list_prim_u_8_strict(arr[0]),
       messageId: dco_decode_String(arr[1]),
@@ -4790,6 +4836,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       epoch: dco_decode_i_64(arr[4]),
       sentAtUnixMs: dco_decode_i_64(arr[5]),
       payload: dco_decode_list_prim_u_8_strict(arr[6]),
+      senderCertificate: dco_decode_opt_list_prim_u_8_strict(arr[7]),
     );
   }
 
@@ -5460,6 +5507,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_epoch = sse_decode_i_64(deserializer);
     var var_sentAtUnixMs = sse_decode_i_64(deserializer);
     var var_payload = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_senderCertificate = sse_decode_opt_list_prim_u_8_strict(
+      deserializer,
+    );
     return CachedMessage(
       groupId: var_groupId,
       messageId: var_messageId,
@@ -5468,6 +5518,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       epoch: var_epoch,
       sentAtUnixMs: var_sentAtUnixMs,
       payload: var_payload,
+      senderCertificate: var_senderCertificate,
     );
   }
 
@@ -6257,6 +6308,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.epoch, serializer);
     sse_encode_i_64(self.sentAtUnixMs, serializer);
     sse_encode_list_prim_u_8_strict(self.payload, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.senderCertificate, serializer);
   }
 
   @protected

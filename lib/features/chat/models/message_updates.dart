@@ -27,6 +27,7 @@ class ChatUpdate {
     this.clientMessageId,
     this.clientSentAt,
     this.attestation,
+    this.senderCertificate,
   });
 
   final String id;
@@ -45,12 +46,17 @@ class ChatUpdate {
   final String? clientMessageId;
   final DateTime? clientSentAt;
   final Uint8List? attestation;
+  final Uint8List? senderCertificate;
 
   /// Reads [payload], decrypted from [wire], or returns null for one that
   /// does nothing here: a kind this build does not know, a reaction that is not
   /// one character, or — what a server could do — an update its sender meant
   /// for another message than the one it is attached to.
-  static ChatUpdate? tryOpen(MessageUpdate wire, MessagePayload payload) {
+  static ChatUpdate? tryOpen(
+    MessageUpdate wire,
+    MessagePayload payload, {
+    Uint8List? senderCertificate,
+  }) {
     if (payload.targetMessageId?.toLowerCase() !=
         wire.messageId.toLowerCase()) {
       return null;
@@ -73,6 +79,7 @@ class ChatUpdate {
       clientMessageId: payload.clientMessageId,
       clientSentAt: payload.sentAt,
       attestation: payload.attestation,
+      senderCertificate: senderCertificate,
     );
   }
 

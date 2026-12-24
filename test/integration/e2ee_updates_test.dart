@@ -92,7 +92,7 @@ void main() {
     Future<T> Function(Uint8List ciphertext) send,
     (String, DateTime) Function(T stored) named,
   ) async {
-    final ciphertext = await from.groups.encrypt(channelId, payload.encode());
+    final ciphertext = await from.groups.encryptSigned(channelId, payload);
     final stored = await send(ciphertext);
     final (id, sentAt) = named(stored);
     await from.groups.rememberSent(

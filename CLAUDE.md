@@ -106,7 +106,8 @@ RAINDROP_TEST_SERVER=localhost:5001 flutter test test/integration/transport_test
 ```
 
 `test/integration/roles_test.dart` is the same kind for roles and the permission
-catalogue, and needs a server with a fresh database, since the first account to register owns it.
+catalogue, and needs a server with a fresh database, since the first account to register owns it. So do
+`e2ee_reports_test.dart`, `e2ee_attachments_test.dart` and `pins_layout_test.dart`, each a database of its own.
 
 The web toolchain is not set up on the reference dev machine (`flutter doctor` will show Chrome
 missing, and the web is not a target); macOS, iOS, Android, Windows and Linux build as-is. The macOS
@@ -485,7 +486,8 @@ is set up: `ChatController` encrypts through `ChannelGroups` (`features/security
 `SendEncryptedMessage`; received and paged messages are decrypted (or read from the local encrypted cache) in
 `_decode`, and each `ChatMessage` carries a `MessageSecurity` — `encrypted`, `undecryptable` (sent
 before this device joined; shown with a lock), `awaitingIdentity` (held until the sender's changed key is
-accepted), `wrongAuthor` (the server names a different author than the encryption proves; hidden), or
+accepted), `wrongAuthor` (the server names a different author than the encryption proves; hidden),
+`unproven` (could not be reported: `isUnproven` in `core/crypto/message_proof.dart`; hidden), or
 `plaintext` (pre-encryption; open-lock marker). **Messages must be decrypted oldest first** (`ChannelGroups` finds what was missed from `CryptoEngine.lastReceived`, which ignores messages another device handed over): a skipped one
 loses its key for good, so `ChannelGroups` reads missed history before anything newer, and each message as
 it arrives whichever channel is open. See `docs/messages-chat.md#end-to-end-encryption`.

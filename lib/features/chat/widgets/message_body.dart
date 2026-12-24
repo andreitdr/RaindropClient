@@ -39,9 +39,7 @@ class MessageBody extends ConsumerWidget {
           TextSpan(
             text: '@$name',
             style: TextStyle(
-              color: mention.userId == me
-                  ? scheme.tertiary
-                  : scheme.primary,
+              color: mention.userId == me ? scheme.tertiary : scheme.primary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -99,6 +97,24 @@ class MessageBody extends ConsumerWidget {
           Flexible(
             child: Text(
               'Hidden: the server gave the wrong author for this message',
+              style: muted,
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Nobody could be shown who wrote it, so a report of it would be refused.
+    if (!message.deleted && message.security == MessageSecurity.unproven) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.gpp_bad_outlined, size: 14, color: scheme.error),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              'Hidden: this message is not properly signed, so it could not '
+              'be reported',
               style: muted,
             ),
           ),

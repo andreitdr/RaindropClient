@@ -176,6 +176,10 @@ before each search. The user-facing side is in [Messages & chat](messages-chat.m
   (`pendingIdentityChangesProvider`), `IdentityChangeBanner` above the chat and, for each key, the
   dialog (below).
 - **Safety numbers.** `safetyNumber` gives the 60 digits two users compare.
+- **Attestations.** `signMessageAttestation` and `signMessageAttestationV2` sign what this device sends.
+  `verifyMessageAttestation` checks another's against `DecryptedMessage.senderCertificate`, and
+  `isUnproven` (`message_proof.dart`) decides what is hidden
+  ([Messages & chat](messages-chat.md#end-to-end-encryption)).
 - **Replacing the identity.** `MlsCryptoEngine` (not the `CryptoEngine` interface, apart from
   `retiredMembers`) passes through the core's staged identity: `stageIdentityFromRoot` prepares a new
   device key and certificate beside the current ones, `signAuthChallengeStaged` signs in as it,
@@ -364,11 +368,12 @@ data-carrying enums, so there is still no `build_runner` step.
 
   Every integration test signs its people up the way the app does, through
   `test/integration/support/sign_up.dart` (`signUp`, `signUpIn`, `newPerson`, `loadCrypto`, and
-  `integrationSkip`), so **all of them need the Rust library built** (`cargo build -p
-  raindrop_crypto_ffi` in `RaindropCrypto/`) as well as a server: they skip themselves unless
-  `RAINDROP_TEST_SERVER=host:port` names a server and the library exists. `roles_test.dart`,
-  `e2ee_reports_test.dart` and `e2ee_attachments_test.dart` still need a fresh database each, since they
-  rely on the first account to register owning the server. The
+  `integrationSkip`; its `encryptSigned` attests a message as the app does, or readers would hide it), so
+  **all of them need the Rust library built** (`cargo build -p raindrop_crypto_ffi` in `RaindropCrypto/`) as
+  well as a server: they skip themselves unless `RAINDROP_TEST_SERVER=host:port` names a server and the
+  library exists. `roles_test.dart`, `e2ee_reports_test.dart`, `e2ee_attachments_test.dart` and
+  `pins_layout_test.dart` still need a fresh database each, since they rely on the first account to register
+  owning the server. The
   recovery-wait case also needs `RAINDROP_TEST_SHORT_RECOVERY=1` and a server whose `raindrop.json`
   sets `users.recoveryWaitDays` to seconds' worth (`0.0002` is about 17 s).
   `test/integration/identity_replacement_test.dart` replaces an owner's identity with a thief sharing the
@@ -412,7 +417,8 @@ data-carrying enums, so there is still no `build_runner` step.
   and an edited-away or deleted word is not.
 - **Reports against a live server** (`test/integration/e2ee_reports_test.dart`). It checks that the
   Dart attestation and the C# verification agree byte for byte, with non-ASCII text, that altered text
-  is refused, and that only the server's administrators can list reports.
+  is refused, that unsigned and badly signed messages are hidden from the reader, and that only the server's
+  administrators can list reports.
 - **Disappearing messages against a live server** (`test/integration/disappearing_test.dart`): the channel's timer,
   a message sent under it carries its time, and the device that read it forgets it then.
 - **Call keys against a live server** (`test/integration/e2ee_voice_test.dart`). It covers:

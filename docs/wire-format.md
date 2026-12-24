@@ -36,9 +36,11 @@ The plaintext the MLS layer encrypts, `MessagePayload`
   means history and cached messages from before the switch decrypt as they did. `msgpack_dart` stays a
   dependency for that alone.
 - **The attestation bytes are built from fields, not from either encoding** (`attestationBytes`), so
-  a report's proof is the same in both versions and the server checks it unchanged.
+  a report's proof is the same in both versions and the server checks it unchanged. Readers check it too
+  and hide what could not be reported, so a new way of attesting needs a new payload type
+  ([Messages & chat](messages-chat.md#end-to-end-encryption)).
 - **A newer version is not guessed at.** A first byte above `0x02` decodes to null and is shown as a
-  placeholder, the same as garbage.
+  placeholder, the same as garbage. So does a payload whose send time is out of range.
 
 ## Related
 
