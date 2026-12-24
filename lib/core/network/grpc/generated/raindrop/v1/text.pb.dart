@@ -1727,6 +1727,7 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
     AttestedFiles? attestedFiles,
     $core.String? updateId,
     $core.Iterable<RevealedFile>? revealedFiles,
+    $core.List<$core.int>? senderCertificate,
   }) {
     final result = ReportMessageRequest._();
     if (messageId != null) result.messageId = messageId;
@@ -1740,6 +1741,7 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
     if (attestedFiles != null) result.attestedFiles = attestedFiles;
     if (updateId != null) result.updateId = updateId;
     if (revealedFiles != null) result.revealedFiles.addAll(revealedFiles);
+    if (senderCertificate != null) result.senderCertificate = senderCertificate;
     return result;
   }
 
@@ -1769,6 +1771,8 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
     ..aOS(9, _omitFieldNames ? '' : 'updateId')
     ..pPM<RevealedFile>(10, _omitFieldNames ? '' : 'revealedFiles',
         subBuilder: RevealedFile.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        11, _omitFieldNames ? '' : 'senderCertificate', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1890,6 +1894,19 @@ class ReportMessageRequest extends $pb.GeneratedMessage {
   /// Capability moderation.report_files.v1; an older server ignores it.
   @$pb.TagNumber(10)
   $pb.PbList<RevealedFile> get revealedFiles => $_getList(9);
+
+  /// The device certificate the encryption proved the sender had. Decides only when the attestation is not
+  /// by the key registered for that device: an account can certify two keys for one device and join a
+  /// group with the one the server does not know. It counts if the same identity key certified both.
+  /// An older server ignores it.
+  @$pb.TagNumber(11)
+  $core.List<$core.int> get senderCertificate => $_getN(10);
+  @$pb.TagNumber(11)
+  set senderCertificate($core.List<$core.int> value) => $_setBytes(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasSenderCertificate() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearSenderCertificate() => $_clearField(11);
 }
 
 /// Updates a message.

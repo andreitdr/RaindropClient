@@ -5,10 +5,12 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:raindrop_client/core/crypto/bridge/frb_generated.dart';
 import 'package:raindrop_client/core/crypto/identity_crypto.dart';
+import 'package:raindrop_client/core/crypto/message_payload.dart';
 import 'package:raindrop_client/core/crypto/mls_crypto_engine.dart';
 import 'package:raindrop_client/core/network/users_api.dart';
 import 'package:raindrop_client/core/storage/identity_store.dart';
 import 'package:raindrop_client/features/identity/device_sign_in.dart';
+import 'package:raindrop_client/features/security/controllers/channel_groups.dart';
 
 const _library = '../RaindropCrypto/target/debug/libraindrop_crypto_ffi.dylib';
 
@@ -66,5 +68,26 @@ Future<SessionResult> signUpIn(
     return await signUp(users, engine, username: username);
   } finally {
     engine.dispose();
+  }
+}
+
+extension SignedSend on ChannelGroups {
+  /// Encrypts [payload] as the app sends it: attested, or a reader would hide
+  /// it. One that is already attested, and a reaction, stay as they are.
+  Future<Uint8List> encryptSigned(
+    String channelId,
+    MessagePayload payload,
+  ) async {
+    final bytes = payload.attestationBytes(channelId);
+    final signed =
+        payload.attestation != null ||
+            payload.type == MessagePayload.reactionType
+        ? payload
+        : payload.withAttestation(
+            payload.attestsFiles
+                ? await engine.signMessageAttestationV2(bytes)
+                : await engine.signMessageAttestation(bytes),
+          );
+    return encrypt(channelId, signed.encode());
   }
 }

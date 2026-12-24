@@ -315,7 +315,7 @@ Future<T> _post<T>(
   MessagePayload payload,
   Future<(T, String, DateTime)> Function(Uint8List ciphertext) send,
 ) async {
-  final ciphertext = await from.groups.encrypt(channelId, payload.encode());
+  final ciphertext = await from.groups.encryptSigned(channelId, payload);
   final (stored, id, sentAt) = await send(ciphertext);
   await from.groups.rememberSent(
     channelId: channelId,

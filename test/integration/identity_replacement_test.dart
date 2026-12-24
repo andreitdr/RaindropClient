@@ -253,12 +253,9 @@ void main() {
         String token,
         String text,
       ) async {
-        final sealed = await from.encrypt(
+        final sealed = await from.encryptSigned(
           channel,
-          MessagePayload.text(
-            text,
-            clientMessageId: const Uuid().v4(),
-          ).encode(),
+          MessagePayload.text(text, clientMessageId: const Uuid().v4()),
         );
         return (
           message: await messages.sendEncrypted(

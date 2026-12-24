@@ -7,8 +7,22 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `malformed`, `session`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `all`, `malformed`, `new`, `session`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+
+/// Whether `signature` is the attestation of the message `canonical` encodes, by the device `certificate` is about:
+/// a v2 one when the message carries files. What the server checks before it takes a report.
+Future<bool> verifyMessageAttestation({
+  required List<int> certificate,
+  required List<int> canonical,
+  required List<int> signature,
+  required bool withFiles,
+}) => RustLib.instance.api.crateApiSessionVerifyMessageAttestation(
+  certificate: certificate,
+  canonical: canonical,
+  signature: signature,
+  withFiles: withFiles,
+);
 
 /// The 60-digit safety number two users compare. Symmetric in its arguments.
 String safetyNumber({
@@ -314,6 +328,9 @@ class CachedMessage {
   final PlatformInt64 sentAtUnixMs;
   final Uint8List payload;
 
+  /// The sending device's certificate, for [`verify_message_attestation`]; `None` when it is not known.
+  final Uint8List? senderCertificate;
+
   const CachedMessage({
     required this.groupId,
     required this.messageId,
@@ -322,6 +339,7 @@ class CachedMessage {
     required this.epoch,
     required this.sentAtUnixMs,
     required this.payload,
+    this.senderCertificate,
   });
 
   @override
@@ -332,7 +350,8 @@ class CachedMessage {
       senderDeviceId.hashCode ^
       epoch.hashCode ^
       sentAtUnixMs.hashCode ^
-      payload.hashCode;
+      payload.hashCode ^
+      senderCertificate.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -345,7 +364,8 @@ class CachedMessage {
           senderDeviceId == other.senderDeviceId &&
           epoch == other.epoch &&
           sentAtUnixMs == other.sentAtUnixMs &&
-          payload == other.payload;
+          payload == other.payload &&
+          senderCertificate == other.senderCertificate;
 }
 
 /// Why a call failed. A struct rather than a data-carrying enum so the generated Dart needs no

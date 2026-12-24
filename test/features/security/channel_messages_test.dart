@@ -99,8 +99,19 @@ class _Engine implements CryptoEngine {
       epoch: epoch,
       sentAt: sentAt,
       payload: payloads[n] ?? Uint8List.fromList([100 + n]),
+      senderCertificate: Uint8List.fromList([7]),
     );
   }
+
+  /// Attestations are checked by the real engine's test: here a good one starts
+  /// with a 1.
+  @override
+  Future<bool> verifyMessageAttestation({
+    required Uint8List certificate,
+    required Uint8List canonical,
+    required Uint8List signature,
+    required bool withFiles,
+  }) async => signature.first == 1;
 
   @override
   Future<bool> rememberProfileKey(String userId, Uint8List key) async {
@@ -427,6 +438,52 @@ void main() {
     });
   });
 
+  group('a message that could not be reported', () {
+    Uint8List payload(int? attested) {
+      final plain = MessagePayload.text('hi', clientMessageId: 'c');
+      return (attested == null
+              ? plain
+              : plain.withAttestation(Uint8List(64)..[0] = attested))
+          .encode();
+    }
+
+    test('is hidden, and one that could is not', () async {
+      sent = [1, 2, 3];
+      engine.payloads
+        ..[1] = payload(1)
+        ..[2] = payload(2)
+        ..[3] = payload(null);
+      final g = groups();
+
+      final proven = await open(g, 1);
+      expect(proven.payload, engine.payloads[1]);
+      expect(proven.senderCertificate, [7]);
+      expect(proven.unproven, isFalse);
+      for (final n in [2, 3]) {
+        final opened = await open(g, n);
+        expect(opened.payload, isNull);
+        expect(opened.unproven, isTrue);
+        expect(opened.wrongAuthor, isFalse);
+      }
+    });
+
+    test('is one from another device than the server says', () async {
+      sent = [1];
+      engine.payloads[1] = payload(1);
+      final opened = await groups().decryptOrHeld(
+        channelId: _channel,
+        messageId: 'm1',
+        sentAt: at(1),
+        ciphertext: _cipher(1),
+        epoch: 5,
+        authorId: 'bob',
+        senderDeviceId: 'b2',
+      );
+      expect(opened.payload, isNull);
+      expect(opened.unproven, isTrue);
+    });
+  });
+
   group('a disappearing message', () {
     test('has its time kept with the device\'s copy', () async {
       sent = [1, 2];
@@ -454,7 +511,7 @@ void main() {
       clientMessageId: 'c',
       sentAt: DateTime.utc(2026),
       targetMessageId: type == MessagePayload.textType ? null : 'm0',
-    ).withProfileKey(key).encode();
+    ).withProfileKey(key).withAttestation(Uint8List(64)..[0] = 1).encode();
 
     final key = Uint8List.fromList(List.filled(32, 7));
 
@@ -480,6 +537,16 @@ void main() {
       sent = [1];
       engine.payloads[1] = message(MessagePayload.textType, key);
       await open(groups(), 1, author: 'carol');
+      expect(engine.profileKeys, isEmpty);
+    });
+
+    test('is not kept from a message that is not attested', () async {
+      sent = [1];
+      engine.payloads[1] = MessagePayload.text(
+        'hi',
+        clientMessageId: 'c',
+      ).withProfileKey(key).encode();
+      await open(groups(), 1);
       expect(engine.profileKeys, isEmpty);
     });
 

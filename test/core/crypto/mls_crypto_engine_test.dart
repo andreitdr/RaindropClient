@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raindrop_client/core/crypto/bridge/frb_generated.dart';
 import 'package:raindrop_client/core/crypto/crypto_engine.dart';
 import 'package:raindrop_client/core/crypto/identity_crypto.dart';
+import 'package:raindrop_client/core/crypto/message_payload.dart';
+import 'package:raindrop_client/core/crypto/message_proof.dart';
 import 'package:raindrop_client/core/crypto/mls_crypto_engine.dart';
 
 String? _library() {
@@ -101,6 +103,199 @@ void main() {
     alice.dispose();
     bob.dispose();
   }, skip: library == null ? 'build RaindropCrypto first' : false);
+
+  test(
+    'a message is proven by its sender\'s attestation, and nothing else is',
+    () async {
+      const channelId = '6f1c2d3e-4a5b-4c6d-8e7f-001122334455';
+      final alice = await engine('alice', 1);
+      final bob = await engine('bob', 2);
+      await alice.createIdentity(userId: _alice, deviceId: _aliceLaptop);
+      await bob.createIdentity(userId: _bob, deviceId: _bobPhone);
+      await alice.createGroup(channel);
+      final commit = await alice.addMembers(
+        channel,
+        await bob.generateKeyPackages(1),
+      );
+      await alice.mergePendingCommit(channel);
+      await bob.joinFromWelcome(commit.welcome!);
+
+      // As the app signs: by whether the payload carries files.
+      Future<MessagePayload> attested(
+        MessagePayload payload, {
+        MlsCryptoEngine? by,
+        String channelId = channelId,
+        bool? withFiles,
+      }) async {
+        final bytes = payload.attestationBytes(channelId);
+        return payload.withAttestation(
+          withFiles ?? payload.attestsFiles
+              ? await (by ?? alice).signMessageAttestationV2(bytes)
+              : await (by ?? alice).signMessageAttestation(bytes),
+        );
+      }
+
+      var sent = 0;
+      Future<DecryptedMessage> deliver(MessagePayload payload) async =>
+          (await bob.receiveMessage(
+            messageId: 'm${++sent}',
+            sentAt: DateTime.utc(2026, 1, 1, 0, 0, sent),
+            message: await alice.encrypt(channel, payload.encode()),
+          ))!;
+
+      Future<bool> unproven(
+        MessagePayload payload, {
+        String? stated = _aliceLaptop,
+        bool known = true,
+      }) async {
+        final message = await deliver(payload);
+        expect(message.senderCertificate, isNotNull);
+        return isUnproven(
+          bob,
+          MessagePayload.tryDecode(message.payload)!,
+          channelId: channelId,
+          senderDeviceId: message.senderDeviceId,
+          statedDeviceId: stated,
+          certificate: known ? message.senderCertificate : null,
+        );
+      }
+
+      AttachmentDescriptor file(String id, {int hash = 1}) =>
+          AttachmentDescriptor(
+            attachmentId: id,
+            key: Uint8List(32),
+            name: 'a.png',
+            mimeType: 'image/png',
+            size: 1,
+            ciphertextSha256: Uint8List(32)..fillRange(0, 32, hash),
+          );
+      const fileId = 'f11e0000-0000-4000-8000-000000000009';
+      final text = MessagePayload.text('héllo ✓', clientMessageId: 'c1');
+      final edit = MessagePayload.edit('m1', 'new', clientMessageId: 'c2');
+      final files = MessagePayload.files('look', [
+        file(fileId),
+      ], clientMessageId: 'c3');
+      final kinds = {'text': text, 'edit': edit, 'files': files};
+
+      for (final MapEntry(key: name, value: payload) in kinds.entries) {
+        final good = await attested(payload);
+        expect(await unproven(good), isFalse, reason: '$name, valid');
+        expect(await unproven(payload), isTrue, reason: '$name, missing');
+        expect(
+          await unproven(payload, known: false),
+          isTrue,
+          reason: '$name, missing, with nothing to check against',
+        );
+        expect(
+          await unproven(good, known: false),
+          isFalse,
+          reason: '$name, that cannot be checked',
+        );
+        expect(
+          await unproven(good, stated: _bobPhone),
+          isTrue,
+          reason: '$name, from another device than the server says',
+        );
+        final broken = {
+          'altered': payload.withAttestation(
+            Uint8List.fromList(good.attestation!)..[0] ^= 1,
+          ),
+          'empty': payload.withAttestation(Uint8List(0)),
+          "somebody else's": await attested(payload, by: bob),
+          "another channel's": await attested(payload, channelId: _carol),
+          'of the other version': await attested(
+            payload,
+            withFiles: !payload.attestsFiles,
+          ),
+        };
+        for (final MapEntry(key: how, value: bad) in broken.entries) {
+          expect(await unproven(bad), isTrue, reason: '$name, $how');
+        }
+      }
+
+      // The attestation of other words, or of another file.
+      expect(
+        await unproven(
+          MessagePayload.text(
+            'other words',
+            clientMessageId: 'c1',
+          ).withAttestation((await attested(text)).attestation!),
+        ),
+        isTrue,
+      );
+      expect(
+        await unproven(
+          MessagePayload(
+            type: files.type,
+            body: files.body,
+            clientMessageId: files.clientMessageId,
+            sentAt: files.sentAt,
+            files: [file(fileId, hash: 2)],
+          ).withAttestation((await attested(files)).attestation!),
+        ),
+        isTrue,
+      );
+
+      // Signed, but not so that the server would find the same bytes.
+      expect(
+        await unproven(
+          await attested(
+            MessagePayload.files('', [
+              file(fileId.toUpperCase()),
+            ], clientMessageId: 'c4'),
+          ),
+        ),
+        isTrue,
+      );
+      // Files in a message of text are shown to be signed by nothing.
+      expect(
+        await unproven(
+          await attested(
+            MessagePayload(
+              type: MessagePayload.textType,
+              body: 'look',
+              clientMessageId: 'c5',
+              sentAt: DateTime.utc(2026),
+              files: [file(fileId)],
+            ),
+          ),
+        ),
+        isTrue,
+      );
+      // A message of files that names none is attested as text is.
+      expect(
+        await unproven(
+          await attested(
+            MessagePayload.files('look', const [], clientMessageId: 'c6'),
+          ),
+        ),
+        isFalse,
+      );
+
+      // What shows no words needs no attestation.
+      expect(
+        await unproven(
+          MessagePayload.reaction('m1', '👍', clientMessageId: 'c7'),
+        ),
+        isFalse,
+      );
+      expect(
+        await unproven(
+          MessagePayload(
+            type: 'poll',
+            body: 'later',
+            clientMessageId: 'c8',
+            sentAt: DateTime.utc(2026),
+          ),
+        ),
+        isFalse,
+      );
+
+      alice.dispose();
+      bob.dispose();
+    },
+    skip: library == null ? 'build RaindropCrypto first' : false,
+  );
 
   test('errors arrive as CryptoException', () async {
     final first = await engine('store', 3);

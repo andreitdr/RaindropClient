@@ -93,17 +93,18 @@ void main() {
 
       // Bob decrypts it; the attestation travelled inside the encryption.
       await bob.onConnected();
-      final decrypted = MessagePayload.tryDecode(
-        (await bob.decrypt(
-          channelId: channelId,
-          messageId: stored.messageId,
-          sentAt: stored.sentAtUtc,
-          ciphertext: ciphertext,
-          epoch: stored.epoch!,
-          authorId: stored.authorId,
-          senderDeviceId: stored.senderDeviceId,
-        ))!,
-      )!;
+      Future<OpenedMessage> read(ChannelMessage m) => bob.decryptOrHeld(
+        channelId: channelId,
+        messageId: m.messageId,
+        sentAt: m.sentAtUtc,
+        ciphertext: m.ciphertext!,
+        epoch: m.epoch!,
+        authorId: m.authorId,
+        senderDeviceId: m.senderDeviceId,
+      );
+      final opened = await read(stored);
+      expect(opened.senderCertificate, isNotNull);
+      final decrypted = MessagePayload.tryDecode(opened.payload!)!;
       expect(decrypted.body, text);
       expect(decrypted.attestation, isNotNull);
 
@@ -115,8 +116,25 @@ void main() {
         clientSentAt: decrypted.sentAt,
         type: decrypted.type,
         attestation: decrypted.attestation!,
+        senderCertificate: opened.senderCertificate,
         reason: 'threatening',
       );
+
+      // What a report could not prove, Bob is not shown.
+      for (final (attested, why) in [
+        (unsigned, 'not signed'),
+        (unsigned.withAttestation(Uint8List(64)), 'not really signed'),
+      ]) {
+        final hidden = await read(
+          await messages.sendEncrypted(
+            aliceToken,
+            channelId: channelId,
+            message: await alice.encrypt(channelId, attested.encode()),
+          ),
+        );
+        expect(hidden.payload, isNull, reason: why);
+        expect(hidden.unproven, isTrue, reason: why);
+      }
 
       // Putting words in Alice's mouth fails; the real text goes through.
       await expectLater(

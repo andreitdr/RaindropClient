@@ -126,6 +126,7 @@ class DecryptedMessage {
     required this.epoch,
     required this.sentAt,
     required this.payload,
+    this.senderCertificate,
   });
 
   final Uint8List groupId;
@@ -135,6 +136,12 @@ class DecryptedMessage {
   final int epoch;
   final DateTime sentAt;
   final Uint8List payload;
+
+  /// The sending device's certificate, which says what key its attestation is
+  /// checked against ([CryptoEngine.verifyMessageAttestation]). Null when it
+  /// is not known: the message is from before certificates were kept, and the
+  /// device is no longer in the group.
+  final Uint8List? senderCertificate;
 }
 
 /// What there is to find in a message from [CryptoEngine.searchPending].
@@ -360,6 +367,17 @@ abstract interface class CryptoEngine {
   /// (`raindrop/message-attestation/v2`), so a reporter cannot pair the words
   /// with another file.
   Future<Uint8List> signMessageAttestationV2(Uint8List canonical);
+
+  /// Whether [signature] attests the message [canonical] encodes, by the
+  /// device [certificate] is about: what [signMessageAttestation] made there,
+  /// or [signMessageAttestationV2] when [withFiles]. The server checks the
+  /// same before it takes a report.
+  Future<bool> verifyMessageAttestation({
+    required Uint8List certificate,
+    required Uint8List canonical,
+    required Uint8List signature,
+    required bool withFiles,
+  });
 
   Future<PinnedUser?> pinnedUser(String userId);
 

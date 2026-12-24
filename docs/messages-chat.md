@@ -64,6 +64,12 @@ is set up, and then messages stay plaintext as before.
   - `wrongAuthor`: the server says one member wrote it and the encryption proves another did
     (`decryptOrHeld` compares the two). The text is hidden, with "Hidden: the server gave the wrong
     author for this message".
+  - `unproven`: decrypted, but it could not be reported (`isUnproven` in
+    [`message_proof.dart`](../lib/core/crypto/message_proof.dart), the one place this is decided). It shows
+    "Hidden: this message is not properly signed, so it could not be reported", with no text, files, edits
+    or mention, and cannot be answered, reacted to, copied or reported; it can still be deleted. It is never grouped with its
+    neighbours, raises no mention notification, gives no profile key and is indexed as nothing for search.
+    The verdict is worked out on each read and never stored.
   - `plaintext`: posted before the server required encryption. The pane shows an open-lock marker
     whose tooltip says the server owner can read it.
 
@@ -117,17 +123,34 @@ A commit that fails with a network error (a timeout, a dropped connection) stays
 server may have taken it; the next successful sync settles it. Only a definitive refusal
 (`epoch_conflict`, missing permissions) discards it at once.
 
-**Reporting.** Every message this client sends carries an attestation inside its encrypted payload:
-the device's Ed25519 signature over the channel, client message id, time, type and body
-(`MessagePayload.attestationBytes`). Somebody else's decrypted, attested message offers *Report
+**Attestations.** Every message and edit this client sends carries an attestation inside its encrypted
+payload: the device's Ed25519 signature over the channel, client message id, time, type and body
+(`MessagePayload.attestationBytes`), and for a message with files each file's id and hash (v2). File names,
+mentions and the reply target are not covered. A `text`, `files` or `edit` payload is `unproven` when:
+
+- it has no attestation
+- the device MLS proves is not the `senderDeviceId` the server states
+- it carries files and is not attested under v2 (a `files` message is the only one that is)
+- an attested file id is not a canonical lower-case UUID
+- the attestation does not verify against the sender's device certificate
+
+Where no certificate is known (cached before certificates were kept, and the sender's device has left the
+group) an attested message is shown as usual, and the server decides on a report. Reactions need no
+attestation, and unknown types show nothing anyway. A new way of attesting needs a new payload type, or older
+apps would hide its messages ([Wire contracts](../../RaindropCrypto/docs/wire-contracts.md#message-attestation)).
+The check does not remove text that is already in a device's search index.
+
+**Reporting.** Somebody else's message that passed that check offers *Report
 message* (a flag on hover on desktop, the long-press sheet on touch). The dialog says plainly that the
 text will be shown to the server's administrators. For a message with files, where the server has
 `moderation.report_files.v1` (`reportsRevealFilesProvider`), it says text and files, and that the files are
 kept until a week after the report is closed; only then does `report(revealFiles: true)` send their keys. `ChatController.report` sends the text and attestation (an
-edit's, with its `update_id`, when `report(message, edit:)` is given one),
-and the server verifies them against the author's device key before accepting the report. A message
-with files is attested under v2, which also covers each file's id and hash, and its report sends those
-files too (`ChatMessage.payloadType` remembers which was signed). Administrators read the reports in the
+edit's, with its `update_id`, when `report(message, edit:)` is given one) and the sender's certificate,
+and the server verifies them against the author's device key (or that certificate's, see the server's
+[Messages](../../RaindropServer/docs/messages.md#reporting-an-encrypted-message)) before accepting the report. A proven edit can be
+reported even when this device cannot read the message itself. A `files` message that names at least one file
+is reported as v2, with those files (`ChatMessage.payloadType` remembers the type that was signed);
+anything else as v1. Administrators read the reports in the
 [reported messages](members-presence.md#reported-messages) screen.
 
 **Files.** `ChatController.send(text, files:)` encrypts and uploads each file (with progress on the
@@ -169,7 +192,8 @@ older app shows it as a normal message.
   `edits`, `text` (what to show: the latest honoured edit, else the original), `edited` and `reactions`.
 - **Which updates count.** An edit is honoured only if the sender the encryption proves is the message's
   author **and** the encrypted `target_message_id` is the message it is attached to, so the server can
-  neither let someone else edit nor move an edit to another message. A reaction must be exactly one
+  neither let someone else edit nor move an edit to another message. An `unproven` edit is ignored, so the
+  last proven version stays, and an `unproven` message shows none of its edits. A reaction must be exactly one
   grapheme. Anything else is ignored.
 - **Controller.** `send(replyTo:)`, `edit(message, text)` and `toggleReaction(message, emoji)`. Both of the
   last two are optimistic and undone, with the error thrown, on failure. Tapping a reaction you already made
@@ -285,8 +309,8 @@ from (see [End-to-end encryption](crypto.md#searching)).
 - **Reading for the index.** The core cannot read a payload, so the app does. `MessageSearch`
   (`features/search/controllers/message_search.dart`) calls `catchUp` before each search: it takes the
   messages the core has queued (`searchPending`, 200 at a time), turns each into a `SearchEntry` with
-  `searchEntryFor` (text, file names, or an edit of another message) and hands them back
-  (`indexForSearch`) until none are left. Calls that overlap share one run. Nothing runs in the
+  `searchEntryFor` (text, file names, or an edit of another message; nothing for an `unproven` one) and hands
+  them back (`indexForSearch`) until none are left. Calls that overlap share one run. Nothing runs in the
   background.
 - **What is indexed.** Text, and the names of files. A reaction or a payload the app cannot read adds
   nothing. An edit replaces a message's text only if the same user sent both, in the same channel, and
@@ -463,7 +487,7 @@ messages they wrote.
 
 Messages by one person within five minutes of each other are one group: only the first shows the picture,
 name and time (`continuesPrevious` in [`message_grouping.dart`](../lib/features/chat/models/message_grouping.dart)).
-A reply, another day or a message whose author is wrong starts a new one. A grouped message's time shows under
-the pointer on a desktop and at the top of the long-press sheet on touch. The date stands above the first
+A reply, another day, or a message whose author is wrong or that is `unproven` starts a new one. A grouped
+message's time shows under the pointer on a desktop and at the top of the long-press sheet on touch. The date stands above the first
 message of each day (`startsDay`), drawn inside that message's own list item: opening a channel at a message
 counts on one item per message.

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/crypto/crypto_engine.dart';
 import '../../../core/crypto/message_payload.dart';
+import '../../../core/crypto/message_proof.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/e2ee_api.dart';
 import '../../../core/network/event_stream.dart';
@@ -77,9 +78,27 @@ final channelGroupsProvider = FutureProvider.family<ChannelGroups?, String>((
 /// A channel message as [ChannelGroups.decryptOrHeld] opened it: its [payload],
 /// or null with the reason — [held] until the person accepts its sender's
 /// changed identity key, or the [wrongAuthor]: the server says one member wrote
-/// it and the encryption proves another did, so it is shown as nobody's. With
-/// neither, this device simply cannot read it.
-typedef OpenedMessage = ({Uint8List? payload, bool held, bool wrongAuthor});
+/// it and the encryption proves another did, so it is shown as nobody's; or it
+/// is [unproven], and could not be reported ([isUnproven]). With none of them,
+/// this device simply cannot read it.
+///
+/// [senderCertificate] is the sending device's, when it is known: a report of
+/// the message takes it along.
+typedef OpenedMessage = ({
+  Uint8List? payload,
+  bool held,
+  bool wrongAuthor,
+  bool unproven,
+  Uint8List? senderCertificate,
+});
+
+const _unreadable = (
+  payload: null,
+  held: false,
+  wrongAuthor: false,
+  unproven: false,
+  senderCertificate: null,
+);
 
 /// Something encrypted in a channel, a message or an update to one, as it is
 /// read back in the order it was sent. [ciphertext] is null for one that has
@@ -279,10 +298,12 @@ class ChannelGroups {
   }
 
   /// Keeps the profile key a message from [senderUserId] carries. The caller
-  /// has checked that the encryption proves [senderUserId] sent [payload].
-  Future<void> _learnProfileKey(String senderUserId, Uint8List payload) async {
+  /// has checked that the encryption proves [senderUserId] sent [decoded].
+  Future<void> _learnProfileKey(
+    String senderUserId,
+    MessagePayload? decoded,
+  ) async {
     if (senderUserId == self.userId) return;
-    final decoded = MessagePayload.tryDecode(payload);
     final key = decoded?.profileKey;
     if (decoded == null ||
         key == null ||
@@ -739,7 +760,8 @@ class ChannelGroups {
 
   /// The payload of an encrypted channel message, or null when this device
   /// cannot decrypt it — sent before it joined the group, corrupt, or held
-  /// for a changed identity ([decryptOrHeld] tells those apart).
+  /// for a changed identity — or should not show it, because its author is not
+  /// who the server says or it is unproven ([decryptOrHeld] tells those apart).
   Future<Uint8List?> decrypt({
     required String channelId,
     required String messageId,
@@ -768,7 +790,8 @@ class ChannelGroups {
   ///
   /// [authorId] is who the server says wrote it. The encryption proves who
   /// did, so a message the server puts in somebody else's mouth is refused
-  /// ([OpenedMessage]).
+  /// ([OpenedMessage]). So is one that could not be reported, whatever the
+  /// device: that is asked each time, and nothing is kept of the answer.
   Future<OpenedMessage> decryptOrHeld({
     required String channelId,
     required String messageId,
@@ -779,16 +802,6 @@ class ChannelGroups {
     required String? senderDeviceId,
     DateTime? expiresAt,
   }) => _serial(() async {
-    OpenedMessage opened(Uint8List? payload, String senderUserId) {
-      // Exactly: identity keys are pinned by the exact id.
-      final wrong = senderUserId != authorId;
-      return (
-        payload: wrong ? null : payload,
-        held: false,
-        wrongAuthor: wrong && payload != null,
-      );
-    }
-
     // Without the server (offline, or no longer let into the channel) the
     // generation may be unknown; the cache still answers below.
     Uint8List? group;
@@ -829,27 +842,72 @@ class ChannelGroups {
       );
       if (message != null) {
         await _expires(message.groupId, messageId, expiresAt);
-        final result = opened(message.payload, message.senderUserId);
-        if (result.payload case final payload?) {
-          await _learnProfileKey(message.senderUserId, payload);
+        // Exactly: identity keys are pinned by the exact id.
+        if (message.senderUserId != authorId) {
+          return (
+            payload: null,
+            held: false,
+            wrongAuthor: true,
+            unproven: false,
+            senderCertificate: null,
+          );
         }
-        return result;
+        final payload = MessagePayload.tryDecode(message.payload);
+        if (payload != null &&
+            await isUnproven(
+              engine,
+              payload,
+              channelId: channelId,
+              senderDeviceId: message.senderDeviceId,
+              statedDeviceId: senderDeviceId,
+              certificate: message.senderCertificate,
+            )) {
+          return (
+            payload: null,
+            held: false,
+            wrongAuthor: false,
+            unproven: true,
+            senderCertificate: null,
+          );
+        }
+        await _learnProfileKey(message.senderUserId, payload);
+        return (
+          payload: message.payload,
+          held: false,
+          wrongAuthor: false,
+          unproven: false,
+          senderCertificate: message.senderCertificate,
+        );
       }
     } on CryptoException catch (e) {
       // From a member whose identity changed: held until the person decides.
       // Otherwise sent before this device joined, or not for it. Either way
       // there is nothing to show yet: fall through.
       if (_noteIdentityChange(e, channelId, leftGroup: false)) {
-        return (payload: null, held: true, wrongAuthor: false);
+        return (
+          payload: null,
+          held: true,
+          wrongAuthor: false,
+          unproven: false,
+          senderCertificate: null,
+        );
       }
     }
 
     // Our own message, echoed before the send returned and was cached. A
     // device cannot decrypt what it sent itself.
     if (senderDeviceId == self.deviceId) {
-      return opened(_inFlight[base64.encode(ciphertext)]?.payload, self.userId);
+      final sent = _inFlight[base64.encode(ciphertext)]?.payload;
+      final wrong = self.userId != authorId;
+      return (
+        payload: wrong ? null : sent,
+        held: false,
+        wrongAuthor: wrong && sent != null,
+        unproven: false,
+        senderCertificate: null,
+      );
     }
-    return (payload: null, held: false, wrongAuthor: false);
+    return _unreadable;
   });
 
   /// The key a voice call in [channelId] encrypts its media with right now,

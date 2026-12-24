@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixnum/fixnum.dart';
 import 'package:msgpack_dart/msgpack_dart.dart' as msgpack;
 import 'package:raindrop_client/core/crypto/message_payload.dart';
+import 'package:raindrop_client/core/network/grpc/protocol.dart' as pb;
 
 /// A version 1 descriptor as older clients wrote it, for the legacy tests.
 Map<String, Object?> v1Descriptor(AttachmentDescriptor f) => {
@@ -65,6 +67,22 @@ void main() {
     expect(
       MessagePayload.tryDecode(
         msgpack.serialize({'v': 2, 't': 'text', 'b': 'x', 'c': 'c', 's': 0}),
+      ),
+      isNull,
+    );
+    // Nor is a time no clock gives, which would otherwise throw for the whole
+    // page the message is on.
+    expect(
+      MessagePayload.tryDecode(
+        Uint8List.fromList([
+          MessagePayload.version,
+          ...pb.MessagePayload(
+            type: 'text',
+            body: 'x',
+            clientMessageId: 'c',
+            sentAtUnixMs: Int64(1) << 62,
+          ).writeToBuffer(),
+        ]),
       ),
       isNull,
     );

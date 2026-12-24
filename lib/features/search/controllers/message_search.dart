@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/crypto/crypto_engine.dart';
 import '../../../core/crypto/message_payload.dart';
+import '../../../core/crypto/message_proof.dart';
 import '../../security/controllers/device_setup_controller.dart';
 
 /// Searches the messages this device has read on one server.
@@ -49,10 +50,27 @@ class MessageSearch {
     while (true) {
       final pending = await _engine.searchPending(limit: _batch);
       if (pending.isEmpty) return;
-      await _engine.indexForSearch([
-        for (final m in pending) searchEntryFor(m),
-      ]);
+      await _engine.indexForSearch(await Future.wait(pending.map(_entryFor)));
     }
+  }
+
+  /// Nothing, for a message the chat does not show ([isUnproven]).
+  Future<SearchEntry> _entryFor(DecryptedMessage message) async {
+    final payload = MessagePayload.tryDecode(message.payload);
+    final channelId = channelIdForGroup(message.groupId);
+    if (payload != null &&
+        channelId != null &&
+        await isUnproven(
+          _engine,
+          payload,
+          channelId: channelId,
+          senderDeviceId: message.senderDeviceId,
+          statedDeviceId: null,
+          certificate: message.senderCertificate,
+        )) {
+      return SearchEntry.nothing(message);
+    }
+    return searchEntryFor(message);
   }
 }
 

@@ -172,6 +172,21 @@ class MlsCryptoEngine implements CryptoEngine, SyncedStore {
       _guard(() => _session.signMessageAttestationV2(canonical: canonical));
 
   @override
+  Future<bool> verifyMessageAttestation({
+    required Uint8List certificate,
+    required Uint8List canonical,
+    required Uint8List signature,
+    required bool withFiles,
+  }) => _guard(
+    () => rust.verifyMessageAttestation(
+      certificate: certificate,
+      canonical: canonical,
+      signature: signature,
+      withFiles: withFiles,
+    ),
+  );
+
+  @override
   Future<PinnedUser?> pinnedUser(String userId) => _guard(() async {
     final pinned = await _session.pinnedIdentity(userId: userId);
     return pinned == null
@@ -593,6 +608,7 @@ class MlsCryptoEngine implements CryptoEngine, SyncedStore {
       isUtc: true,
     ),
     payload: m.payload,
+    senderCertificate: m.senderCertificate,
   );
 
   /// Runs [call], turning the bridge's error type into [CryptoException] so

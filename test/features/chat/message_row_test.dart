@@ -256,6 +256,31 @@ void main() {
     });
   });
 
+  testWidgets(
+    'a message that could not be reported says so, and nothing else',
+    (tester) async {
+      await tester.pumpWidget(
+        app(
+          row(
+            ChatMessage(
+              id: 'm1',
+              authorId: 'alice',
+              content: null,
+              sentAt: DateTime.utc(2026),
+              security: MessageSecurity.unproven,
+              senderDeviceId: 'a1',
+              updates: [_update('u1', ChatUpdateKind.edit, 'goodbye')],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('not properly signed'), findsOneWidget);
+      expect(find.text('goodbye'), findsNothing);
+      expect(find.text('(edited)'), findsNothing);
+    },
+  );
+
   group('on a desktop', () {
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.macOS);
 

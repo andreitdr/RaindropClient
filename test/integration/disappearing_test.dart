@@ -120,9 +120,9 @@ void main() {
         'soon gone',
         clientMessageId: _uuid.v4(),
       );
-      final ciphertext = await alice.groups.encrypt(
+      final ciphertext = await alice.groups.encryptSigned(
         channel.channelId,
-        payload.encode(),
+        payload,
       );
       final sent = await messages.sendEncrypted(
         alice.token,

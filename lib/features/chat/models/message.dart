@@ -39,6 +39,11 @@ enum MessageSecurity {
   /// write it.
   wrongAuthor,
 
+  /// Decrypted, but not attested in a way the server would take, so a report
+  /// of it could prove nothing (`isUnproven`). What it says is not shown, or a
+  /// modified app could write whatever it liked with no way to report it.
+  unproven,
+
   /// Posted before the server required end-to-end encryption. The server
   /// could read it.
   plaintext,
@@ -126,6 +131,7 @@ class ChatMessage {
     this.security = MessageSecurity.encrypted,
     this.senderDeviceId,
     this.attestation,
+    this.senderCertificate,
     this.clientMessageId,
     this.clientSentAt,
     this.attachments = const [],
@@ -154,10 +160,12 @@ class ChatMessage {
 
   /// What reporting an encrypted message needs to prove who sent it: the
   /// sending device, its attestation, and the fields it signed. Null for a
-  /// message that cannot be reported (plaintext, undecryptable, or from a
-  /// client that does not attest).
+  /// message that cannot be reported (plaintext, undecryptable or unproven).
   final String? senderDeviceId;
   final Uint8List? attestation;
+
+  /// The sending device's certificate, when it is known.
+  final Uint8List? senderCertificate;
   final String? clientMessageId;
   final DateTime? clientSentAt;
 
@@ -230,10 +238,10 @@ class ChatMessage {
     ];
   }
 
-  /// Whether the message carries what a report needs, as it reads now.
+  /// Whether the message carries what a report needs, as it reads now: an edit
+  /// can be reported where the message itself cannot be read.
   bool get reportable =>
       !deleted &&
-      security == MessageSecurity.encrypted &&
       senderDeviceId != null &&
       (edited ? edits.last.attestation : attestation) != null;
 
@@ -251,6 +259,7 @@ class ChatMessage {
     security: security,
     senderDeviceId: senderDeviceId,
     attestation: attestation,
+    senderCertificate: senderCertificate,
     clientMessageId: clientMessageId,
     clientSentAt: clientSentAt,
     attachments: attachments ?? this.attachments,
@@ -319,9 +328,11 @@ bool canEditMessage(ChatMessage message, {required String? currentUserId}) =>
     !message.unsupported;
 
 /// Whether anybody may react or reply to [message]: one that is on the server
-/// and still says something.
+/// and still says something, and is not hidden for want of proof.
 bool canUpdateMessage(ChatMessage message) =>
-    !message.deleted && message.status == MessageStatus.sent;
+    !message.deleted &&
+    message.status == MessageStatus.sent &&
+    message.security != MessageSecurity.unproven;
 
 /// Folds messages just read (or just received) into the ones already held: an
 /// id that is already known is replaced — which is how a deletion shows up —

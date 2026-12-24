@@ -1079,8 +1079,12 @@ class ChatController
     final session = _session;
     final attestation = edit == null ? message.attestation : edit.attestation;
     if (session == null || attestation == null) return;
+    // The rule the author signed by ([MessagePayload.attestsFiles]): a message
+    // of files that names none is attested as if it were text.
     final withFiles =
-        edit == null && message.payloadType == MessagePayload.filesType;
+        edit == null &&
+        message.payloadType == MessagePayload.filesType &&
+        message.attachments.isNotEmpty;
     await session.textMessagesApi.report(
       session.token,
       messageId: message.id,
@@ -1092,6 +1096,9 @@ class ChatController
           ? MessagePayload.editType
           : message.payloadType ?? MessagePayload.textType,
       attestation: attestation,
+      senderCertificate: edit == null
+          ? message.senderCertificate
+          : edit.senderCertificate,
       reason: reason,
       // The v2 attestation covers the files too, so they go with it.
       attachments: withFiles ? _payloadOf(message).attestedFiles : null,
@@ -1237,10 +1244,10 @@ class ChatController
   }
 
   /// An edit or reaction, or null for one that does nothing here: not for this
-  /// device to read, not from who the server says, or not meant for the message
-  /// it is attached to.
+  /// device to read, not from who the server says, not attested, or not meant
+  /// for the message it is attached to.
   Future<ChatUpdate?> _openUpdate(MessageUpdate wire) async {
-    final bytes = await _groups?.decrypt(
+    final opened = await _groups?.decryptOrHeld(
       channelId: wire.channelId,
       messageId: wire.updateId,
       sentAt: wire.sentAtUtc,
@@ -1250,8 +1257,15 @@ class ChatController
       senderDeviceId: wire.senderDeviceId,
       expiresAt: wire.expiresAtUtc,
     );
+    final bytes = opened?.payload;
     final payload = bytes == null ? null : MessagePayload.tryDecode(bytes);
-    return payload == null ? null : ChatUpdate.tryOpen(wire, payload);
+    return payload == null
+        ? null
+        : ChatUpdate.tryOpen(
+            wire,
+            payload,
+            senderCertificate: opened?.senderCertificate,
+          );
   }
 
   /// A message as the chat shows it: plaintext as it came, an encrypted one
@@ -1274,6 +1288,8 @@ class ChatController
     MessagePayload? payload;
     var held = false;
     var wrongAuthor = false;
+    var unproven = false;
+    Uint8List? certificate;
     if (!m.deleted && ciphertext != null && groups != null) {
       final decrypted = await groups.decryptOrHeld(
         channelId: m.channelId,
@@ -1287,6 +1303,8 @@ class ChatController
       );
       held = decrypted.held;
       wrongAuthor = decrypted.wrongAuthor;
+      unproven = decrypted.unproven;
+      certificate = decrypted.senderCertificate;
       final bytes = decrypted.payload;
       payload = bytes == null ? null : MessagePayload.tryDecode(bytes);
     }
@@ -1298,7 +1316,7 @@ class ChatController
         (payload.type == MessagePayload.textType ||
             payload.type == MessagePayload.filesType);
     final readable = understood && !m.deleted;
-    if (payload == null && !held && !wrongAuthor && !m.deleted) {
+    if (payload == null && !held && !wrongAuthor && !unproven && !m.deleted) {
       _unread[m.messageId] = m;
     } else {
       _unread.remove(m.messageId);
@@ -1315,10 +1333,13 @@ class ChatController
           ? MessageSecurity.awaitingIdentity
           : wrongAuthor
           ? MessageSecurity.wrongAuthor
+          : unproven
+          ? MessageSecurity.unproven
           : MessageSecurity.undecryptable,
       unsupported: payload != null && !understood && !m.deleted,
       senderDeviceId: m.senderDeviceId,
       attestation: readable ? payload.attestation : null,
+      senderCertificate: readable ? certificate : null,
       clientMessageId: payload?.clientMessageId,
       clientSentAt: readable ? payload.sentAt : null,
       payloadType: readable ? payload.type : null,
