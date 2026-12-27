@@ -54,7 +54,8 @@ flutter_rust_bridge_codegen generate
 The Dart package, the Rust crate and the codegen must all be flutter_rust_bridge **2.13.0**. See
 `docs/crypto.md`.
 
-`native/raindrop_camera_effects` is the other local plugin: it puts the camera effects' native
+`native/raindrop_camera_effects` is the other local plugin of ours (`fc_native_video_thumbnail`, `local_auth_windows`
+and `media_kit_video` beside it are patched copies of published ones, see each `PATCHED.md`): it puts the camera effects' native
 processor on a camera track flutter_webrtc is already capturing, through flutter_webrtc's own public
 API. Like every iOS/macOS plugin here it is SPM on Apple and a plain `com.android.library` on Android, and it
 builds no Rust of its own — the effects are in the same library the crypto core already ships. See
@@ -86,11 +87,11 @@ fresh database, and need the Rust library built (`cargo build -p raindrop_crypto
 
 Unit tests live under `test/` (`flutter test`) — pure logic only (models, merges, settings round-trips,
 the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`), and where sheets, popovers and readable columns go (`test/core/widgets/adaptive_layout_test.dart`), and the settings navigation pane (`test/features/settings/settings_shell_test.dart`)
-and two that stand a fake platform up behind a channel or a binding
+and three that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
-`test/core/platform/app_residency_test.dart`, `test/core/platform/mac_version_test.dart`), and notifications
+`test/core/platform/app_residency_test.dart`), and reading the macOS version (`test/core/platform/mac_version_test.dart`), and notifications
 (`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and what a file really is from its first bytes (`test/core/media/file_signature_test.dart`), and how a refusal's
-`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and changing a username (`test/features/members/username_test.dart`, `username_dialog_test.dart`, `test/integration/username_test.dart`), and reports (`test/features/members/reports_test.dart`, `report_files_test.dart`, `test/integration/e2ee_reports_test.dart`, and cases in `e2ee_attachments_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and device sync (`test/core/sync/*`, `test/features/identity/{sync_peers,device_sync_session,device_sync,device_sync_pairs,device_sync_removal,device_sync_identity,device_sync_dialling,device_sync_widgets,device_list_watch,pairing_adopt,vault_follower,vault_keep_days,vault_settings,vault_time_limit,text_prompt}_test.dart`, `test/features/home/vault_questions_test.dart`, `test/features/servers/servers_erasure_test.dart`, `test/features/chat/history_arrived_test.dart`, `test/core/theme/theme_catalog_test.dart`, `test/support/`, `test/integration/device_sync_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`). The tests of
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and changing a username (`test/features/members/username_test.dart`, `username_dialog_test.dart`, `test/integration/username_test.dart`), and reports (`test/features/members/reports_test.dart`, `report_files_test.dart`, `test/integration/e2ee_reports_test.dart`, and cases in `e2ee_attachments_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and device sync (`test/core/sync/*`, `test/features/identity/{sync_peers,device_sync_session,device_sync,device_sync_pairs,device_sync_removal,device_sync_identity,device_sync_dialling,device_sync_widgets,device_list_watch,pairing_adopt,vault_follower,vault_keep_days,vault_settings,vault_time_limit,text_prompt}_test.dart`, `test/features/home/vault_questions_test.dart`, `test/features/servers/servers_erasure_test.dart`, `test/features/chat/history_arrived_test.dart`, `test/core/theme/theme_catalog_test.dart`, `test/support/`, `test/integration/device_sync_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`), and widget tests of single screens and dialogs beside the rest of their feature (`test/features/{chat,home,identity,onboarding,roles,settings}/`). The tests of
 the crypto facade, file encryption, device sync, erasing a server and the camera effects run the real Rust core and **skip
 themselves** unless `cargo build -p raindrop_crypto_ffi` was run in `RaindropCrypto/`; CI's `test` job builds it, on Linux, so
 such a test must not count on macOS or on fixed delays (`docs/ci-and-releases.md#the-rust-library-for-the-tests`). Note that
@@ -107,7 +108,8 @@ RAINDROP_TEST_SERVER=localhost:5001 flutter test test/integration/transport_test
 
 `test/integration/roles_test.dart` is the same kind for roles and the permission
 catalogue, and needs a server with a fresh database, since the first account to register owns it. So do
-`e2ee_reports_test.dart`, `e2ee_attachments_test.dart` and `pins_layout_test.dart`, each a database of its own.
+`e2ee_reports_test.dart`, `e2ee_attachments_test.dart`, `pins_layout_test.dart` and `direct_messages_test.dart`, each a
+database of its own.
 
 The web toolchain is not set up on the reference dev machine (`flutter doctor` will show Chrome
 missing, and the web is not a target); macOS, iOS, Android, Windows and Linux build as-is. The macOS
@@ -132,7 +134,7 @@ install, and declining Xcode's "Update to recommended settings").
 ## Warnings are errors; no release with either
 
 **A release cannot be published while any platform has a compilation error, and every warning is an
-error.** `release.yml` packages nothing unless `ci.yml` builds Linux, macOS, Windows, Android and iOS
+error.** `release.yml` packages nothing unless `ci.yml` builds Linux, macOS, Windows (x64 and ARM64), Android and iOS
 and every one of those builds is clean. Each language in this repository is set to fail on its own
 warnings: `flutter analyze --fatal-infos --fatal-warnings` for Dart (run it before pushing, not plain
 `flutter analyze`), `Warnings.xcconfig` under `ios/Flutter/` and `macos/Runner/Configs/` for Swift, `.treatAllWarnings(as: .error)` in the camera-effects `Package.swift` files,
@@ -148,7 +150,7 @@ before calling it clean. See [`docs/ci-and-releases.md`](docs/ci-and-releases.md
 
 `lib/` splits into `core/` (reusable across every screen and platform) and `features/` (one folder
 per screen area). A feature may depend on `core/`; `core/` never depends on a feature. This is what
-makes the glass toggle and the network layer reusable — neither knows anything about servers rails or
+makes the theming and the network layer reusable — neither knows anything about servers rails or
 chat views.
 
 ```
@@ -161,7 +163,8 @@ core/
                 menu bar, the notification area, the tray)
   theme/      — AppThemeDefinition (JSON-backed theme model), AppTheme's ThemeData builder, the
                 AppSurfaces color-role extension, and the catalog/active-theme controllers
-  widgets/    — Panel (flat chrome surface), AdaptiveSwitch/AdaptiveActivityIndicator/showAdaptiveConfirm,
+  widgets/    — Panel (flat chrome surface), PaneSheet, DropBorder, Ripple, SectionHeading,
+                AdaptiveSwitch/AdaptiveActivityIndicator/showAdaptiveConfirm,
                 showAdaptiveSheet (a sheet on a phone, a popover beside its anchor or a dialog
                 elsewhere; prefersBottomSheet), readablePadding (a page's centred 720 px column)
   network/    — RaindropChannel (one TLS-pinned gRPC connection per server; turns failures into
@@ -193,15 +196,19 @@ core/
                 CameraEffects, the handle on the running native effects — the only file outside
                 crypto/ that imports the generated bridge, because the effects ride in the same Rust
                 library. No frame comes through Dart; the work is ../RaindropCrypto's raindrop_video
+  media/      — MediaPlayback (SystemPlayback, MediaKitPlayback) and what a file really is from its
+                first bytes (file_signature)
   crypto/     — CryptoEngine (end-to-end encryption, MLS) + MlsCryptoEngine over the generated Rust
-                bridge in crypto/bridge/ (never import it elsewhere), AttachmentCipher (files, per-file
+                bridge in crypto/bridge/ (never import it elsewhere), IdentityCrypto (the root, recovery
+                words, pairing, profiles), MessagePayload and isUnproven, Totp, AttachmentCipher (files, per-file
                 keys) + RustAttachmentCipher, CryptoStores (one SQLCipher store per server, its
                 key in SecureStore), and DeviceChannel and SyncedStore (the Noise channel and the store
                 comparison between a person's devices)
   sync/       — device sync's network half: SyncLink (a TCP connection with the Noise channel on top) +
                 SyncListener, and PeerDiscovery (`bonsoir`, `_raindrop-sync._tcp`, a random name and the daily tag)
   storage/    — AppPrefs (plain prefs), SecureStore (Keychain/Credential Manager/libsecret/Keystore; also each server's push key and
-                gateway token: pushTarget/savePushTarget/deletePushTarget),
+                gateway token: pushTarget/savePushTarget/deletePushTarget), IdentityStore (the person's identity,
+                `client.*` keys), CloudBackupStore (the opt-in copy in iCloud Keychain or Block Store),
                 and AttachmentCache (encrypted attachments, and the temporary plaintext folder)
   layout/     — LayoutConfig (the main view's pane order/widths and slot buttons, JSON), LayoutStore
                 (the local layout file), LayoutScope/LayoutRow/LayoutSlot, LayoutEditBarrier
@@ -212,7 +219,8 @@ features/
                 signInWithDevice, the Vault and its sync, pairing, the welcome / pair / recover
                 screens, the Identity & devices section, I lost a device, replacing the identity
                 (the journal, the recovery authority), device sync (SyncPeers, deviceSyncProvider,
-                DeviceSyncSession) and the VaultFollower that makes settings follow
+                DeviceSyncSession), the cloud copy, the emergency kit and the VaultFollower that makes
+                settings follow
   onboarding/ — ConnectServerFlow + the connect and sign-in screens
   servers/    — ServersController (the local server list), ServerSession, serverEventsProvider +
                 LiveSync (following the event stream), the per-server UUID→name lookup cache, the
@@ -244,10 +252,13 @@ features/
                 packages, roster reconcile, recovery of a group nobody can follow by new generations, encrypt/decrypt),
                 identity_changes.dart with the identity-change dialog and banner (a member's changed key is
                 the person's decision), the setup pane that takes the chat pane
-                when this device has no keys, the recovery-words dialog, the Encryption section
-  settings/   — Device settings (/settings: theme, layout editor, voice & video, the servers on
-                this device), Identity & devices (/settings/identity), and Server settings
-                (/servers/:serverId/settings: that server's encryption, roles, moderation, leaving it);
+                when this device has no keys, key_rotation (this device's own keys in each channel),
+                recovery_watch (somebody getting in with the words), the recovery-words dialog, the
+                Encryption section
+  settings/   — Device settings (/settings: theme, layout editor, chat, voice & video, background, the
+                servers on this device), Identity & devices (/settings/identity), and Server settings
+                (/servers/:serverId/settings: your username there, that server's encryption, roles,
+                moderation, leaving it);
                 from 840 px wide all three are SettingsShell, a navigation pane beside one entry
   home/       — HomeShell/MainView, which assemble the above into the responsive shell, and
                 layout/ — the main view's pane/slot/button ids, defaults, rules and button registry
@@ -273,8 +284,9 @@ accent `seedColor` (used as it is, adjusted by `readableOn` only where it could 
 surfaces: {...}}`, colors as `"#RRGGBB"` hex). The app ships exactly two, `assets/themes/light.json`
 and `assets/themes/dark.json`, loaded once at startup (`loadBuiltInThemes()`) and handed in via
 `builtInThemesProvider` — the same "load before `runApp`, then override a provider" pattern
-`AppPrefs`/`SharedPreferences` uses. Retheming either shipped theme, or adding a third bundled one, is
-a matter of editing/adding a JSON file and listing it in `pubspec.yaml`'s `assets:`, not touching Dart.
+`AppPrefs`/`SharedPreferences` uses. Retheming either shipped theme is a matter of editing its
+JSON file, not touching Dart; a third bundled one is a JSON file in `assets/themes/` (which `pubspec.yaml` lists as a
+folder) and a line in `loadBuiltInThemes()`, which names each file.
 
 Users can create their own themes too: `ThemeEditorScreen` (`features/settings/screens/
 theme_editor_screen.dart`) is a color-by-hex-field form that saves through `ThemeCatalogController`
@@ -341,13 +353,16 @@ lifecycle:
 1. `ServerService.GetServerInfo` to confirm the server is reachable; this is also what triggers the
    TLS handshake `CertificatePinner` observes. A server with no identity key is refused.
 2. Derive the account id from the person's root secret and the server's identity key
-   (`IdentityCrypto.accountId`). It is the same from every device of theirs, and doubles as this
+   (`IdentityCrypto.accountId`), or take the id the vault has written down for this server
+   (`knownServers`), since after a claim code or a replaced identity it no longer follows from the root.
+   It is the same from every device of theirs, and doubles as this
    client's local storage key (`ServerProfile.id`).
 3. `UserService.GetUserStatus` with that id: `unregistered`/`erased` asks for a username;
    `active`/`left_preserved` asks for nothing — another of their devices already joined, or they are
    adding back a server they removed.
 4. `signInWithDevice` (`features/identity/device_sign_in.dart`): `BeginAuth`, a device-key signature,
-   `CompleteAuth` (with an `invite_code` when the person typed one).
+   `CompleteAuth` (with an `invite_code` when the person typed one, or a `claim_code` from the server's owner,
+   which takes over an existing account: `ConnectServerFlow.useClaim`).
    `GetServerInfo` says whether the server is `open` or `invite`-only (`ServerInfo.registration`; absent
    means open). `ServerAuthScreen` asks for an invite code when it is `invite` (`ConnectServerFlow.needsInvite`,
    `signIn(inviteCode:)`, `signInWithDevice(inviteCode:)`), or when the server refuses with `invite_required`. On success `ConnectServerFlow.persist` pins the fingerprint and identity key (only
@@ -410,21 +425,22 @@ fails to sign in with `banned`, and `SignInPane` says "A moderator removed you f
 `AppPrefs` holds the non-secret server list, the merged vault and UI settings.
 
 **Removing a server** asks *Only this device* or *All my devices* (`features/servers/controllers/server_removal.dart`,
-`widgets/remove_server.dart`): the second marks it `VaultServer.removed` in the vault, so each device takes it off as
-it hears of it.
+`widgets/remove_server.dart`): the second marks it `VaultServer.removed` in the vault, and each other device asks the
+person there before taking it off.
 
 **Leaving is the server rail's right-click menu** (`features/servers/widgets/server_actions.dart`,
 shared with Server settings and Device settings' server list): "Leave server" asks
 whether to erase the account and has the person unlock the device (`UserService.LeaveServer`,
 `preserveData` inverted), hangs up a call on that server, then forgets the server locally. The menu's
 "Remove server…" (`confirmRemoveServer`, also on the unreachable and sign-in panes and in Settings) is
-local and never waits on the server, so it works for one that is down or gone; the account stays on the
+local and needs nothing from the server (for *All my devices* it first spends at most 5 s writing the vault
+there), so it works for one that is down or gone; the account stays on the
 server, reachable only by the person's paired devices or recovery words.
 
 **Settings are split** ([`docs/settings.md`](docs/settings.md)): **Device settings** (`/settings`) are
-this device's — theme, layout, voice & video, a link to Identity & devices, and the servers it is in —
+this device's — theme, layout, chat, voice & video, background, a link to Identity & devices, and the servers it is in —
 and open from the User settings button beside the person's name (by default only there, not in the
-rail). **Server settings** (`/servers/:serverId/settings`) are one server's — its encryption, its roles
+rail). **Server settings** (`/servers/:serverId/settings`) are one server's — your username there, its encryption, its roles
 and moderation, and the ways out — and open from the server's name above its channel list or the rail's server menu. A
 signed-out or unreachable server shows no channel list, so its pane links to User settings itself. From 840 px
 wide (`useSettingsSideNav`) the three routes are one `SettingsShell` (`features/settings/widgets/settings_shell.dart`):
@@ -446,7 +462,8 @@ normally and never reaches this code — matching the server's own documented tr
 ### Messages
 
 Text channels are real: `ChannelsApi` wraps `ChannelService`, and `TextMessagesApi` wraps
-`TextChannelService` (`SendEncryptedMessage`, `GetHistory`, `DeleteMessage`, `ReportMessage`). `ChatController`
+`TextChannelService` (`SendEncryptedMessage`, `GetHistory`, `DeleteMessage`, `ReportMessage`, and the calls
+for updates, typing, pins and reviewing reports described below). `ChatController`
 (`features/chat/controllers/chat_controller.dart`) owns one channel's timeline, keyed by a
 `(serverId, channelId)` pair — the same client can be signed into several servers at once, and
 channel ids are only unique within one.
@@ -555,7 +572,7 @@ channel at the message through `pendingJumpProvider`. Only messages this device 
 **Deleting a message** (`ChatController.delete`) is offered by `canDeleteMessage` (`features/chat/models/
 message.dart`): **your own message always** — no permission is consulted — and somebody else's only with
 `manage_messages` (`Channel.canManageMessages`). Not optimistic; the server's tombstone is merged in, and
-`mergeMessages` never lets a non-deleted copy overwrite a tombstone. Desktop shows a hover toolbar (react, reply, edit, report, delete), touch a
+`mergeMessages` never lets a non-deleted copy overwrite a tombstone. Desktop shows a hover toolbar (react, reply, edit, pin, report, delete), touch a
 long-press sheet (message text is `SelectableText` on desktop only, since selecting uses the same gestures). The
 confirm dialog says the server owner keeps a copy — the server archives deleted text for its owner.
 
@@ -614,7 +631,7 @@ read. A tapped notification sets `pendingJumpProvider`; `ChatController.jumpTo` 
 a few pages back or, with `history.around.v1`, by replacing the timeline with the page around it
 (`ChatTimeline.newerCursor` / `isDetached`: it no longer reaches the present, so new messages are not
 added). `loadNewer` and `jumpToPresent` lead back, from a "Load newer messages" footer and a "Jump to
-present" button, and the message is highlighted for 2 s (`_MessageRow.highlighted`).
+present" button, and the message is highlighted for 2 s (`MessageRow.highlighted`).
 
 **Files** ([`docs/attachments.md`](docs/attachments.md)) are end-to-end encrypted: each is encrypted
 under its own key by the Rust core (`AttachmentCipher`), streamed up (`AttachmentsApi.upload`: one
@@ -723,8 +740,8 @@ camera and moderate; the media goes over the transport it names on join (`liveki
   certificate — it checks chain and hostname first.
 - **Mute/deafen are persisted settings** (`voiceSettingsProvider`), not call state: deafen mutes,
   undeafen restores the mic as it was, unmute while deafened undeafens. **Per-member volume, local
-  mute and a hidden camera** (`memberAudioProvider` → `MemberMedia`, keyed `serverId/userId`) are
-  local only. Each remote member plays at `effectiveVolume` = own × output volume, capped at 2.0
+  mute and a hidden camera** (`memberAudioProvider` → `MemberMedia`, keyed `serverId/userId`) affect
+  only what this person hears and sees, and follow them to their own devices through the vault (`VaultFollower`). Each remote member plays at `effectiveVolume` = own × output volume, capped at 2.0
   (libwebrtc source gain: 1 = as sent), 0 while deafened or locally muted.
 - **The camera is call state, not a setting.** You cannot pre-arm a camera, so what is remembered is
   only *which* camera and *which* effect. Turning it on opens the camera-and-effects sheet first
@@ -819,8 +836,8 @@ camera and moderate; the media goes over the transport it names on join (`liveki
   closed (the notch and menu bar, the
   notification-area icon, the tray), an iPhone or iPad shows it as a Live Activity and an Android phone
   as a call notification; the Mac, the Live Activity and Android's notification are not yet tried with
-  a real call (and Settings does not yet show when Android's promotion is turned off for the app), and the Windows and Linux runners have never
-  been built or run (CI is their first build) — see
+  a real call (and Settings does not yet show when Android's promotion is turned off for the app), and the Windows and Linux runners are
+  built in CI but have never been run — see
   `docs/background-and-live-calls.md`.
 - **Notifications** are built (`docs/notifications.md`); what is left: opening a Windows toast when the
   app is not running (activation is in-process only), and that iOS clear pushes are best effort. Full-text
