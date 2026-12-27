@@ -337,6 +337,12 @@ final callSessionHostProvider = Provider<CallSessionHost>(
   (_) => createCallSessionHost(),
 );
 
+/// What makes the engine for the transport a join names: [createVoiceEngine],
+/// unless a test puts one of its own in.
+final voiceEngineFactoryProvider = Provider<VoiceEngine? Function(String)>(
+  (_) => createVoiceEngine,
+);
+
 final voiceCallProvider = NotifierProvider<VoiceCallController, VoiceCallState>(
   VoiceCallController.new,
 );
@@ -583,7 +589,7 @@ class VoiceCallController extends Notifier<VoiceCallState> {
       return;
     }
 
-    final engine = createVoiceEngine(joined.transport);
+    final engine = ref.read(voiceEngineFactoryProvider)(joined.transport);
     if (engine == null) {
       state = const VoiceCallState();
       unawaited(_leaveQuietly(session, channelId));
@@ -1502,7 +1508,8 @@ class VoiceCallController extends Notifier<VoiceCallState> {
   /// end-to-end encrypted server a fresh media key, since the group may have
   /// moved on while this device was away. Anything the server refuses on the
   /// way (the channel is gone, this member may no longer connect) ends the
-  /// call rather than being retried — those will refuse again.
+  /// call rather than being retried — those will refuse again. A server that
+  /// cannot be reached has refused nothing, so that is tried again.
   Future<void> _rejoinOrEnd() async {
     final serverId = state.serverId;
     final channelId = state.channelId;
@@ -1537,17 +1544,17 @@ class VoiceCallController extends Notifier<VoiceCallState> {
         // was connecting, in which case that is the call now.
         if (identical(_rejoin, token)) _rejoin = null;
         return;
-      } on ApiException catch (e) {
-        // The server said no, and will say no again: the channel is gone,
-        // the call is full, or this member may not connect any more.
+      } on Object catch (e) {
         if (!identical(_rejoin, token)) return;
-        await _end(notice: _rejoinRefusal(e), reportLeave: false);
-        return;
-      } on Object {
+        if (e is ApiException && !e.isNetworkError) {
+          // The server said no, and will say no again: the channel is gone,
+          // the call is full, or this member may not connect any more.
+          await _end(notice: _rejoinRefusal(e), reportLeave: false);
+          return;
+        }
         // Still unreachable, or the media connection failed again. [_connect]
         // cleared the call on its way out, so put it back — quietly — and
         // wait out the next interval.
-        if (!identical(_rejoin, token)) return;
         state = VoiceCallState(
           serverId: serverId,
           channelId: channelId,
