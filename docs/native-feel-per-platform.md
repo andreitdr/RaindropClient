@@ -78,7 +78,10 @@ platform itself, and loads nothing until called. See [Voice](voice.md#screen-sha
 
 - `canScanCodes`: whether the camera can read another device's pairing code. It can on iOS, Android and macOS.
 - `cloudBackupPlatform`: where an end-to-end encrypted copy of the identity can be kept. It is the keychain on Apple's
-  platforms, Block Store on Android, and null on Windows and Linux. See [Identity](identity.md#cloud-backup).
+  platforms, Block Store on Android, and null on Windows, Linux and a Mac using the login keychain. See
+  [Identity](identity.md#cloud-backup).
+- `usesLoginKeychain`: whether this Mac build is signed ad hoc and so keeps its secrets in the
+  [login keychain](identity.md#the-login-keychain-on-released-macs).
 - `keepRunningSettingTitle`, `keepRunningSettingDetail`, `showCallSettingTitle` and `showCallSettingDetail` word the
   [Background settings](settings.md#background) for each platform.
 

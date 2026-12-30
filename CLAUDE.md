@@ -84,6 +84,7 @@ fresh database, and need the Rust library built (`cargo build -p raindrop_crypto
 `RaindropCrypto/`), because they sign people up with device keys through
 `test/integration/support/sign_up.dart` (`signUp`, `signUpIn`, `newPerson`, `loadCrypto`,
 `integrationSkip`); see `docs/crypto.md#tests`.
+`tool/integration_test.sh` runs them all against a throwaway server on the test server, over an SSH tunnel.
 
 Unit tests live under `test/` (`flutter test`) — pure logic only (models, merges, settings round-trips,
 the payload encodings), plus one widget test for the layout editor's hit-testing (`test/core/layout/`), and where sheets, popovers and readable columns go (`test/core/widgets/adaptive_layout_test.dart`), and the settings navigation pane (`test/features/settings/settings_shell_test.dart`)

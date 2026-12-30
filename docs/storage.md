@@ -94,7 +94,8 @@ These belong to the features in [Identity](identity.md) and [Device sync](device
 ## `SecureStore`: everything that must never leak
 
 [`secure_store.dart`](../lib/core/storage/secure_store.dart) wraps `flutter_secure_storage`, which uses the Keychain on
-macOS and iOS, Credential Manager on Windows, libsecret on Linux and the Keystore on Android. For each server id:
+macOS and iOS, Credential Manager on Windows, libsecret on Linux and the Keystore on Android. Released Mac builds keep
+everything in [one login keychain item](identity.md#the-login-keychain-on-released-macs). For each server id:
 
 | Key | Holds |
 |---|---|

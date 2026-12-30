@@ -14,6 +14,7 @@ import 'core/media/media_playback.dart';
 import 'core/network/pin_registry.dart';
 import 'core/storage/app_prefs.dart';
 import 'core/storage/attachment_cache.dart';
+import 'core/storage/login_keychain.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/theme/theme_definition.dart';
@@ -22,6 +23,9 @@ import 'features/home/layout/main_layout.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Before anything reads a secret.
+  LoginKeychain.installIfNeeded();
 
   // Before anything opens a connection: voice's own sockets only trust a
   // self-signed server through this — see PinRegistry.

@@ -43,13 +43,21 @@ bool get isMobilePlatform =>
     currentPlatform == RaindropPlatform.ios ||
     currentPlatform == RaindropPlatform.android;
 
+/// Whether this build keeps its secrets in the Mac's login keychain
+/// (`core/storage/login_keychain.dart`). Set by the workflows with
+/// `--dart-define=RAINDROP_LOGIN_KEYCHAIN=true` where they sign the Mac app
+/// ad hoc; a build signed by a team leaves it off.
+const usesLoginKeychain = bool.fromEnvironment('RAINDROP_LOGIN_KEYCHAIN');
+
 /// Where this platform can keep an end-to-end encrypted copy of the
 /// identity that follows the person to a new device: the keychain's iCloud
 /// sync on Apple devices, Google's Block Store on Android, nothing on
-/// Windows and Linux.
+/// Windows and Linux. Nothing either on a Mac using the login keychain, which
+/// iCloud does not sync.
 enum CloudBackupPlatform { keychain, blockStore }
 
 CloudBackupPlatform? get cloudBackupPlatform => switch (currentPlatform) {
+  RaindropPlatform.macos when usesLoginKeychain => null,
   RaindropPlatform.ios ||
   RaindropPlatform.macos => CloudBackupPlatform.keychain,
   RaindropPlatform.android => CloudBackupPlatform.blockStore,

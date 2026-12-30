@@ -14,6 +14,7 @@ The feature is in [`lib/features/identity/`](../lib/features/identity/), on top 
 ## Contents
 
 - [What a device holds](#what-a-device-holds)
+  - [The login keychain on released Macs](#the-login-keychain-on-released-macs)
 - [First run](#first-run)
 - [Unlocking](#unlocking)
 - [Signing in](#signing-in)
@@ -83,6 +84,24 @@ with nobody approved.
 down and installing the identity it brings, `build` finishes the install. While the identity is `null`, `HomeShell`
 shows [`WelcomeScreen`](../lib/features/identity/screens/welcome_screen.dart). It puts everything else behind
 [`LockGate`](../lib/features/identity/widgets/lock_gate.dart).
+
+### The login keychain on released Macs
+
+macOS opens its data protection keychain, where these items normally live, only to an app signed by a team. Released
+Mac builds are [signed ad hoc](ci-and-releases.md#workarounds-in-the-build), so they are refused with error -34018. As a
+stopgap they are built with `--dart-define=RAINDROP_LOGIN_KEYCHAIN=true` (`usesLoginKeychain` in `platform_info.dart`),
+and [`LoginKeychain`](../lib/core/storage/login_keychain.dart) keeps every secret of the app, those of
+[`SecureStore`](storage.md) included, in one item of the login keychain, `raindrop.keystore`.
+
+- macOS takes each ad-hoc signed version for a different app, so after an update it asks for the Mac's password before
+  handing the item over. That is why there is one item and not one per secret.
+- A refused read is an error, never an empty keystore, and nothing is written over an item that could not be read.
+  `HomeShell` then shows
+  [`IdentityUnreadableScreen`](../lib/features/identity/screens/identity_unreadable_screen.dart), which offers to try
+  again, instead of `WelcomeScreen`, where a new identity would replace the stored one.
+- There is no [cloud backup](#cloud-backup): iCloud does not sync the login keychain.
+- The two keychains do not share anything. A Mac that moves between a build signed by a team and a released one does
+  not find its identity again, and has to be paired or recovered.
 
 ## First run
 
@@ -445,6 +464,7 @@ The authenticator secret is never in it. As with the words, a restored device st
 - **Apple**: a synchronizable keychain item (`raindrop.identity_backup`, flutter_secure_storage with
   `synchronizable: true`), kept apart from the device-only `client.*` items. Syncing needs iCloud Keychain on and a
   build signed with a team. An unsigned debug build is refused, which shows as *unavailable*.
+  Released Mac builds [use the login keychain](#the-login-keychain-on-released-macs) and offer no backup.
 - **Android**: one Block Store entry (`com.raindrop.identity_backup`) through `MainActivity`'s `raindrop/block_store`
   channel (`BlockStoreChannel.kt`, `play-services-auth-blockstore`). Nothing is written unless Block Store would encrypt
   it end to end, which takes Android 9+ with a screen lock. The channel refuses, and the controller reports
