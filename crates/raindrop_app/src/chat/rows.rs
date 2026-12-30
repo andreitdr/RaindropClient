@@ -8,16 +8,15 @@ use std::{
 use chrono::{DateTime, Datelike, Local};
 use raindrop_core::{
     chat::{Body, Message, Pending, Timeline},
-    files::Policy,
     members::Names,
     messages::mentions::Mention,
 };
 
-use super::files::{FileNow, FileRow, message_file, pending_file};
 use crate::{
     app::next_id,
     page::{Button, Icon, MenuItem, Span, SpanLook},
     paint::Avatar,
+    shelf::{FileRow, FileShelf, pending_file},
     wording::{local, short_day_and_time},
 };
 
@@ -148,8 +147,9 @@ pub struct Around<'a> {
     pub highlighted: Option<String>,
     /// Those whose changed key waits for the person.
     pub changed: Vec<String>,
-    pub policy: Option<Policy>,
-    pub files: HashMap<String, FileNow>,
+    pub files: &'a FileShelf,
+    /// What stands for a member, by their id and name.
+    pub avatar: &'a dyn Fn(&str, &str) -> Avatar,
     pub is_phone: bool,
 }
 
@@ -317,7 +317,7 @@ impl Around<'_> {
         let files = message.attachments.iter().filter(|_| !is_deleted);
         let is_pinned = self.pinned.as_ref().is_some_and(|pinned| pinned.contains(&message.id));
         MessageRow {
-            avatar: (!goes_on).then(|| Avatar::of(&message.author, &author)),
+            avatar: (!goes_on).then(|| (self.avatar)(&message.author, &author)),
             author,
             time: hour(at),
             when: short_day_and_time(message.sent_at_ms),
@@ -332,9 +332,7 @@ impl Around<'_> {
                 .then(|| "Sent before end-to-end encryption. The server owner can read it.".into()),
             is_pinned: is_pinned && !is_deleted,
             is_edited: message.is_edited(),
-            files: files
-                .map(|file| message_file(file, self.policy.as_ref(), self.files.get(&file.file.id)))
-                .collect(),
+            files: files.map(|file| self.files.message_file(file)).collect(),
             reactions: self.reactions(message),
             can_react: self.can_update && message.can_be_answered(),
             actions: self.actions(message, is_pinned),
@@ -347,7 +345,7 @@ impl Around<'_> {
             buttons: vec![Button::quiet("retry", "Retry"), Button::quiet("discard", "Discard")],
         };
         MessageRow {
-            avatar: (!goes_on).then(|| Avatar::of(self.me, &self.my_name)),
+            avatar: (!goes_on).then(|| (self.avatar)(self.me, &self.my_name)),
             author: self.my_name.clone(),
             time: hour(at),
             when: short_day_and_time(pending.written_at_ms),

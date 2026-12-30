@@ -99,7 +99,7 @@ async fn profiles_open_for_those_who_have_read_a_message() {
         return;
     };
     let profile = Profile {
-        picture: Some(Arc::from([0xff, 0xd8, 0xff])),
+        picture: Some(vec![0xff, 0xd8, 0xff].into()),
         about: "Likes boats.".into(),
     };
     let (of_ana, of_bob) = (ana.open.profiles().unwrap(), bob.open.profiles().unwrap());

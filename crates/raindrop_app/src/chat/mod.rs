@@ -1,36 +1,26 @@
 //! A channel's conversation, as it is drawn: a head, the rows, and the place to write.
 
 mod composer;
-mod files;
 mod pins;
 mod rows;
 mod search;
 
 pub(crate) use composer::WatchedDraft;
 pub use composer::{Composer, ComposerAbout, ComposerKey, DraftFile, MentionOffer};
-pub use files::{FileLook, FileRow, FileState, Viewer};
 pub use rows::{Aim, BodyNote, ChatRow, ChatRows, Failure, MessageRow, ReactionChip, ReplyLine, RowMark};
 
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
-use parking_lot::Mutex;
 use raindrop_core::{
     channels::{Channel, ChannelKind},
     chat::{Chat, Message, Timeline, typing_text},
-    files::Policy,
+    layout,
     messages::groups::channel_of,
     servers::{OpenServer, capabilities, device::DeviceState, followed::Reading, permissions},
 };
 use tokio::{sync::watch, time::sleep};
 
-use self::{
-    files::FileNow,
-    rows::{Around, Drawn},
-};
+use self::rows::{Around, Drawn};
 use crate::{
     app::{App, next_id},
     observe::{Changes, Listener, Subscription},
@@ -38,11 +28,15 @@ use crate::{
     platform::System,
     screens::{channels::set_disappearing, identity_change},
     server::{channel_icon, channel_label, channel_title},
+    shelf::{FileShelf, Find, Shown},
     wording::{disappearing_label, short_day_and_time},
 };
 
 /// How long a message that was jumped to stands out.
 const HIGHLIGHTED: Duration = Duration::from_secs(2);
+
+/// How long the person looks at a message before it counts as read.
+const SEEN: Duration = Duration::from_millis(700);
 
 /// Reactions offered without opening the rest.
 const QUICK: [&str; 6] = ["👍", "❤️", "😂", "🎉", "😮", "😢"];
@@ -82,8 +76,6 @@ pub struct ChatState {
     pub to_present: Option<Button>,
     /// Who is writing.
     pub typing: Option<String>,
-    /// Over everything.
-    pub viewer: Option<Viewer>,
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -129,14 +121,11 @@ pub struct ChatView {
     /// Counts how often the place to write is to be ready for the keyboard.
     focus: watch::Sender<u64>,
     draft: WatchedDraft,
-    policy: watch::Sender<Option<Policy>>,
-    files: watch::Sender<HashMap<String, FileNow>>,
-    thumbnails: Mutex<HashMap<String, Arc<[u8]>>>,
-    /// The files that were fetched by themselves.
-    asked_for: Mutex<HashSet<String>>,
+    files: Arc<FileShelf>,
     highlighted: watch::Sender<Option<String>>,
     aim: watch::Sender<Aim>,
-    viewer: watch::Sender<Option<Viewer>>,
+    /// Whether the newest row is in view, or nearly so.
+    is_at_end: watch::Sender<bool>,
 }
 
 #[uniffi::export]
@@ -178,6 +167,11 @@ impl ChatView {
         Some(row)
     }
 
+    /// The files of the messages.
+    pub fn files(&self) -> Arc<FileShelf> {
+        self.files.clone()
+    }
+
     pub fn composer(&self) -> Composer {
         self.composer.borrow().clone()
     }
@@ -203,6 +197,7 @@ impl ChatView {
                 "search" => search::open(&view).await,
                 "pins" => pins::open(&view).await,
                 "topic" => view.show_topic().await,
+                "members" => view.app.turn_members(),
                 "timer" => {
                     if let Some(channel) = view.channel() {
                         set_disappearing(&view.app, &view.open, &channel).await;
@@ -245,6 +240,8 @@ impl ChatView {
 
     /// Whether the newest row is in view, or nearly so.
     pub fn scrolled(self: Arc<Self>, is_at_end: bool) {
+        self.is_at_end
+            .send_if_modified(|before| std::mem::replace(before, is_at_end) != is_at_end);
         let is_behind = self
             .timeline()
             .is_some_and(|timeline| timeline.is_detached() && !timeline.is_loading_newer);
@@ -262,6 +259,7 @@ impl ChatView {
     pub(crate) fn new(app: Arc<App>, open: Arc<OpenServer>, channel: &str) -> Arc<Self> {
         let chat = open.chat(channel);
         let draft = app.draft(&open.session.server.id, channel);
+        let files = FileShelf::new(app.clone(), open.clone(), find_files(chat.timeline()));
         let view = Self {
             id: next_id(),
             state: watch::Sender::new(ChatState {
@@ -274,7 +272,6 @@ impl ChatView {
                 body: ChatBody::Waiting,
                 to_present: None,
                 typing: None,
-                viewer: None,
             }),
             app,
             open,
@@ -284,13 +281,10 @@ impl ChatView {
             composer: watch::Sender::default(),
             focus: watch::Sender::default(),
             draft,
-            policy: watch::Sender::default(),
-            files: watch::Sender::default(),
-            thumbnails: Mutex::default(),
-            asked_for: Mutex::default(),
+            files,
             highlighted: watch::Sender::default(),
             aim: watch::Sender::default(),
-            viewer: watch::Sender::default(),
+            is_at_end: watch::Sender::new(true),
         };
         view.draw_state();
         view.draw_composer();
@@ -300,7 +294,8 @@ impl ChatView {
     /// Goes on for as long as it is on the screen.
     pub(crate) async fn run(&self) {
         tokio::join!(
-            self.read_policy(),
+            self.files.read_policy(),
+            self.keep_read(),
             self.keep_state(),
             self.keep_rows(),
             self.keep_composer(),
@@ -308,10 +303,38 @@ impl ChatView {
         );
     }
 
-    async fn read_policy(&self) {
-        match self.open.files().policy().await {
-            Ok(policy) => drop(self.policy.send_replace(policy)),
-            Err(error) => log::warn!("chat: could not read which files the server takes: {error}"),
+    /// Has what the person sees counted as read, once they have looked at it for a moment.
+    async fn keep_read(&self) {
+        let server = &self.open.session.server.id;
+        loop {
+            let mut changes = Changes::new()
+                .and(self.app.front())
+                .and(self.app.watch_window())
+                .and(self.is_at_end.subscribe())
+                .and(self.highlighted.subscribe())
+                .and(self.chat.timeline());
+            if let Some(notifications) = self.open.notifications() {
+                changes = changes.and(notifications.state());
+            }
+            let timeline = self.timeline().filter(|timeline| !timeline.is_detached());
+            let is_seen = *self.is_at_end.borrow() && self.highlighted.borrow().is_none() && self.app.is_looked_at();
+            let Some(timeline) = timeline.filter(|_| is_seen) else {
+                changes.any().await;
+                continue;
+            };
+            // For as long as this is held, nothing is told of what arrives here.
+            let _reading = self.app.read(server, &self.channel);
+            let seen = async {
+                sleep(SEEN).await;
+                if let Some((notifications, newest)) = self.open.notifications().zip(timeline.messages.last()) {
+                    notifications.mark_read(&self.channel, &newest.id).await;
+                }
+                std::future::pending().await
+            };
+            tokio::select! {
+                () = changes.any() => {}
+                () = seen => {}
+            }
         }
     }
 
@@ -329,7 +352,7 @@ impl ChatView {
                 .and(self.chat.timeline())
                 .and(self.chat.writers())
                 .and(self.open.device())
-                .and(self.viewer.subscribe());
+                .and(self.app.arrangement());
             self.draw_state();
             changes.any().await;
         }
@@ -341,12 +364,15 @@ impl ChatView {
                 .changes()
                 .and(self.chat.timeline())
                 .and(self.open.username())
-                .and(self.policy.subscribe())
-                .and(self.files.subscribe())
+                .and(self.files.policy())
+                .and(self.files.watch())
                 .and(self.highlighted.subscribe())
                 .and(self.aim.subscribe());
             if let Some(pins) = self.chat.pins() {
                 changes = changes.and(pins.list().watch());
+            }
+            if let Some(profiles) = self.open.profiles() {
+                changes = changes.and(profiles.watch());
             }
             self.draw_rows();
             changes.any().await;
@@ -358,7 +384,7 @@ impl ChatView {
             let changes = self
                 .changes()
                 .and(self.open.roster().watch())
-                .and(self.policy.subscribe())
+                .and(self.files.policy())
                 .and(self.draft.subscribe());
             self.draw_composer();
             changes.any().await;
@@ -419,13 +445,15 @@ impl ChatView {
         let title = channel_title(&self.open, &channel);
         let label = channel_label(&self.open, &channel);
         let is_set_up = self.is_set_up();
-        let mut buttons = Vec::new();
-        if is_set_up {
-            buttons.push(Button::quiet("search", "Search messages").icon(Icon::Search));
-            if self.chat.pins().is_some() && !channel.is_direct() {
-                buttons.push(Button::quiet("pins", "Pinned messages").icon(Icon::Pin));
-            }
-        }
+        let has_pins = is_set_up && self.chat.pins().is_some() && !channel.is_direct();
+        let button = |id: &str| match id {
+            layout::buttons::SEARCH => is_set_up.then(|| Button::quiet("search", "Search messages").icon(Icon::Search)),
+            layout::buttons::PINS => has_pins.then(|| Button::quiet("pins", "Pinned messages").icon(Icon::Pin)),
+            layout::buttons::MEMBERS => self.app.members_button(),
+            // For a call, or found elsewhere.
+            _ => None,
+        };
+        let buttons = self.app.top_bar().iter().filter_map(|id| button(id)).collect();
         let (body, is_detached) = match &*self.chat.timeline().borrow() {
             Reading::Loading => (ChatBody::Waiting, false),
             Reading::Failed(error) => {
@@ -464,7 +492,6 @@ impl ChatView {
             body,
             to_present: is_detached.then(present),
             typing: typing_text(&writers),
-            viewer: self.viewer.borrow().clone(),
         };
         self.state.send_if_modified(|shown| {
             let changed = *shown != state;
@@ -523,8 +550,8 @@ impl ChatView {
             pinned,
             highlighted: self.highlighted.borrow().clone(),
             changed: changed.unwrap_or_default(),
-            policy: self.policy.borrow().clone(),
-            files: self.files.borrow().clone(),
+            files: &self.files,
+            avatar: &|member, name| self.app.avatar(&self.open, member, name),
             is_phone: matches!(self.app.host().system, System::Android | System::Ios),
         };
         let aim = self.aim.borrow().clone();
@@ -543,7 +570,24 @@ impl ChatView {
         });
     }
 
+    /// What a message brings along by itself once it is drawn.
+    fn bring_files(&self, message: &str) {
+        if let Some(message) = self.message(message) {
+            let files = message.attachments.iter();
+            let files: Vec<_> = files
+                .filter_map(|file| Some((file.received()?, file.is_misnamed())))
+                .collect();
+            self.files.bring(files);
+        }
+    }
+
     fn aim_at(&self, row: Option<String>) {
+        // The list says when that is not so after all.
+        let is_newest = |row: &String| {
+            let timeline = self.timeline();
+            timeline.is_some_and(|timeline| timeline.messages.last().is_some_and(|last| last.id == *row))
+        };
+        self.is_at_end.send_replace(row.as_ref().is_none_or(is_newest));
         self.aim.send_modify(|aim| {
             aim.turn += 1;
             aim.row = row;
@@ -711,6 +755,22 @@ impl ChatView {
             self.report(message, edit).await;
         }
     }
+}
+
+/// The files of the messages in `timeline`, by their ids: that of a file on its way is its message's, and its place.
+fn find_files(timeline: watch::Receiver<Reading<Arc<Timeline>>>) -> Find {
+    Box::new(move |id| {
+        let timeline = timeline.borrow().ready()?.clone();
+        let mut files = timeline.messages.iter().flat_map(|message| &message.attachments);
+        if let Some(file) = files.find(|file| file.file.id == id) {
+            return file.received().map(|file| Shown::Received(file.into()));
+        }
+        let (message, at) = id.rsplit_once(' ')?;
+        let pending = timeline.pending.iter().find(|pending| pending.id == message)?;
+        Some(Shown::Sending(
+            pending.files.get(at.parse::<usize>().ok()?)?.file.clone(),
+        ))
+    })
 }
 
 fn empty(label: &str, is_direct: bool) -> ChatBody {

@@ -17,11 +17,12 @@ use tempfile::TempDir;
 use tokio::{runtime::Handle, time::timeout};
 
 use crate::{
-    App, Button, Content, Host, LogLevel, Page, PickedFile, Platform, PlatformError, Row, SavePlace, Screen, Span,
-    Stage, System, VideoStill,
+    App, Button, Content, Host, LogLevel, Notification, Page, PickedFile, Platform, PlatformError, PushKey, PushToken,
+    Row, SavePlace, Screen, Span, Stage, System, VideoStill,
 };
 
 mod chat;
+mod members;
 mod settings;
 
 /// A device without a screen.
@@ -31,6 +32,8 @@ struct Machine {
     copied: Mutex<Option<String>>,
     /// What the person chooses to send.
     picks: Mutex<Vec<PickedFile>>,
+    /// The notifications that are shown.
+    shown: Mutex<Vec<Notification>>,
     /// Where they save what they get.
     saves_to: Mutex<Option<PathBuf>>,
     /// Whether the system can check its owner, who then always says yes.
@@ -80,6 +83,31 @@ impl Platform for Machine {
     async fn pick_files(&self, _: String) -> Vec<PickedFile> {
         self.picks.lock().clone()
     }
+
+    async fn pick_picture(&self, _: String) -> Option<String> {
+        self.picks.lock().first().map(|file| file.path.clone())
+    }
+
+    async fn allow_notifications(&self) -> bool {
+        true
+    }
+
+    fn show_notification(&self, notification: Notification) {
+        self.shown.lock().push(notification);
+    }
+
+    fn clear_notifications(&self, server: String, channel: Option<String>) {
+        let is_other = |shown: &Notification| {
+            shown.server != server || channel.as_ref().is_some_and(|channel| shown.channel != *channel)
+        };
+        self.shown.lock().retain(is_other);
+    }
+
+    async fn push_token(&self) -> Option<PushToken> {
+        None
+    }
+
+    fn keep_push_key(&self, _: String, _: Option<PushKey>) {}
 
     async fn choose_place(&self, name: String) -> SavePlace {
         match &*self.saves_to.lock() {
@@ -335,6 +363,7 @@ fn pressable(page: &Page) -> Vec<(String, String)> {
                 let itself = link.opens.then(|| (link.id.clone(), link.label.clone()));
                 found.extend(itself);
                 found.extend(link.button.as_ref().map(of_button));
+                found.extend(link.menu.iter().map(|item| (item.id.clone(), item.label.clone())));
             }
             Row::Found { found: message } => {
                 found.push((message.id.clone(), words(&message.text)));
@@ -376,6 +405,11 @@ fn said(page: &Page) -> Vec<String> {
                     said.extend(field.problem.clone().or(field.detail.clone()));
                 }
                 Row::Switch { label, .. } | Row::Choice { label, .. } => said.push(label.clone()),
+                Row::Person { name, about, .. } => {
+                    said.push(name.clone());
+                    said.extend(about.clone());
+                }
+                Row::Files { files, .. } => said.extend(files.iter().map(|file| file.name.clone())),
                 Row::Link { link } => {
                     said.push(link.label.clone());
                     said.extend(link.detail.clone());
@@ -388,7 +422,11 @@ fn said(page: &Page) -> Vec<String> {
                 }
                 Row::Scanner { without, .. } => said.push(without.clone()),
                 Row::Waiting { label } => said.extend(label.clone()),
-                Row::Mark { .. } | Row::Buttons { .. } | Row::Words { .. } | Row::Themes { .. } => {}
+                Row::Mark { .. }
+                | Row::Picture { .. }
+                | Row::Buttons { .. }
+                | Row::Words { .. }
+                | Row::Themes { .. } => {}
             }
         }
     }

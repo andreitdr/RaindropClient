@@ -71,6 +71,7 @@ pub fn chat(app: &App) -> Section {
                 "Others in the channel see that you are writing, never what. Their server passes it on.".into(),
             ),
             on: settings.sends_typing(),
+            enabled: true,
         },
         Row::Choice {
             id: KEEP.into(),

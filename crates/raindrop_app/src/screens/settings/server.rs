@@ -11,7 +11,7 @@ use crate::{
     app::App,
     page::{Button, Icon, Link, Row, Section},
     screen::{Act, Ui},
-    screens::{identity_change, remove},
+    screens::{identity_change, moderation, remove, reports, roles},
     wording::fingerprint,
 };
 
@@ -28,6 +28,9 @@ pub fn sections(app: &App, server: &ServerProfile) -> Vec<Section> {
     if let Some(open) = &open {
         let username = Link::to("username", Icon::Account, "Username").detail(&*open.username().borrow());
         sections.push(Section::of([username.into()]).headed("Your account"));
+        if roles::is_there(open) {
+            sections.push(Section::of(members(open)).headed("Members"));
+        }
     }
     sections.push(Section::of(encryption(app, server, open.as_deref())).headed("Encryption"));
     let leave = Link::to("leave", Icon::Leave, "Leave server")
@@ -37,6 +40,32 @@ pub fn sections(app: &App, server: &ServerProfile) -> Vec<Section> {
         .detail("This device forgets it, or all of yours do. Your account stays on the server.");
     sections.push(Section::of([leave.into(), remove.into()]).headed("Leave this server"));
     sections
+}
+
+fn members(open: &OpenServer) -> Vec<Row> {
+    let roles = Link::to("roles", Icon::Shield, "Roles")
+        .detail("What members of this server may do, and who holds which role.");
+    let mut rows = vec![roles.into()];
+    if moderation::is_there(open) {
+        let link = Link::to("moderation", Icon::Block, "Removed members and invites")
+            .detail("Who is kicked or banned, and the invites that let new members in.");
+        rows.push(link.into());
+    }
+    if open.reports(true).is_some() {
+        let detail = match reports::waiting(open) {
+            Some(waiting) => format!(
+                "Messages members reported to the administrators. {}.",
+                waiting.description
+            ),
+            None => "Messages members reported to the administrators.".into(),
+        };
+        rows.push(
+            Link::to("reports", Icon::Flag, "Reported messages")
+                .detail(detail)
+                .into(),
+        );
+    }
+    rows
 }
 
 fn encryption(app: &App, server: &ServerProfile, open: Option<&OpenServer>) -> Vec<Row> {
@@ -124,6 +153,15 @@ pub async fn act(ui: &mut Ui, server: &ServerProfile, act: &Act) {
         "username" => {
             if let Some(open) = open_one(&app, server) {
                 username::change(&app, open).await;
+            }
+        }
+        "roles" | "moderation" | "reports" => {
+            if let Some(open) = open_one(&app, server) {
+                match id.as_str() {
+                    "roles" => roles::open(&app, &open).await,
+                    "moderation" => moderation::open(&app, &open).await,
+                    _ => reports::open(&app, &open).await,
+                }
             }
         }
         "leave" => remove::leave(&app, server.clone()).await,

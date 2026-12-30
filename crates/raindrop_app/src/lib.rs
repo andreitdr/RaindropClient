@@ -3,6 +3,7 @@
 mod app;
 mod chat;
 mod home;
+mod notifications;
 mod observe;
 mod page;
 mod paint;
@@ -11,6 +12,7 @@ mod qr;
 mod screen;
 mod screens;
 mod server;
+mod shelf;
 #[cfg(test)]
 mod tests;
 mod wording;
@@ -18,16 +20,22 @@ mod wording;
 pub use app::{App, Notice, Stage, Window};
 pub use chat::{
     Aim, BodyNote, ChatBody, ChatRow, ChatRows, ChatState, ChatView, Composer, ComposerAbout, ComposerKey, DraftFile,
-    Failure, FileLook, FileRow, FileState, HeadTimer, MentionOffer, MessageRow, ReactionChip, ReplyLine, RowMark,
-    Viewer, all_reactions, quick_reactions,
+    Failure, HeadTimer, MentionOffer, MessageRow, ReactionChip, ReplyLine, RowMark, all_reactions, quick_reactions,
 };
-pub use home::{Content, Home, RailServer};
+pub use home::{Content, Home, HomeLayout, HomePane, PaneKind, RailServer};
 pub use observe::{Listener, Subscription};
 pub use page::*;
 pub use paint::{Avatar, Paint};
-pub use platform::{Host, LogLevel, PickedFile, Platform, PlatformError, SavePlace, System, VideoStill};
+pub use platform::{
+    Host, LogLevel, Notification, PickedFile, Platform, PlatformError, PushKey, PushService, PushToken, SavePlace,
+    System, VideoStill,
+};
 pub use qr::{Qr, read_qr};
 pub use screen::Screen;
-pub use server::{MainPane, Person, ServerView, Sidebar, SidebarChannel, SidebarList, SidebarSection};
+pub use server::{
+    Badge, MainPane, MemberGroup, MemberList, MemberRow, Person, ServerView, Sidebar, SidebarChannel, SidebarList,
+    SidebarSection,
+};
+pub use shelf::{FileLook, FileRow, FileShelf, FileState, Viewer};
 
 uniffi::setup_scaffolding!();

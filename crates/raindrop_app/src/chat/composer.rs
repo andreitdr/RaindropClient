@@ -12,8 +12,8 @@ use raindrop_core::{
 
 use tokio::sync::watch;
 
-use super::{ChatView, files::icon, rows::summary};
-use crate::{app::next_id, page::Icon, platform::PickedFile, server::channel_label};
+use super::{ChatView, rows::summary};
+use crate::{app::next_id, page::Icon, platform::PickedFile, server::channel_label, shelf::icon};
 
 /// The place where a message is written.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
@@ -428,12 +428,12 @@ impl ChatView {
             channel.kind == ChannelKind::Text
                 && channel.can(permissions::SEND_MESSAGES)
                 && channel.can(permissions::ATTACH_FILES)
-        }) && self.policy.borrow().is_some()
+        }) && self.files.policy().borrow().is_some()
             && self.open.groups().borrow().is_some()
     }
 
     async fn take_files(&self, picked: Vec<PickedFile>) {
-        let policy = self.policy.borrow().clone();
+        let policy = self.files.policy().borrow().clone();
         let Some(policy) = policy.filter(|_| self.can_attach()) else {
             return;
         };

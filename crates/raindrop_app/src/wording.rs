@@ -15,6 +15,18 @@ pub fn short_day_and_time(at_ms: i64) -> String {
     local(at_ms).format("%b %-d, %Y %H:%M").to_string()
 }
 
+/// "Jan 5, 2027 3:04 PM", in lists that are read later.
+pub fn moment(at_ms: i64) -> String {
+    local(at_ms).format("%b %-d, %Y %-I:%M %p").to_string()
+}
+
+/// When something ends that is under way: the hour, with the day when that is another.
+pub fn until(at_ms: i64) -> String {
+    let at = local(at_ms);
+    let is_today = at.date_naive() == Local::now().date_naive();
+    at.format(if is_today { "%H:%M" } else { "%b %-d %H:%M" }).to_string()
+}
+
 pub fn day(at_ms: i64) -> String {
     local(at_ms).format("%B %-d, %Y").to_string()
 }

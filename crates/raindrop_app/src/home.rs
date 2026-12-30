@@ -3,17 +3,22 @@
 use std::sync::Arc;
 
 use futures_util::FutureExt;
-use raindrop_core::servers::{Connection, Server, ServerProfile, device::DeviceState};
+use raindrop_core::{
+    layout::{self, Arrangement, panes},
+    notifications::Mute,
+    servers::{Connection, Server, ServerProfile, device::DeviceState},
+};
 use tokio::sync::watch;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     app::{App, Layer},
-    observe::{Listener, Subscription},
+    notifications,
+    observe::{Changes, Listener, Subscription},
     page::{Icon, MenuItem},
     screen::Screen,
     screens::{
-        connect, questions, remove, set_up_again,
+        connect, mute, questions, remove, set_up_again,
         settings::{self, Place},
         signed_out,
     },
@@ -24,6 +29,59 @@ use crate::{
 pub struct Home {
     pub rail: Vec<RailServer>,
     pub content: Content,
+    pub layout: HomeLayout,
+}
+
+/// Which panes there are, from left to right.
+#[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
+pub struct HomeLayout {
+    /// Only the conversation is there: the servers and channels are pulled out from the left, and the members from the
+    /// right.
+    pub is_narrow: bool,
+    pub panes: Vec<HomePane>,
+    /// Narrow: whether the members are pulled out.
+    pub has_members_out: bool,
+    /// Narrow: whether there is a member list to pull out.
+    pub can_have_members_out: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct HomePane {
+    pub kind: PaneKind,
+    /// `None` for the one that takes what the others leave.
+    pub width: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum PaneKind {
+    Servers,
+    Channels,
+    /// The conversation.
+    Content,
+    Members,
+}
+
+impl HomeLayout {
+    pub(crate) fn new(arrangement: &Arrangement, members_wanted: bool) -> Self {
+        let pane = |pane: &layout::Pane| {
+            let kind = match pane.id.as_str() {
+                panes::SERVERS => PaneKind::Servers,
+                panes::CHANNELS => PaneKind::Channels,
+                panes::CONTENT => PaneKind::Content,
+                panes::MEMBERS => PaneKind::Members,
+                _ => return None,
+            };
+            let width = pane.width.map(|width| width as f32);
+            Some(HomePane { kind, width })
+        };
+        let is_narrow = arrangement.narrow;
+        Self {
+            is_narrow,
+            panes: arrangement.panes.iter().filter_map(pane).collect(),
+            has_members_out: is_narrow && arrangement.members_folded && members_wanted,
+            can_have_members_out: is_narrow && arrangement.members_folded,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -33,6 +91,11 @@ pub struct RailServer {
     /// Its first letter, which is all the rail shows.
     pub initial: String,
     pub selected: bool,
+    /// Something was written there that the person has not read.
+    pub unread: bool,
+    pub muted: bool,
+    /// What a right click or a long press offers.
+    pub menu: Vec<MenuItem>,
 }
 
 /// What takes the place of the conversation.
@@ -66,14 +129,6 @@ impl App {
         self.runtime().spawn(async move { app.select(id).await });
     }
 
-    /// What a right click or a long press on a server offers.
-    pub fn server_menu(&self) -> Vec<MenuItem> {
-        let settings = MenuItem::new("settings", Icon::Settings, "Server settings");
-        let mut ways_out = self.ways_out();
-        ways_out[0].apart = true;
-        [settings].into_iter().chain(ways_out).collect()
-    }
-
     /// The settings of this device and the person's own.
     pub fn open_settings(self: Arc<Self>) {
         let app = self.clone();
@@ -91,7 +146,11 @@ impl App {
                 "settings" => settings::open(&app, Place::Server(server.id)).await,
                 "leave" => remove::leave(&app, server).await,
                 "remove" => remove::remove(&app, server).await,
-                _ => {}
+                item => {
+                    if let Some(open) = app.core().server(&server.id).and_then(|server| server.open()) {
+                        mute::act(&app, &open, None, &server.name, item).await;
+                    }
+                }
             }
         });
     }
@@ -122,6 +181,20 @@ impl App {
         }
     }
 
+    /// `kept` is whether something is unread and the mute, on a server that keeps them.
+    fn server_menu(&self, kept: Option<(bool, Option<Mute>)>) -> Vec<MenuItem> {
+        let mut menu = Vec::new();
+        if let Some((is_unread, mute)) = kept {
+            menu.extend(notifications::menu(is_unread, mute, "server"));
+        }
+        let settings = MenuItem::new("settings", Icon::Settings, "Server settings");
+        let mut ways_out = self.ways_out();
+        ways_out[0].apart = true;
+        menu.push(if menu.is_empty() { settings } else { settings.apart() });
+        menu.extend(ways_out);
+        menu
+    }
+
     /// The server the person last opened, or else the first.
     fn selected(&self) -> Option<ServerProfile> {
         let list = &self.core().shared.list;
@@ -132,11 +205,22 @@ impl App {
         let selected = self.selected().map(|server| server.id);
         let servers = self.core().shared.list.all().into_iter();
         let rail: Vec<_> = servers
-            .map(|server| RailServer {
-                initial: initial(&server.name),
-                selected: selected.as_ref() == Some(&server.id),
-                id: server.id,
-                name: server.name,
+            .map(|server| {
+                let open = self.core().server(&server.id).and_then(|running| running.open());
+                let kept = open.as_ref().and_then(|open| open.notifications());
+                let mute = kept.and_then(|kept| kept.ask(|state| state.server_mute()));
+                let unread = kept.is_some_and(|kept| kept.ask(|state| state.has_unread()));
+                let selected = selected.as_ref() == Some(&server.id);
+                RailServer {
+                    initial: initial(&server.name),
+                    selected,
+                    // The one that is open shows it in its channels.
+                    unread: unread && !selected,
+                    muted: mute.is_some(),
+                    menu: self.server_menu(kept.map(|_| (unread, mute))),
+                    id: server.id,
+                    name: server.name,
+                }
             })
             .collect();
         self.home_state().send_if_modified(|home| {
@@ -157,7 +241,29 @@ pub(crate) fn initial(name: &str) -> String {
 
 /// Goes on for as long as the app does.
 pub(crate) async fn run(app: Arc<App>) {
-    tokio::join!(show(app.clone()), questions::run(app));
+    tokio::join!(
+        show(app.clone()),
+        keep_marks(app.clone()),
+        questions::run(app.clone()),
+        notifications::run(app),
+    );
+}
+
+/// Keeps what the rail says of unread messages.
+async fn keep_marks(app: Arc<App>) {
+    loop {
+        let mut changes = Changes::new().and(app.core().servers());
+        for server in app.core().servers().borrow().values() {
+            changes = changes.and(server.standing());
+            if let Some(open) = server.open()
+                && let Some(kept) = open.notifications()
+            {
+                changes = changes.and(kept.state());
+            }
+        }
+        app.show_rail();
+        changes.any().await;
+    }
 }
 
 async fn show(app: Arc<App>) {

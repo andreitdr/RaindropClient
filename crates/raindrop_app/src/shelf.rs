@@ -1,14 +1,23 @@
-//! The files in a conversation: fetched, shown and saved.
+//! Files that are shown somewhere, in a conversation or with a report: fetched, looked at and saved.
 
-use std::{path::PathBuf, sync::Arc};
-
-use raindrop_core::{
-    chat::{Attachment, PendingFile},
-    files::{FileError, Policy, PreviewKind, Received, extension, mime_type, safe_name, show_size},
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    path::PathBuf,
+    sync::Arc,
 };
 
-use super::ChatView;
+use parking_lot::Mutex;
+use raindrop_core::{
+    chat::{Attachment, PendingFile},
+    files::{FileError, OutgoingFile, Policy, PreviewKind, Received, extension, mime_type, safe_name, show_size},
+    members::reports::ReportedFile,
+    servers::OpenServer,
+};
+use tokio::sync::watch;
+
 use crate::{
+    app::App,
     page::{Button, Icon},
     platform::SavePlace,
 };
@@ -28,7 +37,7 @@ pub struct FileRow {
     pub detail: String,
     /// What the person should know before they open it.
     pub warning: Option<String>,
-    /// Asks for the picture that [`ChatView::thumbnail`] has under this name.
+    /// Asks for the picture that [`FileShelf::thumbnail`] has under this name.
     pub thumbnail: Option<String>,
     /// How long a sound or a video is, if its sender said so.
     pub duration_ms: Option<i64>,
@@ -142,58 +151,92 @@ fn clock(ms: i64) -> String {
     }
 }
 
-/// Whether, and as what, a received file is shown in the conversation. Whatever its sender told the server something
-/// else about is not.
-fn preview_of(file: &Attachment, policy: Option<&Policy>) -> Option<PreviewKind> {
-    let extension = file.extension();
-    let is_shown = file.stored.is_some() && !file.is_misnamed() && policy?.previews(&extension);
+/// Whether, and as what, a received file is shown where it is. Whatever its sender told the server something else about
+/// is not.
+fn preview_of(name: &str, is_misnamed: bool, policy: Option<&Policy>) -> Option<PreviewKind> {
+    let extension = extension(name);
+    let is_shown = !is_misnamed && policy?.previews(&extension);
     PreviewKind::of(&extension).filter(|_| is_shown)
 }
 
-pub fn message_file(file: &Attachment, policy: Option<&Policy>, now: Option<&FileNow>) -> FileRow {
-    let kind = preview_of(file, policy);
-    let is_here = file.stored.is_some();
-    let descriptor = &file.file;
-    let size = show_size(descriptor.size);
-    let is_blocked = now.is_some_and(|now| now.is_blocked);
-    let state = match now {
-        Some(FileNow {
-            loading: Some(done), ..
-        }) => FileState::Loading {
-            progress: Some(*done).filter(|done| *done > 0.),
-        },
-        Some(FileNow { path: Some(path), .. }) => FileState::Ready { path: path.clone() },
-        Some(FileNow {
-            problem: Some(text), ..
-        }) => FileState::Failed { text: text.clone() },
-        _ => FileState::Waiting,
-    };
-    let length = descriptor.duration_ms.filter(|_| kind == Some(PreviewKind::Video));
-    FileRow {
-        id: descriptor.id.clone(),
-        icon: icon(&descriptor.name),
-        name: descriptor.name.clone(),
-        look: kind.map_or(FileLook::Card, |kind| {
-            look(kind, descriptor.width.zip(descriptor.height))
-        }),
-        state,
-        detail: match (is_here, length) {
-            (false, _) => "Not available".into(),
-            (true, Some(length)) => format!("{} · {size}", clock(length)),
-            (true, None) => size,
-        },
-        warning: if is_blocked {
-            Some("Blocked: this is a program disguised as another file.".into())
-        } else {
-            let warning = "Its type does not match its name — be careful opening it.";
-            file.is_misnamed().then(|| warning.into())
-        },
-        thumbnail: now
-            .filter(|now| now.has_thumbnail)
-            .and(descriptor.thumbnail.as_ref())
-            .map(|thumbnail| thumbnail.id.clone()),
-        duration_ms: descriptor.duration_ms,
-        can_save: kind.is_none() && is_here && !is_blocked,
+/// A file that others sent, whether or not it is here.
+struct Known<'a> {
+    id: &'a str,
+    name: &'a str,
+    size: u64,
+    /// `None` when the server does not have it, or nobody has its key.
+    received: Option<&'a Received>,
+    is_misnamed: bool,
+}
+
+impl FileShelf {
+    pub(crate) fn message_file(&self, file: &Attachment) -> FileRow {
+        self.known_file(&Known {
+            id: &file.file.id,
+            name: &file.file.name,
+            size: file.file.size,
+            received: file.received().as_ref(),
+            is_misnamed: file.is_misnamed(),
+        })
+    }
+
+    pub(crate) fn reported_file(&self, file: &ReportedFile) -> FileRow {
+        self.known_file(&Known {
+            id: file.received.as_ref().map_or("", |received| &received.file.id),
+            name: &file.name,
+            size: file.size,
+            received: file.received.as_ref(),
+            is_misnamed: false,
+        })
+    }
+
+    fn known_file(&self, file: &Known<'_>) -> FileRow {
+        let files = self.files.borrow();
+        let now = files.get(file.id);
+        let descriptor = file.received.map(|received| &received.file);
+        let kind = descriptor.and_then(|_| preview_of(file.name, file.is_misnamed, self.policy.borrow().as_ref()));
+        let size = show_size(file.size);
+        let is_blocked = now.is_some_and(|now| now.is_blocked);
+        let state = match now {
+            Some(FileNow {
+                loading: Some(done), ..
+            }) => FileState::Loading {
+                progress: Some(*done).filter(|done| *done > 0.),
+            },
+            Some(FileNow { path: Some(path), .. }) => FileState::Ready { path: path.clone() },
+            Some(FileNow {
+                problem: Some(text), ..
+            }) => FileState::Failed { text: text.clone() },
+            _ => FileState::Waiting,
+        };
+        let duration_ms = descriptor.and_then(|file| file.duration_ms);
+        let length = duration_ms.filter(|_| kind == Some(PreviewKind::Video));
+        FileRow {
+            id: file.id.into(),
+            icon: icon(file.name),
+            name: file.name.into(),
+            look: kind.map_or(FileLook::Card, |kind| {
+                look(kind, descriptor.and_then(|file| file.width.zip(file.height)))
+            }),
+            state,
+            detail: match (descriptor, length) {
+                (None, _) => "Not available".into(),
+                (Some(_), Some(length)) => format!("{} · {size}", clock(length)),
+                (Some(_), None) => size,
+            },
+            warning: if is_blocked {
+                Some("Blocked: this is a program disguised as another file.".into())
+            } else {
+                let warning = "Its type does not match its name — be careful opening it.";
+                file.is_misnamed.then(|| warning.into())
+            },
+            thumbnail: now
+                .filter(|now| now.has_thumbnail)
+                .and(descriptor.and_then(|file| file.thumbnail.as_ref()))
+                .map(|thumbnail| thumbnail.id.clone()),
+            duration_ms,
+            can_save: kind.is_none() && descriptor.is_some() && !is_blocked,
+        }
     }
 }
 
@@ -231,46 +274,76 @@ pub fn pending_file(id: String, pending: &PendingFile) -> FileRow {
     }
 }
 
+/// A file that is asked for.
+pub(crate) enum Shown {
+    /// The person's own, on its way.
+    Sending(OutgoingFile),
+    Received(Box<Received>),
+}
+
+pub(crate) type Find = Box<dyn Fn(&str) -> Option<Shown> + Send + Sync>;
+
+/// Where files are shown: what is known of each that was asked for.
+#[derive(uniffi::Object)]
+pub struct FileShelf {
+    app: Arc<App>,
+    open: Arc<OpenServer>,
+    find: Find,
+    policy: watch::Sender<Option<Policy>>,
+    files: watch::Sender<HashMap<String, FileNow>>,
+    thumbnails: Mutex<HashMap<String, Arc<[u8]>>>,
+    /// Those that were fetched by themselves.
+    asked_for: Mutex<HashSet<String>>,
+}
+
+impl PartialEq for FileShelf {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
+impl fmt::Debug for FileShelf {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("FileShelf")
+    }
+}
+
 #[uniffi::export]
-impl ChatView {
-    /// Fetches a file that is shown in the conversation, if it is not here yet.
-    pub fn load_file(self: Arc<Self>, id: String) {
-        if let Some(received) = self.received(&id) {
-            let view = self.clone();
-            self.app.runtime().spawn(async move { view.load(&received).await });
+impl FileShelf {
+    /// Fetches a file, if it is not here yet.
+    pub fn load(self: Arc<Self>, id: &str) {
+        if let Some(Shown::Received(received)) = (self.find)(id) {
+            let shelf = self.clone();
+            self.app.runtime().spawn(async move { shelf.fetch(&received).await });
         }
     }
 
     /// Shows a picture as large as the window.
-    pub fn show_file(self: Arc<Self>, id: String) {
-        let sent = self.sending(&id);
-        let received = self.received(&id);
-        let view = self.clone();
+    pub fn show(self: Arc<Self>, id: &str) {
+        let Some(file) = (self.find)(id) else {
+            return;
+        };
+        let shelf = self.clone();
         self.app.runtime().spawn(async move {
-            let shown = match (sent, received) {
-                (Some(sent), _) => Some((sent.name, sent.path)),
-                (None, Some(received)) => {
-                    let name = received.file.name.clone();
-                    view.load(&received).await.map(|path| (name, path))
+            let shown = match file {
+                Shown::Sending(file) => Some((file.name, file.path)),
+                Shown::Received(received) => {
+                    let path = shelf.fetch(&received).await;
+                    path.map(|path| (received.file.name, path))
                 }
-                (None, None) => None,
             };
             if let Some((name, path)) = shown {
                 let path = path.to_string_lossy().into_owned();
-                view.viewer.send_replace(Some(Viewer { name, path }));
+                shelf.app.look_at(Some(Viewer { name, path }));
             }
         });
     }
 
-    pub fn close_viewer(&self) {
-        self.viewer.send_replace(None);
-    }
-
     /// Lets the person keep a copy.
-    pub fn save_file(self: Arc<Self>, id: String) {
-        if let Some(received) = self.received(&id) {
-            let view = self.clone();
-            self.app.runtime().spawn(async move { view.save(received).await });
+    pub fn save(self: Arc<Self>, id: &str) {
+        if let Some(Shown::Received(received)) = (self.find)(id) {
+            let shelf = self.clone();
+            self.app.runtime().spawn(async move { shelf.keep(*received).await });
         }
     }
 
@@ -280,22 +353,38 @@ impl ChatView {
     }
 }
 
-impl ChatView {
-    /// A file of a message here, if the server has it.
-    fn received(&self, id: &str) -> Option<Received> {
-        let timeline = self.timeline()?;
-        let mut files = timeline.messages.iter().flat_map(|message| &message.attachments);
-        files.find(|file| file.file.id == id)?.received()
+impl FileShelf {
+    pub(crate) fn new(app: Arc<App>, open: Arc<OpenServer>, find: Find) -> Arc<Self> {
+        Arc::new(Self {
+            app,
+            open,
+            find,
+            policy: watch::Sender::default(),
+            files: watch::Sender::default(),
+            thumbnails: Mutex::default(),
+            asked_for: Mutex::default(),
+        })
     }
 
-    fn sending(&self, id: &str) -> Option<raindrop_core::files::OutgoingFile> {
-        let (message, at) = id.rsplit_once(' ')?;
-        let timeline = self.timeline()?;
-        let pending = timeline.pending.iter().find(|pending| pending.id == message)?;
-        Some(pending.files.get(at.parse::<usize>().ok()?)?.file.clone())
+    /// Until this is done, no file is shown as what it is.
+    pub(crate) async fn read_policy(&self) {
+        match self.open.files().policy().await {
+            Ok(policy) => drop(self.policy.send_replace(policy)),
+            Err(error) => log::warn!("files: could not read which ones the server takes: {error}"),
+        }
     }
 
-    fn change_file(&self, id: &str, change: impl FnOnce(&mut FileNow)) {
+    /// What the server says of files.
+    pub(crate) fn policy(&self) -> watch::Receiver<Option<Policy>> {
+        self.policy.subscribe()
+    }
+
+    /// Tells when a file is to be drawn again.
+    pub(crate) fn watch(&self) -> watch::Receiver<HashMap<String, FileNow>> {
+        self.files.subscribe()
+    }
+
+    fn change(&self, id: &str, change: impl FnOnce(&mut FileNow)) {
         self.files.send_if_modified(|files| {
             let file = files.entry(id.to_owned()).or_default();
             let before = file.clone();
@@ -304,29 +393,24 @@ impl ChatView {
         });
     }
 
-    /// What a message brings along by itself once it is drawn: the small pictures of its files, and the images that are
-    /// small enough.
-    pub(super) fn bring_files(self: &Arc<Self>, message: &str) {
-        let Some(message) = self.timeline().and_then(|timeline| timeline.get(message).cloned()) else {
-            return;
-        };
+    /// What comes by itself once files are drawn: their small pictures, and the images that are small enough.
+    pub(crate) fn bring<'a>(self: &Arc<Self>, files: impl IntoIterator<Item = (Received, bool)> + 'a) {
         let policy = self.policy.borrow().clone();
-        for file in &message.attachments {
-            let Some(kind) = preview_of(file, policy.as_ref()) else {
+        for (received, is_misnamed) in files {
+            let Some(kind) = preview_of(&received.file.name, is_misnamed, policy.as_ref()) else {
                 continue;
             };
-            let is_first = self.asked_for.lock().insert(file.file.id.clone());
-            let Some(received) = file.received().filter(|_| is_first) else {
+            if !self.asked_for.lock().insert(received.file.id.clone()) {
                 continue;
-            };
+            }
             let loads = policy
                 .as_ref()
-                .is_some_and(|policy| policy.loads_by_itself(file.file.size));
-            let view = self.clone();
+                .is_some_and(|policy| policy.loads_by_itself(received.file.size));
+            let shelf = self.clone();
             self.app.runtime().spawn(async move {
-                let thumbnail = view.load_thumbnail(&received);
+                let thumbnail = shelf.fetch_thumbnail(&received);
                 if kind == PreviewKind::Image && loads {
-                    tokio::join!(thumbnail, view.load(&received));
+                    tokio::join!(thumbnail, shelf.fetch(&received));
                 } else {
                     thumbnail.await;
                 }
@@ -334,32 +418,32 @@ impl ChatView {
         }
     }
 
-    async fn load_thumbnail(&self, received: &Received) {
+    async fn fetch_thumbnail(&self, received: &Received) {
         let Some(thumbnail) = &received.file.thumbnail else {
             return;
         };
-        match self.open.files().thumbnail(thumbnail, None).await {
+        match self.open.files().thumbnail(thumbnail, received.report.as_deref()).await {
             Ok(jpeg) => {
                 self.thumbnails.lock().insert(thumbnail.id.clone(), jpeg);
-                self.change_file(&received.file.id, |file| file.has_thumbnail = true);
+                self.change(&received.file.id, |file| file.has_thumbnail = true);
             }
-            Err(error) => log::warn!("chat: no small picture of a file: {error}"),
+            Err(error) => log::warn!("files: no small picture: {error}"),
         }
     }
 
-    async fn load(&self, received: &Received) -> Option<PathBuf> {
+    async fn fetch(&self, received: &Received) -> Option<PathBuf> {
         self.open_file(received, false).await.ok()
     }
 
     async fn open_file(&self, received: &Received, even_if_not_as_named: bool) -> Result<PathBuf, FileError> {
         let id = &received.file.id;
-        self.change_file(id, |file| {
+        self.change(id, |file| {
             file.problem = None;
             // One that is here already is not fetched again.
             file.loading = file.path.is_none().then_some(0.);
         });
         let progress = |done: f32| {
-            self.change_file(id, |file| {
+            self.change(id, |file| {
                 // Drawn again for each percent, and not for each frame.
                 if file.loading.is_some_and(|before| done - before >= 0.01) {
                     file.loading = Some(done);
@@ -367,7 +451,7 @@ impl ChatView {
             });
         };
         let opened = self.open.files().open(received, even_if_not_as_named, &progress).await;
-        self.change_file(id, |file| {
+        self.change(id, |file| {
             file.loading = None;
             match &opened {
                 Ok(path) => file.path = Some(path.to_string_lossy().into_owned()),
@@ -380,7 +464,7 @@ impl ChatView {
         opened
     }
 
-    async fn save(&self, received: Received) {
+    async fn keep(&self, received: Received) {
         let platform = self.app.platform();
         let name = safe_name(&received.file.name);
         let place = platform.choose_place(name.clone()).await;
@@ -422,7 +506,7 @@ impl ChatView {
             Ok(true) => self.app.say(format!("Saved {name}.")),
             Ok(false) => {}
             Err(error) => {
-                log::warn!("chat: a file was not saved: {error}");
+                log::warn!("files: a file was not saved: {error}");
                 self.app.say(format!("Could not save {name}."));
             }
         }

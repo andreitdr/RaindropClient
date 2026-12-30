@@ -8,7 +8,7 @@ mod pair_another;
 mod recovery;
 mod server;
 mod text;
-mod username;
+pub(super) mod username;
 
 use std::sync::Arc;
 
@@ -107,7 +107,13 @@ async fn run(mut ui: Ui, place: Place) {
         // Before anything is read, so that nothing falls between the two.
         let mut changes = Changes::of(&app);
         for open in app.open_servers() {
-            changes = changes.and(open.devices());
+            changes = changes
+                .and(open.devices())
+                .and(open.roles().roles().watch())
+                .and(open.all_roles().permissions().watch());
+            if let Some(reports) = open.reports(true) {
+                changes = changes.and(reports.pages().watch());
+            }
         }
         let kept = identity::kept(&app).await;
         let page = if app.has_room_beside() {

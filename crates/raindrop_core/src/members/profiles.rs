@@ -4,8 +4,9 @@
 //! once a message from its member was read here. The person's own key follows from their identity, so each of their
 //! devices has it.
 
-use std::{collections::HashMap, io::Cursor, sync::Arc};
+use std::{collections::HashMap, fmt, io::Cursor, sync::Arc};
 
+use aws_lc_rs::digest::{SHA256, digest};
 use image::{
     DynamicImage, ImageDecoder, ImageReader, codecs::jpeg::JpegEncoder, imageops::FilterType, metadata::Orientation,
 };
@@ -41,9 +42,32 @@ const BATCH: usize = 12;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Profile {
-    /// A square JPEG.
-    pub picture: Option<Arc<[u8]>>,
+    pub picture: Option<Picture>,
     pub about: String,
+}
+
+/// A square JPEG.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// Another for each picture, wherever it comes from.
+    pub id: String,
+    pub jpeg: Arc<[u8]>,
+}
+
+impl From<Vec<u8>> for Picture {
+    fn from(jpeg: Vec<u8>) -> Self {
+        let hash = digest(&SHA256, &jpeg);
+        Self {
+            id: hash.as_ref()[..16].iter().map(|byte| format!("{byte:02x}")).collect(),
+            jpeg: jpeg.into(),
+        }
+    }
+}
+
+impl fmt::Debug for Picture {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "a picture of {} bytes", self.jpeg.len())
+    }
 }
 
 /// Those that this device can open, by member.
@@ -64,7 +88,7 @@ impl Profile {
 
     fn encode(&self) -> Vec<u8> {
         let content = ProfileContent {
-            picture_jpeg: self.picture.as_ref().map(|picture| picture.to_vec()),
+            picture_jpeg: self.picture.as_ref().map(|picture| picture.jpeg.to_vec()),
             about: shortened(self.about.trim()),
         };
         content.encode_to_vec()
@@ -73,7 +97,7 @@ impl Profile {
     fn decode(bytes: &[u8]) -> Option<Self> {
         let content = ProfileContent::decode(bytes).ok()?;
         Some(Self {
-            picture: content.picture_jpeg.map(Arc::from),
+            picture: content.picture_jpeg.map(Picture::from),
             about: shortened(&content.about),
         })
     }
@@ -329,7 +353,7 @@ mod tests {
     #[test]
     fn a_profile_comes_back_as_it_was_but_never_longer_than_it_may_be() {
         let profile = Profile {
-            picture: Some(Arc::from([1, 2, 3])),
+            picture: Some(vec![1, 2, 3].into()),
             about: "  Likes boats. ".into(),
         };
         let back = Profile::decode(&profile.encode()).unwrap();

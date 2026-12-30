@@ -11,7 +11,7 @@ mod tests;
 
 pub use moderation::{Invite, Moderation, Removal, Removed};
 pub use names::{Name, Names};
-pub use profiles::{MAX_ABOUT, Profile, ProfileError, Profiles, picture_from};
+pub use profiles::{MAX_ABOUT, Picture, Profile, ProfileError, Profiles, picture_from};
 pub use reports::Reports;
 pub use roles::Roles;
 pub use roster::{Member, Roster};

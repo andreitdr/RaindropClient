@@ -7,9 +7,11 @@ use raindrop_core::{
 
 use super::{ServerView, channel_title, section_kind};
 use crate::{
+    notifications,
     page::{Button, Icon, MenuItem},
     paint::Avatar,
     platform::System,
+    screens::reports,
     wording::disappearing_label,
 };
 
@@ -17,8 +19,18 @@ use crate::{
 pub struct Sidebar {
     /// The server's name, which leads to its settings.
     pub title: String,
+    /// Reports that wait for the person, beside the name.
+    pub reports: Option<Badge>,
     pub list: SidebarList,
     pub person: Person,
+}
+
+/// A small number.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Badge {
+    pub label: String,
+    /// The same in words.
+    pub description: String,
 }
 
 /// The person themselves, below the list.
@@ -68,6 +80,9 @@ pub struct SidebarChannel {
     pub icon: Icon,
     pub title: String,
     pub selected: bool,
+    /// Somebody wrote there since the person last read it.
+    pub unread: bool,
+    pub muted: bool,
     pub menu: Vec<MenuItem>,
 }
 
@@ -100,9 +115,10 @@ impl ServerView {
         let name = self.open.username().borrow().clone();
         let sidebar = Sidebar {
             title: list.map(|server| server.name).unwrap_or_default(),
+            reports: reports::waiting(&self.open),
             list: self.list(),
             person: Person {
-                avatar: Avatar::of(&self.open.session.user.user_id, &name),
+                avatar: self.app.avatar(&self.open, &self.open.session.user.user_id, &name),
                 name,
             },
         };
@@ -209,8 +225,22 @@ impl ServerView {
         }
     }
 
-    fn channel(&self, channel: &Channel, selected: Option<&str>, menu: Vec<MenuItem>) -> SidebarChannel {
+    fn channel(&self, channel: &Channel, selected: Option<&str>, mut menu: Vec<MenuItem>) -> SidebarChannel {
+        // The server keeps none of it for a voice channel.
+        let kept = self.open.notifications().filter(|_| channel.kind == ChannelKind::Text);
+        let (unread, has_news, mute) = kept.map_or((false, false, None), |kept| {
+            let id = &channel.id;
+            kept.ask(|state| (state.is_unread(id), state.has_news(id), state.channel_mute(id)))
+        });
+        if kept.is_some() {
+            if let Some(first) = menu.first_mut() {
+                first.apart = true;
+            }
+            menu.splice(0..0, notifications::menu(has_news, mute, "channel"));
+        }
         SidebarChannel {
+            unread,
+            muted: mute.is_some(),
             id: channel.id.clone(),
             icon: channel_icon(channel),
             title: channel_title(&self.open, channel),

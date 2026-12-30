@@ -12,25 +12,29 @@ use std::{
 use parking_lot::Mutex;
 use raindrop_core::{
     app::Raindrop,
+    layout::{self, Arrangement, Layout},
     look,
+    members::Picture,
     servers::{OpenServer, ThisDevice},
     storage::{Keystore, SingleItem},
 };
 use tokio::{
     runtime::{Handle, Runtime},
-    sync::{Notify, oneshot, watch},
+    sync::{Notify, OnceCell, oneshot, watch},
     task::AbortHandle,
 };
 
 use crate::{
     chat::WatchedDraft,
-    home::{Content, Home},
+    home::{Content, Home, HomeLayout},
+    notifications::Front,
     observe::{Listener, Subscription},
-    page::{Button, Page},
-    paint::Paint,
+    page::{Button, Icon, Page},
+    paint::{Avatar, Paint},
     platform::{self, Host, Platform, System, SystemKeystore, SystemStills},
     screen::{Screen, Ui},
     screens,
+    shelf::Viewer,
 };
 
 /// Everything but the drawing goes on here.
@@ -56,6 +60,8 @@ pub struct Window {
     pub dialogs: Vec<Arc<Screen>>,
     /// A few words that go by themselves.
     pub notice: Option<Notice>,
+    /// A picture as large as the window, over everything.
+    pub viewer: Option<Viewer>,
     pub paint: Paint,
 }
 
@@ -87,6 +93,20 @@ pub struct App {
     system_dark: watch::Sender<bool>,
     /// Whether settings fit beside the list of them.
     room: watch::Sender<bool>,
+    /// How wide the window is.
+    width: Mutex<f32>,
+    /// Whether the person asked for the member list where there is no room for it.
+    members_wanted: watch::Sender<bool>,
+    arrangement: watch::Sender<Arrangement>,
+    front: watch::Sender<bool>,
+    /// The server and channel whose newest messages the person is looking at.
+    reading: watch::Sender<Option<(String, String)>>,
+    /// Members' pictures, by the names that avatars have for them.
+    pictures: Mutex<HashMap<String, Arc<[u8]>>>,
+    /// Counts how often the system gave another address for pushes.
+    push_tokens: watch::Sender<u64>,
+    /// Whether notifications may be shown, once that was asked.
+    may_notify: OnceCell<bool>,
     /// How each open page and dialog is told that the person put it away.
     closers: Mutex<Vec<(u64, oneshot::Sender<()>)>>,
     core: OnceLock<Raindrop>,
@@ -124,16 +144,43 @@ impl App {
 
     /// How wide the window is, in the system's own units, now and whenever that changes.
     pub fn set_width(&self, width: f32) {
+        *self.width.lock() = width;
+        self.arrange();
         let has_room = width >= SETTINGS_BESIDE;
         self.room
             .send_if_modified(|now| std::mem::replace(now, has_room) != has_room);
     }
 
-    /// The app is back in front.
-    pub fn came_to_front(&self) {
-        if let Some(core) = self.core.get() {
+    /// Whether the person can see the app, and it is the one they use. To be told whenever that changes.
+    pub fn set_in_front(&self, in_front: bool) {
+        let was = self.front.send_replace(in_front);
+        // A computer goes on hearing everything. A phone may have stopped the app meanwhile.
+        if in_front
+            && !was
+            && matches!(self.host.system, System::Ios | System::Android)
+            && let Some(core) = self.core.get()
+        {
             core.catch_up();
         }
+    }
+
+    /// Shows the member list where there is no room for it beside the conversation, or puts it away.
+    pub fn show_members(&self, wanted: bool) {
+        let is_new = self
+            .members_wanted
+            .send_if_modified(|before| std::mem::replace(before, wanted) != wanted);
+        if is_new {
+            self.arrange();
+        }
+    }
+
+    /// The picture that an [`Avatar`] names, a JPEG.
+    pub fn picture(&self, id: &str) -> Option<Vec<u8>> {
+        self.pictures.lock().get(id).map(|jpeg| jpeg.to_vec())
+    }
+
+    pub fn close_viewer(&self) {
+        self.look_at(None);
     }
 
     /// Ends everything, for when the program does.
@@ -187,6 +234,14 @@ impl App {
             home: watch::Sender::default(),
             system_dark: watch::Sender::default(),
             room: watch::Sender::default(),
+            width: Mutex::default(),
+            members_wanted: watch::Sender::default(),
+            arrangement: watch::Sender::new(Layout::default().arrange(0., false)),
+            front: watch::Sender::new(true),
+            reading: watch::Sender::default(),
+            pictures: Mutex::default(),
+            push_tokens: watch::Sender::default(),
+            may_notify: OnceCell::new(),
             closers: Mutex::default(),
             core: OnceLock::new(),
             chosen: watch::Sender::default(),
@@ -196,7 +251,10 @@ impl App {
             running: OnceLock::new(),
         });
         let (screens, painting) = (screens::run(app.clone()), app.clone().keep_painted());
-        let running = app.runtime.spawn(async move { tokio::join!(screens, painting) });
+        let arranging = app.clone().keep_arranged();
+        let running = app
+            .runtime
+            .spawn(async move { tokio::join!(screens, painting, arranging) });
         let _ = app.running.set(running.abort_handle());
         app
     }
@@ -229,6 +287,132 @@ impl App {
 
     pub(crate) fn watch_window(&self) -> watch::Receiver<Window> {
         self.window.subscribe()
+    }
+
+    pub(crate) fn front(&self) -> Front {
+        self.front.subscribe()
+    }
+
+    /// Whether the person sees the main view, whatever small thing is asked over it.
+    pub(crate) fn is_looked_at(&self) -> bool {
+        let window = self.window.borrow();
+        *self.front.borrow()
+            && matches!(window.stage, Stage::Home)
+            && window.pages.is_empty()
+            && window.viewer.is_none()
+    }
+
+    pub(crate) fn reading(&self) -> &watch::Sender<Option<(String, String)>> {
+        &self.reading
+    }
+
+    pub(crate) fn push_tokens(&self) -> &watch::Sender<u64> {
+        &self.push_tokens
+    }
+
+    pub(crate) fn may_notify(&self) -> &OnceCell<bool> {
+        &self.may_notify
+    }
+
+    pub(crate) fn look_at(&self, viewer: Option<Viewer>) {
+        self.window.send_if_modified(|window| {
+            let changed = window.viewer != viewer;
+            window.viewer = viewer;
+            changed
+        });
+    }
+
+    /// Goes back to the main view.
+    pub(crate) fn close_pages(&self) {
+        let window = self.window.borrow().clone();
+        for screen in window.dialogs.iter().chain(&window.pages) {
+            self.close(screen.id());
+        }
+        self.look_at(None);
+    }
+
+    pub(crate) fn arrangement(&self) -> watch::Receiver<Arrangement> {
+        self.arrangement.subscribe()
+    }
+
+    fn layout(&self) -> Layout {
+        self.core
+            .get()
+            .map(|core| core.shared.layouts.current())
+            .unwrap_or_default()
+    }
+
+    /// Which panes the main view has, as the window and the person's layout have it.
+    fn arrange(&self) {
+        let (width, wanted) = (f64::from(*self.width.lock()), *self.members_wanted.borrow());
+        let arrangement = self.layout().arrange(width, wanted);
+        let is_new = self.arrangement.send_if_modified(|now| {
+            let is_new = *now != arrangement;
+            now.clone_from(&arrangement);
+            is_new
+        });
+        let layout = HomeLayout::new(&arrangement, wanted);
+        self.home.send_if_modified(|home| {
+            let is_other = is_new || home.layout != layout;
+            home.layout = layout;
+            is_other
+        });
+    }
+
+    async fn keep_arranged(self: Arc<Self>) {
+        let mut window = self.window.subscribe();
+        let _ = window.wait_for(|window| !matches!(window.stage, Stage::Starting)).await;
+        let Some(core) = self.core.get() else {
+            return;
+        };
+        let mut layouts = core.shared.layouts.watch();
+        loop {
+            layouts.borrow_and_update();
+            self.arrange();
+            if layouts.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    /// The ids of the buttons at the end of a conversation's head.
+    pub(crate) fn top_bar(&self) -> Vec<String> {
+        self.layout().slot(layout::slots::TOP_BAR).to_vec()
+    }
+
+    /// Leads to the member list, where that is not there by itself.
+    pub(crate) fn members_button(&self) -> Option<Button> {
+        let is_folded = self.arrangement.borrow().members_folded;
+        is_folded.then(|| Button::quiet("members", "Members").icon(Icon::Members))
+    }
+
+    pub(crate) fn turn_members(&self) {
+        let is_shown = *self.members_wanted.borrow();
+        self.show_members(!is_shown);
+    }
+
+    /// What stands for a member: their picture, if this device can open it.
+    pub(crate) fn avatar(&self, open: &OpenServer, member: &str, name: &str) -> Avatar {
+        let profile = open.profiles().and_then(|profiles| profiles.get(member));
+        self.avatar_with(
+            member,
+            name,
+            profile.as_ref().and_then(|profile| profile.picture.as_ref()),
+        )
+    }
+
+    pub(crate) fn avatar_with(&self, member: &str, name: &str, picture: Option<&Picture>) -> Avatar {
+        let picture = picture.map(|picture| {
+            let mut pictures = self.pictures.lock();
+            pictures
+                .entry(picture.id.clone())
+                .or_insert_with(|| picture.jpeg.clone());
+            picture.id.clone()
+        });
+        Avatar {
+            picture,
+            ..Avatar::of(member, name)
+        }
     }
 
     /// Whether the main view is in front, with nothing over it.

@@ -3,7 +3,13 @@
 //!
 //! Some have another name in Swift and Kotlin, where a button already means the one that is drawn.
 
-use crate::{paint::Paint, qr::Qr};
+use std::sync::Arc;
+
+use crate::{
+    paint::{Avatar, Paint},
+    qr::Qr,
+    shelf::{FileRow, FileShelf},
+};
 
 /// One screen, or one dialog.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
@@ -102,6 +108,8 @@ pub enum Row {
         label: String,
         detail: Option<String>,
         on: bool,
+        /// Otherwise it only says how it is.
+        enabled: bool,
     },
     /// One of a few.
     Choice {
@@ -114,6 +122,22 @@ pub enum Row {
     /// Leads somewhere, or stands for something with a menu.
     Link {
         link: Link,
+    },
+    /// Who this is about.
+    Person {
+        avatar: Avatar,
+        name: String,
+        /// What they say about themselves.
+        about: Option<String>,
+    },
+    /// The person's own picture, large and in the middle.
+    Picture {
+        avatar: Avatar,
+    },
+    /// As they are in a conversation.
+    Files {
+        files: Vec<FileRow>,
+        shelf: Arc<FileShelf>,
     },
     /// Side by side, as far as there is room.
     Buttons {
@@ -258,6 +282,8 @@ pub enum FieldKind {
     Search,
     /// Several lines that nothing may correct.
     Lines,
+    /// Ordinary writing that may take a few lines.
+    Paragraph,
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -325,6 +351,7 @@ pub struct MenuItem {
 pub enum Icon {
     Account,
     Add,
+    AddMember,
     Archive,
     Attach,
     Back,
@@ -347,6 +374,7 @@ pub enum Icon {
     File,
     Flag,
     Folder,
+    Hidden,
     Image,
     Info,
     Key,
@@ -355,10 +383,12 @@ pub enum Icon {
     Leave,
     Lock,
     MarkRead,
+    Members,
     Movie,
     Mute,
     NewFolder,
     Newest,
+    Owner,
     Pair,
     Palette,
     Pause,
@@ -377,6 +407,7 @@ pub enum Icon {
     Server,
     Settings,
     Shield,
+    Shown,
     Slides,
     Sound,
     Speaker,
@@ -472,6 +503,11 @@ impl Page {
         self.row(Row::Text { text, tone })
     }
 
+    pub(crate) fn section(mut self, section: Section) -> Self {
+        self.sections.push(section);
+        self
+    }
+
     pub(crate) fn field(self, field: Field) -> Self {
         self.row(Row::Field { field })
     }
@@ -527,6 +563,13 @@ impl NavGroup {
 }
 
 impl Row {
+    pub(crate) fn text(text: impl Into<String>) -> Self {
+        Self::Text {
+            text: text.into(),
+            tone: Tone::Normal,
+        }
+    }
+
     pub(crate) fn muted(text: impl Into<String>) -> Self {
         Self::Text {
             text: text.into(),
@@ -655,6 +698,11 @@ impl Button {
         self.icon = Some(icon);
         self
     }
+
+    pub(crate) fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
 }
 
 impl MenuItem {
@@ -677,6 +725,11 @@ impl MenuItem {
 
     pub(crate) fn detail(mut self, detail: Option<String>) -> Self {
         self.detail = detail;
+        self
+    }
+
+    pub(crate) fn apart(mut self) -> Self {
+        self.apart = true;
         self
     }
 

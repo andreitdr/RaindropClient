@@ -80,6 +80,7 @@ async fn leave_dialog(mut ui: Ui, server: ServerProfile) {
                 label: "Erase my account".into(),
                 detail: None,
                 on: erase,
+                enabled: true,
             })
             .error(&error)
             .action(Button::danger("leave", "Leave server"))

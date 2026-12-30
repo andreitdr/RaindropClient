@@ -10,6 +10,10 @@ pub struct Avatar {
     pub initial: String,
     /// Dark enough for white. Like the colours of [`Paint`].
     pub tone: u32,
+    /// Asks for the picture that takes the letter's place, which [`App::picture`](crate::App::picture) has under this
+    /// name.
+    #[uniffi(default)]
+    pub picture: Option<String>,
 }
 
 impl Avatar {
@@ -17,6 +21,7 @@ impl Avatar {
         Self {
             initial: initial(name),
             tone: person_tone(user_id).to_argb(),
+            picture: None,
         }
     }
 }

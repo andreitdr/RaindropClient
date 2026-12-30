@@ -8,14 +8,14 @@ use crate::{
 
 impl Device {
     /// Somebody new, who joins `server`.
-    async fn of(server: &RaindropServer, username: &str) -> Self {
+    pub(super) async fn of(server: &RaindropServer, username: &str) -> Self {
         let device = Self::new();
         device.begins().await;
         device.joins(server, "Home", username).await;
         device
     }
 
-    fn view(&self) -> Arc<ServerView> {
+    pub(super) fn view(&self) -> Arc<ServerView> {
         match self.app.home().content {
             Content::Server { view } => view,
             _ => panic!("no server is open"),
@@ -23,7 +23,7 @@ impl Device {
     }
 
     /// Waits until `found` has an answer. `what` is said when it never does.
-    async fn waits<T>(&self, what: &str, mut found: impl FnMut() -> Option<T>) -> T {
+    pub(super) async fn waits<T>(&self, what: &str, mut found: impl FnMut() -> Option<T>) -> T {
         let search = async {
             loop {
                 if let Some(answer) = found() {
@@ -45,13 +45,13 @@ impl Device {
         }
     }
 
-    fn listed(&self, name: &str) -> Option<SidebarChannel> {
+    pub(super) fn listed(&self, name: &str) -> Option<SidebarChannel> {
         let mut channels = self.sections().into_iter().flat_map(|section| section.channels);
         channels.find(|channel| channel.title == name)
     }
 
     /// The conversation in the channel with this name, once it is the one that is shown.
-    async fn chat(&self, channel: &str) -> Arc<ChatView> {
+    pub(super) async fn chat(&self, channel: &str) -> Arc<ChatView> {
         self.waits(channel, || match self.view().main() {
             MainPane::Chat { chat } if chat.state().title == channel => Some(chat),
             _ => None,
@@ -59,7 +59,7 @@ impl Device {
         .await
     }
 
-    fn rows(&self) -> Vec<(String, ChatRow)> {
+    pub(super) fn rows(&self) -> Vec<(String, ChatRow)> {
         let MainPane::Chat { chat } = self.view().main() else {
             return Vec::new();
         };
@@ -81,7 +81,7 @@ impl Device {
     }
 
     /// The message that says this, once the server has it.
-    async fn reads(&self, text: &str) -> (String, MessageRow) {
+    pub(super) async fn reads(&self, text: &str) -> (String, MessageRow) {
         self.message(text, |message| words(&message.text) == text && !message.is_sending)
             .await
     }
@@ -92,14 +92,14 @@ impl Device {
     }
 
     /// Waits until this device can read what is said from now on.
-    async fn is_ready(&self, chat: &ChatView) {
+    pub(super) async fn is_ready(&self, chat: &ChatView) {
         self.waits("conversation", || {
             matches!(chat.state().body, ChatBody::Empty { .. }).then_some(())
         })
         .await;
     }
 
-    async fn sends(&self, chat: &Arc<ChatView>, text: &str) -> String {
+    pub(super) async fn sends(&self, chat: &Arc<ChatView>, text: &str) -> String {
         self.composes(chat, "place to write", |composer| composer.can_send)
             .await;
         write(chat, text, "");
@@ -418,14 +418,14 @@ async fn files_are_sent_shown_and_saved() {
     ));
     assert_eq!((notes.look, notes.can_save), (FileLook::Card, true));
 
-    bobs.clone().show_file(picture.id.clone());
-    let viewer = bob.waits("the picture alone", || bobs.state().viewer).await;
+    bobs.files().show(&picture.id);
+    let viewer = bob.waits("the picture alone", || bob.app.window().viewer).await;
     assert_eq!(std::fs::read(viewer.path).unwrap(), gif);
-    bobs.close_viewer();
+    bob.app.close_viewer();
 
     *bob.machine.saves_to.lock() = Some(folder.path().join("saved"));
     std::fs::create_dir(folder.path().join("saved")).unwrap();
-    bobs.clone().save_file(notes.id.clone());
+    bobs.files().save(&notes.id);
     bob.waits("a word that it is saved", || {
         bob.is_told("Saved notes.txt.").then_some(())
     })

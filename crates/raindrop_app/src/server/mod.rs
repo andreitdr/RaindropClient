@@ -1,15 +1,18 @@
 //! A server that is open: its channels, beside the one that is shown.
 
+mod members;
 mod sidebar;
 
+pub use members::{MemberGroup, MemberList, MemberRow};
 pub(crate) use sidebar::channel_icon;
-pub use sidebar::{Person, Sidebar, SidebarChannel, SidebarList, SidebarSection};
+pub use sidebar::{Badge, Person, Sidebar, SidebarChannel, SidebarList, SidebarSection};
 
 use std::sync::Arc;
 
 use futures_util::FutureExt;
 use raindrop_core::{
     channels::{Channel, ChannelKind, SectionTitle},
+    layout,
     servers::{OpenServer, followed::Reading, permissions},
 };
 use tokio::sync::watch;
@@ -18,7 +21,8 @@ use crate::{
     app::{App, next_id},
     chat::ChatView,
     observe::{Changes, Listener, Subscription},
-    screens::{channels as dialogs, settings, settings::Place},
+    page::Button,
+    screens::{channels as dialogs, member, mute, profile, settings, settings::Place},
 };
 
 /// What is beside the channel list.
@@ -29,6 +33,8 @@ pub enum MainPane {
     Waiting,
     Nothing {
         text: String,
+        /// At the end of the head, for [`ServerView::press`].
+        buttons: Vec<Button>,
     },
     Chat {
         chat: Arc<ChatView>,
@@ -50,6 +56,7 @@ pub struct ServerView {
     open: Arc<OpenServer>,
     sidebar: watch::Sender<Sidebar>,
     main: watch::Sender<MainPane>,
+    members: watch::Sender<MemberList>,
 }
 
 #[uniffi::export]
@@ -75,11 +82,27 @@ impl ServerView {
         Subscription::start(self.app.runtime(), self.main.subscribe(), listener)
     }
 
+    pub fn members(&self) -> MemberList {
+        self.members.borrow().clone()
+    }
+
+    pub fn subscribe_members(&self, listener: Arc<dyn Listener>) -> Arc<Subscription> {
+        Subscription::start(self.app.runtime(), self.members.subscribe(), listener)
+    }
+
+    /// Shows a member's card.
+    pub fn open_member(self: Arc<Self>, id: String) {
+        let view = self.clone();
+        self.app
+            .runtime()
+            .spawn(async move { member::open(&view.app, &view.open, id).await });
+    }
+
     pub fn open_channel(&self, id: String) {
         self.app.choose_channel(self.server(), id);
     }
 
-    /// One of the sidebar's buttons.
+    /// One of the sidebar's buttons, of the member list's, or of the head's. "profile" is the person's own avatar.
     pub fn press(self: Arc<Self>, button: String) {
         let view = self.clone();
         self.app.runtime().spawn(async move {
@@ -89,6 +112,9 @@ impl ServerView {
                 "category" => dialogs::create_category(&view).await,
                 "settings" => settings::open(&view.app, Place::Server(view.server().to_owned())).await,
                 "retry" => view.open.channels().list().read_again(),
+                "roster" => view.open.roster().read_again(),
+                "members" => view.app.turn_members(),
+                "profile" => profile::open(&view.app, &view.open).await,
                 _ => {}
             }
         });
@@ -133,6 +159,7 @@ impl ServerView {
             open,
             sidebar: watch::Sender::default(),
             main: watch::Sender::default(),
+            members: watch::Sender::default(),
         };
         view.draw_sidebar();
         Arc::new(view)
@@ -152,18 +179,38 @@ impl ServerView {
 
     /// Goes on for as long as the server is the one that is shown.
     pub(crate) async fn run(&self) {
-        tokio::join!(self.keep_sidebar(), self.keep_main());
+        tokio::join!(self.keep_sidebar(), self.keep_main(), self.keep_members());
+    }
+
+    async fn keep_members(&self) {
+        loop {
+            let mut changes = Changes::new().and(self.open.roster().watch());
+            if let Some(profiles) = self.open.profiles() {
+                changes = changes.and(profiles.watch());
+            }
+            self.draw_members();
+            changes.any().await;
+        }
     }
 
     async fn keep_sidebar(&self) {
         loop {
-            let changes = Changes::new()
+            let mut changes = Changes::new()
                 .and(self.app.core().shared.list.watch())
                 .and(self.app.chosen_channels())
                 .and(self.open.channels().list().watch())
                 .and(self.open.roles().roles().watch())
                 .and(self.open.names().watch())
                 .and(self.open.username());
+            if let Some(kept) = self.open.notifications() {
+                changes = changes.and(kept.state());
+            }
+            if let Some(profiles) = self.open.profiles() {
+                changes = changes.and(profiles.watch());
+            }
+            if let Some(reports) = self.open.reports(true) {
+                changes = changes.and(reports.pages().watch());
+            }
             self.draw_sidebar();
             changes.any().await;
         }
@@ -185,7 +232,7 @@ impl ServerView {
             let showing = async {
                 let pane = match &target {
                     Target::Waiting => MainPane::Waiting,
-                    Target::Nothing(text) => MainPane::Nothing { text: (*text).into() },
+                    Target::Nothing(text) => return self.show_nothing(text).await,
                     Target::Chat(channel) => {
                         let chat = ChatView::new(self.app.clone(), self.open.clone(), channel);
                         self.main.send_replace(MainPane::Chat { chat: chat.clone() });
@@ -198,6 +245,28 @@ impl ServerView {
             tokio::select! {
                 () = another => {}
                 () = showing => {}
+            }
+        }
+    }
+
+    /// There is no conversation, but the head is there.
+    async fn show_nothing(&self, text: &str) {
+        let mut arrangement = self.app.arrangement();
+        loop {
+            arrangement.borrow_and_update();
+            let is_there = |id: &&String| id.as_str() == layout::buttons::MEMBERS;
+            let button = self
+                .app
+                .top_bar()
+                .iter()
+                .find(is_there)
+                .and_then(|_| self.app.members_button());
+            self.main.send_replace(MainPane::Nothing {
+                text: text.into(),
+                buttons: button.into_iter().collect(),
+            });
+            if arrangement.changed().await.is_err() {
+                return;
             }
         }
     }
@@ -226,7 +295,10 @@ impl ServerView {
             "down" => self.step(&channel.id, false).await,
             "move" => dialogs::choose_category(self, channel).await,
             "delete" => dialogs::delete(self, channel).await,
-            _ => {}
+            item => {
+                let name = channel_label(&self.open, channel);
+                mute::act(&self.app, &self.open, Some(&channel.id), &name, item).await;
+            }
         }
     }
 

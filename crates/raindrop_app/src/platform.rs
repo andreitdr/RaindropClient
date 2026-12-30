@@ -52,6 +52,23 @@ pub trait Platform: Send + Sync {
     /// A frame from near the beginning of the video at `path`. `None` when the system cannot read it.
     async fn video_still(&self, path: String) -> Option<VideoStill>;
 
+    /// Lets the person choose one picture: from their photos on a phone. It is copied into `folder`, which exists, if it
+    /// is not on the disk. Returns where it is.
+    async fn pick_picture(&self, folder: String) -> Option<String>;
+
+    /// Asks whether the app may show notifications, where the system wants that asked. It asks the person only once.
+    async fn allow_notifications(&self) -> bool;
+    /// Takes the place of an earlier one for the same channel. Opening it calls
+    /// [`App::open_notification`](crate::App::open_notification).
+    fn show_notification(&self, notification: Notification);
+    /// Takes down what is shown for a channel, or for a whole server.
+    fn clear_notifications(&self, server: String, channel: Option<String>);
+    /// Phones: where pushes reach the app while it does not run. `None` elsewhere, and while the system has none.
+    async fn push_token(&self) -> Option<PushToken>;
+    /// What a server's pushes are encrypted with, for whatever shows them while the app does not run. `None` once the
+    /// server is gone.
+    fn keep_push_key(&self, server: String, key: Option<PushKey>);
+
     /// One line for the system's log. Never anything the person wrote, nor a secret.
     fn log(&self, level: LogLevel, line: String);
 }
@@ -73,6 +90,38 @@ pub enum SavePlace {
     Later,
     /// They gave up.
     Nowhere,
+}
+
+/// Says that somebody wrote, and never what: it is shown outside the app's lock.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[uniffi(name = "MessageNotification")]
+pub struct Notification {
+    pub server: String,
+    pub channel: String,
+    pub message: String,
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PushKey {
+    pub key: Vec<u8>,
+    /// What the server is called here, which a push does not say.
+    pub server_name: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum PushService {
+    Apple,
+    Google,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct PushToken {
+    pub service: PushService,
+    pub token: String,
+    /// The app's bundle id or package name.
+    pub app: String,
 }
 
 /// One frame of a video.
