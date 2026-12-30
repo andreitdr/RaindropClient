@@ -103,13 +103,18 @@ fun PageRows(screen: ScreenModel, align: TextAlign = TextAlign.Start) {
         section.heading?.let {
             Text(it, Modifier.padding(top = Gap.s).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
         }
-        val counts = mutableMapOf<String, Int>()
-        for (row in section.rows) {
-            // Fields keep what is typed in them while the rows around them come and go.
-            val kind = row.kind()
-            val place = counts.merge(kind, 1, Int::plus)
-            key(kind, place) { PageRowView(row, screen, align) }
-        }
+        section.rows.forEachKeyed { _, row -> PageRowView(row, screen, align = align) }
+    }
+}
+
+/** Fields keep what is typed in them while the rows around them come and go. */
+@Composable
+internal fun List<PageRow>.forEachKeyed(draw: @Composable (Int, PageRow) -> Unit) {
+    val counts = mutableMapOf<String, Int>()
+    forEachIndexed { index, row ->
+        val kind = row.kind()
+        val place = counts.merge(kind, 1, Int::plus)
+        key(kind, place) { draw(index, row) }
     }
 }
 
@@ -122,20 +127,29 @@ private fun PageRow.kind(): String = when (this) {
     else -> javaClass.name
 }
 
+/** What can be pressed reaches over all of the row, and what is in it stays [inside]. */
 @Composable
-private fun PageRowView(row: PageRow, screen: ScreenModel, align: TextAlign) {
+internal fun PageRowView(
+    row: PageRow,
+    screen: ScreenModel,
+    modifier: Modifier = Modifier,
+    inside: Modifier = Modifier,
+    align: TextAlign = TextAlign.Start,
+) {
     val isBusy = screen.page.busy
     val type = MaterialTheme.typography
     val scheme = MaterialTheme.colorScheme
+    val whole = modifier.then(inside)
     when (row) {
         is PageRow.Mark -> when (row.mark) {
             Mark.FALLING_DROP -> FallingDrop()
             Mark.DROP -> DropMark()
         }
         is PageRow.Heading ->
-            Text(row.text, Modifier.semantics { heading() }, textAlign = align, style = type.headlineSmall.place)
+            Text(row.text, whole.semantics { heading() }, textAlign = align, style = type.headlineSmall.place)
         is PageRow.Text -> Text(
             row.text,
+            whole,
             color = when (row.tone) {
                 Tone.NORMAL -> scheme.onSurface
                 Tone.MUTED -> scheme.onSurfaceVariant
@@ -146,24 +160,35 @@ private fun PageRowView(row: PageRow, screen: ScreenModel, align: TextAlign) {
         )
         is PageRow.Field -> PageFieldView(row.field, screen)
         is PageRow.Switch -> Row(
-            Modifier.fillMaxWidth().toggleable(row.on, enabled = !isBusy, role = Role.Switch) {
+            modifier.fillMaxWidth().toggleable(row.on, enabled = !isBusy, role = Role.Switch) {
                 screen.screen.switch(row.id, it)
-            },
+            }.then(inside),
             Arrangement.spacedBy(Gap.l),
             Alignment.CenterVertically,
         ) {
             Labelled(row.label, row.detail, Modifier.weight(1f))
             Switch(row.on, null, enabled = !isBusy)
         }
-        is PageRow.Choice -> ChoiceView(row, screen)
-        is PageRow.Link -> LinkView(row.link, screen)
-        is PageRow.Buttons -> FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+        is PageRow.Choice -> ChoiceView(row, screen, modifier, inside)
+        is PageRow.Link -> LinkView(row.link, screen, modifier, inside)
+        is PageRow.Buttons -> FlowRow(whole, horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
             for (button in row.buttons) PageButtonView(button, false) { screen.press(button.id) }
         }
+        is PageRow.Notice -> Row(
+            whole.fillMaxWidth(),
+            Arrangement.spacedBy(Gap.l),
+            Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(row.notice.icon.symbol), null, tint = scheme.tertiary)
+            Text(row.notice.text, Modifier.weight(1f), style = type.bodyMedium)
+            PageButtonView(row.notice.button, false) { screen.press(row.notice.button.id) }
+        }
+        is PageRow.Scanner -> ScannerView(row.without, whole) { screen.screen.write(row.id, it) }
+        is PageRow.Themes -> ThemesView(row.themes, screen::press)
         is PageRow.Words -> WordsView(row.words)
         is PageRow.Code -> CodeView(row.text, row.qr)
         is PageRow.Waiting -> Row(
-            Modifier.fillMaxWidth(),
+            whole.fillMaxWidth(),
             Arrangement.spacedBy(Gap.m, if (row.label == null) Alignment.CenterHorizontally else Alignment.Start),
             Alignment.CenterVertically,
         ) {
@@ -183,9 +208,14 @@ fun ErrorText(text: String) {
 }
 
 @Composable
-private fun Labelled(label: String, detail: String?, modifier: Modifier = Modifier) {
+private fun Labelled(
+    label: String,
+    detail: String?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+) {
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(label, color = color, style = MaterialTheme.typography.bodyLarge)
         detail?.let {
             Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
@@ -194,11 +224,13 @@ private fun Labelled(label: String, detail: String?, modifier: Modifier = Modifi
 
 /** One of a few, from a menu. */
 @Composable
-private fun ChoiceView(row: PageRow.Choice, screen: ScreenModel) {
+private fun ChoiceView(row: PageRow.Choice, screen: ScreenModel, modifier: Modifier, inside: Modifier) {
     var isOpen by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         Row(
-            Modifier.fillMaxWidth().clickable(!screen.page.busy, role = Role.DropdownList) { isOpen = true },
+            Modifier.fillMaxWidth()
+                .clickable(!screen.page.busy, role = Role.DropdownList) { isOpen = true }
+                .then(inside),
             Arrangement.spacedBy(Gap.l),
             Alignment.CenterVertically,
         ) {
@@ -219,18 +251,23 @@ private fun ChoiceView(row: PageRow.Choice, screen: ScreenModel) {
 
 /** Leads somewhere, or has a menu. */
 @Composable
-private fun LinkView(link: PageLink, screen: ScreenModel) {
+private fun LinkView(link: PageLink, screen: ScreenModel, modifier: Modifier, inside: Modifier) {
     var isOpen by remember { mutableStateOf(false) }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val scheme = MaterialTheme.colorScheme
+    val muted = scheme.onSurfaceVariant
+    val isEnabled = link.enabled && !screen.page.busy
+    val pressed = if (link.opens) Modifier.clickable(isEnabled) { screen.press(link.id) } else Modifier
     Row(
-        Modifier.fillMaxWidth().clickable(link.opens && link.enabled && !screen.page.busy) { screen.press(link.id) }
-            .padding(vertical = Gap.s),
+        modifier.fillMaxWidth().then(pressed).then(inside),
         Arrangement.spacedBy(Gap.l),
         Alignment.CenterVertically,
     ) {
-        link.icon?.let { Icon(painterResource(it.symbol), null, tint = muted) }
-        Labelled(link.label, link.detail, Modifier.weight(1f))
-        if (link.menu.isNotEmpty()) {
+        link.icon?.let { Icon(painterResource(it.symbol), null, tint = if (link.danger) scheme.error else muted) }
+        Labelled(link.label, link.detail, Modifier.weight(1f), if (link.danger) scheme.error else scheme.onSurface)
+        val button = link.button
+        if (button != null) {
+            PageButtonView(button, false) { screen.press(button.id) }
+        } else if (link.menu.isNotEmpty()) {
             Box {
                 IconButton({ isOpen = true }) {
                     Icon(painterResource(R.drawable.symbol_more), stringResource(R.string.more), tint = muted)

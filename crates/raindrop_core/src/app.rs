@@ -313,6 +313,11 @@ impl Raindrop {
         Ok(())
     }
 
+    /// Brings every open server's copy of the vault up to date, without waiting for it.
+    pub(crate) fn push_vault(&self) {
+        self.servers.push_vault();
+    }
+
     /// Stops every device that waits to be added without an authenticator code, on every server with a session.
     /// Returns how many servers could not be asked.
     pub async fn cancel_recoveries(&self) -> usize {
@@ -380,7 +385,6 @@ impl Servers {
         }
     }
 
-    /// Brings every open server's copy of the vault up to date, without waiting for it.
     fn push_vault(&self) {
         for open in self.all_open() {
             let vault = self.shared.vault.clone();

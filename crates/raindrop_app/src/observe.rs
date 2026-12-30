@@ -1,8 +1,11 @@
 //! How a UI hears that something it shows has changed.
 
-use std::sync::Arc;
+use std::{future::pending, sync::Arc};
 
+use futures_util::future::{BoxFuture, FutureExt, select_all};
 use tokio::{runtime::Handle, sync::watch, task::AbortHandle};
+
+use crate::app::App;
 
 /// Implemented by the UI.
 #[uniffi::export(with_foreign)]
@@ -33,5 +36,49 @@ impl Subscription {
 impl Drop for Subscription {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+/// Several things a screen shows, to draw it again when any of them changes. Made before they are read, so that nothing
+/// falls between the two.
+pub(crate) struct Changes(Vec<BoxFuture<'static, ()>>);
+
+impl Changes {
+    /// Everything this device holds for the person, and how things stand with each server.
+    pub fn of(app: &App) -> Self {
+        let core = app.core();
+        let shared = &core.shared;
+        let mut changes = Self(Vec::new())
+            .and(app.room())
+            .and(shared.identity.watch())
+            .and(shared.list.watch())
+            .and(shared.older_words())
+            .and(shared.preferences.watch())
+            .and(shared.themes.watch())
+            .and(shared.vault.watch())
+            .and(core.servers());
+        for server in core.servers().borrow().values() {
+            changes = changes.and(server.standing());
+            if let Some(open) = server.open() {
+                changes = changes.and(open.device()).and(open.recoveries()).and(open.username());
+            }
+        }
+        changes
+    }
+
+    pub fn and<T: Send + Sync + 'static>(mut self, mut watched: watch::Receiver<T>) -> Self {
+        let changed = async move {
+            if watched.changed().await.is_err() {
+                // It is gone, and says no more.
+                pending().await
+            }
+        };
+        self.0.push(changed.boxed());
+        self
+    }
+
+    /// Waits for the first of them.
+    pub async fn any(self) {
+        select_all(self.0).await;
     }
 }

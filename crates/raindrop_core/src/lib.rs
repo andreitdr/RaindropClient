@@ -6,6 +6,7 @@ pub mod identity;
 pub mod layout;
 pub mod look;
 pub mod net;
+pub mod person;
 mod random;
 pub mod servers;
 pub mod settings;

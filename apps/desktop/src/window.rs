@@ -17,6 +17,7 @@ use slint::{ComponentHandle, Model, SharedString, Timer, VecModel, Weak};
 use crate::{
     Core, HomeContent, MainWindow, MenuData, PageData, RailData, Stage,
     convert::{list, option, paint},
+    miniature,
     platform::{Desktop, System},
     shown::Shown,
 };
@@ -141,6 +142,12 @@ fn listen(ui: &MainWindow, app: &Arc<App>) {
     core.on_pick_from_server_menu(move |server, item| it.clone().pick_from_server_menu(server.into(), item.into()));
     let it = app.clone();
     core.on_add_server(move || it.clone().add_server());
+    let it = app.clone();
+    core.on_open_settings(move || it.clone().open_settings());
+    core.on_miniature(|paints, ratio| miniature::draw(paints.iter(), ratio));
+    app.set_width(ui.get_room());
+    let it = app.clone();
+    core.on_resized(move |width| it.set_width(width));
 }
 
 /// The open screen with this id, wherever it is.

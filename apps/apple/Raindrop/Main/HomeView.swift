@@ -43,20 +43,32 @@ private struct ServerRail: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.never)
-            Button { app.client.addServer() } label: {
-                Image(systemName: PageIcon.add.symbol)
-                    .imageScale(.large)
-                    .frame(width: 48, height: 48)
-                    .background(colors.raised, in: .circle)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(colors.accent)
-            .help("Add a server")
-            .accessibilityLabel("Add a server")
+            RailButton(icon: .settings, label: "User settings") { app.client.openSettings() }
+            RailButton(icon: .add, label: "Add a server") { app.client.addServer() }
         }
         .padding(.vertical, Gap.m)
         .frame(width: 76)
         .background(colors.rail)
+    }
+}
+
+private struct RailButton: View {
+    let icon: PageIcon
+    let label: String
+    let press: () -> Void
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        Button(action: press) {
+            Image(systemName: icon.symbol)
+                .imageScale(.large)
+                .frame(width: 48, height: 48)
+                .background(colors.raised, in: .circle)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(colors.accent)
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 

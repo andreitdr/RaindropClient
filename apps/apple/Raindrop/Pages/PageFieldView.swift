@@ -111,12 +111,20 @@ extension View {
     /// Whoever opens a page to type can begin at once.
     func focusesFirstField(of page: Page, _ focus: FocusState<String?>.Binding) -> some View {
         onChange(of: page.fields.map(\.id), initial: true) { _, fields in
+            #if os(iOS)
+            // The keyboard would hide what there is to look at first.
+            if page.showsCode { return }
+            #endif
             if let first = fields.first, focus.wrappedValue.map(fields.contains) != true { focus.wrappedValue = first }
         }
     }
 }
 
 extension Page {
+    var showsCode: Bool {
+        sections.flatMap(\.rows).contains { if case .code = $0 { true } else { false } }
+    }
+
     var fields: [PageField] {
         sections.flatMap(\.rows).compactMap { if case let .field(field) = $0 { field } else { nil } }
     }

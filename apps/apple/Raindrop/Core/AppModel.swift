@@ -11,8 +11,10 @@ final class AppModel {
     @ObservationIgnored private var models: [UInt64: ScreenModel] = [:]
     @ObservationIgnored private var appearance: SystemAppearance?
 
-    init() {
-        let client = Client.start(platform: ApplePlatform(), host: ApplePlatform.host)
+    convenience init() { self.init(platform: ApplePlatform(), host: ApplePlatform.host) }
+
+    init(platform: any Platform, host: Host) {
+        let client = Client.start(platform: platform, host: host)
         self.client = client
         window = Watched(client.window, subscribe: client.subscribe)
         home = Watched(client.home, subscribe: client.subscribeHome)

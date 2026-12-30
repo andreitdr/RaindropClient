@@ -17,6 +17,7 @@ struct WindowView: View {
         }
         .dialogs(app.dialogs[...])
         .overlay(alignment: .bottom) { NoticeView() }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { app.client.setWidth(width: Float($0)) }
         .environment(\.colors, colors)
         .tint(colors.accent)
         .preferredColorScheme(app.paint.dark ? .dark : .light)
@@ -50,12 +51,21 @@ private struct OpenPage: View {
     @Environment(\.colors) private var colors
 
     var body: some View {
-        PageView(screen: screen)
+        page
             .navigationTitle(screen.page.title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(screen.page.title).place(.title).foregroundStyle(colors.ink).accessibilityAddTraits(.isHeader)
+                }
+            }
             .toolbarBackground(colors.sidebar, for: .navigationBar)
             #endif
+    }
+
+    @ViewBuilder private var page: some View {
+        if screen.page.look == .settings { SettingsView(screen: screen) } else { PageView(screen: screen) }
     }
 }
 

@@ -1,0 +1,13 @@
+[package]
+name = "raindrop_bindgen"
+description = "Writes the Swift and Kotlin that call the core. By itself, so that running it does not build the core again."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+uniffi = { version = "0.33", features = ["cli"] }
+
+[lints]
+workspace = true

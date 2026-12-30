@@ -3,7 +3,7 @@
 //!
 //! Some have another name in Swift and Kotlin, where a button already means the one that is drawn.
 
-use qrcode::{Color, EcLevel, QrCode};
+use crate::{paint::Paint, qr::Qr};
 
 /// One screen, or one dialog.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
@@ -11,6 +11,8 @@ pub struct Page {
     pub look: Look,
     /// Of the bar above a page, or of a dialog. A cover has none.
     pub title: String,
+    /// What is beside it, where the window has room.
+    pub nav: Option<Nav>,
     pub sections: Vec<Section>,
     /// What went wrong, just above the buttons.
     pub error: Option<String>,
@@ -31,12 +33,40 @@ pub enum Look {
     Card,
     /// Like that, but in the place of the conversation, with no bar of its own.
     Pane,
-    /// Sections to scroll through.
+    /// Sections to scroll through, each a card of its own under its heading.
     Settings,
     /// Over what is there. The buttons are at its foot.
     Dialog,
     /// Like that, but only a few words and buttons, any of which ends it. Systems have their own way to ask.
     Question,
+}
+
+/// The list of pages that this one is chosen from.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageNav")]
+pub struct Nav {
+    /// Of the chosen one.
+    pub heading: String,
+    pub groups: Vec<NavGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageNavGroup")]
+pub struct NavGroup {
+    pub heading: String,
+    pub entries: Vec<NavEntry>,
+    /// What it says without any.
+    pub nothing: Option<String>,
+}
+
+/// Pressed like a button.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageNavEntry")]
+pub struct NavEntry {
+    pub id: String,
+    pub icon: Icon,
+    pub label: String,
+    pub chosen: bool,
 }
 
 /// Rows that belong together.
@@ -95,9 +125,42 @@ pub enum Row {
         text: String,
         qr: Option<Qr>,
     },
+    /// What the camera sees. What each code in it says is written as if it were a field's, once.
+    Scanner {
+        id: String,
+        /// What to say when there is no camera, or when the person does not let the app use it.
+        without: String,
+    },
     Waiting {
         label: Option<String>,
     },
+    /// Something the person should do, on the tint of what wants them.
+    Notice {
+        notice: Notice,
+    },
+    /// As many beside each other as there is room for. Not in a card, as each is one.
+    Themes {
+        themes: Vec<ThemeCard>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageNotice")]
+pub struct Notice {
+    pub icon: Icon,
+    pub text: String,
+    pub button: Button,
+}
+
+/// A theme to choose, with a small picture of the main view in it. Pressed like a button.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct ThemeCard {
+    pub id: String,
+    pub name: String,
+    pub detail: Option<String>,
+    /// Two when it is one or the other: the second is drawn on the right, past a slanted line.
+    pub paints: Vec<Paint>,
+    pub chosen: bool,
 }
 
 /// The app's own drawings.
@@ -162,8 +225,11 @@ pub struct Link {
     pub label: String,
     pub detail: Option<String>,
     pub enabled: bool,
-    /// Whether it leads somewhere. Otherwise there is only its menu, if it has one.
+    pub danger: bool,
+    /// Whether it leads somewhere. Otherwise it only says something.
     pub opens: bool,
+    /// At its end.
+    pub button: Option<Button>,
     pub menu: Vec<MenuItem>,
 }
 
@@ -205,46 +271,37 @@ pub struct MenuItem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 #[uniffi(name = "PageIcon")]
 pub enum Icon {
+    Account,
     Add,
     Back,
     Camera,
+    Check,
+    Code,
+    Computer,
     Copy,
     Devices,
+    Error,
+    Key,
+    KeyOff,
     Layout,
     Leave,
+    Lock,
     MarkRead,
     Mute,
+    Pair,
     Palette,
+    Phone,
     Remove,
     Save,
     Scan,
     Server,
     Settings,
+    Shield,
     Speech,
+    Unlocked,
     Unmute,
     Voice,
-}
-
-/// A QR code: `size` squares each way, row by row.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct Qr {
-    pub size: u32,
-    pub dark: Vec<bool>,
-}
-
-impl Qr {
-    /// `None` when the text is too long for one.
-    pub fn new(text: &str) -> Option<Self> {
-        let code = QrCode::with_error_correction_level(text, EcLevel::M).ok()?;
-        Some(Self {
-            size: code.width().try_into().ok()?,
-            dark: code
-                .into_colors()
-                .into_iter()
-                .map(|color| color == Color::Dark)
-                .collect(),
-        })
-    }
+    Warning,
 }
 
 impl Page {
@@ -266,6 +323,13 @@ impl Page {
 
     pub(crate) fn pane() -> Self {
         Self::new(Look::Pane, "")
+    }
+
+    pub(crate) fn settings(title: impl Into<String>, sections: Vec<Section>) -> Self {
+        Self {
+            sections,
+            ..Self::new(Look::Settings, title)
+        }
     }
 
     pub(crate) fn dialog(title: impl Into<String>) -> Self {
@@ -333,6 +397,90 @@ impl Page {
 
     pub(crate) fn action(mut self, button: Button) -> Self {
         self.actions.push(button);
+        self
+    }
+}
+
+impl Section {
+    pub(crate) fn of(rows: impl IntoIterator<Item = Row>) -> Self {
+        Self {
+            heading: None,
+            rows: rows.into_iter().collect(),
+        }
+    }
+
+    pub(crate) fn headed(mut self, heading: &str) -> Self {
+        self.heading = Some(heading.into());
+        self
+    }
+}
+
+impl NavGroup {
+    pub(crate) fn new(heading: &str, entries: impl IntoIterator<Item = NavEntry>) -> Self {
+        Self {
+            heading: heading.into(),
+            entries: entries.into_iter().collect(),
+            nothing: None,
+        }
+    }
+}
+
+impl Row {
+    pub(crate) fn muted(text: impl Into<String>) -> Self {
+        Self::Text {
+            text: text.into(),
+            tone: Tone::Muted,
+        }
+    }
+}
+
+impl From<Link> for Row {
+    fn from(link: Link) -> Self {
+        Self::Link { link }
+    }
+}
+
+impl Link {
+    /// One that leads somewhere.
+    pub(crate) fn to(id: &str, icon: Icon, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            icon: Some(icon),
+            label: label.into(),
+            detail: None,
+            enabled: true,
+            danger: false,
+            opens: true,
+            button: None,
+            menu: Vec::new(),
+        }
+    }
+
+    /// One that only says something, beside its button or its menu.
+    pub(crate) fn about(icon: Icon, label: impl Into<String>) -> Self {
+        Self {
+            opens: false,
+            ..Self::to("", icon, label)
+        }
+    }
+
+    pub(crate) fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+
+    pub(crate) fn button(mut self, button: Button) -> Self {
+        self.button = Some(button);
+        self
+    }
+
+    pub(crate) fn menu(mut self, menu: Vec<MenuItem>) -> Self {
+        self.menu = menu;
+        self
+    }
+
+    pub(crate) fn danger(mut self) -> Self {
+        self.danger = true;
         self
     }
 }

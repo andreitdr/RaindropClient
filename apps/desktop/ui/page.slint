@@ -6,11 +6,13 @@ import { BodySmall, Colors, Corner, Gap, Label, Place, Strong, SymbolView } from
 import { DropMark, FallingDrop } from "drop.slint";
 import { ScrollView, Spinner } from "std-widgets.slint";
 
-component RowView inherits VerticalLayout {
+export component RowView inherits VerticalLayout {
     in property <RowData> data;
     in property <string> page;
     in property <bool> busy;
     in property <bool> centered;
+    /// The space inside a row that can be pressed.
+    in property <length> inset: 0px;
     callback done();
 
     property <TextHorizontalAlignment> align: root.centered ? center : left;
@@ -52,6 +54,7 @@ component RowView inherits VerticalLayout {
         pressed => { Core.switch(root.page, root.data.id, !root.data.on); }
         HorizontalLayout {
             spacing: Gap.l;
+            padding: root.inset;
             padding-top: Gap.xs;
             padding-bottom: Gap.xs;
             Labelled {
@@ -72,6 +75,7 @@ component RowView inherits VerticalLayout {
         pressed => { options.show(); }
         HorizontalLayout {
             spacing: Gap.l;
+            padding: root.inset;
             padding-top: Gap.xs;
             padding-bottom: Gap.xs;
             Labelled {
@@ -114,53 +118,90 @@ component RowView inherits VerticalLayout {
             }
         }
     }
-    if root.data.kind == RowKind.link: Rectangle {
-        area := MenuArea {
-            items: root.data.menu;
-            enabled: root.data.menu.length > 0 && !root.busy;
-            picked(id) => { Core.press(root.page, id); }
+    if root.data.kind == RowKind.link: HorizontalLayout {
+        spacing: Gap.s;
+        holder := Rectangle {
+            horizontal-stretch: 1;
+            // As tall as what is in it, which a menu's area does not pass on.
+            min-height: area.min-height;
+            area := MenuArea {
+                items: root.data.menu;
+                enabled: root.data.menu.length > 0 && !root.busy;
+                picked(id) => { Core.press(root.page, id); }
 
-            Pressable {
-                name: root.data.text;
-                enabled: root.data.opens && root.data.enabled && !root.busy;
-                border-radius: Corner.control;
-                opacity: root.data.enabled ? 1 : 0.5;
-                pressed => { Core.press(root.page, root.data.id); }
-                HorizontalLayout {
-                    spacing: Gap.l;
-                    padding: Gap.s;
-                    if root.data.symbol != Symbol.none: VerticalLayout {
-                        alignment: center;
-                        SymbolView {
-                            symbol: root.data.symbol;
-                            colorize: Colors.muted;
+                Pressable {
+                    name: root.data.text;
+                    enabled: root.data.opens && root.data.enabled && !root.busy;
+                    border-radius: Corner.control;
+                    opacity: root.data.enabled ? 1 : 0.5;
+                    pressed => { Core.press(root.page, root.data.id); }
+                    HorizontalLayout {
+                        spacing: Gap.l;
+                        padding: Gap.s;
+                        if root.data.symbol != Symbol.none: VerticalLayout {
+                            alignment: center;
+                            SymbolView {
+                                symbol: root.data.symbol;
+                                colorize: root.data.danger ? Colors.error : Colors.muted;
+                            }
+                        }
+                        Labelled {
+                            text: root.data.text;
+                            detail: root.data.detail;
+                            ink: root.data.danger ? Colors.error : Colors.ink;
+                            horizontal-stretch: 1;
+                        }
+                        if root.data.opens && root.data.menu.length == 0 && root.data.buttons.length == 0: VerticalLayout {
+                            alignment: center;
+                            SymbolView {
+                                symbol: Symbol.forward;
+                                colorize: Colors.muted;
+                            }
                         }
                     }
-                    Labelled {
-                        text: root.data.text;
-                        detail: root.data.detail;
-                        horizontal-stretch: 1;
-                    }
-                    if root.data.opens && root.data.menu.length == 0: VerticalLayout {
-                        alignment: center;
-                        SymbolView {
-                            symbol: Symbol.forward;
-                            colorize: Colors.muted;
-                        }
-                    }
-                    if root.data.menu.length > 0: Rectangle { width: 36px; }
                 }
             }
         }
-        if root.data.menu.length > 0: more := SymbolButton {
-            x: parent.width - self.width - Gap.s;
-            name: "More";
-            symbol: Symbol.more;
-            enabled: !root.busy;
-            pressed => { area.show({ x: more.x, y: more.y + more.height }); }
+        if root.data.menu.length > 0: VerticalLayout {
+            alignment: center;
+            SymbolButton {
+                name: "More";
+                symbol: Symbol.more;
+                enabled: !root.busy;
+                pressed => { area.show({ x: holder.width, y: holder.height }); }
+            }
         }
-        // As tall as what is in it, which a menu's area does not pass on.
-        min-height: area.min-height;
+        for button in root.data.buttons: VerticalLayout {
+            alignment: center;
+            ActionButton {
+                data: button;
+                busy: root.busy;
+                pressed => { Core.press(root.page, button.id); }
+            }
+        }
+    }
+    if root.data.kind == RowKind.notice: HorizontalLayout {
+        spacing: Gap.l;
+        VerticalLayout {
+            alignment: center;
+            SymbolView {
+                symbol: root.data.symbol;
+                colorize: Colors.attention;
+            }
+        }
+        Label {
+            text: root.data.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        for button in root.data.buttons: VerticalLayout {
+            alignment: center;
+            ActionButton {
+                data: button;
+                busy: root.busy;
+                pressed => { Core.press(root.page, button.id); }
+            }
+        }
     }
     if root.data.kind == RowKind.buttons: HorizontalLayout {
         alignment: start;
@@ -229,7 +270,7 @@ component RowView inherits VerticalLayout {
             single-line: false;
             wrap: char-wrap;
             horizontal-alignment: center;
-            font-family: "monospace";
+            font-family: Platform.os == OperatingSystemType.windows ? "Consolas" : "monospace";
             font-size: 15px;
             color: Colors.ink;
             selection-background-color: Colors.accent.with-alpha(0.3);

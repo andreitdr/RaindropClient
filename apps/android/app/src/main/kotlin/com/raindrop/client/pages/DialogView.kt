@@ -3,6 +3,8 @@ package com.raindrop.client.pages
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,6 +25,8 @@ fun DialogView(screen: ScreenModel, close: () -> Unit) {
     val canLeave = !page.stays && !page.busy
     AlertDialog(
         onDismissRequest = close,
+        // Between the status bar and the keyboard, however long it is.
+        modifier = Modifier.safeDrawingPadding().padding(vertical = Gap.l),
         confirmButton = {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap.s, Alignment.End)) {
                 // What most people came for is at the end.
@@ -40,6 +44,10 @@ fun DialogView(screen: ScreenModel, close: () -> Unit) {
         },
         shape = Corner.sheet,
         textContentColor = MaterialTheme.colorScheme.onSurface,
-        properties = DialogProperties(dismissOnBackPress = canLeave, dismissOnClickOutside = canLeave),
+        properties = DialogProperties(
+            dismissOnBackPress = canLeave,
+            dismissOnClickOutside = canLeave,
+            decorFitsSystemWindows = false,
+        ),
     )
 }

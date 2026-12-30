@@ -86,8 +86,10 @@ impl Walk {
 
     async fn presses(&self, label: &str) {
         let is_it = |element: &ElementHandle| {
-            element.accessible_role() == Some(AccessibleRole::Button)
-                && element.accessible_label().is_some_and(|it| it == label)
+            matches!(
+                element.accessible_role(),
+                Some(AccessibleRole::Button | AccessibleRole::RadioButton)
+            ) && element.accessible_label().is_some_and(|it| it == label)
                 && element.accessible_enabled() != Some(false)
         };
         self.finds(label, is_it).await.invoke_accessible_default_action();
@@ -221,6 +223,34 @@ async fn go(walk: &Walk, server: &RaindropServer) {
     walk.finds("Home", |element| element.accessible_item_selected() == Some(true))
         .await;
     walk.shows("server").await;
+
+    walk.presses("User settings").await;
+    walk.sees("Match system").await;
+    walk.shows("settings").await;
+    walk.presses("Dark").await;
+    walk.finds("the dark theme", |element| {
+        element.accessible_label().is_some_and(|label| label == "Dark") && element.accessible_checked() == Some(true)
+    })
+    .await;
+    walk.shows("dark").await;
+    walk.presses("Match system").await;
+    walk.presses("Identity & devices").await;
+    walk.sees("This is your only device.").await;
+    walk.shows("identity").await;
+    walk.presses("Authenticator").await;
+    walk.types("PIN", "246810").await;
+    walk.presses("Confirm").await;
+    walk.sees("Scan this with an authenticator app").await;
+    walk.shows("authenticator").await;
+    walk.presses("Cancel").await;
+    walk.presses("Home").await;
+    walk.sees("End-to-end encrypted on Home").await;
+    walk.shows("server settings").await;
+    walk.ui.window().set_size(LogicalSize::new(480., 720.));
+    walk.sees("Settings").await;
+    walk.shows("narrow").await;
+    walk.ui.window().set_size(LogicalSize::new(1100., 720.));
+    walk.presses("Back").await;
 
     walk.presses("Add a server").await;
     walk.sees("Connect to a Raindrop server").await;

@@ -5,10 +5,13 @@ How the Rust client is put together, and why. This page is about the parts that 
 
 ```
 crates/raindrop_proto       every call and message of ../RaindropProto, generated and committed
-crates/raindrop_core        everything that is not drawing
+crates/raindrop_core        the app without a screen: servers, encryption, storage, the person
+crates/raindrop_app         what every screen shows and does, for the UIs to draw
 crates/raindrop_media_api   what the app and the call engine say to each other
 crates/raindrop_media       the call engine: LiveKit and WebRTC
-crates/raindrop_ffi         the core for Swift and Kotlin (UniFFI)
+crates/raindrop_ffi         raindrop_app as a library for Swift and Kotlin (UniFFI)
+crates/raindrop_bindgen     writes the Swift and Kotlin that call it
+crates/raindrop_system      Windows and Linux: the keystore, and unlocking with Windows Hello
 crates/raindrop_testing     throwaway servers for tests, never part of the app
 apps/apple                  SwiftUI, for macOS and iOS
 apps/android                Jetpack Compose
@@ -17,10 +20,55 @@ apps/desktop                Slint, for Windows and Linux
 
 RaindropCrypto is used directly, from `../RaindropCrypto`.
 
-## One core, four UIs
+## One core, three UIs
 
-Wording, sorting, permissions and state live in the core. A UI draws what the core hands it and passes on what the
+Wording, sorting, permissions, navigation and state live in Rust. A UI draws what it is handed and passes on what the
 person does, so a rule is written and tested once.
+
+### Pages
+
+Most screens are a [`Page`](../crates/raindrop_app/src/page.rs): a title, sections of rows (text, fields, switches,
+links, codes and so on), an error and buttons. Each UI has **one** renderer for all of them:
+
+| UI | Pages | Settings | Dialogs |
+|---|---|---|---|
+| Apple | [`PageView`](../apps/apple/Raindrop/Pages/PageView.swift) | [`SettingsView`](../apps/apple/Raindrop/Pages/SettingsView.swift) | [`Dialogs`](../apps/apple/Raindrop/Pages/Dialogs.swift) |
+| Android | [`PageView`](../apps/android/app/src/main/kotlin/com/raindrop/client/pages/PageView.kt) | [`SettingsView`](../apps/android/app/src/main/kotlin/com/raindrop/client/pages/SettingsView.kt) | [`DialogView`](../apps/android/app/src/main/kotlin/com/raindrop/client/pages/DialogView.kt) |
+| Windows, Linux | [`page.slint`](../apps/desktop/ui/page.slint) | [`settings.slint`](../apps/desktop/ui/settings.slint) | `page.slint` |
+
+So a new screen, or another button on one, is Rust alone. A new *kind* of row is drawn three times, and the compiler
+names each place that lacks it.
+
+A screen is an async function ([`screens`](../crates/raindrop_app/src/screens)). It shows a page, waits for a button and
+goes on, so a flow of five steps reads from top to bottom:
+
+```rust
+let Some(typed) = Prompt::new("Pair a device", "Pairing code", "Continue").ask(&app).await else { return };
+```
+
+- `ui.ask(page)` shows a page and waits for a button. A button counts only while the screen waits, so nothing can be
+  pressed twice.
+- `ui.work(future)` shows the page busy meanwhile. `app.through(future)` runs something to its end even when the screen
+  is closed, for what must not stop half way.
+- `app.dialog`, `app.page`, `app.confirm`, `app.say` and `app.tell` put something over the window. The layers are a
+  cover instead of the main view, pages, dialogs, and a notice at the foot.
+
+A UI subscribes with one `Listener` that hears only *that* something changed, and then reads the `Window`, `Home` or
+`Page` again. What it keeps itself is the text in a field, which it reports with every letter.
+
+Settings are beside the list of them from 840 px, and one page after another below that. A UI says how wide its window
+is (`set_width`), and Rust decides.
+
+### Names and platforms
+
+Some types have other names in Swift and Kotlin (`#[uniffi(name = "PageButton")]`), where a `Button` already is
+something. What only the system can do is the [`Platform`](../crates/raindrop_app/src/platform.rs) trait, implemented in
+Swift, in Kotlin, and in Rust for [Windows and Linux](../apps/desktop/src/platform.rs).
+
+Apple's own symbols are used on Apple. Android and Slint share the drawings in `assets/symbols`, made from Google's
+Material Icons by [`tool/symbols`](../tool/symbols/src/main.rs).
+
+`raindrop_system` holds no C code, so a Mac can check it for both systems: `tool/check-system.sh`.
 
 ## Connections
 
@@ -124,6 +172,20 @@ themes are the JSON files in `assets/themes`, in the format the Flutter client w
 
 `tool/test-server.sh` builds `../RaindropServer` into `target/test-server`. Tests that need one start their own, with an
 empty database, and skip themselves when it is not built. The call tests need `livekit-server` on the PATH.
+`cargo run -p raindrop_testing --example serve` runs one to try the apps with.
+
+**Screens** are tested without a UI in [`raindrop_app`](../crates/raindrop_app/src/tests.rs): several devices of one
+person, each pressing buttons by their labels. Each UI then has a walk that goes from the first start through the
+settings and saves pictures to the folder in `RAINDROP_PICTURES`:
+
+| UI | How |
+|---|---|
+| Windows, Linux | `cargo test -p raindrop_desktop`, without a window, through what a screen reader sees |
+| macOS | `xcodebuild test -scheme Raindrop`, in a window that is never on the screen |
+| iOS | The same with `-scheme RaindropPhone`, inside the app in a simulator |
+
+The two on Apple need a server's address in `RAINDROP_TEST_SERVER`, and a stand-in for the system keeps their secrets in
+memory. Give both variables to `xcodebuild` as `TEST_RUNNER_RAINDROP_…`.
 
 ## The call engine is a library of its own
 

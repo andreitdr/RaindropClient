@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use raindrop_core::identity::{IdentityError, UnlockMethod, pin_problem};
 
+use super::settings::Prompt;
 use crate::{
     app::App,
     page::{Button, Field, FieldKind, Mark, Page},
@@ -125,6 +126,23 @@ pub async fn confirm(app: &Arc<App>, reason: &str) -> bool {
         // Nobody gets this far without a PIN.
         Ok(UnlockMethod::NothingYet) | Err(_) => false,
     }
+}
+
+/// Asks for the PIN there is, and then for another.
+pub async fn change_pin(app: &Arc<App>) {
+    if !confirm(app, "Change your PIN").await {
+        return;
+    }
+    // Shown as it is typed: it is asked for only once, and a slip would lock the person out.
+    let prompt = Prompt::new("New PIN", "At least 6 characters", "Set PIN");
+    let Some(pin) = prompt.ask(app).await else {
+        return;
+    };
+    if let Some(problem) = pin_problem(&pin) {
+        return app.say(problem);
+    }
+    let set = app.blocking(move |app| app.core().lock.set_pin(&pin)).await;
+    app.report(set);
 }
 
 async fn confirm_pin(mut ui: Ui, reason: String) -> bool {

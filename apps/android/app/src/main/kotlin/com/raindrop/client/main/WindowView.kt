@@ -21,6 +21,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -36,7 +38,9 @@ import com.raindrop.client.look.place
 import com.raindrop.client.look.symbol
 import com.raindrop.client.pages.DialogView
 import com.raindrop.client.pages.PageView
+import com.raindrop.client.pages.SettingsView
 import kotlinx.coroutines.delay
+import uniffi.raindrop_app.Look
 import uniffi.raindrop_app.PageIcon
 import uniffi.raindrop_app.Stage
 
@@ -46,7 +50,11 @@ private data object TheStage
 /** Everything there is: the stage, the pages over it, and the dialogs over those. */
 @Composable
 fun WindowView(app: AppModel) = RaindropTheme(app) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    val density = LocalDensity.current
+    val measured = Modifier.fillMaxSize().onSizeChanged {
+        app.client.setWidth(with(density) { it.width.toDp().value })
+    }
+    Surface(measured, color = MaterialTheme.colorScheme.background) {
         // The system's own way back puts pages away.
         NavDisplay(
             backStack = listOf<Any>(TheStage) + app.pages,
@@ -88,7 +96,10 @@ private fun OpenPage(screen: ScreenModel, close: () -> Unit) {
             )
         },
         containerColor = ground,
-    ) { PageView(screen, Modifier.padding(it)) }
+    ) {
+        val inside = Modifier.padding(it)
+        if (screen.page.look == Look.SETTINGS) SettingsView(screen, inside) else PageView(screen, inside)
+    }
 }
 
 /** A few words at the foot of the window that go by themselves. */

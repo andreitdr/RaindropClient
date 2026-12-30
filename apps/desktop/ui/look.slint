@@ -23,6 +23,8 @@ export global Colors {
     in property <color> outline;
     in property <color> hairline;
     in property <color> on-ink;
+    in property <color> attention;
+    in property <color> attention-tint;
 }
 
 /// The app's spacing steps. Anything that needs a gap takes one of these.
@@ -85,24 +87,38 @@ export component Place inherits Label {
 export global Symbols {
     /// Its drawing, in black: it is coloured where it is shown.
     public pure function drawing(symbol: Symbol) -> image {
+        if (symbol == Symbol.account) { return @image-url("../../../assets/symbols/account.svg"); }
         if (symbol == Symbol.add) { return @image-url("../../../assets/symbols/add.svg"); }
         if (symbol == Symbol.back) { return @image-url("../../../assets/symbols/back.svg"); }
         if (symbol == Symbol.camera) { return @image-url("../../../assets/symbols/camera.svg"); }
+        if (symbol == Symbol.check) { return @image-url("../../../assets/symbols/check.svg"); }
+        if (symbol == Symbol.code) { return @image-url("../../../assets/symbols/code.svg"); }
+        if (symbol == Symbol.computer) { return @image-url("../../../assets/symbols/computer.svg"); }
         if (symbol == Symbol.copy) { return @image-url("../../../assets/symbols/copy.svg"); }
         if (symbol == Symbol.devices) { return @image-url("../../../assets/symbols/devices.svg"); }
+        if (symbol == Symbol.error) { return @image-url("../../../assets/symbols/error.svg"); }
+        if (symbol == Symbol.key) { return @image-url("../../../assets/symbols/key.svg"); }
+        if (symbol == Symbol.key-off) { return @image-url("../../../assets/symbols/key_off.svg"); }
         if (symbol == Symbol.layout) { return @image-url("../../../assets/symbols/layout.svg"); }
         if (symbol == Symbol.leave) { return @image-url("../../../assets/symbols/leave.svg"); }
+        if (symbol == Symbol.lock) { return @image-url("../../../assets/symbols/lock.svg"); }
         if (symbol == Symbol.mark-read) { return @image-url("../../../assets/symbols/mark_read.svg"); }
         if (symbol == Symbol.mute) { return @image-url("../../../assets/symbols/mute.svg"); }
+        if (symbol == Symbol.pair) { return @image-url("../../../assets/symbols/pair.svg"); }
         if (symbol == Symbol.palette) { return @image-url("../../../assets/symbols/palette.svg"); }
+        if (symbol == Symbol.phone) { return @image-url("../../../assets/symbols/phone.svg"); }
         if (symbol == Symbol.remove) { return @image-url("../../../assets/symbols/remove.svg"); }
         if (symbol == Symbol.save) { return @image-url("../../../assets/symbols/save.svg"); }
         if (symbol == Symbol.scan) { return @image-url("../../../assets/symbols/scan.svg"); }
         if (symbol == Symbol.server) { return @image-url("../../../assets/symbols/server.svg"); }
         if (symbol == Symbol.settings) { return @image-url("../../../assets/symbols/settings.svg"); }
+        if (symbol == Symbol.shield) { return @image-url("../../../assets/symbols/shield.svg"); }
         if (symbol == Symbol.speech) { return @image-url("../../../assets/symbols/speech.svg"); }
+        if (symbol == Symbol.unlocked) { return @image-url("../../../assets/symbols/unlocked.svg"); }
         if (symbol == Symbol.unmute) { return @image-url("../../../assets/symbols/unmute.svg"); }
         if (symbol == Symbol.voice) { return @image-url("../../../assets/symbols/voice.svg"); }
+        if (symbol == Symbol.warning) { return @image-url("../../../assets/symbols/warning.svg"); }
+        if (symbol == Symbol.done) { return @image-url("../../../assets/symbols/done.svg"); }
         if (symbol == Symbol.forward) { return @image-url("../../../assets/symbols/forward.svg"); }
         if (symbol == Symbol.more) { return @image-url("../../../assets/symbols/more.svg"); }
         return @image-url("");

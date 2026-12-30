@@ -3,24 +3,38 @@
 /// The name of a drawing in assets/symbols.
 export enum Symbol {
     none,
+    account,
     add,
     back,
     camera,
+    check,
+    code,
+    computer,
     copy,
     devices,
+    error,
+    key,
+    key-off,
     layout,
     leave,
+    lock,
     mark-read,
     mute,
+    pair,
     palette,
+    phone,
     remove,
     save,
     scan,
     server,
     settings,
+    shield,
     speech,
+    unlocked,
     unmute,
     voice,
+    warning,
+    done,
     forward,
     more,
 }
@@ -62,6 +76,29 @@ export enum RowKind {
     words,
     code,
     waiting,
+    notice,
+    themes,
+}
+
+/// The colours of a theme that its small picture is drawn in.
+export struct PaintData {
+    rail: color,
+    sidebar: color,
+    chat: color,
+    raised: color,
+    online: color,
+    lamp: color,
+    ink: color,
+    muted: color,
+    accent: color,
+}
+
+export struct ThemeData {
+    id: string,
+    name: string,
+    detail: string,
+    paints: [PaintData],
+    chosen: bool,
 }
 
 /// One row of any kind. Each uses what it needs.
@@ -73,6 +110,11 @@ export struct RowData {
     detail: string,
     tone: Tone,
     enabled: bool,
+    /// Whether it is the first or the last of its section, whose card it draws a part of.
+    starts: bool,
+    ends: bool,
+    /// Whether it begins a section, by a heading or without one.
+    apart: bool,
 
     // A field.
     field-kind: FieldKind,
@@ -92,11 +134,24 @@ export struct RowData {
     // A link.
     symbol: Symbol,
     opens: bool,
+    danger: bool,
     menu: [MenuData],
 
     buttons: [ButtonData],
     words: [string],
     picture: image,
+    themes: [ThemeData],
+}
+
+export enum NavKind { heading, entry, nothing }
+
+/// One line of the list beside settings.
+export struct NavData {
+    kind: NavKind,
+    id: string,
+    label: string,
+    symbol: Symbol,
+    chosen: bool,
 }
 
 export enum PageLook { cover, card, pane, settings, dialog }
@@ -105,6 +160,9 @@ export struct PageData {
     id: string,
     look: PageLook,
     title: string,
+    /// What the chosen one in the list is called, and the list. Both empty where there is no room for one.
+    nav-heading: string,
+    nav: [NavData],
     rows: [RowData],
     error: string,
     actions: [ButtonData],
@@ -133,6 +191,11 @@ export global Core {
     callback select-server(id: string);
     callback pick-from-server-menu(server: string, item: string);
     callback add-server();
+    callback open-settings();
+    /// How wide the window is.
+    callback resized(width: float);
+    /// The main view in a theme's colours, small, `ratio` times as wide as high.
+    pure callback miniature(paints: [PaintData], ratio: float) -> image;
 
     in property <[MenuData]> server-menu;
 }

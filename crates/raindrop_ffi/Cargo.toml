@@ -9,13 +9,9 @@ publish.workspace = true
 [lib]
 crate-type = ["lib", "cdylib", "staticlib"]
 
-[[bin]]
-name = "uniffi-bindgen"
-path = "src/bindgen.rs"
-
 [dependencies]
 raindrop_app.workspace = true
-uniffi = { version = "0.33", features = ["cli"] }
+uniffi = "0.33"
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 raindrop_core = { workspace = true, features = ["linked-media"] }

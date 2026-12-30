@@ -81,7 +81,7 @@ enum TextLook {
 
 @MainActor
 private enum Typeface {
-    private static let url = Bundle.main.url(forResource: "Commissioner", withExtension: "ttf")
+    private static let url = Bundle(for: AppModel.self).url(forResource: "Commissioner", withExtension: "ttf")
     private static let descriptor = url
         .flatMap { CTFontManagerCreateFontDescriptorsFromURL($0 as CFURL) as? [CTFontDescriptor] }?.first
     private struct Cut: Hashable { let size, weight: CGFloat, isPlace: Bool }

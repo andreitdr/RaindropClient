@@ -8,6 +8,7 @@ code e47a password
 computer e185 computer
 copy e190 copy
 devices efbb devices_outlined
+done e156 check
 edit f00d edit_outlined
 error e238 error_outline
 forward e15f chevron_right

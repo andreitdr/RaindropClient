@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use raindrop_core::servers::{Connection, Server, ServerProfile};
+use raindrop_core::servers::{Connection, Server, ServerProfile, device::DeviceState};
 use tokio::sync::watch;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -11,7 +11,11 @@ use crate::{
     observe::{Listener, Subscription},
     page::{Icon, MenuItem},
     screen::Screen,
-    screens::{connect, remove, signed_out},
+    screens::{
+        connect, questions, remove, set_up_again,
+        settings::{self, Place},
+        signed_out,
+    },
 };
 
 #[derive(Clone, Default, uniffi::Record)]
@@ -60,10 +64,17 @@ impl App {
 
     /// What a right click or a long press on a server offers.
     pub fn server_menu(&self) -> Vec<MenuItem> {
-        vec![
-            MenuItem::new("leave", Icon::Leave, "Leave server").danger(),
-            MenuItem::new("remove", Icon::Remove, "Remove server…"),
-        ]
+        let settings = MenuItem::new("settings", Icon::Settings, "Server settings");
+        let mut ways_out = self.ways_out();
+        ways_out[0].apart = true;
+        [settings].into_iter().chain(ways_out).collect()
+    }
+
+    /// The settings of this device and the person's own.
+    pub fn open_settings(self: Arc<Self>) {
+        let app = self.clone();
+        self.runtime()
+            .spawn(async move { settings::open(&app, Place::Device).await });
     }
 
     pub fn pick_from_server_menu(self: Arc<Self>, server: String, item: String) {
@@ -73,6 +84,7 @@ impl App {
                 return;
             };
             match item.as_str() {
+                "settings" => settings::open(&app, Place::Server(server.id)).await,
                 "leave" => remove::leave(&app, server).await,
                 "remove" => remove::remove(&app, server).await,
                 _ => {}
@@ -91,6 +103,14 @@ impl App {
 }
 
 impl App {
+    /// What a server can be left or removed with, wherever it is listed.
+    pub(crate) fn ways_out(&self) -> [MenuItem; 2] {
+        [
+            MenuItem::new("leave", Icon::Leave, "Leave server").danger(),
+            MenuItem::new("remove", Icon::Remove, "Remove server…"),
+        ]
+    }
+
     pub(crate) async fn select(self: &Arc<Self>, id: String) {
         let shown = self.blocking(move |app| app.core().show(&id)).await;
         if let Err(error) = shown {
@@ -133,6 +153,10 @@ pub(crate) fn initial(name: &str) -> String {
 
 /// Goes on for as long as the app does.
 pub(crate) async fn run(app: Arc<App>) {
+    tokio::join!(show(app.clone()), questions::run(app));
+}
+
+async fn show(app: Arc<App>) {
     let shared = &app.core().shared;
     let (mut list, mut chosen) = (shared.list.watch(), shared.preferences.watch());
     loop {
@@ -204,7 +228,26 @@ async fn follow_standing(app: &Arc<App>, server: &Arc<Server>) {
         let now = standing.borrow_and_update().connection.clone();
         match now {
             Connection::New => app.show_content(Content::Waiting),
-            Connection::Open(_) => app.show_content(Content::Server),
+            Connection::Open(open) => {
+                let mut device = open.device();
+                let is_replaced = matches!(&*device.borrow_and_update(), Some(DeviceState::Replaced { .. }));
+                let pane = async {
+                    if is_replaced {
+                        let pane = |ui| set_up_again::run(ui, server.clone());
+                        app.show(Layer::Pane, pane).await;
+                    } else {
+                        app.show_content(Content::Server);
+                    }
+                    std::future::pending().await
+                };
+                tokio::select! {
+                    () = pane => {}
+                    // It ends with its session.
+                    Ok(()) = device.changed() => {}
+                    changed = standing.changed() => if changed.is_err() { return },
+                }
+                continue;
+            }
             Connection::Failed(_) | Connection::SignedOut(_) => {
                 app.show(Layer::Pane, |ui| signed_out::run(ui, server.clone())).await;
                 continue;

@@ -78,6 +78,11 @@ pub async fn enrol_authenticator(
     if backup_codes.is_empty() && session.api.get_authenticator_status(status).await?.enabled {
         return Ok(());
     }
+    enrol(session, secret, backup_codes).await
+}
+
+/// Makes `secret` the account's authenticator on this server, in the place of any other.
+pub(crate) async fn enrol(session: &ServerSession, secret: &[u8], backup_codes: Vec<String>) -> Result<()> {
     let request = EnrollAuthenticatorRequest {
         code: authenticator::code(secret, SystemTime::now()),
         secret: secret.to_vec(),

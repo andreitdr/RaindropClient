@@ -34,29 +34,26 @@ hand: the next run overwrites it.
 
 | Platform | Files | Adapts to |
 |---|---|---|
-| iOS / iPadOS 26+ | `ios/Runner/AppIcon.icon` (Icon Composer document) | Light, dark, clear and tinted Liquid Glass, rendered by the system |
-| iOS / iPadOS 15–25 | `ios/Runner/Assets.xcassets/AppIcon.appiconset`: one 1024px image each for light, dark and tinted | Dark and tinted home screens (iOS 18+) |
-| macOS 26+ | `macos/Runner/AppIcon.icon` | Light, dark, clear and tinted Liquid Glass |
-| macOS 12–25 | `macos/Runner/Assets.xcassets/AppIcon.appiconset`, 16–1024px | Nothing |
-| Android 8+ | `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_{background,foreground,monochrome}.png` per density | Any launcher mask shape, parallax, and Android 13+ themed icons (the monochrome layer) |
-| Android, legacy launchers | `mipmap-*/ic_launcher.png` | Nothing |
-| Windows | `windows/runner/resources/app_icon.ico`, 16–256px | Nothing |
+| iOS, iPadOS, macOS 26+ | `apps/apple/Raindrop/AppIcon.icon` (Icon Composer document) | Light, dark, clear and tinted Liquid Glass, rendered by the system |
+| iOS, iPadOS 17–18 | `AppIcon.appiconset` in `apps/apple/Raindrop/Assets.xcassets`: one 1024px image each for light, dark and tinted | Dark and tinted home screens (iOS 18) |
+| macOS 14–15 | The same set, 16–1024px | Nothing |
+| Android | `mipmap-anydpi/ic_launcher.xml` and `ic_launcher_{background,foreground,monochrome}.png` per density | Any launcher mask shape, parallax, and Android 13+ themed icons (the monochrome layer) |
+| Windows | `apps/desktop/raindrop.ico`, 16–256px | Nothing |
 | Linux | `packaging/linux/raindrop.png` (512px) and `raindrop.svg` (scalable) | Any size; `build-packages.sh` installs both into `hicolor` |
 
 ### iOS and macOS
 
-Both Apple projects carry their own copy of `AppIcon.icon`, listed in each `project.pbxproj` under the Runner's
-resources. When Xcode 26 or later builds the app, the `.icon` supplies the icon on OS 26+, and the asset catalog
-of the same name (`AppIcon`) is the fallback for older systems.
+The app has one icon document and one asset catalog for both systems. Where the system is 26 or later, Xcode uses the
+document; the set of the same name (`AppIcon`) is for older ones.
 
-In the iOS fallback, Xcode derives every iPhone and iPad size from the 1024px images. The macOS fallback is inset
-on Apple's 824pt grid, with a transparent margin.
+In the set, Xcode derives every iPhone and iPad size from the 1024px images. The Mac's images are inset on Apple's
+824pt grid, with a transparent margin.
 
 ### The macOS menu bar item
 
 The menu bar item has its own, smaller mark: `macos_menubar.svg`, the mark's one-colour cutout in black, scaled
 1.38 to fill its square. `gen_icons.sh` renders it at 18 and 36px into
-`macos/Runner/Assets.xcassets/MenuBarIcon.imageset`, and copies that set's `Contents.json` from
+`apps/apple/Raindrop/Assets.xcassets/MenuBarIcon.imageset`, and copies that set's `Contents.json` from
 [`tool/icons/menubar-imageset.json`](../tool/icons/menubar-imageset.json). That file marks it a template image, so
 the system tints it for the light or dark menu bar.
 

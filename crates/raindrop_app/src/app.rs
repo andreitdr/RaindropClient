@@ -1,6 +1,7 @@
 //! The window: what stage the app is at, and the pages and dialogs that are open.
 
 use std::{
+    fmt::Display,
     path::Path,
     sync::{
         Arc, LazyLock, OnceLock,
@@ -12,7 +13,7 @@ use parking_lot::Mutex;
 use raindrop_core::{
     app::Raindrop,
     look,
-    servers::ThisDevice,
+    servers::{OpenServer, ThisDevice},
     storage::{Keystore, SingleItem},
 };
 use tokio::{
@@ -33,6 +34,9 @@ use crate::{
 
 /// Everything but the drawing goes on here.
 static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| Runtime::new().expect("threads to work on"));
+
+/// From this width on, settings are beside the list of them.
+const SETTINGS_BESIDE: f32 = 840.;
 
 /// Tells screens and notices apart.
 pub(crate) fn next_id() -> u64 {
@@ -80,6 +84,8 @@ pub struct App {
     window: watch::Sender<Window>,
     pub(crate) home: watch::Sender<Home>,
     system_dark: watch::Sender<bool>,
+    /// Whether settings fit beside the list of them.
+    room: watch::Sender<bool>,
     /// How each open page and dialog is told that the person put it away.
     closers: Mutex<Vec<(u64, oneshot::Sender<()>)>>,
     core: OnceLock<Raindrop>,
@@ -107,6 +113,13 @@ impl App {
     pub fn set_system_dark(&self, dark: bool) {
         self.system_dark
             .send_if_modified(|now| std::mem::replace(now, dark) != dark);
+    }
+
+    /// How wide the window is, in the system's own units, now and whenever that changes.
+    pub fn set_width(&self, width: f32) {
+        let has_room = width >= SETTINGS_BESIDE;
+        self.room
+            .send_if_modified(|now| std::mem::replace(now, has_room) != has_room);
     }
 
     /// The app is back in front.
@@ -157,6 +170,7 @@ impl App {
             }),
             home: watch::Sender::default(),
             system_dark: watch::Sender::default(),
+            room: watch::Sender::default(),
             closers: Mutex::default(),
             core: OnceLock::new(),
             opened: Notify::new(),
@@ -186,6 +200,24 @@ impl App {
             .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
     }
 
+    pub(crate) fn has_room_beside(&self) -> bool {
+        *self.room.borrow()
+    }
+
+    pub(crate) fn room(&self) -> watch::Receiver<bool> {
+        self.room.subscribe()
+    }
+
+    pub(crate) fn watch_window(&self) -> watch::Receiver<Window> {
+        self.window.subscribe()
+    }
+
+    /// Whether the main view is in front, with nothing over it.
+    pub(crate) fn is_clear(&self) -> bool {
+        let window = self.window.borrow();
+        matches!(window.stage, Stage::Home) && window.pages.is_empty() && window.dialogs.is_empty()
+    }
+
     pub(crate) fn runtime(&self) -> &Handle {
         &self.runtime
     }
@@ -201,6 +233,12 @@ impl App {
     /// There from the moment the identity could be read, which is before any other screen.
     pub(crate) fn core(&self) -> &Raindrop {
         self.core.get().expect("the app has started")
+    }
+
+    pub(crate) fn open_servers(&self) -> Vec<Arc<OpenServer>> {
+        let servers = self.core().servers();
+        let servers = servers.borrow();
+        servers.values().filter_map(|server| server.open()).collect()
     }
 
     /// Opens what this device keeps. Waits for the disk and the keystore.
@@ -296,6 +334,18 @@ impl App {
             .action(Button::cancel());
         let answer = self.dialog(|mut ui| async move { ui.ask(page).await });
         answer.await.is_some_and(|pressed| pressed == yes.id)
+    }
+
+    /// Says something that takes more than a glance, until the person has seen it.
+    pub(crate) async fn tell(self: &Arc<Self>, title: &str, paragraphs: impl IntoIterator<Item = String>) {
+        let page = paragraphs.into_iter().fold(Page::question(title), Page::text);
+        let page = page.action(Button::main("ok", "OK"));
+        self.dialog(|mut ui| async move { ui.ask(page).await }).await;
+    }
+
+    /// Says why something did not work, if it did not.
+    pub(crate) fn report<T, E: Display>(&self, done: Result<T, E>) -> Option<T> {
+        done.map_err(|error| self.say(error.to_string())).ok()
     }
 
     pub(crate) fn say(&self, text: impl Into<String>) {

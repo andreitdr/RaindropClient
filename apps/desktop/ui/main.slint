@@ -1,8 +1,9 @@
-import { ButtonData, ButtonLook, Core, HomeContent, PageData, RailData, Stage, Symbol } from "data.slint";
+import { ButtonData, ButtonLook, Core, HomeContent, PageData, PageLook, RailData, Stage, Symbol } from "data.slint";
 import { SymbolButton } from "controls.slint";
 import { Colors, Corner, Gap, Label, Place } from "look.slint";
 import { DialogView, PageView } from "page.slint";
 import { HomeView } from "home.slint";
+import { SettingsView } from "settings.slint";
 import { Palette, Spinner } from "std-widgets.slint";
 
 export { Colors, Core }
@@ -45,6 +46,9 @@ export component MainWindow inherits Window {
     background: Colors.sidebar;
     default-font-family: "Commissioner";
     default-font-size: 14px;
+
+    out property <float> room: root.width / 1px;
+    changed room => { Core.resized(root.room); }
 
     property <bool> dark: Colors.dark;
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
@@ -96,7 +100,12 @@ export component MainWindow inherits Window {
                         horizontal-stretch: 1;
                     }
                 }
-                PageView {
+                if page.look == PageLook.settings: SettingsView {
+                    page: page;
+                    vertical-stretch: 1;
+                    done => { root.go-on(page); }
+                }
+                if page.look != PageLook.settings: PageView {
                     page: page;
                     vertical-stretch: 1;
                     done => { root.go-on(page); }

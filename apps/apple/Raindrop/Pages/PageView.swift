@@ -53,7 +53,7 @@ struct PageRows: View {
     }
 }
 
-private extension [PageRow] {
+extension [PageRow] {
     /// Rows with something in them go by their own name, and the others by their place among their kind.
     var identified: [(id: String, row: PageRow)] {
         var counts: [String: Int] = [:]
@@ -70,6 +70,9 @@ private extension [PageRow] {
             case .words: "words"
             case .code: "code"
             case .waiting: "waiting"
+            case .scanner: "scanner"
+            case .notice: "notice"
+            case .themes: "themes"
             }
             counts[kind, default: 0] += 1
             return ("\(kind) \(counts[kind, default: 0])", row)
@@ -103,12 +106,15 @@ struct PageRowView: View {
             Toggle(isOn: Binding { on } set: { screen.screen.switch(id: id, on: $0) }) {
                 Labelled(label, detail: detail)
             }
-            .toggleStyle(.switch)
         case let .choice(id, label, detail, options, chosen):
-            Picker(selection: Binding { chosen } set: { screen.screen.choose(id: id, option: $0) }) {
-                ForEach(options, id: \.id) { Text($0.label).tag($0.id) }
-            } label: {
+            HStack(spacing: Gap.l) {
                 Labelled(label, detail: detail)
+                Spacer(minLength: 0)
+                Picker(label, selection: Binding { chosen } set: { screen.screen.choose(id: id, option: $0) }) {
+                    ForEach(options, id: \.id) { Text($0.label).tag($0.id) }
+                }
+                .labelsHidden()
+                .fixedSize()
             }
         case let .link(link):
             PageLinkView(link: link, screen: screen)
@@ -127,6 +133,18 @@ struct PageRowView: View {
                 ProgressView().controlSize(.small)
                 if let label { Text(label).type(.body).foregroundStyle(colors.muted) }
             }
+        case let .scanner(id, without):
+            ScannerView(without: without) { screen.screen.write(id: id, text: $0) }
+        case let .notice(notice):
+            HStack(spacing: Gap.m) {
+                Image(systemName: notice.icon.symbol).foregroundStyle(colors.attention).frame(width: 22)
+                Text(notice.text).type(.body).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                PageButtonView(button: notice.button, isBusy: false, fills: false) { screen.press(notice.button.id) }
+            }
+        case .themes:
+            // Only settings have these, which draw them without a card around them.
+            EmptyView()
         }
     }
 }
@@ -150,16 +168,18 @@ struct ErrorText: View {
 struct Labelled: View {
     let label: String
     let detail: String?
+    let isDanger: Bool
     @Environment(\.colors) private var colors
 
-    init(_ label: String, detail: String?) {
+    init(_ label: String, detail: String?, isDanger: Bool = false) {
         self.label = label
         self.detail = detail
+        self.isDanger = isDanger
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).type(.bodyLarge)
+            Text(label).type(.bodyLarge).foregroundStyle(isDanger ? colors.error : colors.ink)
             if let detail { Text(detail).type(.bodySmall).foregroundStyle(colors.muted) }
         }
     }
@@ -173,10 +193,14 @@ struct PageLinkView: View {
 
     var body: some View {
         let row = HStack(spacing: Gap.m) {
-            if let icon = link.icon { Image(systemName: icon.symbol).foregroundStyle(colors.muted).frame(width: 22) }
-            Labelled(link.label, detail: link.detail)
+            if let icon = link.icon {
+                Image(systemName: icon.symbol).foregroundStyle(link.danger ? colors.error : colors.muted).frame(width: 22)
+            }
+            Labelled(link.label, detail: link.detail, isDanger: link.danger)
             Spacer(minLength: 0)
-            if !link.menu.isEmpty {
+            if let button = link.button {
+                PageButtonView(button: button, isBusy: false, fills: false) { screen.press(button.id) }
+            } else if !link.menu.isEmpty {
                 Menu("More", systemImage: "ellipsis") { MenuItems(items: link.menu, pick: screen.press) }
                     .labelStyle(.iconOnly)
                     .menuStyle(.borderlessButton)

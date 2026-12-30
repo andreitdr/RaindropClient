@@ -13,7 +13,10 @@ use raindrop_core::{
     },
 };
 
-use super::{pair, remove};
+use super::{
+    pair, remove,
+    settings::{self, Place},
+};
 use crate::{
     page::{Button, Field, FieldKind, Page},
     screen::Ui,
@@ -88,7 +91,10 @@ pub async fn run(mut ui: Ui, server: Arc<Server>) {
                 remove::remove(&app, profile).await;
                 continue;
             }
-            ("settings", _) => continue,
+            ("settings", _) => {
+                settings::open(&app, Place::Device).await;
+                continue;
+            }
             ("instead", _) => {
                 code_instead = true;
                 continue;

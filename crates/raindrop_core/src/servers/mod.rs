@@ -7,6 +7,7 @@ pub mod device;
 mod follower;
 mod list;
 mod open;
+mod own_devices;
 pub mod pairing;
 pub mod recover;
 mod server;
@@ -14,6 +15,7 @@ mod session;
 mod shared;
 pub mod sign_in;
 pub mod trust;
+pub mod username;
 mod vault_keeper;
 
 pub use claim_code::ClaimCode;

@@ -1,13 +1,14 @@
 //! From what the core describes to Slint's own types.
 
 use raindrop_app::{
-    Button, ButtonStyle, Choice, Field, FieldKind as CoreFieldKind, Icon, Link, Look, Mark, MenuItem, Page, Paint, Qr,
-    RailServer, Row, Tone as CoreTone,
+    Button, ButtonStyle, Choice, Field, FieldKind as CoreFieldKind, Icon, Link, Look, Mark, MenuItem, Nav, Page, Paint,
+    Qr, RailServer, Row, ThemeCard, Tone as CoreTone,
 };
 use slint::{Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 
 use crate::{
-    ButtonData, ButtonLook, Colors, FieldKind, MainWindow, MenuData, PageLook, RailData, RowData, RowKind, Symbol, Tone,
+    ButtonData, ButtonLook, Colors, FieldKind, MainWindow, MenuData, NavData, NavKind, PageLook, PaintData, RailData,
+    RowData, RowKind, Symbol, ThemeData, Tone,
 };
 
 pub fn list<T: Clone + 'static>(items: impl IntoIterator<Item = T>) -> ModelRc<T> {
@@ -21,24 +22,37 @@ fn text(text: Option<String>) -> SharedString {
 impl From<Icon> for Symbol {
     fn from(icon: Icon) -> Self {
         match icon {
+            Icon::Account => Self::Account,
             Icon::Add => Self::Add,
             Icon::Back => Self::Back,
             Icon::Camera => Self::Camera,
+            Icon::Check => Self::Check,
+            Icon::Code => Self::Code,
+            Icon::Computer => Self::Computer,
             Icon::Copy => Self::Copy,
             Icon::Devices => Self::Devices,
+            Icon::Error => Self::Error,
+            Icon::Key => Self::Key,
+            Icon::KeyOff => Self::KeyOff,
             Icon::Layout => Self::Layout,
             Icon::Leave => Self::Leave,
+            Icon::Lock => Self::Lock,
             Icon::MarkRead => Self::MarkRead,
             Icon::Mute => Self::Mute,
+            Icon::Pair => Self::Pair,
             Icon::Palette => Self::Palette,
+            Icon::Phone => Self::Phone,
             Icon::Remove => Self::Remove,
             Icon::Save => Self::Save,
             Icon::Scan => Self::Scan,
             Icon::Server => Self::Server,
             Icon::Settings => Self::Settings,
+            Icon::Shield => Self::Shield,
             Icon::Speech => Self::Speech,
+            Icon::Unlocked => Self::Unlocked,
             Icon::Unmute => Self::Unmute,
             Icon::Voice => Self::Voice,
+            Icon::Warning => Self::Warning,
         }
     }
 }
@@ -133,7 +147,9 @@ impl From<Link> for RowData {
             symbol: symbol(link.icon),
             enabled: link.enabled,
             opens: link.opens,
+            danger: link.danger,
             menu: list(link.menu.into_iter().map(MenuData::from)),
+            buttons: list(link.button.map(ButtonData::from)),
             ..Self::default()
         }
     }
@@ -196,9 +212,73 @@ impl From<Row> for RowData {
                 picture: qr.as_ref().map(picture).unwrap_or_default(),
                 ..plain(RowKind::Code, text)
             },
+            Row::Notice { notice } => Self {
+                symbol: notice.icon.into(),
+                buttons: list([notice.button.into()]),
+                ..plain(RowKind::Notice, notice.text)
+            },
+            Row::Themes { themes } => Self {
+                themes: list(themes.into_iter().map(ThemeData::from)),
+                ..plain(RowKind::Themes, String::new())
+            },
+            // It has none here, as a core on these systems does not scan.
+            Row::Scanner { without, .. } => plain(RowKind::Text, without),
             Row::Waiting { label } => plain(RowKind::Waiting, label.unwrap_or_default()),
         }
     }
+}
+
+impl From<ThemeCard> for ThemeData {
+    fn from(theme: ThemeCard) -> Self {
+        Self {
+            id: theme.id.into(),
+            name: theme.name.into(),
+            detail: text(theme.detail),
+            paints: list(theme.paints.iter().map(PaintData::from)),
+            chosen: theme.chosen,
+        }
+    }
+}
+
+impl From<&Paint> for PaintData {
+    fn from(paint: &Paint) -> Self {
+        let color = Color::from_argb_encoded;
+        Self {
+            rail: color(paint.rail),
+            sidebar: color(paint.sidebar),
+            chat: color(paint.chat),
+            raised: color(paint.raised),
+            online: color(paint.online),
+            lamp: color(paint.lamp),
+            ink: color(paint.ink),
+            muted: color(paint.muted),
+            accent: color(paint.accent),
+        }
+    }
+}
+
+/// The list beside settings, one line after another.
+pub fn nav(nav: Nav) -> Vec<NavData> {
+    let mut lines = Vec::new();
+    for group in nav.groups {
+        let said = |kind, label: String| NavData {
+            kind,
+            label: label.into(),
+            ..NavData::default()
+        };
+        lines.push(said(NavKind::Heading, group.heading));
+        if group.entries.is_empty() {
+            lines.extend(group.nothing.map(|nothing| said(NavKind::Nothing, nothing)));
+        }
+        lines.extend(group.entries.into_iter().map(|entry| NavData {
+            kind: NavKind::Entry,
+            id: entry.id.into(),
+            label: entry.label.into(),
+            symbol: entry.icon.into(),
+            chosen: entry.chosen,
+        }));
+    }
+    lines
 }
 
 fn place_of(options: &[Choice], chosen: &str) -> i32 {
@@ -208,8 +288,9 @@ fn place_of(options: &[Choice], chosen: &str) -> i32 {
 
 /// The id of the option at `place` of a choice, which is all that Slint knows it by.
 pub fn option(page: &Page, choice: &str, place: usize) -> Option<String> {
-    rows(page).into_iter().find_map(|row| match row {
-        Row::Choice { id, options, .. } if id == choice => options.into_iter().nth(place).map(|option| option.id),
+    let mut rows = page.sections.iter().flat_map(|section| &section.rows);
+    rows.find_map(|row| match row {
+        Row::Choice { id, options, .. } if id == choice => options.get(place).map(|option| option.id.clone()),
         _ => None,
     })
 }
@@ -224,13 +305,55 @@ fn picture(qr: &Qr) -> Image {
     Image::from_rgba8(pixels)
 }
 
-/// The rows of every section, one after another.
-pub fn rows(page: &Page) -> Vec<Row> {
-    let of_section = |section: &raindrop_app::Section| {
-        let heading = section.heading.clone().map(|text| Row::Heading { text });
-        heading.into_iter().chain(section.rows.clone()).collect::<Vec<_>>()
-    };
-    page.sections.iter().flat_map(of_section).collect()
+/// One of a page's rows, which Slint has one after another whatever their section.
+#[derive(Clone, PartialEq)]
+pub enum Line {
+    Heading(String),
+    Row {
+        row: Row,
+        starts: bool,
+        ends: bool,
+        apart: bool,
+    },
+}
+
+pub fn lines(page: &Page) -> Vec<Line> {
+    let mut lines = Vec::new();
+    for section in &page.sections {
+        lines.extend(section.heading.clone().map(Line::Heading));
+        let last = section.rows.len().saturating_sub(1);
+        lines.extend(section.rows.iter().enumerate().map(|(place, row)| Line::Row {
+            row: row.clone(),
+            starts: place == 0,
+            ends: place == last,
+            apart: place == 0 && section.heading.is_none(),
+        }));
+    }
+    lines
+}
+
+impl From<Line> for RowData {
+    fn from(line: Line) -> Self {
+        match line {
+            Line::Heading(text) => Self {
+                kind: RowKind::Section,
+                text: text.into(),
+                apart: true,
+                ..Self::default()
+            },
+            Line::Row {
+                row,
+                starts,
+                ends,
+                apart,
+            } => Self {
+                starts,
+                ends,
+                apart,
+                ..row.into()
+            },
+        }
+    }
 }
 
 pub fn paint(window: &MainWindow, paint: &Paint) {
@@ -255,4 +378,6 @@ pub fn paint(window: &MainWindow, paint: &Paint) {
     colors.set_outline(color(paint.outline));
     colors.set_hairline(color(paint.hairline));
     colors.set_on_ink(color(paint.on_ink));
+    colors.set_attention(color(paint.attention));
+    colors.set_attention_tint(color(paint.attention_tint));
 }

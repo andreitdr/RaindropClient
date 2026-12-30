@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.raindrop.client.core.ScreenModel
 import com.raindrop.client.core.fields
+import com.raindrop.client.core.showsCode
 import com.raindrop.client.look.Corner
 import com.raindrop.client.look.Gap
 import uniffi.raindrop_app.FieldKind
@@ -48,11 +49,12 @@ fun PageFieldView(field: PageField, screen: ScreenModel) {
         if (state.text != field.value) state.setTextAndPlaceCursorAtEnd(field.value)
     }
     val fields = screen.page.fields
+    val showsCode = screen.page.showsCode
     val focus = remember { FocusRequester() }
     // Whoever opens a page to type can begin at once.
     var isNew by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        if (isNew && fields.first().id == field.id) focus.requestFocus()
+        if (isNew && !showsCode && fields.first().id == field.id) focus.requestFocus()
         isNew = false
     }
 

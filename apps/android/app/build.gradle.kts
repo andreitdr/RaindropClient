@@ -47,6 +47,9 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.biometric:biometric:1.4.0")
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-compose:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.navigation3:navigation3-ui:1.2.2")
     implementation("androidx.compose.material3:material3")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
@@ -125,25 +128,22 @@ abstract class CargoBuild : DefaultTask() {
             commandLine(
                 listOf("cargo", "ndk", "--platform", "26") + targets.get().keys.flatMap { listOf("-t", it) } +
                     listOf("-o", libraries.get().asFile.path, "build", "--target-dir", target.path) +
-                    listOf("-p", "raindrop_ffi", "-p", "raindrop_media") + profile,
+                    listOf("-p", "raindrop_ffi", "-p", "raindrop_media") + profile +
+                    // The functions' names are read from it below. Gradle strips what it packs.
+                    listOf("--config", "profile.release.strip=\"none\""),
             )
         }
         // Any of them: the Java half is the same for every ABI.
         val jar = target.walkTopDown().first { it.name == "libwebrtc.jar" }
         jar.copyTo(webrtc.get().asFile, overwrite = true)
 
-        exec.exec {
-            workingDir = root
-            commandLine("cargo", "build", "-p", "raindrop_ffi")
-        }
-        val library = listOf("libraindrop_ffi.dylib", "libraindrop_ffi.so", "raindrop_ffi.dll")
-            .map { root.resolve("target/debug/$it") }
-            .first { it.exists() }
+        val built = targets.get().values.first()
+        val library = target.resolve("$built/${if (release.get()) "release" else "debug"}/libraindrop_ffi.so")
         files.delete { delete(bindings) }
         exec.exec {
             workingDir = root
             commandLine(
-                "cargo", "run", "-q", "-p", "raindrop_ffi", "--bin", "uniffi-bindgen", "--",
+                "cargo", "run", "-q", "-p", "raindrop_bindgen", "--",
                 "generate", library.path, "--language", "kotlin", "--no-format", "--out-dir", bindings.get().asFile.path,
             )
         }

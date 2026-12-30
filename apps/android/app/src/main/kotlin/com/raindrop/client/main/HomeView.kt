@@ -1,5 +1,6 @@
 package com.raindrop.client.main
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -86,12 +87,16 @@ private fun ServerRail(servers: List<RailServer>, app: AppModel) {
         LazyColumn(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             items(servers, { it.id }) { ServerDrop(it, app) }
         }
-        IconButton(
-            app.client::addServer,
-            Modifier.size(48.dp),
-            colors = IconButtonDefaults.iconButtonColors(LocalColors.current.raised, MaterialTheme.colorScheme.primary),
-            shape = CircleShape,
-        ) { Icon(painterResource(PageIcon.ADD.symbol), stringResource(R.string.add_server)) }
+        RailButton(PageIcon.SETTINGS, R.string.user_settings, app.client::openSettings)
+        RailButton(PageIcon.ADD, R.string.add_server, app.client::addServer)
+    }
+}
+
+@Composable
+private fun RailButton(icon: PageIcon, @StringRes label: Int, press: () -> Unit) {
+    val colors = IconButtonDefaults.iconButtonColors(LocalColors.current.raised, MaterialTheme.colorScheme.primary)
+    IconButton(press, Modifier.size(48.dp), colors = colors, shape = CircleShape) {
+        Icon(painterResource(icon.symbol), stringResource(label))
     }
 }
 

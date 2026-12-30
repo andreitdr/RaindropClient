@@ -32,6 +32,10 @@ permissions:
 
 env:
   CRYPTO_REPO: andreitdr/RaindropCrypto
+  # The tests use a real server, so the server's part of a change that spans repositories lands first.
+  SERVER_REPO: andreitdr/RaindropServer
+  PROTO_REPO: andreitdr/RaindropProto
+  SERVER_REF: ${{ ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
   CRYPTO_REF: ${{ inputs.crypto_ref || ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
   CARGO_TERM_COLOR: always
   # Debug information is most of a build's size, and nobody debugs on a runner.
@@ -164,6 +168,23 @@ jobs:
           ref: ${{ env.CRYPTO_REF }}
           token: ${{ secrets.CRYPTO_REPO_TOKEN || github.token }}
           path: RaindropCrypto
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SERVER_REPO }}
+          ref: ${{ env.SERVER_REF }}
+          path: RaindropServer
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PROTO_REPO }}
+          ref: ${{ env.SERVER_REF }}
+          path: RaindropProto
+
+      # The tests that need a server skip themselves without one, so its absence must fail here.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Raindrop server
+        run: ./tool/test-server.sh
 
       - name: Rust
         run: rustup toolchain install
@@ -203,8 +224,19 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --workspace --all-targets
       - name: Test
+        env:
+          RAINDROP_PICTURES: ${{ runner.temp }}/pictures
         run: |
+          mkdir -p "$RAINDROP_PICTURES"
           # The app's call engine, which the core's tests load.
           cargo build --locked -p raindrop_media --config crates/raindrop_media/windows.toml
           cargo test --locked -p raindrop_media --config crates/raindrop_media/windows.toml
           cargo test --locked --workspace --exclude raindrop_media
+      # What the desktop app looks like there.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.name }}
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 7

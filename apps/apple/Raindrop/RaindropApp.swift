@@ -1,7 +1,23 @@
 import SwiftUI
 
 @main
-struct RaindropApp: SwiftUI.App {
+enum Start {
+    static func main() {
+        #if DEBUG
+        // The tests put the app into a window of their own.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return TestHost.main() }
+        #endif
+        RaindropApp.main()
+    }
+}
+
+#if DEBUG
+private struct TestHost: SwiftUI.App {
+    var body: some Scene { WindowGroup {} }
+}
+#endif
+
+private struct RaindropApp: SwiftUI.App {
     @State private var app = AppModel()
     @Environment(\.scenePhase) private var phase
 

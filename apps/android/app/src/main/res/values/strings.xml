@@ -7,4 +7,5 @@
     <string name="back">Back</string>
     <string name="more">More</string>
     <string name="qr_code">QR code</string>
+    <string name="user_settings">User settings</string>
 </resources>

@@ -11,32 +11,36 @@ code decides.
 | `?` | Built and compiled, but not verified there. The last section says what is missing |
 | `—` | Does not apply |
 
+Most screens are pages of the core, which each UI draws with one renderer ([architecture](architecture.md#pages)). Their
+flows are tested once, against a real server. Such a row has a `✓` on a platform when the kinds of rows it is made of
+were seen there.
+
 ## Connecting and sessions
 
 Specified by [connecting-to-a-server](connecting-to-a-server.md), [servers-and-sessions](servers-and-sessions.md), [network-layer](network-layer.md), [live-updates](live-updates.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| One pinned gRPC connection per server; system trust first, then the pinned fingerprint | · | — | — | — | — | — |
-| Follow a certificate change only when the pinned identity key signed it | · | — | — | — | — | — |
-| Refusals as typed errors: reason, `RetryInfo`, metadata | · | — | — | — | — | — |
-| Connect screen: address, server info, refusing a server with no identity key | · | · | · | · | · | · |
-| Sign-in screen: username for a new account, none for a returning one | · | · | · | · | · | · |
-| Invite code when the server is invite-only or asks for one | · | · | · | · | · | · |
-| Claim code from the owner | · | · | · | · | · | · |
-| Authenticator code asked only when this device cannot compute it | · | · | · | · | · | · |
-| Session restore at launch, signing in again with the device key | · | — | — | — | — | — |
-| Sign-in pane: removed device, erased account, banned until a date, banned, Try again | · | · | · | · | · | · |
-| Unreachable pane with retry and Remove server | · | · | · | · | · | · |
-| Event stream: heartbeat, reconnect with backoff, resubscribe, hidden from presence | · | — | — | — | — | — |
-| Live sync: re-read on ready, buffer early events, poll only while down | · | — | — | — | — | — |
+| One pinned gRPC connection per server; system trust first, then the pinned fingerprint | ✓ | — | — | — | — | — |
+| Follow a certificate change only when the pinned identity key signed it | ✓ | — | — | — | — | — |
+| Refusals as typed errors: reason, `RetryInfo`, metadata | ✓ | — | — | — | — | — |
+| Connect screen: address, server info, refusing a server with no identity key | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Sign-in screen: username for a new account, none for a returning one | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Invite code when the server is invite-only or asks for one | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Claim code from the owner | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Authenticator code asked only when this device cannot compute it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Session restore at launch, signing in again with the device key | ✓ | — | — | — | — | — |
+| Sign-in pane: removed device, erased account, banned until a date, banned, Try again | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Unreachable pane with retry and Remove server | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Event stream: heartbeat, reconnect with backoff, resubscribe, hidden from presence | ✓ | — | — | — | — | — |
+| Live sync: re-read on ready, buffer early events, poll only while down | ✓ | — | — | — | — | — |
 | Catch up when the app returns to the front | · | — | · | · | — | — |
-| Several servers at once; last one restored | · | · | · | · | · | · |
+| Several servers at once; last one restored | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Server rail with drops, unread and mention marks | · | · | · | · | · | · |
 | Server menu: mark as read, mute, settings, leave, remove | · | · | · | · | · | · |
 | Leave server: keep or erase the account, unlock first, hang up | · | · | · | · | · | · |
-| Remove server: only this device, or all my devices | · | · | · | · | · | · |
-| Finish erasing a removed server's data after a crash | · | — | — | — | — | — |
+| Remove server: only this device, or all my devices | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Finish erasing a removed server's data after a crash | ✓ | — | — | — | — | — |
 
 ## Identity
 
@@ -45,29 +49,29 @@ Specified by [identity](identity.md).
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Welcome: new, pair, recovery words, restore a cloud copy | · | · | · | · | · | · |
-| 24 recovery words shown once and typed back | · | · | · | · | · | · |
-| Unlock once per launch: system biometrics or passcode | · | · | · | · | · | — |
-| App PIN where the system cannot unlock (6 characters, not one digit repeated) | · | · | · | · | · | · |
-| Unlock again before sensitive actions | · | · | · | · | · | · |
-| Identity unreadable screen instead of Welcome | · | · | · | · | · | · |
-| Login keychain, one item, on ad hoc signed Macs | — | · | — | — | — | — |
-| Vault: merge, seal, sync with each server, times and ties | · | — | — | — | — | — |
+| 24 recovery words shown once and typed back | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Unlock once per launch: system biometrics or passcode | ✓ | ? | ✓ | ? | ? | — |
+| App PIN where the system cannot unlock (6 characters, not one digit repeated) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Unlock again before sensitive actions | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Identity unreadable screen instead of Welcome | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Login keychain, one item, on ad hoc signed Macs | — | ? | — | — | — | — |
+| Vault: merge, seal, sync with each server, times and ties | ✓ | — | — | — | — | — |
 | Settings follow between devices: theme, layout, member media, typing, keep days | · | — | — | — | — | — |
-| Questions before anything the vault says erases messages | · | · | · | · | · | · |
-| Pair a device: code `RDP2-…`, QR, five minutes, relay checks | · | · | · | · | · | · |
-| Scan a pairing code with the camera | — | · | · | · | — | — |
+| Questions before anything the vault says erases messages | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Pair a device: code `RDP2-…`, QR, five minutes, relay checks | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Scan a pairing code with the camera | — | ? | ? | ? | — | — |
 | Copy message history while pairing, with progress | · | · | · | · | · | · |
 | Recover with words, also after a theft | · | · | · | · | · | · |
-| New recovery words, older words list, retiring them | · | · | · | · | · | · |
+| New recovery words, older words list, retiring them | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Reminders to check the words | · | · | · | · | · | · |
 | Emergency kit (PDF) | · | · | · | · | · | · |
-| Authenticator: set up, remove, backup codes | · | · | · | · | · | · |
-| Waiting out a lost authenticator; other devices can stop it | · | · | · | · | · | · |
+| Authenticator: set up, remove, backup codes | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Waiting out a lost authenticator; other devices can stop it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Cloud backup: iCloud Keychain, Block Store | · | — | · | · | — | — |
 | I lost a device | · | · | · | · | · | · |
 | Replace my identity, with journal and offline servers finished later | · | · | · | · | · | · |
 | Reclaim an account | · | · | · | · | · | · |
-| Rename this device | · | · | · | · | · | · |
+| Rename this device | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Device sync
 
@@ -218,18 +222,18 @@ Specified by [theming](theming.md), [layout](layout.md), [settings](settings.md)
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Light and dark themes, match the system | · | · | · | · | · | · |
+| Light and dark themes, match the system | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Theme editor, custom themes, contrast correction | · | · | · | · | · | · |
 | Drops, ripples, ground and sheet, Commissioner font | — | · | · | · | · | · |
 | Wide layout with four panes; one pane and drawers under 680 | — | · | · | · | · | · |
-| Layout file, normalising, unknown ids kept | · | — | — | — | — | — |
+| Layout file, normalising, unknown ids kept | ✓ | — | — | — | — | — |
 | Layout editor: panes, widths, buttons, reset, import, export | · | · | · | · | · | · |
 | Device settings, identity settings, server settings | · | · | · | · | · | · |
-| Navigation pane beside settings from 840 | — | · | · | · | · | · |
-| 720 column on wide windows | — | · | · | · | · | · |
+| Navigation pane beside settings from 840 | — | ✓ | ✓ | ? | ✓ | ✓ |
+| 720 column on wide windows | — | ✓ | ✓ | ? | ✓ | ✓ |
 | Sheets on phones, popovers and dialogs elsewhere | — | · | · | · | · | · |
 | Licences page; About Slint on Windows and Linux | — | · | · | · | · | · |
-| App icon | — | · | · | · | · | · |
+| App icon | — | ? | ? | ? | · | · |
 | Screen reader labels and keyboard use | — | · | · | · | · | · |
 
 ## Left out on purpose

@@ -1,14 +1,16 @@
 //! A server with a session open: the person's place in it, and everything that follows what it pushes.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use raindrop_proto::v1::{CancelRecoveryRequest, GetRecoveryStatusRequest, PendingRecovery, server_event::Event};
 use tokio::sync::watch;
 
 use super::{
-    ServerSession, capabilities,
+    ServerSession, VaultKeeper, capabilities,
     device::{self, Authority, DeviceState},
+    own_devices::OwnDevices,
     shared::Shared,
+    username,
 };
 use crate::{
     error::ApiResult,
@@ -22,7 +24,10 @@ pub struct OpenServer {
     pub events: EventStream,
     device: watch::Sender<Option<DeviceState>>,
     recoveries: Arc<watch::Sender<Vec<PendingRecovery>>>,
-    tasks: Tasks,
+    pub(super) username: Arc<watch::Sender<String>>,
+    pub(super) devices: OnceLock<Arc<watch::Sender<OwnDevices>>>,
+    pub(super) vault: Arc<VaultKeeper>,
+    pub(super) tasks: Tasks,
 }
 
 impl OpenServer {
@@ -34,13 +39,18 @@ impl OpenServer {
             session: session.clone(),
             device: watch::Sender::new(None),
             recoveries: Arc::default(),
+            username: Arc::new(watch::Sender::new(session.user.username.clone())),
+            devices: OnceLock::new(),
+            vault: shared.vault.clone(),
             tasks: Tasks::default(),
         };
         let updates = || open.events.updates(None);
         open.tasks
             .spawn(set_up(shared, session.clone(), open.device.clone(), updates()));
         open.tasks
-            .spawn(follow_recoveries(session, open.recoveries.clone(), updates()));
+            .spawn(follow_recoveries(session.clone(), open.recoveries.clone(), updates()));
+        open.tasks
+            .spawn(username::follow(session, open.username.clone(), updates()));
         Arc::new(open)
     }
 

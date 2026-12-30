@@ -7,14 +7,14 @@ use raindrop_app::{Listener, Page, Row, Screen, Subscription};
 use slint::{Model, ModelRc, VecModel};
 
 use crate::{
-    ButtonData, PageData, RowData, RowKind,
-    convert::{list, rows},
+    ButtonData, PageData, RowData,
+    convert::{Line, lines, list, nav},
 };
 
 pub struct Shown {
     pub screen: Arc<Screen>,
     page: Page,
-    rows: Vec<Row>,
+    lines: Vec<Line>,
     model: Rc<VecModel<RowData>>,
     data: PageData,
     _subscription: Arc<Subscription>,
@@ -35,7 +35,7 @@ impl Shown {
                 title: "\0".into(),
                 ..Page::default()
             },
-            rows: Vec::new(),
+            lines: Vec::new(),
             model,
             screen,
             _subscription: subscription,
@@ -54,25 +54,36 @@ impl Shown {
         if page == self.page {
             return;
         }
-        let rows = rows(&page);
-        let first = rows.iter().position(|row| matches!(row, Row::Field { .. }));
-        for (place, row) in rows.iter().enumerate() {
-            if self.rows.get(place) == Some(row) {
+        let lines = lines(&page);
+        let is_field = |line: &Line| {
+            matches!(
+                line,
+                Line::Row {
+                    row: Row::Field { .. },
+                    ..
+                }
+            )
+        };
+        let first = lines.iter().position(is_field);
+        for (place, line) in lines.iter().enumerate() {
+            if self.lines.get(place) == Some(line) {
                 continue;
             }
-            let mut data = RowData::from(row.clone());
+            let mut data = RowData::from(line.clone());
             data.is_first = first == Some(place);
-            if data.kind == RowKind::Heading && page.sections.len() > 1 {
-                data.kind = RowKind::Section;
-            }
             if place < self.model.row_count() {
                 self.model.set_row_data(place, data);
             } else {
                 self.model.push(data);
             }
         }
-        while self.model.row_count() > rows.len() {
-            self.model.remove(rows.len());
+        while self.model.row_count() > lines.len() {
+            self.model.remove(lines.len());
+        }
+        if page.nav != self.page.nav {
+            let heading = page.nav.as_ref().map(|nav| nav.heading.as_str());
+            self.data.nav_heading = heading.unwrap_or_default().into();
+            self.data.nav = list(page.nav.clone().map(nav).unwrap_or_default());
         }
         if page.actions != self.page.actions {
             self.data.actions = list(page.actions.iter().cloned().map(ButtonData::from));
@@ -82,7 +93,7 @@ impl Shown {
         self.data.error = page.error.clone().unwrap_or_default().into();
         self.data.stays = page.stays;
         self.data.busy = page.busy;
-        self.rows = rows;
+        self.lines = lines;
         self.page = page;
     }
 }

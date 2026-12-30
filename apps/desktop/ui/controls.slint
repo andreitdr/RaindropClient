@@ -273,9 +273,13 @@ export component MenuArea inherits ContextMenuArea {
 export component Labelled inherits VerticalLayout {
     in property <string> text;
     in property <string> detail;
+    in property <color> ink: Colors.ink;
     alignment: center;
     spacing: 2px;
-    BodyLarge { text: root.text; }
+    BodyLarge {
+        text: root.text;
+        color: root.ink;
+    }
     if root.detail != "": BodySmall {
         text: root.detail;
         color: Colors.muted;

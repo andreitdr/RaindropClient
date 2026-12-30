@@ -57,5 +57,9 @@ class ScreenModel(val screen: Screen, val id: ULong) {
 val Page.fields: List<PageField>
     get() = sections.flatMap { it.rows }.filterIsInstance<PageRow.Field>().map { it.field }
 
+/** Whether there is a code to look at first, which the keyboard would hide. */
+val Page.showsCode: Boolean
+    get() = sections.any { section -> section.rows.any { it is PageRow.Code } }
+
 val Page.texts: List<String>
     get() = sections.flatMap { it.rows }.filterIsInstance<PageRow.Text>().map { it.text }

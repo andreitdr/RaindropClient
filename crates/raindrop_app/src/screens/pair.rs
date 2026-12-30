@@ -8,7 +8,8 @@ use raindrop_core::{
 
 use super::address;
 use crate::{
-    page::{Button, Icon, Page, Qr, Row},
+    page::{Button, Icon, Page, Row},
+    qr::Qr,
     screen::Ui,
 };
 

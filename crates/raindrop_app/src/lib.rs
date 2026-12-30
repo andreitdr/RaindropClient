@@ -6,6 +6,7 @@ mod observe;
 mod page;
 mod paint;
 mod platform;
+mod qr;
 mod screen;
 mod screens;
 #[cfg(test)]
@@ -18,6 +19,7 @@ pub use observe::{Listener, Subscription};
 pub use page::*;
 pub use paint::Paint;
 pub use platform::{Host, LogLevel, Platform, PlatformError, System};
+pub use qr::{Qr, read_qr};
 pub use screen::Screen;
 
 uniffi::setup_scaffolding!();

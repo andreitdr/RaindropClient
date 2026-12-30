@@ -19,17 +19,19 @@ profile=debug
 # Build scripts of crates run on this Mac, so they need its SDK and not the phone's, which cargo finds itself.
 SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
 export SDKROOT
-set -- --target "$target" -p raindrop_ffi --lib
+# Apart from other builds, whose settings would have each of the two compile everything again.
+export CARGO_TARGET_DIR=target/apple
+# The functions' names are read from it below. Xcode strips the app.
+set -- --config 'profile.release.strip="none"' --target "$target" -p raindrop_ffi --lib
 [ "$profile" = debug ] || set -- "$@" --release
 cargo build "$@"
-cp "target/$target/$profile/libraindrop_ffi.a" "$BUILT_PRODUCTS_DIR/"
+library="$CARGO_TARGET_DIR/$target/$profile/libraindrop_ffi.a"
+cp "$library" "$BUILT_PRODUCTS_DIR/"
 
-# The functions' names are read from an unstripped build for this Mac.
-cargo build -p raindrop_ffi
 out="$SRCROOT/Generated"
 new="$out/new"
 mkdir -p "$new"
-cargo run -q -p raindrop_ffi --bin uniffi-bindgen -- generate target/debug/libraindrop_ffi.dylib \
+cargo run -q -p raindrop_bindgen -- generate "$library" \
   --language swift --no-format --out-dir "$new"
 # Only what changed, or Xcode compiles it again every time.
 for file in "$new"/*; do

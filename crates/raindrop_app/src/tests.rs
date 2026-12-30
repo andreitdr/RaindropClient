@@ -8,17 +8,16 @@ use std::{
 
 use parking_lot::Mutex;
 use raindrop_core::{
-    identity::{
-        authenticator,
-        pairing::{PairingCode, PairingPayload},
-    },
-    servers::{device, pairing::Approving},
+    identity::authenticator,
+    servers::{OpenServer, device},
 };
 use raindrop_testing::RaindropServer;
 use tempfile::TempDir;
 use tokio::{runtime::Handle, time::timeout};
 
 use crate::{App, Button, Content, Host, LogLevel, Page, Platform, PlatformError, Row, Screen, Stage, System};
+
+mod settings;
 
 /// Long enough for a busy computer. Nothing waits for it unless something is wrong.
 const SOON: Duration = Duration::from_secs(20);
@@ -149,10 +148,11 @@ impl Device {
 
     /// Presses the button with this label.
     async fn press(&self, label: &str) {
-        let has_it = |page: &Page| buttons(page).any(|button| button.label == label);
+        let has_it = |page: &Page| pressable(page).iter().any(|(_, it)| it == label);
         let screen = self.finds(label, has_it).await;
         let page = screen.page();
-        screen.press(&buttons(&page).find(|button| button.label == label).unwrap().id);
+        let (id, _) = pressable(&page).into_iter().find(|(_, it)| it == label).unwrap();
+        screen.press(&id);
     }
 
     /// Goes back from a page, or puts a dialog away.
@@ -242,6 +242,34 @@ impl Device {
         }
     }
 
+    /// Whether a few words at the foot of the window say this.
+    fn is_told(&self, text: &str) -> bool {
+        self.app.window().notice.is_some_and(|notice| notice.text == text)
+    }
+
+    /// The one server there is.
+    fn open(&self) -> Arc<OpenServer> {
+        self.app.open_servers().pop().expect("an open server")
+    }
+
+    /// Pairs `other`, as the person does with a device in each hand.
+    async fn pairs(&self, other: &Device, server: &RaindropServer) {
+        other.write_address(server).await;
+        other.press("Show pairing code").await;
+        other.press("Copy code").await;
+        other.sees("Waiting for your other device…").await;
+        let code = other.machine.copied.lock().clone().unwrap();
+        self.press("Pair a device").await;
+        self.press("Scan the code").await;
+        let scanner = self.sees("Point the camera at the code").await;
+        // Some other code is in the picture too.
+        for seen in ["https://example.com", &code] {
+            scanner.write("code", seen.into());
+        }
+        self.sees("Pair \"Laptop\"?").await;
+        self.press("Pair").await;
+    }
+
     fn rail(&self) -> Vec<String> {
         self.app.home().rail.into_iter().map(|server| server.name).collect()
     }
@@ -253,7 +281,7 @@ async fn pause() {
 
 fn start(folder: &TempDir, machine: &Arc<Machine>) -> Arc<App> {
     let host = Host {
-        system: System::Linux,
+        system: System::Macos,
         name: Some("Laptop".into()),
         folder: folder.path().to_str().unwrap().into(),
     };
@@ -268,13 +296,35 @@ fn fields(page: &Page) -> impl Iterator<Item = &crate::Field> {
     })
 }
 
-fn buttons(page: &Page) -> impl Iterator<Item = &Button> {
-    let rows = page.sections.iter().flat_map(|section| &section.rows);
-    let inside = rows.flat_map(|row| match row {
-        Row::Buttons { buttons } => buttons.as_slice(),
-        _ => &[],
-    });
-    page.actions.iter().chain(inside)
+/// Everything that can be pressed, as its id and what it says.
+fn pressable(page: &Page) -> Vec<(String, String)> {
+    let mut found: Vec<_> = page.actions.iter().map(of_button).collect();
+    for row in page.sections.iter().flat_map(|section| &section.rows) {
+        match row {
+            Row::Buttons { buttons } => found.extend(buttons.iter().map(of_button)),
+            Row::Notice { notice } => found.push(of_button(&notice.button)),
+            Row::Link { link } => {
+                let itself = link.opens.then(|| (link.id.clone(), link.label.clone()));
+                found.extend(itself);
+                found.extend(link.button.as_ref().map(of_button));
+            }
+            Row::Themes { themes } => {
+                found.extend(themes.iter().map(|theme| (theme.id.clone(), theme.name.clone())));
+            }
+            _ => {}
+        }
+    }
+    let entries = page
+        .nav
+        .iter()
+        .flat_map(|nav| &nav.groups)
+        .flat_map(|group| &group.entries);
+    found.extend(entries.map(|entry| (entry.id.clone(), entry.label.clone())));
+    found
+}
+
+fn of_button(button: &Button) -> (String, String) {
+    (button.id.clone(), button.label.clone())
 }
 
 /// Every word on the page.
@@ -290,14 +340,19 @@ fn said(page: &Page) -> Vec<String> {
                     said.extend(field.problem.clone().or(field.detail.clone()));
                 }
                 Row::Switch { label, .. } | Row::Choice { label, .. } => said.push(label.clone()),
-                Row::Link { link } => said.push(link.label.clone()),
+                Row::Link { link } => {
+                    said.push(link.label.clone());
+                    said.extend(link.detail.clone());
+                }
+                Row::Notice { notice } => said.push(notice.text.clone()),
+                Row::Scanner { without, .. } => said.push(without.clone()),
                 Row::Waiting { label } => said.extend(label.clone()),
-                Row::Mark { .. } | Row::Buttons { .. } | Row::Words { .. } => {}
+                Row::Mark { .. } | Row::Buttons { .. } | Row::Words { .. } | Row::Themes { .. } => {}
             }
         }
     }
     said.extend(page.error.clone());
-    said.extend(buttons(page).map(|button| button.label.clone()));
+    said.extend(pressable(page).into_iter().map(|(_, label)| label));
     said
 }
 
@@ -440,6 +495,51 @@ async fn a_person_joins_servers_removes_one_and_leaves_one() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_invite_lets_a_person_in_and_a_claim_code_gives_them_their_account_back() {
+    let Some(mut server) = RaindropServer::start(&[("registration", "\"invite\"")]) else {
+        return;
+    };
+    let line = server.type_line("invite", "code").expect("an invite");
+    println!("{line}");
+    let invite = line
+        .split_whitespace()
+        .find(|word| word.len() > 8 && word.contains('-'));
+    let invite = invite.expect("the code").trim_matches(['.', ':', '"']).to_lowercase();
+    let first = Device::new();
+    first.begins().await;
+    first.write_address(&server).await;
+    first.press("Connect").await;
+    first.sees("This server lets people in by invite.").await;
+    first.write("Username", "erin").await;
+    first.press("Join").await;
+    first.sees("Required").await;
+    first.write("Invite code", &invite).await;
+    first.press("Join").await;
+    first.is_in("127.0.0.1").await;
+
+    // Every device and the words are gone, so somebody new to the server says who they were.
+    let second = Device::new();
+    second.begins().await;
+    second.write_address(&server).await;
+    second.press("Connect").await;
+    second.press("I have a claim code from the owner").await;
+    second.write("Claim code", "RDC1-AAAA").await;
+    second.press("Take my account back").await;
+    second.sees("That is not a claim code.").await;
+    server.type_line("reclaim erin", "Type 'yes'");
+    let claim = server.type_line("yes", "RDC1-").expect("a claim code");
+    second.write("Claim code", &claim).await;
+    second.press("Take my account back").await;
+    second.is_in("127.0.0.1").await;
+    let name = second.app.open_servers().pop().unwrap().username().borrow().clone();
+    assert_eq!(name, "erin");
+
+    first
+        .sees("Your account on 127.0.0.1 now belongs to a different identity")
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_server_that_is_down_is_named_and_tried_again() {
     let Some(server) = RaindropServer::start(&[]) else {
         return;
@@ -467,38 +567,19 @@ async fn a_second_device_is_paired_or_comes_back_with_the_words() {
     let laptop = Device::new();
     let words = laptop.begins().await;
     laptop.joins(&server, "Home", "alice").await;
-    let core = &laptop.app.core().shared;
-    let open = laptop
-        .app
-        .core()
-        .servers()
-        .borrow()
-        .values()
-        .next()
-        .unwrap()
-        .open()
-        .unwrap();
-
+    laptop.app.clone().open_settings();
+    laptop.press("Identity & devices").await;
+    laptop.press("Pair a device").await;
+    laptop.write("Pairing code", "ABCD").await;
+    laptop.press("Continue").await;
     let phone = Device::new();
     phone.press("I use Raindrop on another device").await;
-    phone.write_address(&server).await;
-    phone.press("Show pairing code").await;
-    phone.press("Copy code").await;
-    phone.sees("Waiting for your other device…").await;
-    let code = phone.machine.copied.lock().clone().unwrap();
-    let code = PairingCode::parse(&code).expect("a code that can be typed");
-    let approving = Approving::find(code, [open.session.api.clone()]).await.unwrap();
-    assert_eq!(approving.device_name, "Laptop");
-    let payload = PairingPayload {
-        identity: (*core.identity.current().unwrap()).clone(),
-        vault: core.vault.up_to_date().unwrap(),
-        sync: None,
-    };
-    approving.approve(&payload).await.unwrap();
+    laptop.pairs(&phone, &server).await;
     phone.is_in("Home").await;
 
     // The server holds the root under the words once the vault was written there.
-    core.vault.sync(&open.session, false).await.unwrap();
+    let core = &laptop.app.core().shared;
+    core.vault.sync(&laptop.open().session, false).await.unwrap();
     let tablet = Device::new();
     tablet.press("Use my recovery words").await;
     tablet.write_address(&server).await;
@@ -525,16 +606,7 @@ async fn a_lost_authenticator_is_waited_out() {
     let words = laptop.begins().await;
     laptop.joins(&server, "Home", "alice").await;
     let core = &laptop.app.core().shared;
-    let open = laptop
-        .app
-        .core()
-        .servers()
-        .borrow()
-        .values()
-        .next()
-        .unwrap()
-        .open()
-        .unwrap();
+    let open = laptop.open();
     let secret = authenticator::new_secret();
     core.identity.set_authenticator(Some(secret), None, None).unwrap();
     let person = core.identity.current().unwrap();
@@ -560,17 +632,8 @@ async fn a_lost_authenticator_is_waited_out() {
     tablet.press("Enter a code instead").await;
     tablet.sees("Authenticator code").await;
     // The laptop hears of it, and lets it be.
-    assert!(
-        laptop
-            .app
-            .core()
-            .servers()
-            .borrow()
-            .values()
-            .next()
-            .unwrap()
-            .open()
-            .is_some()
-    );
+    laptop.sees("that device joins your account on Home").await;
+    laptop.press("It was me").await;
     tablet.is_in("Home").await;
+    assert!(laptop.screen().is_none(), "it is asked once");
 }

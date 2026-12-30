@@ -73,6 +73,23 @@ component ServerDrop inherits Rectangle {
     }
 }
 
+component RailButton inherits HorizontalLayout {
+    in property <Symbol> symbol;
+    in property <string> name;
+    callback pressed();
+    alignment: center;
+    SymbolButton {
+        width: 48px;
+        height: 48px;
+        border-radius: 24px;
+        background: Colors.raised;
+        ink: Colors.accent;
+        symbol: root.symbol;
+        name: root.name;
+        pressed => { root.pressed(); }
+    }
+}
+
 /// The rail of servers, and the one that is open.
 export component HomeView inherits Rectangle {
     in property <[RailData]> rail;
@@ -112,18 +129,15 @@ export component HomeView inherits Rectangle {
                 ServerDrop { data: server; }
             }
         }
-        HorizontalLayout {
-            alignment: center;
-            SymbolButton {
-                width: 48px;
-                height: 48px;
-                border-radius: 24px;
-                background: Colors.raised;
-                ink: Colors.accent;
-                symbol: Symbol.add;
-                name: "Add a server";
-                pressed => { Core.add-server(); }
-            }
+        RailButton {
+            symbol: Symbol.settings;
+            name: "User settings";
+            pressed => { Core.open-settings(); }
+        }
+        RailButton {
+            symbol: Symbol.add;
+            name: "Add a server";
+            pressed => { Core.add-server(); }
         }
     }
 }
