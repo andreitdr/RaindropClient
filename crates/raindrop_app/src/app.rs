@@ -189,7 +189,7 @@ impl App {
             running.abort();
         }
         if let Some(core) = self.core.get() {
-            core.shared.files.forget_opened();
+            core.quit();
         }
     }
 

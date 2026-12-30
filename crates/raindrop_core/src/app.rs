@@ -69,8 +69,7 @@ pub struct Raindrop {
     pub shared: Arc<Shared>,
     pub lock: AppLock,
     servers: Arc<Servers>,
-    /// Held so that it stops with the app.
-    _tasks: Tasks,
+    tasks: Tasks,
 }
 
 /// The servers in the list, each kept open.
@@ -156,7 +155,7 @@ impl Raindrop {
             shared,
             lock: AppLock::new(store),
             servers,
-            _tasks: tasks,
+            tasks,
         })
     }
 
@@ -175,6 +174,14 @@ impl Raindrop {
             server.show();
         }
         self.shared.list.set_last_open(id)
+    }
+
+    /// Ends everything, for when the program does.
+    pub fn quit(&self) {
+        self.tasks.stop();
+        self.servers.tasks.lock().clear();
+        self.shared.list.close_stores();
+        self.shared.files.forget_opened();
     }
 
     /// The app is back in front.

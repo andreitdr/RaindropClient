@@ -235,7 +235,7 @@ jobs:
           # The app's call engine, which the core's tests load.
           cargo build --locked -p raindrop_media --config crates/raindrop_media/windows.toml
           cargo test --locked -p raindrop_media --config crates/raindrop_media/windows.toml
-          cargo test --locked --workspace --exclude raindrop_media
+          cargo test --locked --workspace --exclude raindrop_media --no-fail-fast
       # What the desktop app looks like there.
       - uses: actions/upload-artifact@v4
         if: always()

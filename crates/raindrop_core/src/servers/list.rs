@@ -297,6 +297,18 @@ impl ServerList {
         blocking(move || stores.delete(&server)).await
     }
 
+    /// Closes every store, once what each is at is done. Nothing can be read or written from then on.
+    pub fn close_stores(&self) {
+        for slot in self.slots.lock().values() {
+            // One that is just being opened has nothing in it to lose.
+            if let Ok(mut store) = slot.try_lock()
+                && let Some(store) = store.take()
+            {
+                store.close();
+            }
+        }
+    }
+
     /// Closes the store and erases it, for a server that was never listed: signing in was given up.
     pub async fn discard_store(&self, id: &str) {
         let slot = self.slot(id);
