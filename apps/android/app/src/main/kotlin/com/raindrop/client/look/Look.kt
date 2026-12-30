@@ -3,6 +3,8 @@ package com.raindrop.client.look
 import android.app.Activity
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -16,6 +18,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -26,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.raindrop.client.R
 import com.raindrop.client.core.AppModel
@@ -64,6 +68,8 @@ class Colors(paint: Paint) {
     val sidebar = Color(paint.sidebar.toInt())
     val chat = Color(paint.chat.toInt())
     val raised = Color(paint.raised.toInt())
+    val online = Color(paint.online.toInt())
+    val lamp = Color(paint.lamp.toInt())
 }
 
 val LocalColors = staticCompositionLocalOf<Colors> { error("only inside RaindropTheme") }
@@ -155,6 +161,20 @@ private fun Paint.scheme() = (if (dark) darkColorScheme() else lightColorScheme(
     inverseOnSurface = Color(onInk.toInt()),
     inversePrimary = Color(accentOnInk.toInt()),
 )
+
+/** Has the system draw its bars so that they can be read over a dialog that reaches under them. */
+@Composable
+fun BarsOverDialog() {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).run {
+            isAppearanceLightStatusBars = isLight
+            isAppearanceLightNavigationBars = isLight
+        }
+    }
+}
 
 /** Draws [content] in the theme that the person has chosen. */
 @Composable

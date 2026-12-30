@@ -340,6 +340,7 @@ pub enum Icon {
     Devices,
     Direct,
     Document,
+    Done,
     Down,
     Edit,
     Error,

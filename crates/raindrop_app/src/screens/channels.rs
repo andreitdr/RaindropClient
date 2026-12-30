@@ -199,7 +199,7 @@ pub async fn choose_category(view: &ServerView, channel: &Channel) {
     let now = channel.category.as_deref().unwrap_or_default();
     let place = |id: &str, name: &str| {
         let mut link = Link::to(&format!("to {id}"), Icon::Folder, name);
-        link.icon = (id == now).then_some(Icon::Check);
+        link.icon = (id == now).then_some(Icon::Done);
         Row::from(link)
     };
     let page = Page::dialog(format!("Move {} to", channel.name)).row(place("", "No category"));

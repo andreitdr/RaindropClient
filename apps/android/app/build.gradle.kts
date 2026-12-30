@@ -50,6 +50,8 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-compose:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-ui:1.11.2")
     implementation("androidx.navigation3:navigation3-ui:1.2.2")
     implementation("androidx.compose.material3:material3")
     implementation("net.java.dev.jna:jna:5.19.1@aar")

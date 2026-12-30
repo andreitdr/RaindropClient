@@ -1,5 +1,6 @@
 package com.raindrop.client.pages
 
+import android.net.Uri
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -12,6 +13,7 @@ import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecureTextField
 import androidx.compose.material3.Text
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,8 +41,10 @@ import com.raindrop.client.core.fields
 import com.raindrop.client.core.showsCode
 import com.raindrop.client.look.Corner
 import com.raindrop.client.look.Gap
+import com.raindrop.client.look.symbol
 import uniffi.raindrop_app.FieldKind
 import uniffi.raindrop_app.PageField
+import uniffi.raindrop_app.PageIcon
 
 /** Something to type into. What is typed stays here, and the core hears of every letter. */
 @Composable
@@ -77,7 +82,20 @@ fun PageFieldView(field: PageField, screen: ScreenModel) {
     val keyboard = field.kind.keyboard(isLast)
     Column {
         val ringed = Modifier.border(if (isFocused) 2.dp else 1.dp, ring, Corner.control)
-        if (field.kind == FieldKind.SECRET) {
+        if (field.kind == FieldKind.SEARCH) {
+            // The head of what is below it, so without a ring of its own.
+            TextField(
+                state,
+                modifier,
+                placeholder = field.example?.let { { Text(it) } },
+                leadingIcon = { Icon(painterResource(PageIcon.SEARCH.symbol), null) },
+                inputTransformation = tell,
+                keyboardOptions = keyboard,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                interactionSource = interactions,
+                colors = fieldColors(Color.Transparent),
+            )
+        } else if (field.kind == FieldKind.SECRET) {
             SecureTextField(
                 state,
                 modifier.then(ringed),
@@ -122,7 +140,9 @@ fun PageFieldView(field: PageField, screen: ScreenModel) {
 }
 
 @Composable
-private fun fieldColors() = TextFieldDefaults.colors(
+private fun fieldColors(ground: Color = MaterialTheme.colorScheme.surfaceContainerHighest) = TextFieldDefaults.colors(
+    focusedContainerColor = ground,
+    unfocusedContainerColor = ground,
     focusedIndicatorColor = Color.Transparent,
     unfocusedIndicatorColor = Color.Transparent,
     disabledIndicatorColor = Color.Transparent,
@@ -132,6 +152,7 @@ private fun fieldColors() = TextFieldDefaults.colors(
 private fun FieldKind.keyboard(isLast: Boolean): KeyboardOptions {
     val action = when {
         this == FieldKind.LINES -> ImeAction.Default
+        this == FieldKind.SEARCH -> ImeAction.Search
         isLast -> ImeAction.Go
         else -> ImeAction.Next
     }

@@ -5,18 +5,27 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +36,11 @@ import kotlinx.coroutines.withContext
 import uniffi.raindrop_app.Host
 import uniffi.raindrop_app.HostSystem
 import uniffi.raindrop_app.LogLevel
+import uniffi.raindrop_app.PickedFile
 import uniffi.raindrop_app.Platform
+import uniffi.raindrop_app.PlatformException
+import uniffi.raindrop_app.SavePlace
+import uniffi.raindrop_app.VideoStill
 
 /** What the core asks of the system. */
 class AndroidPlatform(private val context: Context) : Platform {
@@ -88,17 +101,83 @@ class AndroidPlatform(private val context: Context) : Platform {
     /** Asks for a permission unless it was given before. Returns whether it is given now and was not before. */
     private suspend fun ask(permission: String): Boolean {
         if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return false
+        return launch(ActivityResultContracts.RequestPermission(), permission)
+    }
+
+    /** Has something of the system's come up over the app, and waits for what the person does there. */
+    private suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
         val window = window.filterNotNull().first()
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { waiting ->
-                var asking: ActivityResultLauncher<String>? = null
-                val contract = ActivityResultContracts.RequestPermission()
-                asking = window.activityResultRegistry.register(permission, contract) { isGiven ->
+                var asking: ActivityResultLauncher<I>? = null
+                asking = window.activityResultRegistry.register(UUID.randomUUID().toString(), contract) { answer ->
                     asking?.unregister()
-                    if (waiting.isActive) waiting.resume(isGiven)
+                    if (waiting.isActive) waiting.resume(answer)
                 }
-                asking.launch(permission)
+                asking.launch(input)
             }
+        }
+    }
+
+    override suspend fun pickFiles(folder: String): List<PickedFile> {
+        val chosen = launch(ActivityResultContracts.OpenMultipleDocuments(), arrayOf("*/*"))
+        return withContext(Dispatchers.IO) {
+            chosen.mapIndexedNotNull { index, uri ->
+                val name = nameOf(uri)
+                // Two of them may have the same name.
+                val copy = File(folder, "$index/${name.replace('/', '_')}")
+                try {
+                    copy.parentFile?.mkdirs()
+                    context.contentResolver.openInputStream(uri)?.use { from -> copy.outputStream().use(from::copyTo) }
+                    PickedFile(name, copy.path)
+                } catch (error: IOException) {
+                    Log.w("Raindrop", "a chosen file could not be read", error)
+                    null
+                }
+            }
+        }
+    }
+
+    private fun nameOf(uri: Uri): String {
+        val columns = arrayOf(OpenableColumns.DISPLAY_NAME)
+        val name = context.contentResolver.query(uri, columns, null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        return name ?: uri.lastPathSegment ?: "file"
+    }
+
+    override suspend fun choosePlace(name: String): SavePlace = SavePlace.Later
+
+    override suspend fun exportFile(path: String, name: String, mimeType: String): Boolean {
+        val place = launch(ActivityResultContracts.CreateDocument(mimeType), name) ?: return false
+        try {
+            withContext(Dispatchers.IO) {
+                val to = context.contentResolver.openOutputStream(place) ?: throw IOException("nowhere to write to")
+                to.use { File(path).inputStream().use { from -> from.copyTo(to) } }
+            }
+        } catch (error: IOException) {
+            throw PlatformException.Failed(error.message ?: "The file could not be written.")
+        }
+        return true
+    }
+
+    override suspend fun videoStill(path: String): VideoStill? = withContext(Dispatchers.IO) {
+        val video = MediaMetadataRetriever()
+        try {
+            video.setDataSource(path)
+            fun number(key: Int) = video.extractMetadata(key)?.toLongOrNull()
+            val length = number(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            // The very first is often black.
+            val at = minOf(1_000_000, (length ?: 0) * 100)
+            val still = video.getFrameAtTime(at) ?: return@withContext null
+            val jpeg = ByteArrayOutputStream().also { still.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+            // As it is shown, however the camera was held.
+            VideoStill(jpeg.toByteArray(), still.width.toUInt(), still.height.toUInt(), length)
+        } catch (error: RuntimeException) {
+            Log.i("Raindrop", "no still of a video", error)
+            null
+        } finally {
+            video.release()
         }
     }
 

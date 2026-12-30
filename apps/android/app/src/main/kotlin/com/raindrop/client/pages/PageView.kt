@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -48,9 +49,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raindrop.client.R
 import com.raindrop.client.core.ScreenModel
@@ -59,8 +63,11 @@ import com.raindrop.client.look.DropMark
 import com.raindrop.client.look.FallingDrop
 import com.raindrop.client.look.Gap
 import com.raindrop.client.look.ItemsMenu
+import com.raindrop.client.look.SymbolButton
+import com.raindrop.client.look.drawn
 import com.raindrop.client.look.place
 import com.raindrop.client.look.symbol
+import uniffi.raindrop_app.Found
 import uniffi.raindrop_app.Look
 import uniffi.raindrop_app.Mark
 import uniffi.raindrop_app.PageLink
@@ -124,6 +131,7 @@ private fun PageRow.kind(): String = when (this) {
     is PageRow.Switch -> "switch $id"
     is PageRow.Choice -> "choice $id"
     is PageRow.Link -> "link ${link.id}"
+    is PageRow.Found -> "found ${found.id}"
     else -> javaClass.name
 }
 
@@ -187,6 +195,8 @@ internal fun PageRowView(
         is PageRow.Themes -> ThemesView(row.themes, screen::press)
         is PageRow.Words -> WordsView(row.words)
         is PageRow.Code -> CodeView(row.text, row.qr)
+        is PageRow.Number -> NumberView(row, whole)
+        is PageRow.Found -> FoundView(row.found, whole, screen::press)
         is PageRow.Waiting -> Row(
             whole.fillMaxWidth(),
             Arrangement.spacedBy(Gap.m, if (row.label == null) Alignment.CenterHorizontally else Alignment.Start),
@@ -306,6 +316,49 @@ private fun WordsView(words: List<String>) {
                 }
             }
         }
+    }
+}
+
+/** Digits to compare with somebody else's, four groups of five to a line. */
+@Composable
+private fun NumberView(row: PageRow.Number, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val lines = row.digits.chunked(5).chunked(4).joinToString("\n") { it.joinToString(" ") }
+    Column(modifier, Arrangement.spacedBy(Gap.xs)) {
+        Text(row.label, color = scheme.onSurfaceVariant, style = type.labelMedium)
+        SelectionContainer {
+            val weight = if (row.strong) FontWeight.Bold else FontWeight.Normal
+            Text(lines, style = type.bodyLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = weight))
+        }
+        val small = type.bodySmall.copy(fontFamily = FontFamily.Monospace)
+        Text(row.detail, color = scheme.onSurfaceVariant, style = small)
+    }
+}
+
+/** A message found somewhere else. */
+@Composable
+private fun FoundView(found: Found, modifier: Modifier, press: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(Gap.s), Alignment.CenterVertically) {
+        val opens = if (found.id.isEmpty()) Modifier else Modifier.clickable { press(found.id) }
+        Column(Modifier.weight(1f).then(opens)) {
+            if (found.author.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Gap.s), verticalAlignment = Alignment.CenterVertically) {
+                    Text(found.author, maxLines = 1, style = type.titleSmall)
+                    Text(
+                        found.place, color = scheme.onSurfaceVariant, overflow = TextOverflow.Ellipsis, maxLines = 1,
+                        style = type.bodySmall,
+                    )
+                }
+                Text(found.text.drawn(), overflow = TextOverflow.Ellipsis, maxLines = 3, style = type.bodyMedium)
+            } else {
+                Text(found.text.drawn(), style = type.bodyMedium)
+                Text(found.place, color = scheme.onSurfaceVariant, style = type.bodySmall)
+            }
+        }
+        found.button?.let { button -> SymbolButton(button) { press(button.id) } }
     }
 }
 

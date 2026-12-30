@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import uniffi.raindrop_app.ChatView
 import uniffi.raindrop_app.Client
 import uniffi.raindrop_app.Page
 import uniffi.raindrop_app.PageButtonStyle
 import uniffi.raindrop_app.PageField
 import uniffi.raindrop_app.PageRow
 import uniffi.raindrop_app.Screen
+import uniffi.raindrop_app.ServerView
 
 /** What the window shows, as Compose follows it. Everything in it comes from the core. */
 class AppModel(context: Context) {
@@ -31,6 +33,16 @@ class AppModel(context: Context) {
     /** The same model for as long as a screen is open, whatever it is read from. */
     fun model(screen: Screen): ScreenModel = screen.id().let { id -> models.getOrPut(id) { ScreenModel(screen, id) } }
 
+    private var server: ServerModel? = null
+
+    /** The same model for as long as the server is open. */
+    fun model(view: ServerView): ServerModel {
+        val id = view.id()
+        server?.let { if (it.id == id) return it }
+        server?.end()
+        return ServerModel(view, id).also { server = it }
+    }
+
     fun close(screen: ScreenModel) {
         if (screen.page.stays) return
         closing += screen.id
@@ -38,6 +50,42 @@ class AppModel(context: Context) {
     }
 
     private fun open(screens: List<Screen>) = screens.map(::model).filter { it.id !in closing }
+}
+
+/** The server that is open. */
+class ServerModel(val view: ServerView, val id: ULong) {
+    val sidebar = Watched(view::sidebar, view::subscribeSidebar)
+    val main = Watched(view::main, view::subscribeMain)
+    private var chat: ChatModel? = null
+
+    /** The same model for as long as the conversation is open. */
+    fun model(view: ChatView): ChatModel {
+        val id = view.id()
+        chat?.let { if (it.id == id) return it }
+        chat?.end()
+        return ChatModel(view, id).also { chat = it }
+    }
+
+    fun end() {
+        sidebar.end()
+        main.end()
+        chat?.end()
+    }
+}
+
+/** The conversation that is open. */
+class ChatModel(val chat: ChatView, val id: ULong) {
+    val state = Watched(chat::state, chat::subscribeState)
+    val rows = Watched(chat::rows, chat::subscribeRows)
+    val composer = Watched(chat::composer, chat::subscribeComposer)
+    val focus = Watched(chat::focus, chat::subscribeFocus)
+
+    fun end() {
+        state.end()
+        rows.end()
+        composer.end()
+        focus.end()
+    }
 }
 
 /** One open page or dialog. */

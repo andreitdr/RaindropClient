@@ -21,6 +21,7 @@ extension PageIcon {
         case .devices: "laptopcomputer.and.iphone"
         case .direct: "at"
         case .document: "doc.text"
+        case .done: "checkmark"
         case .down: "arrow.down"
         case .edit: "pencil"
         case .error: "exclamationmark.circle"

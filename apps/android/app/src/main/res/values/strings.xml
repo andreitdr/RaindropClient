@@ -3,9 +3,30 @@
     <string name="app_name">Raindrop</string>
 
     <!-- What a screen reader says of buttons that show only a symbol. -->
+    <string name="add_files">Add files</string>
     <string name="add_server">Add a server</string>
     <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="category_options">Category options</string>
+    <string name="close">Close</string>
+    <string name="edited">(edited)</string>
+    <string name="edited_hint">Shows what it said before</string>
+    <string name="loading">Loading</string>
+    <string name="message_actions">Message actions</string>
     <string name="more">More</string>
+    <string name="more_reactions">More reactions</string>
+    <string name="online">Online</string>
+    <string name="open_lists">Servers and channels</string>
+    <string name="pause">Pause</string>
+    <string name="pinned">Pinned</string>
+    <string name="play">Play</string>
+    <string name="position">Position</string>
     <string name="qr_code">QR code</string>
+    <string name="react_with">React with %s</string>
+    <string name="remove">Remove</string>
+    <string name="save">Save</string>
+    <string name="send">Send</string>
+    <string name="server_settings">Server settings</string>
+    <string name="topic">Topic: %s</string>
     <string name="user_settings">User settings</string>
 </resources>
