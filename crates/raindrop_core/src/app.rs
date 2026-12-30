@@ -6,12 +6,12 @@ use parking_lot::Mutex;
 use tokio::{sync::watch, time::timeout};
 
 use crate::{
-    identity::{AppLock, IdentityKeeper, IdentityStore},
+    identity::{AppLock, IdentityKeeper, IdentityStore, pairing::PairingPayload, vault::Vault},
     layout::Layouts,
     look::Themes,
     servers::{
         Connecting, Follower, OpenServer, Question, Server, ServerList, ServerProfile, ServerSession, Sessions, Shared,
-        ThisDevice, VaultKeeper, sign_in::SignInError,
+        ThisDevice, VaultKeeper, recover::Recovered, sign_in::SignInError,
     },
     settings::Settings,
     storage::{CryptoStores, Keystore, Preferences, ServerSecrets, StoreError, blocking},
@@ -156,21 +156,78 @@ impl Raindrop {
     pub async fn add(&self, connecting: Connecting, session: Session, name: &str) -> Result<String> {
         let session = connecting.finish(session, name).await?;
         let server = session.server.clone();
-        let (shared, recorded) = (self.shared.clone(), session.clone());
-        blocking(move || {
-            shared.follower.forget_answer(&recorded.server.id)?;
-            shared.vault.added_here(&recorded)
-        })
-        .await?;
+        self.record_added(&server, session.server_key.to_vec()).await?;
         self.servers.follow_list();
-        self.hand_over(&server, session);
-        Ok(server.id)
-    }
-
-    fn hand_over(&self, server: &ServerProfile, session: ServerSession) {
         if let Some(running) = self.server(&server.id) {
             running.take(session);
         }
+        Ok(server.id)
+    }
+
+    async fn record_added(&self, server: &ServerProfile, server_key: Vec<u8>) -> Result<()> {
+        let (shared, server) = (self.shared.clone(), server.clone());
+        blocking(move || {
+            shared.follower.forget_answer(&server.id)?;
+            shared.vault.added_here(&server, &server_key)
+        })
+        .await
+    }
+
+    /// Makes this device the person's, from what a device of theirs sent it. Its messages stay, and the servers it
+    /// has are signed in to again.
+    pub async fn take_pairing(&self, payload: PairingPayload) -> Result<()> {
+        let identity = self.shared.identity.clone();
+        blocking(move || identity.adopt(payload.identity)).await?;
+        self.take_vault(payload.vault).await?;
+        for server in self.servers.running.borrow().values() {
+            server.try_again();
+        }
+        Ok(())
+    }
+
+    /// Makes this device the person's, from what their recovery words opened. A device that has to wait out a lost
+    /// authenticator can then start waiting on every server of theirs at once.
+    pub async fn take_recovered(&self, recovered: Recovered) -> Result<()> {
+        let Recovered {
+            identity,
+            server,
+            known,
+            vault,
+        } = recovered;
+        let (keeper, server_key) = (self.shared.identity.clone(), known.identity_key.clone());
+        blocking(move || keeper.adopt(identity)).await?;
+        self.shared.list.add(server.clone(), known).await?;
+        // Before the vault is taken on: the server the person recovers from stays, even where the vault says that it
+        // was removed.
+        self.record_added(&server, server_key).await?;
+        self.shared.follower.push_soon();
+        if let Some(vault) = vault {
+            self.take_vault(vault).await?;
+        }
+        self.servers.follow_list();
+        Ok(())
+    }
+
+    /// The settings are followed at once: how long messages are kept has to be known before any arrive.
+    async fn take_vault(&self, vault: Vault) -> Result<()> {
+        self.shared.vault.take(vault).await?;
+        self.shared.follower.follow().await
+    }
+
+    /// Starts this device's wait to be let in on `id` without an authenticator code, and on every other server that
+    /// asks for one: it is the same lost authenticator, and a week later is late to find that out.
+    pub async fn start_recovery(&self, id: &str) -> Result<()> {
+        let Some(server) = self.server(id) else {
+            return Ok(());
+        };
+        server.request_recovery().await?;
+        let others: Vec<_> = self.servers.running.borrow().values().cloned().collect();
+        for other in others.iter().filter(|other| other.id() != id && other.wants_code()) {
+            if let Err(error) = other.request_recovery().await {
+                log::warn!("recovery: not started on {}: {error}", other.id());
+            }
+        }
+        Ok(())
     }
 
     /// Takes `server` off this device, with the keys and messages kept for it. Local, whatever `removal` says: the
@@ -212,13 +269,28 @@ impl Raindrop {
         list.remove(id, removal == Removal::Here)
             .await
             .map_err(StoreError::from)?;
-        let (shared, id) = (self.shared.clone(), id.to_owned());
+        self.forget(id.to_owned()).await?;
+        Ok(outcome)
+    }
+
+    /// Leaves a server for good, which only one with a session can do, and takes it off this device. With `erase` the
+    /// account goes at once; otherwise the server keeps it, inactive, for as long as its owner keeps such data.
+    pub async fn leave(&self, session: &ServerSession, erase: bool) -> Result<()> {
+        self.shared.sessions.leave(session, !erase).await?;
+        let id = session.server.id.clone();
+        self.servers.stop(&id);
+        self.shared.list.remove(&id, true).await.map_err(StoreError::from)?;
+        self.forget(id).await
+    }
+
+    /// Lets go of what is remembered about a server that is off this device.
+    async fn forget(&self, id: String) -> Result<()> {
+        let shared = self.shared.clone();
         blocking(move || {
             shared.record_words(&id, false);
             shared.follower.forget_answer(&id)
         })
-        .await?;
-        Ok(outcome)
+        .await
     }
 
     /// Does what the person answered to `question`: yes erases, no keeps this device as it is. Nothing happens when it

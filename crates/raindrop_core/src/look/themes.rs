@@ -27,8 +27,9 @@ static BUILT_IN: LazyLock<[Theme; 2]> = LazyLock::new(|| {
     })
 });
 
+/// The person's choices about themes.
 #[derive(Clone, Debug, PartialEq)]
-struct Kept {
+pub struct Kept {
     active: String,
     custom: Vec<Theme>,
 }
@@ -64,10 +65,9 @@ impl Themes {
         self.kept.borrow().active.clone()
     }
 
-    /// Completes when the themes, or which one is chosen, change.
-    pub fn watch(&self) -> impl AsyncFnMut() -> bool + use<> {
-        let mut kept = self.kept.subscribe();
-        async move || kept.changed().await.is_ok()
+    /// Tells when the themes, or which one is chosen, change.
+    pub fn watch(&self) -> watch::Receiver<Kept> {
+        self.kept.subscribe()
     }
 
     /// What to draw with. A chosen theme that is gone, deleted on another device, gives way to the light one.
@@ -123,6 +123,11 @@ impl Themes {
         });
         saved
     }
+}
+
+/// What the app looks like before anything the person chose is known.
+pub fn shipped(dark: bool) -> Theme {
+    BUILT_IN[usize::from(dark)].clone()
 }
 
 pub fn is_built_in(id: &str) -> bool {

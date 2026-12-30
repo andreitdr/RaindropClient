@@ -8,6 +8,7 @@ mod follower;
 mod list;
 mod open;
 pub mod pairing;
+pub mod recover;
 mod server;
 mod session;
 mod shared;

@@ -103,6 +103,17 @@ impl VaultKeeper {
         self.refresh(None)
     }
 
+    /// The person's other devices, by name.
+    pub fn other_devices(&self) -> Result<Vec<VaultDevice>> {
+        let own = self.identity.store().install_id()?;
+        let vault = self.vault.borrow();
+        let others = vault
+            .active_devices()
+            .into_iter()
+            .filter(|device| device.install_id != own);
+        Ok(others.cloned().collect())
+    }
+
     /// Brings the vault up to date with what this device knows first-hand, to hand it to a device being paired.
     pub fn up_to_date(&self) -> Result<Vault> {
         self.refresh(None)?;
@@ -195,15 +206,14 @@ impl VaultKeeper {
     ///
     /// Nothing else says that a server was added. What came from another device, or was found here, is never the
     /// person's own act.
-    pub fn added_here(&self, session: &ServerSession) -> Result<()> {
-        let server = &session.server;
+    pub fn added_here(&self, server: &ServerProfile, server_key: &[u8]) -> Result<()> {
         let Some(fingerprint) = self.secrets.fingerprint(&server.id)? else {
             return Ok(());
         };
         self.change(|vault| {
             let known = vault.servers.get(&server.address());
             let updated_at = time_after(known.map_or(0, |known| known.updated_at), now_ms());
-            vault.with_server(entry(server, &fingerprint, session.server_key.to_vec(), updated_at))
+            vault.with_server(entry(server, &fingerprint, server_key.to_vec(), updated_at))
         })
     }
 

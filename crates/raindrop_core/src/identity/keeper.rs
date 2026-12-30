@@ -38,6 +38,19 @@ pub struct IdentityKeeper {
     changing: Mutex<()>,
 }
 
+impl ClientIdentity {
+    /// The one with this root, as far as its recovery words can say.
+    pub(crate) fn with_key(root: &RootSecret, recovery: &RecoveryKey) -> Self {
+        Self {
+            root: Zeroizing::new(*root.as_bytes()),
+            recovery_seed: seed_of(recovery),
+            recovery_updated_at_ms: 0,
+            recovery_recipient: Some(*recovery.recipient().as_bytes()),
+            authenticator: None,
+        }
+    }
+}
+
 impl IdentityKeeper {
     /// Fails when there is an identity that cannot be read, which must never be taken for having none.
     pub fn open(store: IdentityStore) -> Result<Self> {
@@ -66,13 +79,7 @@ impl IdentityKeeper {
     pub fn create(&self) -> Result<Zeroizing<String>> {
         let _one_at_a_time = self.changing.lock();
         let recovery = RecoveryKey::generate();
-        self.install(ClientIdentity {
-            root: Zeroizing::new(*RootSecret::generate().as_bytes()),
-            recovery_seed: seed_of(&recovery),
-            recovery_updated_at_ms: 0,
-            recovery_recipient: Some(*recovery.recipient().as_bytes()),
-            authenticator: None,
-        })?;
+        self.install(ClientIdentity::with_key(&RootSecret::generate(), &recovery))?;
         Ok(Zeroizing::new(recovery.to_words()))
     }
 

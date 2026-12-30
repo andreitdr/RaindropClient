@@ -17,7 +17,7 @@ use super::{
     shared::Shared,
     sign_in::{Answers, SignInError},
 };
-use crate::{error::ApiError, net::StreamStatus};
+use crate::{error::ApiError, identity::authenticator, net::StreamStatus};
 
 /// A server that ends every session at once is asked no more often than this.
 const SHORTEST_SESSION: Duration = Duration::from_secs(2);
@@ -135,6 +135,12 @@ impl Server {
             Err(error) => return Err(error),
         }
         Ok(())
+    }
+
+    /// Whether an authenticator code is what stands between this device and the account.
+    pub fn wants_code(&self) -> bool {
+        let standing = self.standing.borrow();
+        matches!(&standing.connection, Connection::SignedOut(error) if authenticator::is_wanted_by(&error.code))
     }
 
     /// Starts this device's wait to be let in without an authenticator code. Once it is over, the session opens by

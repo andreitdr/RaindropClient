@@ -1,0 +1,212 @@
+//! The main view: the rail of servers, and the one that is open.
+
+use std::sync::Arc;
+
+use raindrop_core::servers::{Connection, ServerProfile};
+use tokio::sync::watch;
+use unicode_segmentation::UnicodeSegmentation;
+
+use crate::{
+    app::{App, Layer},
+    observe::{Listener, Subscription},
+    page::{Icon, MenuItem},
+    screen::Screen,
+    screens::{connect, remove, signed_out},
+};
+
+#[derive(Clone, Default, uniffi::Record)]
+pub struct Home {
+    pub rail: Vec<RailServer>,
+    pub content: Content,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct RailServer {
+    pub id: String,
+    pub name: String,
+    /// Its first letter, which is all the rail shows.
+    pub initial: String,
+    pub selected: bool,
+}
+
+/// What takes the place of the conversation.
+#[derive(Clone, Default, uniffi::Enum)]
+pub enum Content {
+    /// The server's session is being opened.
+    #[default]
+    Waiting,
+    /// This device is not signed in to the server, or cannot reach it. There are no channels to show then.
+    Pane {
+        screen: Arc<Screen>,
+    },
+    Server,
+}
+
+#[uniffi::export]
+impl App {
+    pub fn home(&self) -> Home {
+        self.home_state().borrow().clone()
+    }
+
+    pub fn subscribe_home(&self, listener: Arc<dyn Listener>) -> Arc<Subscription> {
+        Subscription::start(self.runtime(), self.home_state().subscribe(), listener)
+    }
+
+    pub fn select_server(self: Arc<Self>, id: String) {
+        let app = self.clone();
+        self.runtime().spawn(async move { app.select(id).await });
+    }
+
+    /// What a right click or a long press on a server offers.
+    pub fn server_menu(&self) -> Vec<MenuItem> {
+        vec![
+            MenuItem::new("leave", Icon::Leave, "Leave server").danger(),
+            MenuItem::new("remove", Icon::Remove, "Remove server…"),
+        ]
+    }
+
+    pub fn pick_from_server_menu(self: Arc<Self>, server: String, item: String) {
+        let app = self.clone();
+        self.runtime().spawn(async move {
+            let Some(server) = app.core().shared.list.get(&server) else {
+                return;
+            };
+            match item.as_str() {
+                "leave" => remove::leave(&app, server).await,
+                "remove" => remove::remove(&app, server).await,
+                _ => {}
+            }
+        });
+    }
+
+    pub fn add_server(self: Arc<Self>) {
+        let app = self.clone();
+        self.runtime().spawn(async move {
+            if let Some(id) = app.page(connect::run).await {
+                app.select(id).await;
+            }
+        });
+    }
+}
+
+impl App {
+    pub(crate) async fn select(self: &Arc<Self>, id: String) {
+        let shown = self.blocking(move |app| app.core().show(&id)).await;
+        if let Err(error) = shown {
+            log::error!("servers: could not note which one is open: {error}");
+        }
+    }
+
+    /// The server the person last opened, or else the first.
+    fn selected(&self) -> Option<ServerProfile> {
+        let list = &self.core().shared.list;
+        list.last_open().and_then(|id| list.get(&id))
+    }
+
+    fn show_rail(&self) {
+        let selected = self.selected().map(|server| server.id);
+        let servers = self.core().shared.list.all().into_iter();
+        let rail: Vec<_> = servers
+            .map(|server| RailServer {
+                initial: initial(&server.name),
+                selected: selected.as_ref() == Some(&server.id),
+                id: server.id,
+                name: server.name,
+            })
+            .collect();
+        self.home_state().send_if_modified(|home| {
+            let changed = home.rail != rail;
+            home.rail = rail;
+            changed
+        });
+    }
+}
+
+/// What stands for a name where there is room for one letter.
+pub(crate) fn initial(name: &str) -> String {
+    name.trim()
+        .graphemes(true)
+        .next()
+        .map_or_else(|| "?".into(), str::to_uppercase)
+}
+
+/// Goes on for as long as the app does.
+pub(crate) async fn run(app: Arc<App>) {
+    let shared = &app.core().shared;
+    let (mut list, mut chosen) = (shared.list.watch(), shared.preferences.watch());
+    loop {
+        list.borrow_and_update();
+        chosen.borrow_and_update();
+        app.show_rail();
+        // Until another server is the one to show.
+        let selected = app.selected().map(|server| server.id);
+        let another = async {
+            while app.selected().map(|server| server.id) == selected {
+                let changed = tokio::select! { done = list.changed() => done, done = chosen.changed() => done };
+                if changed.is_err() {
+                    return std::future::pending().await;
+                }
+                app.show_rail();
+            }
+        };
+        match &selected {
+            Some(id) => tokio::select! {
+                () = another => {}
+                () = follow(&app, id) => {}
+            },
+            // With no server there is nothing else to show. One may also come from another of the person's devices.
+            None => tokio::select! {
+                () = another => {}
+                Some(id) = app.show(Layer::Cover, connect::run) => app.select(id).await,
+            },
+        }
+    }
+}
+
+/// Shows how things stand with one server.
+async fn follow(app: &Arc<App>, id: &str) {
+    app.show_content(Content::Waiting);
+    app.go_home();
+    let mut servers = app.core().servers();
+    let Some(server) = servers
+        .wait_for(|servers| servers.contains_key(id))
+        .await
+        .ok()
+        .and_then(|now| now.get(id).cloned())
+    else {
+        return;
+    };
+    server.show();
+    loop {
+        let mut standing = server.standing();
+        let now = standing.borrow_and_update().connection.clone();
+        match now {
+            Connection::New => app.show_content(Content::Waiting),
+            Connection::Open(_) => app.show_content(Content::Server),
+            Connection::Failed(_) | Connection::SignedOut(_) => {
+                app.show(Layer::Pane, |ui| signed_out::run(ui, server.clone())).await;
+                continue;
+            }
+        }
+        if standing.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+impl App {
+    pub(crate) fn show_content(&self, content: Content) {
+        self.home_state().send_if_modified(|home| {
+            let same = matches!(
+                (&home.content, &content),
+                (Content::Waiting, Content::Waiting) | (Content::Server, Content::Server)
+            );
+            home.content = content;
+            !same
+        });
+    }
+
+    fn home_state(&self) -> &watch::Sender<Home> {
+        &self.home
+    }
+}

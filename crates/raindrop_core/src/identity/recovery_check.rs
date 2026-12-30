@@ -2,10 +2,19 @@
 
 use std::{
     collections::BTreeSet,
+    io,
     time::{Duration, SystemTime},
 };
 
-use crate::random;
+use crate::{
+    random,
+    storage::{Key, Preferences},
+    time::{from_ms, now_ms},
+};
+
+/// When this device last saw the person confirm new words, and when they last showed that they have them.
+const WORDS_SET: Key<i64> = Key::new("identity.words_set_at");
+const WORDS_CHECKED: Key<i64> = Key::new("identity.words_checked_at");
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// The first reminder comes soon enough that a lost note is noticed while a device still works.
@@ -40,6 +49,24 @@ pub fn normalize_word(typed: &str) -> String {
 pub fn normalize_words(typed: &str) -> String {
     let words = typed.split_whitespace().map(normalize_word);
     words.filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// New words were shown, and the person typed some of them back.
+pub fn record_set(preferences: &Preferences) -> io::Result<()> {
+    let now = now_ms();
+    preferences.set(&WORDS_SET, &now)?;
+    preferences.set(&WORDS_CHECKED, &now)
+}
+
+/// The person typed all their words, and they were the current ones.
+pub fn record_checked(preferences: &Preferences) -> io::Result<()> {
+    preferences.set(&WORDS_CHECKED, &now_ms())
+}
+
+/// Whether it is time to ask the person to check their words.
+pub fn is_due_here(preferences: &Preferences) -> bool {
+    let time = |key| preferences.get(key).map(from_ms);
+    is_due(SystemTime::now(), time(&WORDS_SET), time(&WORDS_CHECKED))
 }
 
 /// Whether to ask the person to check their words. `set_at` is when the current ones were confirmed on this device,

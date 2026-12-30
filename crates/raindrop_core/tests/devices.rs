@@ -71,7 +71,7 @@ impl Device {
         };
         let session = connecting.sign_in(answers).await.unwrap();
         let session = connecting.finish(session, name).await.unwrap();
-        self.app.vault.added_here(&session).unwrap();
+        self.app.vault.added_here(&session.server, &session.server_key).unwrap();
         self.settle(&session).await;
         session
     }
@@ -440,7 +440,7 @@ async fn leaving_and_giving_up_leave_nothing_behind() {
     assert!(files.map(name).all(|file| file.contains(&taken.server.id)));
 
     // The account no longer follows from the root, so the vault is what knows it.
-    new.app.vault.added_here(&taken).unwrap();
+    new.app.vault.added_here(&taken.server, &taken.server_key).unwrap();
     new.app.list.remove(&taken.server.id, true).await.unwrap();
     assert_eq!(new.add(&home, "Home", None).await.user.user_id, back.user.user_id);
 }

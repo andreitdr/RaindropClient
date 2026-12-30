@@ -6,7 +6,7 @@ mod themes;
 
 pub use color::{Color, person_tone, readable_on};
 pub use theme::{Palette, Surfaces, Theme};
-pub use themes::{SYSTEM, Themes, is_built_in};
+pub use themes::{SYSTEM, Themes, is_built_in, shipped};
 
 #[cfg(test)]
 mod tests;
