@@ -19,7 +19,7 @@ use livekit_net::{
 use parking_lot::Mutex;
 use tokio::sync::{Mutex as AsyncMutex, mpsc, oneshot};
 
-pub type Headers = Vec<(String, String)>;
+pub use raindrop_media_api::Headers;
 
 /// How long a request that is not a socket may take.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);

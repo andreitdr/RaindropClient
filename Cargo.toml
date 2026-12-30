@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/raindrop_media", "crates/raindrop_media_api"]
+members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,16 +9,23 @@ license = "UNLICENSED"
 publish = false
 
 [workspace.dependencies]
+raindrop_crypto = { path = "../RaindropCrypto/crates/raindrop_crypto" }
+raindrop_media = { path = "crates/raindrop_media" }
 raindrop_media_api = { path = "crates/raindrop_media_api" }
+raindrop_proto = { path = "crates/raindrop_proto" }
 raindrop_video = { path = "../RaindropCrypto/crates/raindrop_video" }
 
 async-trait = "0.1"
 futures-util = "0.3"
 log = "0.4"
 parking_lot = "0.12"
+prost = "0.14"
+prost-types = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+tonic = { version = "0.14", default-features = false, features = ["codegen"] }
+tonic-prost = "0.14"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 
 # Warnings are errors: a release cannot be published while any crate warns, on any platform.

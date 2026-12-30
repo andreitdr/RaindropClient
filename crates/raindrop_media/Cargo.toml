@@ -15,6 +15,7 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 raindrop_media_api.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
+getrandom = "0.4"
 log.workspace = true
 parking_lot.workspace = true
 serde_json.workspace = true
@@ -23,6 +24,13 @@ tokio.workspace = true
 # No transport of its own: the app opens the sockets (src/network.rs).
 livekit = { version = "=0.15.0", default-features = false }
 livekit-net = "=0.2.1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# The version libwebrtc's own functions take.
+jni = "0.21"
+
+[build-dependencies]
+webrtc-sys-build = "0.3.22"
 
 [lints]
 workspace = true
