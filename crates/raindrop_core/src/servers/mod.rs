@@ -17,7 +17,7 @@ mod vault_keeper;
 
 pub use claim_code::ClaimCode;
 pub use connect::Connecting;
-pub use follower::{Followed, Follower, Question};
+pub use follower::{Follower, Question};
 pub use list::{KnownServer, ServerList, ServerProfile};
 pub use open::OpenServer;
 pub use server::{Connection, Server, Standing};

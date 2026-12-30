@@ -24,32 +24,6 @@ struct Device {
     follower: Arc<Follower>,
 }
 
-/// How members sound, as far as following goes.
-struct Members(Arc<Preferences>);
-
-const MEMBERS: Key<BTreeMap<String, Value>> = Key::new("test.members");
-
-impl Followed for Members {
-    fn here(&self) -> BTreeMap<String, Value> {
-        self.0.get(&MEMBERS).unwrap_or_default()
-    }
-
-    fn take(&self, name: &str, value: &Value) -> Result<bool> {
-        if !name.starts_with("member.") {
-            return Ok(false);
-        }
-        let taken = self.0.update(&MEMBERS, |members| {
-            if value.is_null() {
-                members.remove(name);
-            } else {
-                members.insert(name.to_owned(), value.clone());
-            }
-        });
-        taken.map_err(StoreError::from)?;
-        Ok(true)
-    }
-}
-
 impl Device {
     async fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
@@ -149,8 +123,8 @@ fn start(folder: &TempDir, keystore: &Arc<dyn Keystore>) -> Arc<Follower> {
         device,
     ));
     let themes = Arc::new(Themes::new(preferences.clone()));
-    let members: Arc<dyn Followed> = Arc::new(Members(preferences.clone()));
-    Arc::new(Follower::new(vault, identity, list, preferences, themes, vec![members]))
+    let layouts = Arc::new(Layouts::open(folder.path()).unwrap());
+    Arc::new(Follower::new(vault, identity, list, preferences, themes, layouts))
 }
 
 fn home() -> ServerProfile {
@@ -215,6 +189,8 @@ async fn a_device_becomes_as_another_one_is_and_leaves_it_at_that() {
     let other = setting(other, TYPING, false, at);
     let other = setting(other, KEEP_DAYS, 30, at);
     let other = setting(other, "member.me/bob", json!({"muted": true}), at);
+    let layout = Layout::default().move_pane("members", 0);
+    let other = setting(other, LAYOUT, layout.to_value(), at);
     let other = setting(other, "theme.custom.abc", ocean("abc"), at);
     let other = setting(other, "from.the.future", json!(["x"]), at);
     device.hears(other).await;
@@ -222,14 +198,22 @@ async fn a_device_becomes_as_another_one_is_and_leaves_it_at_that() {
     let follower = &device.follower;
     assert_eq!(follower.themes.active_id(), "dark");
     assert!(!follower.settings.sends_typing());
-    assert_eq!(follower.here()["member.me/bob"], json!({"muted": true}));
+    assert!(follower.members.get("me", "bob").muted);
+    assert_eq!(follower.layouts.current(), layout);
     assert_eq!(follower.themes.custom()[0].name, "Ocean");
     assert_eq!(device.keeps(), None, "keeping less erases, so that alone is asked");
     assert_eq!(device.asks().await, [less(30)]);
 
     // Following is no change of the person's.
     follower.record().unwrap();
-    for name in [ACTIVE_THEME, TYPING, KEEP_DAYS, "member.me/bob", "theme.custom.abc"] {
+    for name in [
+        ACTIVE_THEME,
+        TYPING,
+        KEEP_DAYS,
+        LAYOUT,
+        "member.me/bob",
+        "theme.custom.abc",
+    ] {
         assert_eq!(device.vault_says(name).unwrap().1, at, "{name}");
     }
     assert_eq!(device.vault_says("from.the.future"), Some((json!(["x"]), at)));
@@ -238,10 +222,12 @@ async fn a_device_becomes_as_another_one_is_and_leaves_it_at_that() {
     let other = setting(Vault::default(), ACTIVE_THEME, "light", at - 5);
     let other = setting(other, "theme.custom.abc", Value::Null, at + 1);
     let other = setting(other, "member.me/bob", Value::Null, at + 1);
+    let other = setting(other, LAYOUT, Value::Null, at + 1);
     device.hears(setting(other, TYPING, Value::Null, at + 1)).await;
     assert_eq!(follower.themes.active_id(), "dark");
     assert!(follower.themes.custom().is_empty() && follower.settings.sends_typing());
-    assert!(!follower.here().contains_key("member.me/bob"));
+    assert!(follower.members.all().is_empty());
+    assert_eq!(follower.layouts.current(), Layout::default());
 }
 
 #[tokio::test]
@@ -467,13 +453,16 @@ async fn it_runs_by_itself_and_gathers_what_changes() {
     let told = Duration::from_millis(1100);
     tokio::time::sleep(told).await;
     for volume in [0.9, 0.7, 0.5] {
-        let members = BTreeMap::from([("member.me/bob".to_owned(), json!({"volume": volume}))]);
-        device.follower.preferences.set(&MEMBERS, &members).unwrap();
+        let media = MemberMedia {
+            volume,
+            ..Default::default()
+        };
+        device.follower.members.set("me", "bob", media).unwrap();
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(device.vault_says("member.me/bob"), None, "still being dragged");
     }
     tokio::time::sleep(told).await;
-    assert_eq!(device.vault_says("member.me/bob").unwrap().0, json!({"volume": 0.5}));
+    assert_eq!(device.vault_says("member.me/bob").unwrap().0["volume"], json!(0.5));
     assert_eq!(*pushes.lock(), 0);
     tokio::time::sleep(PUSH_AFTER).await;
     assert_eq!(*pushes.lock(), 1);

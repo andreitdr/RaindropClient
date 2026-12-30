@@ -110,8 +110,9 @@ signed it, as at a start. Otherwise the stream keeps trying and the session stay
 
 ## What follows the person
 
-[`Follower`](../crates/raindrop_core/src/servers/follower.rs) carries settings between the person's devices in the vault.
-A setting that wants to follow implements `Followed`.
+[`Follower`](../crates/raindrop_core/src/servers/follower.rs) carries settings between the person's devices in the vault:
+themes, the main view's [layout](../crates/raindrop_core/src/layout), how members sound in calls, typing, and how long
+messages are kept. The table at its top names them.
 
 **Nothing the vault says erases messages here unasked**, because a stolen device can write to it too. A server removed on
 another device, and a shorter time to keep messages, are a `Question` that this device's person answers.

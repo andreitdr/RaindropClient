@@ -3,6 +3,7 @@
 pub mod app;
 pub mod error;
 pub mod identity;
+pub mod layout;
 pub mod look;
 pub mod net;
 mod random;

@@ -1,6 +1,11 @@
 //! Settings and lists that are no secret, in one JSON file.
 
-use std::{fs, io, io::Write, marker::PhantomData, path::PathBuf};
+use std::{
+    fs, io,
+    io::Write,
+    marker::PhantomData,
+    path::{Path, PathBuf},
+};
 
 use parking_lot::Mutex;
 use serde::{Serialize, de::DeserializeOwned};
@@ -90,20 +95,25 @@ impl Preferences {
         })
     }
 
-    /// Writes the file when `change` says it changed something. The old file is there until the new one is whole.
+    /// Writes the file when `change` says it changed something.
     fn change(&self, change: impl FnOnce(&mut Map<String, Value>) -> bool) -> io::Result<()> {
         let mut values = self.values.lock();
         if !change(&mut values) {
             return Ok(());
         }
-        let new = self.path.with_extension("new");
-        let mut file = fs::File::create(&new)?;
-        file.write_all(&serde_json::to_vec_pretty(&*values)?)?;
-        file.sync_all()?;
-        fs::rename(new, &self.path)?;
+        write_whole(&self.path, &serde_json::to_vec_pretty(&*values)?)?;
         self.changed.send_replace(());
         Ok(())
     }
+}
+
+/// Writes a file so that the old one is there until the new one is whole.
+pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let new = path.with_extension("new");
+    let mut file = fs::File::create(&new)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    fs::rename(new, path)
 }
 
 #[cfg(test)]

@@ -7,13 +7,16 @@ use tokio::{sync::watch, time::timeout};
 
 use crate::{
     identity::{AppLock, IdentityKeeper, IdentityStore},
+    layout::Layouts,
     look::Themes,
     servers::{
-        Connecting, Followed, Follower, OpenServer, Question, Server, ServerList, ServerProfile, ServerSession,
-        Sessions, Shared, ThisDevice, VaultKeeper, sign_in::SignInError,
+        Connecting, Follower, OpenServer, Question, Server, ServerList, ServerProfile, ServerSession, Sessions, Shared,
+        ThisDevice, VaultKeeper, sign_in::SignInError,
     },
+    settings::Settings,
     storage::{CryptoStores, Keystore, Preferences, ServerSecrets, StoreError, blocking},
     tasks::Tasks,
+    voice::members::Members,
 };
 use raindrop_proto::v1::Session;
 
@@ -81,24 +84,28 @@ impl Raindrop {
             device,
         ));
         let themes = Arc::new(Themes::new(preferences.clone()));
-        let others: Vec<Arc<dyn Followed>> = Vec::new();
+        let layouts = Arc::new(Layouts::open(folder).map_err(StoreError::from)?);
         let follower = Follower::new(
             vault.clone(),
             identity.clone(),
             list.clone(),
             preferences.clone(),
             themes.clone(),
-            others,
+            layouts.clone(),
         );
-        let shared = Arc::new(Shared::new(
-            Sessions::new(list.clone(), secrets, identity.clone(), preferences.clone()),
+        let shared = Arc::new(Shared {
+            sessions: Sessions::new(list.clone(), secrets, identity.clone(), preferences.clone()),
+            settings: Settings::new(preferences.clone()),
+            members: Members::new(preferences.clone()),
+            follower: Arc::new(follower),
+            older_words: watch::Sender::default(),
             preferences,
             identity,
             list,
             vault,
-            Arc::new(follower),
             themes,
-        ));
+            layouts,
+        });
         let servers = Arc::new(Servers {
             shared: shared.clone(),
             running: watch::Sender::default(),

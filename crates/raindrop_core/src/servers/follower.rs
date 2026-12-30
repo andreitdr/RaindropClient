@@ -22,6 +22,7 @@ use std::{
 
 use parking_lot::Mutex;
 use raindrop_crypto::CryptoError;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{
     sync::Notify,
@@ -31,13 +32,17 @@ use tokio::{
 use super::{ServerList, ServerProfile, VaultKeeper, sign_in::SignInError};
 use crate::{
     identity::{IdentityKeeper, vault::UNKNOWN_TIME},
+    layout::{Layout, Layouts},
     look::{self, SYSTEM, Theme, Themes},
     settings::{KeepDays, Settings},
     storage::{Key, Preferences, StoreError, blocking},
+    voice::members::{MemberMedia, Members},
 };
 
 const ACTIVE_THEME: &str = "theme.active";
 const CUSTOM_THEME: &str = "theme.custom.";
+const LAYOUT: &str = "layout";
+const MEMBER: &str = "member.";
 const TYPING: &str = "chat.typing";
 const KEEP_DAYS: &str = "chat.keep_days";
 
@@ -53,17 +58,6 @@ const DECLINED_REMOVALS: Key<BTreeMap<String, i64>> = Key::new("vault.declined_r
 const DECLINED_KEEP_DAYS: Key<i64> = Key::new("vault.declined_keep_days_at");
 
 type Result<T> = std::result::Result<T, SignInError>;
-
-/// Settings of another part of the app that follow the person.
-pub trait Followed: Send + Sync {
-    /// Each as it is on this device. What nobody chose is left out, so that a later version's new default still
-    /// reaches this install.
-    fn here(&self) -> BTreeMap<String, Value>;
-
-    /// Makes `name` here what it is in the vault, or as nobody chose it for `null`. Returns false when it is not one
-    /// of these.
-    fn take(&self, name: &str, value: &Value) -> Result<bool>;
-}
 
 /// Something the vault says that would erase messages here.
 #[derive(Clone, Debug, PartialEq)]
@@ -81,7 +75,8 @@ pub struct Follower {
     preferences: Arc<Preferences>,
     themes: Arc<Themes>,
     settings: Settings,
-    others: Vec<Arc<dyn Followed>>,
+    layouts: Arc<Layouts>,
+    members: Members,
     /// What this device had when it was last level with the vault: whatever differs from it was changed here since.
     /// `None` before the first time. Held while anything here or in the vault is compared or changed.
     level: Mutex<Option<BTreeMap<String, Value>>>,
@@ -96,16 +91,17 @@ impl Follower {
         list: Arc<ServerList>,
         preferences: Arc<Preferences>,
         themes: Arc<Themes>,
-        others: Vec<Arc<dyn Followed>>,
+        layouts: Arc<Layouts>,
     ) -> Self {
         Self {
             settings: Settings::new(preferences.clone()),
+            members: Members::new(preferences.clone()),
             vault,
             identity,
             list,
             preferences,
             themes,
-            others,
+            layouts,
             level: Mutex::default(),
             push: Notify::new(),
         }
@@ -114,7 +110,8 @@ impl Follower {
     /// Follows for as long as the app runs. `push` is called when the servers' copies of the vault should be written,
     /// and must not wait for them.
     pub async fn run(self: Arc<Self>, push: impl Fn()) {
-        let (mut vault, mut identity, mut here) = (self.vault.watch(), self.identity.watch(), self.preferences.watch());
+        let (mut vault, mut identity) = (self.vault.watch(), self.identity.watch());
+        let (mut here, mut layout) = (self.preferences.watch(), self.layouts.watch());
         let (mut settled, mut pushing) = (None, None);
         self.follow_and_log().await;
         loop {
@@ -126,6 +123,7 @@ impl Follower {
                     self.follow_and_log().await;
                 }
                 Ok(()) = here.changed() => settled = Some(Instant::now() + SETTLED),
+                Ok(()) = layout.changed() => settled = Some(Instant::now() + SETTLED),
                 () = self.push.notified() => pushing = Some(Instant::now() + PUSH_AFTER),
                 () = at(settled) => {
                     settled = None;
@@ -155,7 +153,14 @@ impl Follower {
 
     /// Every setting as it is on this device, without what nobody chose.
     fn here(&self) -> BTreeMap<String, Value> {
-        let mut here: BTreeMap<_, _> = self.others.iter().flat_map(|other| other.here()).collect();
+        let members = self.members.all().into_iter();
+        let mut here: BTreeMap<_, _> = members
+            .map(|(member, media)| (format!("{MEMBER}{member}"), json!(media)))
+            .collect();
+        let layout = self.layouts.current();
+        if layout != Layout::default() {
+            here.insert(LAYOUT.into(), layout.to_value());
+        }
         let active = self.themes.active_id();
         if active != SYSTEM {
             here.insert(ACTIVE_THEME.into(), active.into());
@@ -271,16 +276,18 @@ impl Follower {
                 let days = value.as_i64().and_then(KeepDays::new);
                 self.settings.set_keep_days(Some(days.ok_or_else(not_one)?))
             }
+            LAYOUT if value.is_null() => self.layouts.save(Layout::default()),
+            LAYOUT => self.layouts.save(Layout::from_value(value).map_err(|_| not_one())?),
             _ => {
-                let Some(id) = name.strip_prefix(CUSTOM_THEME) else {
-                    for other in &self.others {
-                        if other.take(name, value)? {
-                            break;
-                        }
-                    }
+                if let Some(theme) = name.strip_prefix(CUSTOM_THEME) {
+                    self.take_theme(theme, value)?
+                } else if let Some(member) = name.strip_prefix(MEMBER) {
+                    let media = Option::<MemberMedia>::deserialize(value).map_err(|_| not_one())?;
+                    self.members.replace(member, media.unwrap_or_default())
+                } else {
+                    // Of a newer version.
                     return Ok(());
-                };
-                self.take_theme(id, value)?
+                }
             }
         };
         Ok(applied.map_err(StoreError::from)?)
