@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 import AppKit
 import SystemConfiguration
 #else
+import PhotosUI
 import UIKit
 #endif
 
@@ -109,7 +110,51 @@ final class ApplePlatform: Platform {
         }
     }
 
+    // MARK: Notifications
+
+    func allowNotifications() async -> Bool { await Notifications.shared.allow() }
+
+    func showNotification(notification: MessageNotification) { Notifications.shared.show(notification) }
+
+    func clearNotifications(server: String, channel: String?) {
+        Notifications.shared.clear(server: server, channel: channel)
+    }
+
+    #if os(macOS)
+    /// Nothing pushes to a Mac: the app goes on without its window, and hears everything itself.
+    func pushToken() async -> PushToken? { nil }
+
+    func keepPushKey(server _: String, key _: PushKey?) {}
+    #else
+    func pushToken() async -> PushToken? {
+        await PushDelegate.token().map { PushToken(service: .apple, token: $0, app: Bundle.main.bundleIdentifier ?? "") }
+    }
+
+    func keepPushKey(server: String, key: PushKey?) {
+        guard let key else { return PushKeys.forget(server) }
+        let status = PushKeys.keep(key.key, of: server, name: key.serverName)
+        if status != errSecSuccess { logger.error("a push key could not be kept (\(status))") }
+    }
+    #endif
+
     // MARK: Files
+
+    func pickPicture(folder: String) async -> String? {
+        #if os(macOS)
+        let chosen = await MainActor.run {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.image]
+            return panel.runModal() == .OK ? panel.url.flatMap { try? Data(contentsOf: $0) } : nil
+        }
+        #else
+        let chosen = await PicturePicker.open()
+        #endif
+        guard let chosen else { return nil }
+        // As a JPEG, which what cameras make is not always.
+        let picture = CGImageSourceCreateWithData(chosen as CFData, nil).flatMap { CGImage.from($0, longestEdge: 1024) }
+        let copy = URL(filePath: folder).appending(path: "picture")
+        return (try? (picture?.jpeg ?? chosen).write(to: copy)).map { copy.path }
+    }
 
     #if os(macOS)
     func pickFiles(folder _: String) async -> [PickedFile] {
@@ -197,10 +242,7 @@ private final class DocumentPicker: NSObject, UIDocumentPickerDelegate {
     private init(_ done: CheckedContinuation<[URL], Never>) { self.done = done }
 
     static func open(_ make: @MainActor () -> UIDocumentPickerViewController) async -> [URL] {
-        guard open == nil, let window = UIApplication.shared.connectedScenes
-            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, var top = window.rootViewController
-        else { return [] }
-        while let over = top.presentedViewController { top = over }
+        guard open == nil, let top = UIApplication.shared.top else { return [] }
         let picker = make()
         picker.allowsMultipleSelection = true
         return await withCheckedContinuation {
@@ -218,5 +260,44 @@ private final class DocumentPicker: NSObject, UIDocumentPickerDelegate {
 
     func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt files: [URL]) { finish(files) }
     func documentPickerWasCancelled(_: UIDocumentPickerViewController) { finish([]) }
+}
+
+/// The person's photos. The app sees only the one they choose, and needs no leave for it.
+@MainActor
+private final class PicturePicker: NSObject, PHPickerViewControllerDelegate {
+    private static var open: PicturePicker?
+    private let done: CheckedContinuation<Data?, Never>
+
+    private init(_ done: CheckedContinuation<Data?, Never>) { self.done = done }
+
+    static func open() async -> Data? {
+        guard open == nil, let top = UIApplication.shared.top else { return nil }
+        var wanted = PHPickerConfiguration()
+        wanted.filter = .images
+        let picker = PHPickerViewController(configuration: wanted)
+        return await withCheckedContinuation {
+            let delegate = PicturePicker($0)
+            open = delegate
+            picker.delegate = delegate
+            top.present(picker, animated: true)
+        }
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        Self.open = nil
+        picker.dismiss(animated: true)
+        guard let chosen = results.first?.itemProvider else { return done.resume(returning: nil) }
+        let done = done
+        _ = chosen.loadDataRepresentation(for: .image) { data, _ in done.resume(returning: data) }
+    }
+}
+
+private extension UIApplication {
+    /// What is over everything else, which something of the system's can be shown over.
+    var top: UIViewController? {
+        var top = connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+        while let over = top?.presentedViewController { top = over }
+        return top
+    }
 }
 #endif

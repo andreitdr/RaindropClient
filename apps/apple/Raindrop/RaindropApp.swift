@@ -18,6 +18,9 @@ private struct TestHost: SwiftUI.App {
 #endif
 
 private struct RaindropApp: SwiftUI.App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor private var pushes: PushDelegate
+    #endif
     @State private var app = AppModel()
     @Environment(\.scenePhase) private var phase
 
@@ -35,8 +38,17 @@ private struct RaindropApp: SwiftUI.App {
     private var content: some View {
         WindowView()
             .environment(app)
-            .onChange(of: phase) {
-                if phase == .active { app.client.cameToFront() }
-            }
+            #if os(macOS)
+            .onReceive(front(NSApplication.didBecomeActiveNotification)) { _ in app.client.setInFront(inFront: true) }
+            .onReceive(front(NSApplication.didResignActiveNotification)) { _ in app.client.setInFront(inFront: false) }
+            #else
+            .onChange(of: phase, initial: true) { app.client.setInFront(inFront: phase == .active) }
+            #endif
     }
+
+    #if os(macOS)
+    private func front(_ name: Notification.Name) -> NotificationCenter.Publisher {
+        NotificationCenter.default.publisher(for: name)
+    }
+    #endif
 }

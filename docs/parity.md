@@ -34,10 +34,10 @@ Specified by [connecting-to-a-server](connecting-to-a-server.md), [servers-and-s
 | Unreachable pane with retry and Remove server | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Event stream: heartbeat, reconnect with backoff, resubscribe, hidden from presence | ✓ | — | — | — | — | — |
 | Live sync: re-read on ready, buffer early events, poll only while down | ✓ | — | — | — | — | — |
-| Catch up when the app returns to the front | · | — | · | · | — | — |
+| Catch up when the app returns to the front | ✓ | — | ✓ | ✓ | — | — |
 | Several servers at once; last one restored | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Server rail with drops, unread and mention marks | · | · | · | · | · | · |
-| Server menu: mark as read, mute, settings, leave, remove | · | · | · | · | · | · |
+| Server rail with drops, unread and mention marks | ✓ | ? | ? | ? | ? | ? |
+| Server menu: mark as read, mute, settings, leave, remove | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Leave server: keep or erase the account, unlock first, hang up | · | · | · | · | · | · |
 | Remove server: only this device, or all my devices | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Finish erasing a removed server's data after a crash | ✓ | — | — | — | — | — |
@@ -95,7 +95,7 @@ Specified by [channels](channels.md).
 | Create, rename, delete, with the server's name rules | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Topics, order, categories; menus everywhere | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Drag to arrange | ✓ | ? | — | — | ? | ? |
-| Direct messages: open, list, block, unblock | · | · | · | · | · | · |
+| Direct messages: open, list, block, unblock | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Disappearing messages: 1 day, 1 week, 4 weeks, badge | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Messages
@@ -146,15 +146,15 @@ Specified by [members-presence](members-presence.md), [roles](roles.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Roster by presence, pushed updates | · | · | · | · | · | · |
-| Member card: picture, about, roles, actions | · | · | · | · | · | · |
-| Profiles: sealed picture and about line, editor | · | · | · | · | · | · |
-| Change username | · | · | · | · | · | · |
-| Kick (1 hour, 1 day, 7 days), ban | · | · | · | · | · | · |
-| Removed members and invites | · | · | · | · | · | · |
-| Reported messages: filter, resolve, dismiss, reopen, note, files | · | · | · | · | · | · |
-| Open report count | · | · | · | · | · | · |
-| Roles: list, editor, permissions from the server, assign | · | · | · | · | · | · |
+| Roster by presence, pushed updates | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Member card: picture, about, roles, actions | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Profiles: sealed picture and about line, editor | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Change username | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Kick (1 hour, 1 day, 7 days), ban | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Removed members and invites | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Reported messages: filter, resolve, dismiss, reopen, note, files | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Open report count | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Roles: list, editor, permissions from the server, assign | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Notifications
 
@@ -162,13 +162,13 @@ Specified by [notifications](notifications.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Unread state and mutes synced with the server | · | — | — | — | — | — |
-| Mute choices for channels and servers | · | · | · | · | · | · |
-| Mark read when the newest message is on screen | · | · | · | · | · | · |
-| System notification: who and where, never what; mentions | · | · | · | · | · | · |
-| Opening one jumps to the message | · | · | · | · | · | · |
-| Encrypted pushes through each server's gateway | · | — | · | · | — | — |
-| Clear pushes take notifications down | — | — | · | · | — | — |
+| Unread state and mutes synced with the server | ✓ | — | — | — | — | — |
+| Mute choices for channels and servers | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Mark read when the newest message is on screen | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| System notification: who and where, never what; mentions | ✓ | ? | ✓ | ✓ | ? | ? |
+| Opening one jumps to the message | ✓ | ? | ✓ | ✓ | ? | ? |
+| Encrypted pushes through each server's gateway | ? | — | ? | ? | — | — |
+| Clear pushes take notifications down | — | — | ? | ? | — | — |
 
 ## Calls
 
@@ -248,6 +248,10 @@ a window's sound on macOS and Linux, microphone volume, a hardware codec for sha
   channel.
 - A sound or a video goes on when it is scrolled out of sight on Windows and Linux, until another channel is opened.
 - Linux has no volume in the video player. The system's mixer has one for the app.
+- A member's card is a dialog everywhere. The Flutter client showed it beside the member's row on a computer.
+- After a report is acted on, a question offers to close it. The Flutter client had a button in a message at the foot of
+  the window.
+- A picture of any kind that the system can read becomes a profile picture, those of an iPhone's camera included.
 
 ## Not verified
 
@@ -258,3 +262,6 @@ The reasons for a `?` above, for as long as there are any:
 | Conversations: older pages, messages that did not get there, changed identity keys | The three UIs draw them, but no walk brings them about yet. Their logic is tested in the core |
 | Dragging a channel, dropping a file, the system's dialogs for files | A person, or a system that lets a test move the pointer |
 | Videos on the Mac, and sending one from Apple and Android | A person who tries it |
+| The mark on a server that is not open | A second server with something unread |
+| Notifications on the Mac, Windows and Linux | A person who allows them and opens one. On a Mac the system asks first |
+| Pushes | A server with a push gateway. On an iPhone also a paid Apple team, on Android a Firebase project. What opens a push on an iPhone has tests of its own |

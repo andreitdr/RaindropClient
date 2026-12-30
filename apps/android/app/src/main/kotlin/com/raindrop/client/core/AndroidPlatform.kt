@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -16,6 +17,7 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators
 import androidx.biometric.BiometricPrompt
@@ -142,7 +144,25 @@ class AndroidPlatform(private val context: Context) : Platform {
         val pictures = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         val chosen = launch(ActivityResultContracts.PickVisualMedia(), pictures) ?: return null
         val copy = File(folder, "picture")
-        return if (withContext(Dispatchers.IO) { copy(chosen, copy) }) copy.path else null
+        val isHere = withContext(Dispatchers.IO) {
+            Build.VERSION.SDK_INT >= 28 && draw(chosen, copy) || copy(chosen, copy)
+        }
+        return if (isHere) copy.path else null
+    }
+
+    /** As a JPEG, which what cameras make is not always. */
+    @RequiresApi(28)
+    private fun draw(from: Uri, to: File) = try {
+        val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, from)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val longest = maxOf(info.size.width, info.size.height)
+            if (longest > 1024) decoder.setTargetSampleSize((longest + 1023) / 1024)
+        }
+        to.parentFile?.mkdirs()
+        to.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+    } catch (error: IOException) {
+        Log.i("Raindrop", "a picture could not be drawn", error)
+        false
     }
 
     private fun copy(from: Uri, to: File) = try {

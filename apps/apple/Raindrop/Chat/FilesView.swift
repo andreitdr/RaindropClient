@@ -1,21 +1,21 @@
 import AVKit
 import SwiftUI
 
-/// The files of a message.
+/// The files of a message, or of a report.
 struct FilesView: View {
     let files: [FileRow]
-    let chat: ChatModel
+    let shelf: FileShelf
 
     var body: some View {
         FlowLayout {
             ForEach(files, id: \.id) { file in
                 switch file.look {
-                case .card, .sending: FileCard(file: file, chat: chat)
+                case .card, .sending: FileCard(file: file, shelf: shelf)
                 case let .image(width, height):
-                    PictureFile(file: file, chat: chat).framed(width, height)
+                    PictureFile(file: file, shelf: shelf).framed(width, height)
                 case let .video(width, height):
-                    VideoFile(file: file, chat: chat).framed(width, height)
-                case .sound: SoundFile(file: file, chat: chat)
+                    VideoFile(file: file, shelf: shelf).framed(width, height)
+                case .sound: SoundFile(file: file, shelf: shelf)
                 }
             }
         }
@@ -53,7 +53,7 @@ private struct Carded: ViewModifier {
 
 private struct FileCard: View {
     let file: FileRow
-    let chat: ChatModel
+    let shelf: FileShelf
     @Environment(\.colors) private var colors
 
     var body: some View {
@@ -77,7 +77,7 @@ private struct FileCard: View {
             if file.look != .sending, case let .loading(progress) = file.state {
                 Loading(progress: progress).frame(width: 20, height: 20).padding(Gap.m)
             } else if file.canSave {
-                SymbolButton(symbol: PageIcon.save.symbol, label: "Save") { chat.chat.saveFile(id: file.id) }
+                SymbolButton(symbol: PageIcon.save.symbol, label: "Save") { shelf.save(id: file.id) }
             }
         }
         .padding(EdgeInsets(top: Gap.s, leading: Gap.m, bottom: Gap.s, trailing: Gap.xs))
@@ -110,12 +110,21 @@ private struct Loading: View {
 /// What a file's sender made of it, until the file itself is here.
 private struct Thumbnail: View {
     let file: FileRow
-    let chat: ChatModel
+    let shelf: FileShelf
+
+    /// By what the core calls them.
+    @MainActor private static let known = NSCache<NSString, CGImage>()
 
     var body: some View {
-        if let id = file.thumbnail, let data = chat.thumbnail(id), let picture = CGImage.from(data) {
-            Image(decorative: picture, scale: 1).resizable().aspectRatio(contentMode: .fill)
-        }
+        if let picture { Image(decorative: picture, scale: 1).resizable().aspectRatio(contentMode: .fill) }
+    }
+
+    private var picture: CGImage? {
+        guard let id = file.thumbnail else { return nil }
+        if let known = Self.known.object(forKey: id as NSString) { return known }
+        guard let picture = shelf.thumbnail(id: id).flatMap(CGImage.from) else { return nil }
+        Self.known.setObject(picture, forKey: id as NSString)
+        return picture
     }
 }
 
@@ -144,15 +153,15 @@ private struct LoadOverlay: View {
 
 private struct PictureFile: View {
     let file: FileRow
-    let chat: ChatModel
+    let shelf: FileShelf
 
     var body: some View {
-        Button { chat.chat.showFile(id: file.id) } label: {
+        Button { shelf.show(id: file.id) } label: {
             ZStack {
                 if case let .ready(path) = file.state {
                     DiskPicture(path: path, longestEdge: 1080, fills: true)
                 } else {
-                    Color.clear.overlay { Thumbnail(file: file, chat: chat) }
+                    Color.clear.overlay { Thumbnail(file: file, shelf: shelf) }
                     LoadOverlay(file: file)
                 }
             }
@@ -166,7 +175,7 @@ private struct PictureFile: View {
 
 private struct VideoFile: View {
     let file: FileRow
-    let chat: ChatModel
+    let shelf: FileShelf
     /// The person has asked for it, which may be before it is here.
     @State private var isWanted = false
     @State private var player: AVPlayer?
@@ -178,7 +187,7 @@ private struct VideoFile: View {
             } else {
                 Button {
                     isWanted = true
-                    chat.chat.loadFile(id: file.id)
+                    shelf.load(id: file.id)
                 } label: {
                     still
                 }
@@ -194,7 +203,7 @@ private struct VideoFile: View {
 
     private var still: some View {
         Color.clear
-            .overlay { Thumbnail(file: file, chat: chat) }
+            .overlay { Thumbnail(file: file, shelf: shelf) }
             .overlay {
                 switch file.state {
                 case .loading, .failed: LoadOverlay(file: file)
@@ -222,7 +231,7 @@ private struct VideoFile: View {
 
 private struct SoundFile: View {
     let file: FileRow
-    let chat: ChatModel
+    let shelf: FileShelf
     @State private var isWanted = false
     @State private var sound = Sound()
     @Environment(\.colors) private var colors
@@ -262,7 +271,7 @@ private struct SoundFile: View {
     private func toggle() {
         if sound.isOpen { return sound.toggle() }
         isWanted = true
-        if readyPath == nil { chat.chat.loadFile(id: file.id) } else { open() }
+        if readyPath == nil { shelf.load(id: file.id) } else { open() }
     }
 
     private func open() {

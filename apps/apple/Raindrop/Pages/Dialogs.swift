@@ -129,12 +129,14 @@ private struct DialogView: View {
     var body: some View {
         let page = screen.page
         VStack(alignment: .leading, spacing: 0) {
+            // One about a person begins with them.
             Text(page.title)
                 .type(.title)
                 .accessibilityAddTraits(.isHeader)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(height: page.title.isEmpty ? 0 : nil)
                 .padding(.top, Gap.xl)
-                .padding(.bottom, Gap.l)
+                .padding(.bottom, page.title.isEmpty ? 0 : Gap.l)
                 .reportsHeight($titleHeight)
             ScrollView {
                 VStack(alignment: .leading, spacing: Gap.l) {

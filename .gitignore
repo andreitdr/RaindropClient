@@ -58,8 +58,11 @@ app.*.map.json
 # Made by xcodegen and tool/build-core.sh
 /apps/apple/Raindrop.xcodeproj/
 /apps/apple/Generated/
-/apps/apple/Raindrop/Info.plist
+/apps/apple/*/Info.plist
 /apps/apple/build/
+
+# Turns pushes on for the iPhone app on this machine; see apps/apple/Config/Push.xcconfig.
+/apps/apple/Config/Push.local.xcconfig
 
 # Gradle
 /apps/android/.gradle/

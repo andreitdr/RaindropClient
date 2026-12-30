@@ -44,7 +44,6 @@ struct ConversationView: View {
             }
         }
         .onDrop(of: canAttach ? [.fileURL] : [], isTargeted: $isDroppedOn, perform: drop)
-        .showsPicture(state.viewer, close: chat.chat.closeViewer)
         #if os(macOS)
         .background {
             // Everywhere else this is what the keys are for already.
@@ -133,7 +132,9 @@ private struct Head: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .disabled(!timer.canChange)
+                // Not disabled, which would fade it.
+                .allowsHitTesting(timer.canChange)
+                .accessibilityRemoveTraits(timer.canChange ? [] : .isButton)
                 .help(timer.hint)
                 .accessibilityLabel(timer.hint)
             }

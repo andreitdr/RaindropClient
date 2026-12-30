@@ -12,7 +12,17 @@ final class AppModel {
     @ObservationIgnored private var server: ServerModel?
     @ObservationIgnored private var appearance: SystemAppearance?
 
-    convenience init() { self.init(platform: ApplePlatform(), host: ApplePlatform.host) }
+    /// The members' pictures, by what the core calls them. Another one has another name.
+    @ObservationIgnored private let pictures = NSCache<NSString, CGImage>()
+
+    convenience init() {
+        self.init(platform: ApplePlatform(), host: ApplePlatform.host)
+        let client = client
+        Notifications.shared.start { client.openNotification(server: $0.server, channel: $0.channel, message: $0.message) }
+        #if os(iOS)
+        PushDelegate.changed = { client.pushTokenChanged() }
+        #endif
+    }
 
     init(platform: any Platform, host: Host) {
         let client = Client.start(platform: platform, host: host)
@@ -25,8 +35,17 @@ final class AppModel {
     var stage: Stage { window.value.stage }
     var notice: Notice? { window.value.notice }
     var paint: Paint { window.value.paint }
+    var viewer: Viewer? { window.value.viewer }
+    var layout: HomeLayout { home.value.layout }
     var pages: [ScreenModel] { open(window.value.pages) }
     var dialogs: [ScreenModel] { open(window.value.dialogs) }
+
+    func picture(_ id: String) -> CGImage? {
+        if let known = pictures.object(forKey: id as NSString) { return known }
+        guard let picture = client.picture(id: id).flatMap(CGImage.from) else { return nil }
+        pictures.setObject(picture, forKey: id as NSString)
+        return picture
+    }
 
     /// The same model for as long as a screen is open, whatever it is read from.
     func model(_ screen: Screen) -> ScreenModel {
@@ -64,6 +83,7 @@ final class ServerModel: Identifiable {
     let view: ServerView
     let sidebar: Watched<Sidebar>
     let main: Watched<MainPane>
+    let members: Watched<MemberList>
     @ObservationIgnored private var chat: ChatModel?
 
     init(_ view: ServerView, id: UInt64) {
@@ -71,6 +91,7 @@ final class ServerModel: Identifiable {
         self.view = view
         sidebar = Watched(view.sidebar, subscribe: view.subscribeSidebar)
         main = Watched(view.main, subscribe: view.subscribeMain)
+        members = Watched(view.members, subscribe: view.subscribeMembers)
     }
 
     /// The same model for as long as the conversation is open.
@@ -92,23 +113,16 @@ final class ChatModel: Identifiable {
     let rows: Watched<ChatRows>
     let composer: Watched<Composer>
     let focus: Watched<UInt64>
-    /// The small pictures of files, by what the core calls them.
-    @ObservationIgnored let thumbnails = NSCache<NSString, NSData>()
+    let files: FileShelf
 
     init(_ chat: ChatView, id: UInt64) {
         self.id = id
         self.chat = chat
+        files = chat.files()
         state = Watched(chat.state, subscribe: chat.subscribeState)
         rows = Watched(chat.rows, subscribe: chat.subscribeRows)
         composer = Watched(chat.composer, subscribe: chat.subscribeComposer)
         focus = Watched(chat.focus, subscribe: chat.subscribeFocus)
-    }
-
-    func thumbnail(_ id: String) -> Data? {
-        if let known = thumbnails.object(forKey: id as NSString) { return known as Data }
-        guard let data = chat.thumbnail(id: id) else { return nil }
-        thumbnails.setObject(data as NSData, forKey: id as NSString)
-        return data
     }
 }
 

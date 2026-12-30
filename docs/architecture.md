@@ -11,7 +11,7 @@ crates/raindrop_media_api   what the app and the call engine say to each other
 crates/raindrop_media       the call engine: LiveKit and WebRTC
 crates/raindrop_ffi         raindrop_app as a library for Swift and Kotlin (UniFFI)
 crates/raindrop_bindgen     writes the Swift and Kotlin that call it
-crates/raindrop_system      Windows and Linux: the keystore, Windows Hello, and playing sounds and videos
+crates/raindrop_system      Windows and Linux: the keystore, Windows Hello, notifications, and playing sounds and videos
 crates/raindrop_testing     throwaway servers for tests, never part of the app
 crates/raindrop_company     such a server with Bob on it, to look at the UIs with
 apps/apple                  SwiftUI, for macOS and iOS
@@ -164,7 +164,7 @@ own, which work like pages otherwise. A UI subscribes, hears that something chan
 
 | View | What it shows | From the core |
 |---|---|---|
-| [`ServerView`](../crates/raindrop_app/src/server/mod.rs) | The list of channels, and what is beside it | [`Channels`](../crates/raindrop_core/src/channels/mod.rs) |
+| [`ServerView`](../crates/raindrop_app/src/server/mod.rs) | The list of channels, the members, and what is between them | [`Channels`](../crates/raindrop_core/src/channels/mod.rs), [`members`](../crates/raindrop_core/src/members/mod.rs) |
 | [`ChatView`](../crates/raindrop_app/src/chat/mod.rs) | One channel: head, messages, files, the place to write | [`Chat`](../crates/raindrop_core/src/chat/mod.rs) |
 
 Search, pins and the edits of a message are pages again, with the look `Panel`.
@@ -195,6 +195,42 @@ what its name says, by its first bytes, before it is sent, shown, played or save
 On Windows and Linux the player hands over one picture after another, and Slint draws them. libmpv is told to read
 nothing but the file itself, as it comes from somebody else.
 
+## Members, and what is told of messages
+
+[`members`](../crates/raindrop_core/src/members/mod.rs) has the roster, profiles, roles, moderation and reports. Their
+screens are pages, but for the member list. A profile's picture and line are sealed under a key that others learn from
+the person's messages, so whoever has not read one sees the first letter of the name. Avatars name a picture, and a UI
+asks for it with `Client.picture`: another picture has another name.
+
+**What is unread and muted** is kept by the server, so all of the person's devices agree
+([`notifications`](../crates/raindrop_core/src/notifications/mod.rs)). A message counts as read once it was looked at
+for 700 ms: the app is in front (`Client.set_in_front`), nothing covers the conversation, and its newest message is in
+view.
+
+**A notification** says who wrote and where, and never what. [`raindrop_app`](../crates/raindrop_app/src/notifications.rs)
+decides what is told, and the system's part is behind `Platform`:
+
+| System | Shown by | Pushed to while it does not run |
+|---|---|---|
+| macOS | [`Notifications.swift`](../apps/apple/Raindrop/Core/Notifications.swift) | No |
+| iOS | The same | [`NotificationService`](../apps/apple/RaindropNotificationService/NotificationService.swift), an extension |
+| Android | [`Notifications.kt`](../apps/android/app/src/main/kotlin/com/raindrop/client/core/Notifications.kt) | [`PushListener`](../apps/android/app/src/main/kotlin/com/raindrop/client/core/Pushes.kt) |
+| Windows, Linux | [`raindrop_system`](../crates/raindrop_system/src/notifications.rs): toasts, and D-Bus | No |
+
+**A push** is sealed by the server under a key that only this phone has, and goes through the gateway that the server
+names ([`push`](../crates/raindrop_core/src/notifications/push.rs)). What opens it runs without the app, so the key and
+the server's name are kept where it finds them, in the keychain or encrypted under one from Android's keystore.
+
+Who builds the app decides whether it receives pushes:
+
+| For | Give |
+|---|---|
+| iOS | `RAINDROP_IOS_PUSH = YES` in `apps/apple/Config/Push.local.xcconfig`, which needs a team in the paid Apple Developer Program |
+| Android | The Gradle properties `raindrop.fcm.projectId`, `appId`, `apiKey` and `senderId`, or `RAINDROP_FCM_PROJECTID` and so on in the environment |
+
+Android's Firebase library stays at 25.0: from 25.1 on it registers phones by installation ids, and the push gateway
+sends to tokens.
+
 ## What follows the person
 
 [`Follower`](../crates/raindrop_core/src/servers/follower.rs) carries settings between the person's devices in the vault:
@@ -211,8 +247,8 @@ themes are the JSON files in `assets/themes`, in the format the Flutter client w
 
 `tool/test-server.sh` builds `../RaindropServer` into `target/test-server`. Tests that need one start their own, with an
 empty database, and skip themselves when it is not built. The call tests need `livekit-server` on the PATH.
-`cargo run -p raindrop_company` runs one to try the apps with, where Bob answers whoever writes in #general. The walks
-below talk to him.
+`cargo run -p raindrop_company` runs one to try the apps with, where Bob greets whoever writes in #general, and answers
+whatever ends in a question mark five seconds later, which is long enough to look away. The walks below talk to him.
 
 **Screens** are tested without a UI in [`raindrop_app`](../crates/raindrop_app/src/tests.rs): several devices of one
 person, each pressing buttons by their labels. Each UI then has a walk that goes from the first start through the
@@ -226,6 +262,9 @@ settings and saves pictures to the folder in `RAINDROP_PICTURES`:
 
 The two on Apple need a server's address in `RAINDROP_TEST_SERVER`, and a stand-in for the system keeps their secrets in
 memory. Give both variables to `xcodebuild` as `TEST_RUNNER_RAINDROP_…`.
+
+Android has no walk. `./gradlew lintDebug` finds what the compiler does not, such as calls that older phones lack. It
+always names the Firebase library that is kept back, so it fails on that alone.
 
 ## The call engine is a library of its own
 

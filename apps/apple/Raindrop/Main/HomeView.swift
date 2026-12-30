@@ -4,104 +4,139 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.colors) private var colors
-    @State private var width: CGFloat = 0
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(colors.rail)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        content.frame(maxWidth: .infinity, maxHeight: .infinity).background(colors.rail)
     }
 
     @ViewBuilder private var content: some View {
         switch app.home.value.content {
         case .waiting:
-            BesideTheRail { ProgressView() }
+            Panes(server: nil) { ProgressView() }
         case let .pane(screen):
             let screen = app.model(screen)
-            BesideTheRail { PageView(screen: screen).id(screen.id) }
+            Panes(server: nil) { PageView(screen: screen).id(screen.id) }
         case let .server(view):
             let server = app.model(view)
-            // Under this width the lists are in a drawer over the conversation.
-            if width >= 680 { WideServer(server: server) } else { NarrowServer(server: server, width: width) }
+            if app.layout.isNarrow {
+                NarrowServer(server: server)
+            } else {
+                Panes(server: server) { MainPaneView(server: server, openMenu: nil) }
+            }
         }
     }
 }
 
-/// The rail, and what is there instead of a server's channels.
-private struct BesideTheRail<Content: View>: View {
+/// What there is beside each other. Without a server there are neither channels nor members.
+private struct Panes<Content: View>: View {
+    let server: ServerModel?
     @ViewBuilder let content: Content
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ServerRail()
-            Sheet { content }
-        }
-    }
-}
-
-/// The rounded sheet that the conversation is on.
-private struct Sheet<Content: View>: View {
-    @ViewBuilder let content: Content
+    @Environment(AppModel.self) private var app
     @Environment(\.colors) private var colors
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(colors.chat)
-            .clipShape(.rect(cornerRadius: Corner.sheet))
-            .padding([.vertical, .trailing], Gap.s)
-    }
-}
-
-private struct WideServer: View {
-    let server: ServerModel
-
-    var body: some View {
+        let panes = app.layout.panes
         HStack(spacing: 0) {
-            ServerRail()
-            SidebarView(server: server) {}.frame(width: 300)
-            Sheet { MainPaneView(server: server, openMenu: nil) }
+            // The rail stays where there is no room for anything else beside the content.
+            if server == nil, !panes.contains(where: { $0.kind == .servers }) { ServerRail().frame(width: 76) }
+            ForEach(panes, id: \.kind) { pane in
+                switch pane.kind {
+                case .servers: ServerRail().frame(width: width(pane))
+                case .channels: if let server { SidebarView(server: server) {}.frame(width: width(pane)) }
+                case .members: if let server { MembersView(server: server).frame(width: width(pane)) }
+                case .content:
+                    // The rounded sheet that the conversation is on.
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(colors.chat)
+                        .clipShape(.rect(cornerRadius: Corner.sheet))
+                        .padding([.vertical, .trailing], Gap.s)
+                }
+            }
         }
     }
+
+    private func width(_ pane: HomePane) -> CGFloat? { pane.width.map { CGFloat($0) } }
 }
 
+/// Only the conversation. The lists are pulled out from the left, and the members from the right.
 private struct NarrowServer: View {
     let server: ServerModel
+    @Environment(AppModel.self) private var app
+    @Environment(\.colors) private var colors
+    @State private var width: CGFloat = 0
+    @State private var hasListsOut = false
+    /// The core knows this too, as one of its buttons shows them.
+    @State private var hasMembersOut = false
+
+    var body: some View {
+        MainPaneView(server: server) { withAnimation(.settle) { hasListsOut = true } }
+            .frame(maxWidth: .infinity)
+            .background(colors.chat)
+            .drawer(.leading, width: min(76 + 300, width - 56), isOut: $hasListsOut) {
+                HStack(spacing: 0) {
+                    ServerRail().frame(width: 76)
+                    SidebarView(server: server) { withAnimation(.settle) { hasListsOut = false } }
+                }
+            }
+            .drawer(.trailing, width: min(320, width * 0.85), isOut: $hasMembersOut, canPull: app.layout.canHaveMembersOut) {
+                MembersView(server: server)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onChange(of: app.layout.hasMembersOut, initial: true) { _, isOut in
+                withAnimation(.settle) { hasMembersOut = isOut }
+            }
+            .onChange(of: hasMembersOut) { app.client.showMembers(wanted: hasMembersOut) }
+    }
+}
+
+private extension View {
+    /// Something that is pulled out over this from the `edge`, and pushed back from anywhere.
+    func drawer(
+        _ edge: HorizontalEdge, width: CGFloat, isOut: Binding<Bool>, canPull: Bool = true,
+        @ViewBuilder drawn: () -> some View
+    ) -> some View {
+        modifier(Drawer(edge: edge, width: max(0, width), isOut: isOut, canPull: canPull, drawn: drawn()))
+    }
+}
+
+private struct Drawer<Drawn: View>: ViewModifier {
+    let edge: HorizontalEdge
     let width: CGFloat
-    @State private var isOpen = false
+    @Binding var isOut: Bool
+    let canPull: Bool
+    let drawn: Drawn
     @GestureState private var dragged: CGFloat = 0
     @Environment(\.colors) private var colors
 
-    var body: some View {
-        let length = max(0, min(76 + 300, width - 56))
-        let shown = min(length, max(0, (isOpen ? length : 0) + dragged))
-        MainPaneView(server: server) { withAnimation(.settle) { isOpen = true } }
-            .background(colors.chat)
+    /// Which way it comes out.
+    private var way: CGFloat { edge == .leading ? 1 : -1 }
+    private var side: Alignment { edge == .leading ? .leading : .trailing }
+
+    func body(content: Content) -> some View {
+        let shown = min(width, max(0, (isOut ? width : 0) + dragged * way))
+        content
             .overlay {
-                Color.black.opacity(0.45 * (length > 0 ? shown / length : 0))
+                Color.black.opacity(0.45 * (width > 0 ? shown / width : 0))
                     .ignoresSafeArea()
-                    .allowsHitTesting(isOpen)
-                    .onTapGesture { close() }
+                    .allowsHitTesting(isOut)
+                    .onTapGesture { withAnimation(.settle) { isOut = false } }
                     .accessibilityHidden(true)
             }
-            .overlay(alignment: .leading) {
-                HStack(spacing: 0) {
-                    ServerRail()
-                    SidebarView(server: server, close: close)
-                }
-                .frame(width: length)
-                .background(colors.sidebar)
-                .offset(x: shown - length)
-                .accessibilityHidden(!isOpen)
+            .overlay(alignment: side) {
+                drawn
+                    .frame(width: width)
+                    .background(colors.sidebar)
+                    .offset(x: (shown - width) * way)
+                    .accessibilityHidden(!isOut)
             }
-            // Pulled out from the edge, and pushed back from anywhere.
-            .overlay(alignment: .leading) {
-                if !isOpen { Color.clear.frame(width: 20).contentShape(.rect).gesture(pull(length)) }
+            .overlay(alignment: side) {
+                // Below the head, whose buttons are there too.
+                if !isOut, canPull { Color.clear.frame(width: 20).contentShape(.rect).gesture(pull).padding(.top, 52) }
             }
-            .gesture(pull(length), isEnabled: isOpen)
+            .gesture(pull, isEnabled: isOut)
             #if os(iOS)
-            // The keyboard belongs to the conversation, and would cover half of the lists.
+            // The keyboard belongs to the conversation, and would cover half of what comes out.
             .onChange(of: shown > 0) { _, isSeen in
                 guard isSeen else { return }
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -109,14 +144,12 @@ private struct NarrowServer: View {
             #endif
     }
 
-    private func close() { withAnimation(.settle) { isOpen = false } }
-
-    private func pull(_ length: CGFloat) -> some Gesture {
+    private var pull: some Gesture {
         DragGesture(minimumDistance: 8)
             .updating($dragged) { drag, dragged, _ in dragged = drag.translation.width }
             .onEnded { drag in
-                let end = (isOpen ? length : 0) + drag.predictedEndTranslation.width
-                withAnimation(.settle) { isOpen = end > length / 2 }
+                let end = (isOut ? width : 0) + drag.predictedEndTranslation.width * way
+                withAnimation(.settle) { isOut = end > width / 2 }
             }
     }
 }
@@ -130,9 +163,9 @@ private struct MainPaneView: View {
     var body: some View {
         switch server.main.value {
         case .waiting:
-            empty { ProgressView() }
-        case let .nothing(text):
-            empty {
+            empty([]) { ProgressView() }
+        case let .nothing(text, buttons):
+            empty(buttons) {
                 Text(text).type(.body).foregroundStyle(colors.muted).multilineTextAlignment(.center).padding(32)
             }
         case let .chat(chat):
@@ -141,10 +174,15 @@ private struct MainPaneView: View {
         }
     }
 
-    private func empty(@ViewBuilder _ content: () -> some View) -> some View {
+    private func empty(_ buttons: [PageButton], @ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 0) {
-            HStack { if let openMenu { MenuButton(press: openMenu) } }
-                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            HStack(spacing: 0) {
+                if let openMenu { MenuButton(press: openMenu) }
+                Spacer(minLength: 0)
+                ForEach(buttons, id: \.id) { button in SymbolButton(button) { server.view.press(button: button.id) } }
+            }
+            .frame(minHeight: 52)
+            .padding(.trailing, Gap.xs)
             Hairline()
             content().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -190,7 +228,7 @@ private struct ServerRail: View {
             .accessibilityLabel("Add a server")
         }
         .padding(.vertical, Gap.m)
-        .frame(width: 76)
+        .frame(maxWidth: .infinity)
         .background(colors.rail)
     }
 }
@@ -220,13 +258,31 @@ private struct ServerDrop: View {
         }
         .buttonStyle(.plain)
         .animation(isCalm ? nil : .settle, value: server.selected)
+        .overlay(alignment: .bottomTrailing) {
+            // Apart from the circle that it is on the edge of.
+            Group {
+                if server.unread {
+                    UnreadMark()
+                } else if server.muted {
+                    Image(systemName: PageIcon.mute.symbol).font(.system(size: 10)).foregroundStyle(colors.muted)
+                }
+            }
+            .padding(2)
+            .background(colors.rail, in: .circle)
+        }
         .help(server.name)
         .accessibilityLabel(server.name)
+        .accessibilityValue(state(unread: server.unread, muted: server.muted))
         .accessibilityAddTraits(server.selected ? .isSelected : [])
         .contextMenu {
-            MenuItems(items: app.client.serverMenu()) { app.client.pickFromServerMenu(server: server.id, item: $0) }
+            MenuItems(items: server.menu) { app.client.pickFromServerMenu(server: server.id, item: $0) }
         }
     }
+}
+
+/// For those who hear what the marks say.
+func state(unread: Bool, muted: Bool) -> String {
+    [unread ? "unread" : nil, muted ? "muted" : nil].compactMap(\.self).joined(separator: ", ")
 }
 
 private extension View {

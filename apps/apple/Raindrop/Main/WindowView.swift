@@ -15,6 +15,7 @@ struct WindowView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 #endif
         }
+        .showsPicture(app.viewer, close: app.client.closeViewer)
         .dialogs(app.dialogs[...])
         .overlay(alignment: .bottom) { NoticeView() }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { app.client.setWidth(width: Float($0)) }

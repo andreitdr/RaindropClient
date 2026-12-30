@@ -89,6 +89,7 @@ struct PageFieldView: View {
         switch field.kind {
         case .secret: SecureField("", text: typed, prompt: example)
         case .lines: TextField("", text: typed, prompt: example, axis: .vertical).lineLimit(3...8).exact()
+        case .paragraph: TextField("", text: typed, prompt: example, axis: .vertical).lineLimit(3...8)
         case .plain, .search: TextField("", text: typed, prompt: example)
         case .exact: TextField("", text: typed, prompt: example).exact()
         #if os(iOS)

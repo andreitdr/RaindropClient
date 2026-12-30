@@ -12,14 +12,43 @@ configFiles:
   Debug: Config/Raindrop.xcconfig
   Release: Config/Raindrop.xcconfig
 
+targetTemplates:
+  # What holds the core: the app and its tests.
+  Core:
+    configFiles:
+      Debug: Config/Core.xcconfig
+      Release: Config/Core.xcconfig
+    preBuildScripts:
+      - name: Build the Rust core
+        script: '"$SRCROOT/tool/build-core.sh"'
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(BUILT_PRODUCTS_DIR)/libraindrop_ffi.a
+          - $(SRCROOT)/Generated/raindrop_app.swift
+    dependencies:
+      - sdk: AudioToolbox.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreAudio.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: Network.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: VideoToolbox.framework
+
 targets:
   Raindrop:
+    templates: [Core]
     type: application
     supportedDestinations: [iOS, macOS]
     platform: auto
     sources:
       - path: Raindrop
         excludes: [AppIcon.icon]
+      - Shared
       # One document, though it is a folder.
       - path: Raindrop/AppIcon.icon
         type: file
@@ -51,42 +80,47 @@ targets:
           link it.
         NSFaceIDUsageDescription: Raindrop uses Face ID to check it is you before it signs in to your servers.
         NSMicrophoneUsageDescription: Raindrop uses the microphone so you can talk in voice channels.
+        # Calls go on, and a server says quietly that a channel was read on another device.
+        UIBackgroundModes: [audio, remote-notification]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.raindrop.raindropClient
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       # No Apple Developer account is needed for the Mac: it is signed for this machine alone.
       CODE_SIGN_IDENTITY[sdk=macosx*]: "-"
       CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: Config/Mac.entitlements
+      CODE_SIGN_ENTITLEMENTS[sdk=iphone*]: $(RAINDROP_ENTITLEMENTS_$(RAINDROP_IOS_PUSH))
       # No separate file of debug symbols: LiveKit's prebuilt parts name ones that only its own builders have, and
       # looking for them warns.
       DEBUG_INFORMATION_FORMAT: dwarf
-    preBuildScripts: &core
-      - name: Build the Rust core
-        script: '"$SRCROOT/tool/build-core.sh"'
-        basedOnDependencyAnalysis: false
-        outputFiles:
-          - $(BUILT_PRODUCTS_DIR)/libraindrop_ffi.a
-          - $(SRCROOT)/Generated/raindrop_app.swift
-    dependencies: &frameworks
-      - sdk: AudioToolbox.framework
-      - sdk: AVFoundation.framework
-      - sdk: CoreAudio.framework
-      - sdk: CoreMedia.framework
-      - sdk: CoreVideo.framework
-      - sdk: Metal.framework
-      - sdk: MetalKit.framework
-      - sdk: Network.framework
-      - sdk: QuartzCore.framework
-      - sdk: Security.framework
-      - sdk: SystemConfiguration.framework
-      - sdk: VideoToolbox.framework
+    dependencies:
+      - target: RaindropNotificationService
+        destinationFilters: [iOS]
+
+  # Says what a push is about while the app does not run.
+  RaindropNotificationService:
+    type: app-extension
+    platform: iOS
+    sources: [RaindropNotificationService, Shared]
+    info:
+      path: RaindropNotificationService/Info.plist
+      properties:
+        # To whoever uses it there is one Raindrop.
+        CFBundleDisplayName: Raindrop
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.raindrop.raindropClient.RaindropNotificationService
+      CODE_SIGN_ENTITLEMENTS: Config/Phone.entitlements
 
   # Uses the Mac app without a window on the screen. It is made of the app's own files, so that nothing has to be public.
   RaindropTests:
+    templates: [Core]
     type: bundle.unit-test
     platform: macOS
     sources:
       - RaindropTests
+      - Shared
       - path: Raindrop
         excludes: [RaindropApp.swift, Info.plist, AppIcon.icon, Assets.xcassets]
       - path: ../../assets/fonts/Commissioner.ttf
@@ -97,19 +131,17 @@ targets:
       GENERATE_INFOPLIST_FILE: YES
       CODE_SIGN_IDENTITY: "-"
       DEBUG_INFORMATION_FORMAT: dwarf
-    preBuildScripts: *core
-    dependencies: *frameworks
 
   # The same on a phone, where a view is only drawn inside an app.
   RaindropPhoneTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [RaindropTests]
+    # The extension has no tests of its own, as the simulator does not start it for a push that is made up.
+    sources: [RaindropTests, Shared, RaindropNotificationService/NotificationService.swift]
     settings:
       GENERATE_INFOPLIST_FILE: YES
-      # What the app is made of is in the app.
-      OTHER_LDFLAGS: ""
-      OTHER_LDFLAGS[sdk=iphone*]: ""
+      # What the app is made of is in the app, but for what its core is described by.
+      SWIFT_INCLUDE_PATHS: $(SRCROOT)/Generated
     dependencies:
       - target: Raindrop
 

@@ -57,6 +57,13 @@ final class WalkTests: XCTestCase {
         try await walk.press("Home")
         try await walk.sees("End-to-end encrypted on Home")
         try await walk.picture("server settings")
+        try await walk.press("Roles")
+        try await walk.sees("Members can do everything any of their roles allows.")
+        try await walk.press("everyone")
+        try await walk.sees("You can see this role, but changing roles needs the Manage roles permission.")
+        try await walk.picture("role")
+        try await walk.goBack()
+        try await walk.goBack()
         #if os(macOS)
         walk.window.setContentSize(NSSize(width: 480, height: 720))
         try await walk.waits("one column") { walk.app.pages.last?.page.nav == nil }
@@ -82,6 +89,8 @@ private func talk(_ walk: Walk) async throws {
     #if os(iOS)
     try await walk.dark { try await walk.picture("conversation in the dark") }
     #endif
+
+    try await meet(walk)
 
     chat.press(button: "search")
     let search = try await walk.page { $0.fields.contains { $0.kind == .search } }
@@ -117,10 +126,10 @@ private func talk(_ walk: Walk) async throws {
     chat.cancelAbout()
 
     let story = try XCTUnwrap(walk.rows.first { $0.message.files.contains { $0.look != .card } })
-    chat.showFile(id: story.message.files[0].id)
-    try await walk.waits("the picture") { chat.state().viewer != nil }
+    chat.files().show(id: story.message.files[0].id)
+    try await walk.waits("the picture") { walk.app.viewer != nil }
     try await walk.picture("picture")
-    chat.closeViewer()
+    walk.app.client.closeViewer()
     chat.goTo(message: mine.id)
     try await walk.waits("the message") { walk.rows.contains { $0.message.isHighlighted } }
     try await walk.picture("jumped to")
@@ -130,6 +139,32 @@ private func talk(_ walk: Walk) async throws {
     try await walk.picture("narrow conversation")
     walk.window.setContentSize(NSSize(width: 1100, height: 720))
     #endif
+}
+
+/// The members, Bob's card and the person's own profile.
+@MainActor
+private func meet(_ walk: Walk) async throws {
+    guard case let .server(view) = walk.app.home.value.content else { return XCTFail("no server is open") }
+    #if os(iOS)
+    walk.app.client.showMembers(wanted: true)
+    try await walk.picture("members")
+    #endif
+    var bob: MemberRow?
+    try await walk.waits("Bob") {
+        guard case let .members(groups) = view.members() else { return false }
+        bob = groups.flatMap(\.members).first { $0.name == "bob" }
+        return bob != nil
+    }
+    try view.openMember(id: XCTUnwrap(bob).id)
+    try await walk.sees("Changing roles needs the Manage roles permission.")
+    try await walk.picture("member")
+    try await walk.press("Close")
+    walk.app.client.showMembers(wanted: false)
+    view.press(button: "profile")
+    try await walk.write("About you", "Likes boats.")
+    try await walk.picture("profile")
+    try await walk.press("Save")
+    try await walk.waits("it is saved") { walk.app.dialogs.isEmpty }
 }
 
 /// The app in a window of its own, which on the Mac is never on the screen.
@@ -325,6 +360,12 @@ private final class TestPlatform: Platform {
     func choosePlace(name: String) async -> SavePlace { .nowhere }
     func exportFile(path: String, name: String, mimeType: String) async throws -> Bool { false }
     func videoStill(path: String) async -> VideoStill? { nil }
+    func pickPicture(folder: String) async -> String? { nil }
+    func allowNotifications() async -> Bool { false }
+    func showNotification(notification: MessageNotification) {}
+    func clearNotifications(server: String, channel: String?) {}
+    func pushToken() async -> PushToken? { nil }
+    func keepPushKey(server: String, key: PushKey?) {}
     func log(level: LogLevel, line: String) { if level != .info { print(line) } }
 }
 

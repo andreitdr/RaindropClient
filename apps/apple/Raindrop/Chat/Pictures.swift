@@ -7,7 +7,7 @@ extension CGImage {
         CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
     }
 
-    fileprivate static func from(_ source: CGImageSource, longestEdge: CGFloat) -> CGImage? {
+    static func from(_ source: CGImageSource, longestEdge: CGFloat) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             // As the camera was held.

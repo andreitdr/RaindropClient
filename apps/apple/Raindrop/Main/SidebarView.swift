@@ -11,19 +11,28 @@ struct SidebarView: View {
     var body: some View {
         let sidebar = server.sidebar.value
         VStack(spacing: 0) {
-            title(sidebar.title)
+            title(sidebar.title, reports: sidebar.reports)
             list(sidebar.list).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            PersonPanel(person: sidebar.person)
+            PersonPanel(person: sidebar.person) { server.view.press(button: "profile") }
         }
         .background(colors.sidebar)
         .foregroundStyle(colors.ink)
     }
 
-    private func title(_ title: String) -> some View {
+    private func title(_ title: String, reports: Badge?) -> some View {
         Button { server.view.press(button: "settings") } label: {
             HStack {
                 Text(title).place(.title).lineLimit(1)
                 Spacer(minLength: Gap.s)
+                if let reports {
+                    HStack(spacing: Gap.xs) {
+                        Image(systemName: PageIcon.flag.symbol).imageScale(.small)
+                        Text(reports.label).type(.labelSmall)
+                    }
+                    .foregroundStyle(colors.muted)
+                    .accessibilityElement()
+                    .accessibilityLabel(reports.description)
+                }
                 Image(systemName: PageIcon.settings.symbol).foregroundStyle(colors.muted)
             }
             .padding(.horizontal, Gap.s)
@@ -125,10 +134,19 @@ private struct ChannelRow: View {
                     .foregroundStyle(channel.selected ? colors.accent : colors.muted)
                     .frame(width: 18)
                 Text(channel.title)
-                    .type(channel.selected ? .titleSmall : .label)
-                    .foregroundStyle(channel.selected ? colors.ink : colors.muted)
+                    .type(channel.selected || channel.unread ? .titleSmall : .label)
+                    .foregroundStyle(channel.selected || channel.unread ? colors.ink : colors.muted)
+                    .opacity(channel.muted && !channel.selected ? 0.6 : 1)
                     .lineLimit(1)
                 Spacer(minLength: 28)
+                // Under the button that comes with the pointer.
+                Group {
+                    if channel.muted {
+                        Image(systemName: PageIcon.mute.symbol).font(.system(size: 11)).foregroundStyle(colors.muted)
+                    }
+                    if channel.unread { UnreadMark().padding(.trailing, Gap.xs) }
+                }
+                .opacity(isUnderPointer ? 0 : 1)
             }
             .padding(.horizontal, Gap.s)
             .frame(minHeight: rowHeight)
@@ -137,6 +155,7 @@ private struct ChannelRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(channel.selected ? .isSelected : [])
+        .accessibilityValue(state(unread: channel.unread, muted: channel.muted))
         .contextMenu { menu }
         #if os(macOS)
         .overlay(alignment: .trailing) {
@@ -188,18 +207,15 @@ private struct MoreMenu: View {
 /// The person's name on the server, and their settings.
 private struct PersonPanel: View {
     let person: Person
+    let openProfile: () -> Void
     @Environment(AppModel.self) private var app
-    @Environment(\.colors) private var colors
 
     var body: some View {
         HStack(spacing: Gap.s) {
-            AvatarView(avatar: person.avatar, size: 32)
-                .overlay(alignment: .bottomTrailing) {
-                    Circle()
-                        .fill(colors.online)
-                        .frame(width: 10, height: 10)
-                        .overlay { Circle().strokeBorder(colors.sidebar, lineWidth: 2) }
-                }
+            Button(action: openProfile) { PresentAvatar(avatar: person.avatar, isOnline: true) }
+                .buttonStyle(.plain)
+                .help("Your profile")
+                .accessibilityLabel("Your profile")
             Text(person.name).type(.titleSmall).lineLimit(1)
             Spacer(minLength: 0)
             SymbolButton(symbol: PageIcon.settings.symbol, label: "User settings") { app.client.openSettings() }

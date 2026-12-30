@@ -60,12 +60,15 @@ extension [PageRow] {
         return map { row in
             let kind = switch row {
             case let .field(field): "field \(field.id)"
-            case let .switch(id, _, _, _): "switch \(id)"
+            case let .switch(id, _, _, _, _): "switch \(id)"
             case let .choice(id, _, _, _, _): "choice \(id)"
             case let .link(link): "link \(link.id)"
             case .mark: "mark"
             case .heading: "heading"
             case .text: "text"
+            case .person: "person"
+            case .picture: "picture"
+            case .files: "files"
             case .buttons: "buttons"
             case .words: "words"
             case .code: "code"
@@ -104,10 +107,12 @@ struct PageRowView: View {
                 .fixedSize(horizontal: false, vertical: true)
         case let .field(field):
             PageFieldView(field: field, screen: screen, focus: focus)
-        case let .switch(id, label, detail, on):
+        case let .switch(id, label, detail, on, enabled):
             Toggle(isOn: Binding { on } set: { screen.screen.switch(id: id, on: $0) }) {
                 Labelled(label, detail: detail)
             }
+            .toggleStyle(.atTheEnd)
+            .disabled(!enabled)
         case let .choice(id, label, detail, options, chosen):
             HStack(spacing: Gap.l) {
                 Labelled(label, detail: detail)
@@ -120,6 +125,20 @@ struct PageRowView: View {
             }
         case let .link(link):
             PageLinkView(link: link, screen: screen)
+        case let .person(avatar, name, about):
+            HStack(spacing: Gap.m) {
+                AvatarView(avatar: avatar, size: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).type(.title).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    if let about {
+                        Text(about).type(.body).foregroundStyle(colors.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        case let .picture(avatar):
+            AvatarView(avatar: avatar, size: 96).frame(maxWidth: .infinity)
+        case let .files(files, shelf):
+            FilesView(files: files, shelf: shelf)
         case let .buttons(buttons):
             HStack(spacing: Gap.s) {
                 ForEach(buttons, id: \.id) { button in
@@ -153,6 +172,21 @@ struct PageRowView: View {
             EmptyView()
         }
     }
+}
+
+/// The label takes the row, and the switch is at its end.
+private struct ToggleAtTheEnd: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Gap.l) {
+            configuration.label
+            Spacer(minLength: 0)
+            Toggle(isOn: configuration.$isOn) { configuration.label }.labelsHidden().toggleStyle(.switch)
+        }
+    }
+}
+
+extension ToggleStyle where Self == ToggleAtTheEnd {
+    static var atTheEnd: ToggleAtTheEnd { ToggleAtTheEnd() }
 }
 
 struct ErrorText: View {

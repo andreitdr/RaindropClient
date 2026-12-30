@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Signing for distribution makes it "production". -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<!-- What the app shares with its extensions: the keys of the servers' pushes, and the pictures of a shared screen. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.raindrop.raindropClient</string>
+	</array>
+</dict>
+</plist>

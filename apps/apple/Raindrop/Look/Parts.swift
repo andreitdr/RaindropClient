@@ -47,17 +47,49 @@ struct SymbolButton: View {
     }
 }
 
-/// What stands for a member.
+/// What stands for a member: their picture, or the first letter of their name.
 struct AvatarView: View {
     let avatar: Avatar
     var size: CGFloat = 36
+    @Environment(AppModel.self) private var app
 
     var body: some View {
-        Text(avatar.initial)
-            .font(.system(size: size * 0.42, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(Color(argb: avatar.tone), in: .circle)
-            .accessibilityHidden(true)
+        ZStack {
+            if let picture = avatar.picture.flatMap(app.picture) {
+                Image(decorative: picture, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+            } else {
+                Text(avatar.initial).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(Color(argb: avatar.tone))
+        .clipShape(.circle)
+        .accessibilityHidden(true)
     }
+}
+
+/// With a mark that says whether they are there.
+struct PresentAvatar: View {
+    let avatar: Avatar
+    let isOnline: Bool
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        AvatarView(avatar: avatar, size: 32)
+            .opacity(isOnline ? 1 : 0.5)
+            .overlay(alignment: .bottomTrailing) {
+                Circle()
+                    .fill(isOnline ? colors.online : colors.muted.opacity(0.5))
+                    .frame(width: 6, height: 6)
+                    .padding(2)
+                    .background(colors.sidebar, in: .circle)
+            }
+    }
+}
+
+/// Something here was not read.
+struct UnreadMark: View {
+    @Environment(\.colors) private var colors
+
+    var body: some View { Circle().fill(colors.attention).frame(width: 8, height: 8) }
 }

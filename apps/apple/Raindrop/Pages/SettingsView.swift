@@ -96,7 +96,6 @@ private struct SettingsSection: View {
                     ForEach(Array(section.rows.identified.enumerated()), id: \.element.id) { place, row in
                         if place > 0 { Rectangle().fill(colors.hairline).frame(height: 1) }
                         PageRowView(row: row.row, screen: screen, focus: focus)
-                            .toggleStyle(.atTheEnd)
                             .padding(.horizontal, Gap.l)
                             .padding(.vertical, Gap.m)
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
@@ -108,21 +107,6 @@ private struct SettingsSection: View {
             }
         }
     }
-}
-
-/// The label takes the row, and the switch is at its end.
-private struct ToggleAtTheEnd: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: Gap.l) {
-            configuration.label
-            Spacer(minLength: 0)
-            Toggle(isOn: configuration.$isOn) { configuration.label }.labelsHidden().toggleStyle(.switch)
-        }
-    }
-}
-
-private extension ToggleStyle where Self == ToggleAtTheEnd {
-    static var atTheEnd: ToggleAtTheEnd { ToggleAtTheEnd() }
 }
 
 /// Themes to choose from, up to four beside each other.

@@ -47,7 +47,7 @@ private struct MessageView: View {
     var body: some View {
         HStack(alignment: .top, spacing: Gap.m) {
             if let avatar = message.avatar {
-                AvatarView(avatar: message.failure == nil ? avatar : Avatar(initial: avatar.initial, tone: colors.paint.error))
+                AvatarView(avatar: message.failure == nil ? avatar : Avatar(initial: avatar.initial, tone: colors.paint.error, picture: nil))
             } else {
                 Text(message.time)
                     .type(.labelSmall).monospacedDigit().foregroundStyle(colors.muted)
@@ -72,7 +72,7 @@ private struct MessageView: View {
                 if message.avatar == nil, message.isPinned || message.isEdited {
                     HStack(spacing: 6) { marks }.padding(.top, 2)
                 }
-                if !message.files.isEmpty { FilesView(files: message.files, chat: chat).padding(.top, 6) }
+                if !message.files.isEmpty { FilesView(files: message.files, shelf: chat.files).padding(.top, 6) }
                 if !message.reactions.isEmpty { reactions }
                 if let failure = message.failure {
                     HStack(spacing: 0) {
