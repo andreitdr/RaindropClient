@@ -8,6 +8,7 @@ mod convert;
 mod miniature;
 mod pictures;
 mod platform;
+mod playback;
 mod secrets;
 mod server;
 mod shown;

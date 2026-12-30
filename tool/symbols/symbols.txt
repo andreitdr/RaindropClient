@@ -43,6 +43,7 @@ new_folder ef8c create_new_folder_outlined
 newest e097 arrow_downward
 pair e053 add_link
 palette f24f palette_outlined
+no_full_screen f7a5 fullscreen_exit_rounded
 pause f0056 pause_rounded
 pdf f2a4 picture_as_pdf_outlined
 phone e5c6 smartphone
@@ -74,3 +75,4 @@ unmute f234 notifications_active_outlined
 up e0a0 arrow_upward
 voice e3e4 mic_none
 warning f02a0 warning_amber_rounded
+full_screen f7a6 fullscreen_rounded

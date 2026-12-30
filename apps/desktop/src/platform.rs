@@ -1,7 +1,12 @@
 //! What the core asks of the system, on Windows and Linux.
 
-use std::{env, io, path::PathBuf, sync::Arc};
+use std::{
+    env, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
+use image::{DynamicImage, RgbaImage, codecs::jpeg::JpegEncoder};
 use raindrop_app::{Host, LogLevel, PickedFile, Platform, PlatformError, SavePlace, System as Kind, VideoStill};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, Weak};
@@ -226,8 +231,23 @@ impl Platform for Desktop {
         Ok(false)
     }
 
-    async fn video_still(&self, _: String) -> Option<VideoStill> {
-        None
+    async fn video_still(&self, path: String) -> Option<VideoStill> {
+        // Larger than the thumbnail that is made of it, so that there is something to make it from.
+        const EDGE: u32 = 640;
+        let take = move || {
+            let still = raindrop_system::video_still(Path::new(&path), EDGE)?;
+            let frame = RgbaImage::from_raw(still.frame.width, still.frame.height, still.frame.pixels)?;
+            let mut image = Vec::new();
+            let encoder = JpegEncoder::new_with_quality(&mut image, 90);
+            DynamicImage::from(frame).into_rgb8().write_with_encoder(encoder).ok()?;
+            Some(VideoStill {
+                image,
+                width: still.size.0,
+                height: still.size.1,
+                duration_ms: still.length.as_millis().try_into().ok(),
+            })
+        };
+        tokio::task::spawn_blocking(take).await.ok()?
     }
 
     fn log(&self, level: LogLevel, line: String) {

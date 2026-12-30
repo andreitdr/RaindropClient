@@ -1,4 +1,4 @@
-import { Chat, FileData, FileLook, FileState, Pictures, Symbol } from "data.slint";
+import { Chat, FileData, FileLook, FileState, Pictures, Playback, PlayedData, Symbol } from "data.slint";
 import { Pressable, SymbolButton } from "controls.slint";
 import { BodySmall, Colors, Corner, Gap, Label, SymbolView } from "look.slint";
 import { ProgressIndicator, Spinner } from "std-widgets.slint";
@@ -83,18 +83,141 @@ component FileCard inherits Card {
     }
 }
 
+/// How far something is, and the way to elsewhere in it.
+component PositionBar inherits Rectangle {
+    in property <string> id;
+    in property <PlayedData> played;
+    in property <color> ink: Colors.accent;
+    in property <color> track: Colors.hairline;
+    property <length> knob: 12px;
+    property <bool> can-move: root.played.open && root.played.clock != "";
+    /// Where the pointer has it, while it does.
+    property <float> done: touch.pressed ? min(1, max(0, (touch.mouse-x - root.knob / 2) / (root.width - root.knob)))
+        : root.played.done;
+    height: 20px;
+    min-width: 60px;
+    horizontal-stretch: 1;
+    accessible-role: slider;
+    accessible-label: "Position";
+    accessible-value: root.played.clock;
+    accessible-enabled: root.can-move;
+    Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        background: root.track;
+    }
+    Rectangle {
+        x: 0px;
+        width: parent.width * root.done;
+        height: 4px;
+        border-radius: 2px;
+        background: root.ink;
+    }
+    if root.can-move: Rectangle {
+        x: (parent.width - self.width) * root.done;
+        width: root.knob;
+        height: root.knob;
+        border-radius: self.width / 2;
+        background: root.ink;
+    }
+    touch := TouchArea {
+        enabled: root.can-move;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up) { Playback.seek(root.id, root.done); }
+        }
+    }
+}
+
+/// A video that is played, with what can be done with it while the pointer is there or it stands still.
+export component VideoView inherits Rectangle {
+    in property <string> id;
+    in property <string> name;
+    property <bool> is-whole: Playback.whole == root.id;
+    property <PlayedData> played: Playback.about(root.id, Playback.turn);
+    background: black;
+    Image {
+        width: 100%;
+        height: 100%;
+        image-fit: contain;
+        source: Playback.picture(root.id, Playback.turn);
+        accessible-role: image;
+        accessible-label: root.name;
+    }
+    if root.played.failed: BodySmall {
+        text: "This computer cannot play this file.";
+        color: white;
+        horizontal-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => { Playback.toggle(root.id); }
+        double-clicked => { Playback.fill(root.is-whole ? "" : root.id); }
+        if !root.played.failed && (touch.has-hover || !root.played.playing): Rectangle {
+            y: parent.height - self.height;
+            height: 48px;
+            background: @linear-gradient(0deg, black.with-alpha(0.7) 0%, black.with-alpha(0) 100%);
+            HorizontalLayout {
+                padding-left: Gap.xs;
+                padding-right: Gap.xs;
+                padding-top: 12px;
+                spacing: Gap.xs;
+                SymbolButton {
+                    symbol: root.played.playing ? Symbol.pause : Symbol.play;
+                    name: root.played.playing ? "Pause" : "Play";
+                    ink: white;
+                    pressed => { Playback.toggle(root.id); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    PositionBar {
+                        id: root.id;
+                        played: root.played;
+                        ink: white;
+                        track: white.with-alpha(0.35);
+                    }
+                }
+                BodySmall {
+                    font-size: 11.5px;
+                    text: root.played.clock;
+                    color: white;
+                    wrap: no-wrap;
+                    vertical-alignment: center;
+                }
+                SymbolButton {
+                    symbol: root.is-whole ? Symbol.no-full-screen : Symbol.full-screen;
+                    name: root.is-whole ? "Leave full screen" : "Full screen";
+                    ink: white;
+                    pressed => { Playback.fill(root.is-whole ? "" : root.id); }
+                }
+            }
+        }
+    }
+}
+
 /// A picture or a video, in its frame. Until it is here, what its sender made of it, and how far it is.
 component PictureFile inherits Pressable {
     in property <FileData> data;
+    property <string> path: root.data.path;
     property <bool> is-image: root.data.look == FileLook.image;
     name: (root.is-image ? "" : "Play ") + root.data.name;
-    enabled: root.is-image || root.data.state != FileState.loading;
+    enabled: root.is-image || (root.data.state != FileState.loading && !Playback.about(root.data.id, Playback.turn).open);
     background: Colors.field;
     border-radius: Corner.control;
     clip: true;
     pressed => {
-        if (root.is-image) { Chat.show(root.data.id); } else { Chat.load(root.data.id); }
+        if (root.is-image) {
+            Chat.show(root.data.id);
+        } else {
+            Playback.want(root.data.id);
+            if (root.path == "") { Chat.load(root.data.id); } else { root.is-here(); }
+        }
     }
+
+    function is-here() {
+        if (!root.is-image && root.path != "") { Playback.here(root.data.id, root.path, true); }
+    }
+    changed path => { root.is-here(); }
+    init => { root.is-here(); }
 
     if root.data.thumbnail != "" && (root.data.state != FileState.ready || !root.is-image): Image {
         width: 100%;
@@ -157,6 +280,16 @@ component PictureFile inherits Pressable {
 
 component SoundFile inherits Card {
     in property <FileData> data;
+    property <string> path: root.data.path;
+    property <PlayedData> played: Playback.about(root.data.id, Playback.turn);
+    property <string> problem: root.played.failed ? "This computer cannot play this file." : root.data.problem;
+
+    function is-here() {
+        if (root.path != "") { Playback.here(root.data.id, root.path, false); }
+    }
+    changed path => { root.is-here(); }
+    init => { root.is-here(); }
+
     HorizontalLayout {
         padding: Gap.xs;
         padding-right: Gap.m;
@@ -172,29 +305,42 @@ component SoundFile inherits Card {
                 width: 44px;
                 height: 44px;
                 size: 24px;
-                symbol: Symbol.play;
+                symbol: root.played.playing ? Symbol.pause : Symbol.play;
                 ink: Colors.accent;
-                name: "Play";
-                pressed => { Chat.load(root.data.id); }
+                name: root.played.playing ? "Pause" : "Play";
+                pressed => {
+                    if (root.played.open) {
+                        Playback.toggle(root.data.id);
+                    } else {
+                        Playback.want(root.data.id);
+                        if (root.path == "") { Chat.load(root.data.id); } else { root.is-here(); }
+                    }
+                }
             }
         }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
+            min-height: 44px;
             Label {
                 text: root.data.name;
                 wrap: no-wrap;
                 overflow: elide;
             }
-            if root.data.state == FileState.failed: BodySmall {
-                text: root.data.problem;
+            if root.problem != "": BodySmall {
+                text: root.problem;
                 color: Colors.error;
+            }
+            if root.problem == "": PositionBar {
+                id: root.data.id;
+                played: root.played;
             }
         }
         BodySmall {
             font-size: 11.5px;
-            text: root.data.detail;
+            text: root.played.clock != "" ? root.played.clock : root.data.detail;
             color: Colors.muted;
+            wrap: no-wrap;
             vertical-alignment: center;
         }
     }
@@ -215,7 +361,18 @@ export component FilesView inherits FlexboxLayout {
         width: self.is-framed ? file.width * self.scale : min(380px, root.room);
         height: self.is-framed ? file.height * self.scale : content.preferred-height;
         content := VerticalLayout {
-            if parent.is-framed: PictureFile { data: file; }
+            if parent.is-framed: PictureFile {
+                data: file;
+                // Over all of it, as what is played has buttons of its own.
+                if file.look == FileLook.video && Playback.about(file.id, Playback.turn).open: VideoView {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: Corner.control;
+                    clip: true;
+                    id: file.id;
+                    name: file.name;
+                }
+            }
             if file.look == FileLook.card || file.look == FileLook.sending: FileCard { data: file; }
             if file.look == FileLook.sound: SoundFile { data: file; }
         }

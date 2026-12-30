@@ -190,7 +190,10 @@ jobs:
         run: rustup toolchain install
       - name: Linux build dependencies
         if: matrix.name == 'linux'
-        run: ./tool/ci/linux-dependencies.sh
+        run: |
+          ./tool/ci/linux-dependencies.sh
+          # What the app plays sounds and videos with, which it looks for only then.
+          sudo apt-get install -y libmpv2
       - name: Windows build dependencies (Perl)
         if: matrix.name == 'windows'
         uses: shogo82148/actions-setup-perl@v1

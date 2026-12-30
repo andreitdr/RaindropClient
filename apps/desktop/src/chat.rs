@@ -6,15 +6,17 @@ use raindrop_app::{
     BodyNote, ChatBody, ChatRow, ChatState, ChatView, Composer, ComposerKey, FileLook as CoreLook, FileRow,
     FileState as CoreFileState, Listener, MessageRow, PickedFile, RowMark, SpanLook, Subscription,
 };
-use slint::{Color, ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, StyledText};
+use slint::{Color, ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, StyledText, Weak};
 
 use crate::{
     BodyKind, ButtonData, Chat, ChatData, ChatRowData, ChatRowKind, Colors, ComposerData, DraftData, FileData,
     FileLook, FileState, MainWindow, MenuData, NoticeData, OfferData, ReactionData, WriteKey,
     convert::{list, symbol, text},
+    playback,
 };
 
 pub struct OpenChat {
+    ui: Weak<MainWindow>,
     pub view: Arc<ChatView>,
     state: Option<ChatState>,
     composer: Option<Composer>,
@@ -43,6 +45,7 @@ impl OpenChat {
                 view.subscribe_composer(listener.clone()),
                 view.subscribe_focus(listener),
             ],
+            ui: ui.as_weak(),
             turn: 0,
             focus: view.focus(),
             view,
@@ -92,6 +95,15 @@ impl OpenChat {
         if focus != self.focus {
             self.focus = focus;
             ui.set_focus_turn(ui.get_focus_turn().wrapping_add(1));
+        }
+    }
+}
+
+impl Drop for OpenChat {
+    fn drop(&mut self) {
+        // Its sounds and videos go with it.
+        if let Some(ui) = self.ui.upgrade() {
+            playback::end(&ui);
         }
     }
 }

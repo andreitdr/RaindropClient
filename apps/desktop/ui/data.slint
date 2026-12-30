@@ -76,6 +76,8 @@ export enum Symbol {
     more-across,
     cloud-off,
     play-circle,
+    full-screen,
+    no-full-screen,
 }
 
 export enum Tone { normal, muted, error }
@@ -437,6 +439,36 @@ export global Pictures {
     pure callback read(path: string, edge: int, ready: int, now: duration) -> image;
     pure callback moves(path: string, ready: int) -> bool;
     pure callback thumbnail(id: string) -> image;
+}
+
+/// A sound or a video that is played, or none.
+export struct PlayedData {
+    open: bool,
+    failed: bool,
+    playing: bool,
+    /// From nothing to one.
+    done: float,
+    /// Where it is, and how long it is. Empty until that is known.
+    clock: string,
+}
+
+/// Sounds and videos, each by the id of its file.
+export global Playback {
+    /// Changes whenever something about one of them does, or another picture is there.
+    in property <int> turn;
+    /// The video that has the whole screen, if any.
+    in-out property <string> whole;
+    pure callback about(id: string, turn: int) -> PlayedData;
+    pure callback picture(id: string, turn: int) -> image;
+    /// Has it play as soon as it is here.
+    callback want(id: string);
+    /// It is on the disk. One that is wanted plays.
+    callback here(id: string, path: string, is-seen: bool);
+    callback toggle(id: string);
+    /// To this part of it.
+    callback seek(id: string, to: float);
+    /// Gives it the whole screen, or with no id takes that away.
+    callback fill(id: string);
 }
 
 /// Everything the window does goes through here to the core.

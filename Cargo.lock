@@ -6697,6 +6697,8 @@ name = "raindrop_system"
 version = "0.1.0"
 dependencies = [
  "keyring-core",
+ "libloading 0.9.1",
+ "tempfile",
  "windows",
  "windows-future",
  "windows-native-keyring-store",

@@ -19,6 +19,7 @@ use crate::{
     convert::{list, option, paint},
     miniature, pictures,
     platform::{Desktop, System},
+    playback,
     server::{self, OpenServer},
     shown::Shown,
 };
@@ -159,6 +160,7 @@ fn listen(ui: &MainWindow, app: &Arc<App>) {
     };
     chat::listen(ui, chat.clone());
     pictures::listen(ui, move |id| chat()?.thumbnail(id));
+    playback::listen(ui);
     core.on_miniature(|paints, ratio| miniature::draw(paints.iter(), ratio));
     app.set_width(ui.get_room());
     let it = app.clone();

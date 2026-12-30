@@ -1,7 +1,7 @@
-import { Chat, Symbol } from "data.slint";
+import { Chat, Playback, Symbol } from "data.slint";
 import { SymbolButton } from "controls.slint";
 import { Gap, Motion } from "look.slint";
-import { DiskPicture } from "files.slint";
+import { DiskPicture, VideoView } from "files.slint";
 
 /// A picture over the whole window, to be looked at closely.
 export component PictureViewer inherits Rectangle {
@@ -72,6 +72,23 @@ export component PictureViewer inherits Rectangle {
             name: "Close";
             ink: white;
             pressed => { Chat.close-viewer(); }
+        }
+    }
+    init => { keys.focus(); }
+}
+
+/// A video that has the whole screen.
+export component VideoViewer inherits Rectangle {
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { Playback.fill(""); }
+            if (event.text == " ") { Playback.toggle(Playback.whole); }
+            return accept;
+        }
+        VideoView {
+            width: 100%;
+            height: 100%;
+            id: Playback.whole;
         }
     }
     init => { keys.focus(); }

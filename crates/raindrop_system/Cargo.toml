@@ -6,16 +6,39 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# For tests, which nobody wants to hear.
+silent = []
+
 # Nothing here compiles C, so a Mac can check it for both: `tool/check-system.sh`.
 [target.'cfg(windows)'.dependencies]
 keyring-core = "1.1"
-windows = { version = "0.62", features = ["Security_Credentials_UI", "Win32_System_WinRT", "Win32_Foundation"] }
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Graphics_DirectX_Direct3D11",
+    "Media_Core",
+    "Media_Playback",
+    "Security_Credentials_UI",
+    "Storage",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_WinRT_Direct3D11",
+] }
 windows-future = "0.3"
 windows-native-keyring-store = "1.1"
+
+[target.'cfg(not(windows))'.dependencies]
+libloading = "0.9"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring-core = "1.1"
 zbus-secret-service-keyring-store = { version = "2.1", features = ["crypto-rust"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true

@@ -360,6 +360,32 @@ async fn talk(walk: &Walk) {
     walk.shows("picture").await;
     walk.key(Key::Escape.into());
 
+    walk.presses("Play clouds.mp4").await;
+    walk.finds("the video", |element| {
+        element.accessible_role() == Some(AccessibleRole::Image)
+            && element.accessible_label().is_some_and(|label| label == "clouds.mp4")
+    })
+    .await;
+    // What can be done with it comes with the pointer.
+    walk.hovers("clouds.mp4").await;
+    walk.finds("where it is", |element| {
+        element.accessible_role() == Some(AccessibleRole::Slider)
+            && element.accessible_value().is_some_and(|clock| clock == "0:02 / 0:06")
+    })
+    .await;
+    walk.presses("Full screen").await;
+    walk.shows("video").await;
+    walk.key(Key::Escape.into());
+    walk.presses("Pause").await;
+    walk.scrolls(5000.).await;
+    walk.presses("Play").await;
+    walk.finds("the sound", |element| {
+        element.accessible_role() == Some(AccessibleRole::Slider)
+            && element.accessible_value().is_some_and(|clock| clock == "0:01 / 0:03")
+    })
+    .await;
+    walk.shows("sound").await;
+
     walk.ui.window().set_size(LogicalSize::new(480., 720.));
     walk.shows("narrow conversation").await;
     walk.presses("Servers and channels").await;

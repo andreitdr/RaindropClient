@@ -32,6 +32,7 @@ slint-build = "1.19"
 i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-skia"] }
 png = "0.18"
 raindrop_company = { path = "../../crates/raindrop_company" }
+raindrop_system = { path = "../../crates/raindrop_system", features = ["silent"] }
 raindrop_testing.workspace = true
 tempfile = "3"
 

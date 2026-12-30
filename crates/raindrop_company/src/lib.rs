@@ -62,11 +62,18 @@ impl Company {
     }
 }
 
-struct NoStills;
+/// The one video there is, seen once.
+struct OwnStills;
 
-impl Stills for NoStills {
+impl Stills for OwnStills {
     fn take<'a>(&'a self, _: &'a Path) -> BoxFuture<'a, Option<Still>> {
-        Box::pin(async { None })
+        let still = Still {
+            image: files::picture(640, 360),
+            width: Some(640),
+            height: Some(360),
+            duration_ms: Some(6000),
+        };
+        Box::pin(async { Some(still) })
     }
 }
 
@@ -93,7 +100,7 @@ async fn join(server: &RaindropServer, folder: &TempDir) -> (Raindrop, Arc<OpenS
             platform: "linux".into(),
             name: "Laptop".into(),
         },
-        stills: Arc::new(NoStills),
+        stills: Arc::new(OwnStills),
     };
     let app = Raindrop::start(host).expect("the app starts");
     let shared = &app.shared;
@@ -231,7 +238,10 @@ async fn answer(open: &OpenServer, chat: &Chat, hello: &Message, folder: &Path) 
     };
     let pictures = Draft {
         text: "The view from here:".into(),
-        files: vec![file("evening.png", files::picture(1200, 800))],
+        files: vec![
+            file("evening.png", files::picture(1200, 800)),
+            file("clouds.mp4", include_bytes!("clouds.mp4").to_vec()),
+        ],
         ..Draft::default()
     };
     chat.send(pictures).await.expect("a picture");

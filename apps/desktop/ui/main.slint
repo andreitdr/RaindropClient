@@ -1,16 +1,16 @@
 import {
     ButtonData, ButtonLook, Channels, Chat, ChatData, ChatRowData, ComposerData, Core, HomeContent, LineData, MainKind,
-    PageData, PageLook, Pictures, RailData, SidebarData, Stage, Symbol,
+    PageData, PageLook, Pictures, Playback, RailData, SidebarData, Stage, Symbol,
 } from "data.slint";
 import { SymbolButton } from "controls.slint";
 import { Colors, Corner, Gap, Label, Place } from "look.slint";
 import { DialogView, PageView, PanelView } from "page.slint";
-import { PictureViewer } from "viewer.slint";
+import { PictureViewer, VideoViewer } from "viewer.slint";
 import { HomeView } from "home.slint";
 import { SettingsView } from "settings.slint";
 import { Palette, Spinner } from "std-widgets.slint";
 
-export { Channels, Chat, Colors, Core, Pictures }
+export { Channels, Chat, Colors, Core, Pictures, Playback }
 
 /// Everything there is: the stage, the pages over it, and the dialogs over those.
 export component MainWindow inherits Window {
@@ -158,6 +158,7 @@ export component MainWindow inherits Window {
         path: root.chat.viewer;
         name: root.chat.viewer-name;
     }
+    if Playback.whole != "": VideoViewer { }
 
     // A few words at the foot of the window that go by themselves.
     if root.notice != "": Rectangle {
