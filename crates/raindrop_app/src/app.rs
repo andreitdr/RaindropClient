@@ -9,7 +9,12 @@ use std::{
 };
 
 use parking_lot::Mutex;
-use raindrop_core::{app::Raindrop, look, servers::ThisDevice};
+use raindrop_core::{
+    app::Raindrop,
+    look,
+    servers::ThisDevice,
+    storage::{Keystore, SingleItem},
+};
 use tokio::{
     runtime::{Handle, Runtime},
     sync::{Notify, oneshot, watch},
@@ -21,7 +26,7 @@ use crate::{
     observe::{Listener, Subscription},
     page::{Button, Page},
     paint::Paint,
-    platform::{Host, Platform, SystemKeystore},
+    platform::{self, Host, Platform, System, SystemKeystore},
     screen::{Screen, Ui},
     screens,
 };
@@ -37,6 +42,7 @@ pub(crate) fn next_id() -> u64 {
 
 /// What the window shows. Compared by identity: an open page is the same one for as long as it is open.
 #[derive(Clone, Default, uniffi::Record)]
+#[uniffi(name = "WindowState")]
 pub struct Window {
     pub stage: Stage,
     /// Over the stage, the last one on top.
@@ -66,6 +72,7 @@ pub struct Notice {
 
 /// The app, from the moment it starts. There is one.
 #[derive(uniffi::Object)]
+#[uniffi(name = "Client")]
 pub struct App {
     runtime: Handle,
     platform: Arc<dyn Platform>,
@@ -80,10 +87,11 @@ pub struct App {
     running: OnceLock<AbortHandle>,
 }
 
-#[uniffi::export]
+#[uniffi::export(name = "Client")]
 impl App {
     #[uniffi::constructor]
     pub fn start(platform: Arc<dyn Platform>, host: Host) -> Arc<Self> {
+        platform::log_to(platform.clone());
         Self::start_on(RUNTIME.handle().clone(), platform, host)
     }
 
@@ -203,7 +211,11 @@ impl App {
             platform: system.id().into(),
             name: self.host.name.clone().unwrap_or_else(|| system.device().into()),
         };
-        let keystore = Arc::new(SystemKeystore(self.platform.clone()));
+        let secrets = SystemKeystore(self.platform.clone());
+        let keystore: Arc<dyn Keystore> = match system {
+            System::Macos => Arc::new(SingleItem::new(secrets)),
+            _ => Arc::new(secrets),
+        };
         let core = Raindrop::start(Path::new(&self.host.folder), keystore, device);
         let _ = self.core.set(core.map_err(|error| error.to_string())?);
         self.opened.notify_one();
@@ -278,7 +290,7 @@ impl App {
 
     /// Asks before something is done. `yes` is the button that does it.
     pub(crate) async fn confirm(self: &Arc<Self>, title: &str, text: &str, yes: Button) -> bool {
-        let page = Page::dialog(title)
+        let page = Page::question(title)
             .text(text)
             .action(yes.clone())
             .action(Button::cancel());

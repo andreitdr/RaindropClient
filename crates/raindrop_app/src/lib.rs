@@ -17,7 +17,7 @@ pub use home::{Content, Home, RailServer};
 pub use observe::{Listener, Subscription};
 pub use page::*;
 pub use paint::Paint;
-pub use platform::{Host, Platform, PlatformError, System};
+pub use platform::{Host, LogLevel, Platform, PlatformError, System};
 pub use screen::Screen;
 
 uniffi::setup_scaffolding!();

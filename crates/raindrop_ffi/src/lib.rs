@@ -1,5 +1,3 @@
-//! The core for Swift and Kotlin.
+//! The app for Swift and Kotlin: one library with everything `raindrop_app` exports.
 
-mod prototype;
-
-uniffi::setup_scaffolding!();
+raindrop_app::uniffi_reexport_scaffolding!();

@@ -1,5 +1,8 @@
 //! What only the system can do, which each UI implements in its own language.
 
+use std::sync::Arc;
+
+use log::{Level, LevelFilter, Log, Metadata, Record};
 use raindrop_core::storage::{Keystore, KeystoreError};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -31,6 +34,46 @@ pub trait Platform: Send + Sync {
     async fn is_owner(&self, reason: String) -> bool;
 
     fn copy(&self, text: String);
+
+    /// One line for the system's log. Never anything the person wrote, nor a secret.
+    fn log(&self, level: LogLevel, line: String);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum LogLevel {
+    Error,
+    Warning,
+    Info,
+}
+
+/// Hands everything that is logged to the system. The first to ask gets it, as there is one app.
+pub(crate) fn log_to(platform: Arc<dyn Platform>) {
+    if log::set_boxed_logger(Box::new(SystemLog(platform))).is_ok() {
+        log::set_max_level(LevelFilter::Info);
+    }
+}
+
+struct SystemLog(Arc<dyn Platform>);
+
+impl Log for SystemLog {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        // Libraries say a lot that only their authors want to know.
+        let own = metadata.target().starts_with("raindrop");
+        metadata.level() <= if own { Level::Info } else { Level::Warn }
+    }
+
+    fn log(&self, record: &Record<'_>) {
+        if self.enabled(record.metadata()) {
+            let level = match record.level() {
+                Level::Error => LogLevel::Error,
+                Level::Warn => LogLevel::Warning,
+                Level::Info | Level::Debug | Level::Trace => LogLevel::Info,
+            };
+            self.0.log(level, record.args().to_string());
+        }
+    }
+
+    fn flush(&self) {}
 }
 
 /// What runs the app.
@@ -77,7 +120,7 @@ impl System {
 }
 
 /// The keystore, as the core knows it.
-pub(crate) struct SystemKeystore(pub std::sync::Arc<dyn Platform>);
+pub(crate) struct SystemKeystore(pub Arc<dyn Platform>);
 
 fn failed(error: PlatformError) -> KeystoreError {
     KeystoreError::Failed(error.to_string())

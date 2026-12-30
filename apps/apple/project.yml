@@ -19,11 +19,13 @@ targets:
     platform: auto
     sources:
       - Raindrop
+      - path: ../../assets/fonts/Commissioner.ttf
+        buildPhase: resources
       - path: Generated
         optional: true
         type: folder
         buildPhase: none
-      - path: Generated/raindrop_ffi.swift
+      - path: Generated/raindrop_app.swift
         optional: true
     info:
       path: Raindrop/Info.plist
@@ -39,11 +41,13 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSFaceIDUsageDescription: Raindrop uses Face ID to check it is you before it signs in to your servers.
         NSMicrophoneUsageDescription: Raindrop uses the microphone so you can talk in voice channels.
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.raindrop.raindropClient
       # No Apple Developer account is needed for the Mac: it is signed for this machine alone.
       CODE_SIGN_IDENTITY[sdk=macosx*]: "-"
+      CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: Config/Mac.entitlements
       # No separate file of debug symbols: LiveKit's prebuilt parts name ones that only its own builders have, and
       # looking for them warns.
       DEBUG_INFORMATION_FORMAT: dwarf
@@ -53,7 +57,7 @@ targets:
         basedOnDependencyAnalysis: false
         outputFiles:
           - $(BUILT_PRODUCTS_DIR)/libraindrop_ffi.a
-          - $(SRCROOT)/Generated/raindrop_ffi.swift
+          - $(SRCROOT)/Generated/raindrop_app.swift
     dependencies:
       - sdk: AudioToolbox.framework
       - sdk: AVFoundation.framework

@@ -18,7 +18,7 @@ use raindrop_testing::RaindropServer;
 use tempfile::TempDir;
 use tokio::{runtime::Handle, time::timeout};
 
-use crate::{App, Button, Content, Host, Page, Platform, PlatformError, Row, Screen, Stage, System};
+use crate::{App, Button, Content, Host, LogLevel, Page, Platform, PlatformError, Row, Screen, Stage, System};
 
 /// Long enough for a busy computer. Nothing waits for it unless something is wrong.
 const SOON: Duration = Duration::from_secs(20);
@@ -66,6 +66,10 @@ impl Platform for Machine {
 
     fn copy(&self, text: String) {
         *self.copied.lock() = Some(text);
+    }
+
+    fn log(&self, level: LogLevel, line: String) {
+        println!("{level:?}: {line}");
     }
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "raindrop_ffi"
-description = "The core for Swift and Kotlin."
+description = "The app for Swift and Kotlin."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,18 +14,11 @@ name = "uniffi-bindgen"
 path = "src/bindgen.rs"
 
 [dependencies]
-raindrop_core.workspace = true
-raindrop_crypto.workspace = true
-raindrop_media_api.workspace = true
-log.workspace = true
-tokio.workspace = true
-uniffi = { version = "0.33", features = ["cli", "tokio"] }
+raindrop_app.workspace = true
+uniffi = { version = "0.33", features = ["cli"] }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 raindrop_core = { workspace = true, features = ["linked-media"] }
-
-[target.'cfg(target_os = "android")'.dependencies]
-android_logger = { version = "0.15", default-features = false }
 
 [lints]
 workspace = true

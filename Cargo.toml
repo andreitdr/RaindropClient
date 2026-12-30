@@ -9,6 +9,7 @@ license = "UNLICENSED"
 publish = false
 
 [workspace.dependencies]
+raindrop_app = { path = "crates/raindrop_app" }
 raindrop_core = { path = "crates/raindrop_core" }
 raindrop_crypto = { path = "../RaindropCrypto/crates/raindrop_crypto" }
 raindrop_media = { path = "crates/raindrop_media" }

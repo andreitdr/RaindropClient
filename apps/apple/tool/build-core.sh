@@ -34,7 +34,7 @@ cargo run -q -p raindrop_ffi --bin uniffi-bindgen -- generate target/debug/libra
 # Only what changed, or Xcode compiles it again every time.
 for file in "$new"/*; do
   name=$(basename "$file")
-  [ "$name" = raindrop_ffiFFI.modulemap ] && name=module.modulemap
+  [ "$name" = raindrop_appFFI.modulemap ] && name=module.modulemap
   cmp -s "$file" "$out/$name" || cp "$file" "$out/$name"
 done
 rm -r "$new"

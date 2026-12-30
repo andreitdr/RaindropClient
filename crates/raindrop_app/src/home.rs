@@ -31,6 +31,7 @@ pub struct RailServer {
 
 /// What takes the place of the conversation.
 #[derive(Clone, Default, uniffi::Enum)]
+#[uniffi(name = "HomeContent")]
 pub enum Content {
     /// The server's session is being opened.
     #[default]
@@ -42,7 +43,7 @@ pub enum Content {
     Server,
 }
 
-#[uniffi::export]
+#[uniffi::export(name = "Client")]
 impl App {
     pub fn home(&self) -> Home {
         self.home_state().borrow().clone()

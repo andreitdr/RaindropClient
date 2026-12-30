@@ -1,0 +1,250 @@
+import SwiftUI
+
+/// Draws a page the core describes. Every screen without a drawing of its own goes through here.
+struct PageView: View {
+    let screen: ScreenModel
+    @Environment(\.colors) private var colors
+    @FocusState private var focus: String?
+
+    var body: some View {
+        let page = screen.page
+        ScrollView {
+            VStack(alignment: page.look == .cover ? .center : .leading, spacing: Gap.l) {
+                PageRows(screen: screen, focus: $focus)
+                if let error = page.error { ErrorText(error) }
+                VStack(spacing: Gap.s) {
+                    ForEach(page.actions, id: \.id) { action in
+                        PageButtonView(button: action, isBusy: page.busy, fills: true) { screen.press(action.id) }
+                    }
+                }
+                .padding(.top, Gap.s)
+            }
+            .multilineTextAlignment(page.look == .cover ? .center : .leading)
+            .frame(maxWidth: 420)
+            .padding(Gap.xl)
+            .frame(maxWidth: .infinity)
+            .containerRelativeFrame(.vertical, alignment: .center) { height, _ in height }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .background(page.look == .pane ? colors.chat : colors.sidebar)
+        .foregroundStyle(colors.ink)
+        .disabled(page.busy)
+        .focusesFirstField(of: page, $focus)
+    }
+}
+
+/// The sections of a page, without its buttons.
+struct PageRows: View {
+    let screen: ScreenModel
+    var focus: FocusState<String?>.Binding
+
+    var body: some View {
+        let page = screen.page
+        ForEach(Array(page.sections.enumerated()), id: \.offset) { _, section in
+            if let heading = section.heading {
+                Text(heading).type(.titleSmall).padding(.top, Gap.s)
+            }
+            // Fields keep what is typed in them while the rows around them come and go.
+            ForEach(section.rows.identified, id: \.id) { row in
+                PageRowView(row: row.row, screen: screen, focus: focus)
+            }
+        }
+    }
+}
+
+private extension [PageRow] {
+    /// Rows with something in them go by their own name, and the others by their place among their kind.
+    var identified: [(id: String, row: PageRow)] {
+        var counts: [String: Int] = [:]
+        return map { row in
+            let kind = switch row {
+            case let .field(field): "field \(field.id)"
+            case let .switch(id, _, _, _): "switch \(id)"
+            case let .choice(id, _, _, _, _): "choice \(id)"
+            case let .link(link): "link \(link.id)"
+            case .mark: "mark"
+            case .heading: "heading"
+            case .text: "text"
+            case .buttons: "buttons"
+            case .words: "words"
+            case .code: "code"
+            case .waiting: "waiting"
+            }
+            counts[kind, default: 0] += 1
+            return ("\(kind) \(counts[kind, default: 0])", row)
+        }
+    }
+}
+
+struct PageRowView: View {
+    let row: PageRow
+    let screen: ScreenModel
+    var focus: FocusState<String?>.Binding
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        switch row {
+        case let .mark(mark):
+            switch mark {
+            case .fallingDrop: FallingDrop()
+            case .drop: DropMark()
+            }
+        case let .heading(text):
+            Text(text).place(.headline).accessibilityAddTraits(.isHeader)
+        case let .text(text, tone):
+            Text(text)
+                .type(.body)
+                .foregroundStyle(tone == .muted ? colors.muted : tone == .error ? colors.error : colors.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        case let .field(field):
+            PageFieldView(field: field, screen: screen, focus: focus)
+        case let .switch(id, label, detail, on):
+            Toggle(isOn: Binding { on } set: { screen.screen.switch(id: id, on: $0) }) {
+                Labelled(label, detail: detail)
+            }
+            .toggleStyle(.switch)
+        case let .choice(id, label, detail, options, chosen):
+            Picker(selection: Binding { chosen } set: { screen.screen.choose(id: id, option: $0) }) {
+                ForEach(options, id: \.id) { Text($0.label).tag($0.id) }
+            } label: {
+                Labelled(label, detail: detail)
+            }
+        case let .link(link):
+            PageLinkView(link: link, screen: screen)
+        case let .buttons(buttons):
+            HStack(spacing: Gap.s) {
+                ForEach(buttons, id: \.id) { button in
+                    PageButtonView(button: button, isBusy: false, fills: false) { screen.press(button.id) }
+                }
+            }
+        case let .words(words):
+            WordsView(words: words)
+        case let .code(text, qr):
+            CodeView(text: text, qr: qr)
+        case let .waiting(label):
+            HStack(spacing: Gap.m) {
+                ProgressView().controlSize(.small)
+                if let label { Text(label).type(.body).foregroundStyle(colors.muted) }
+            }
+        }
+    }
+}
+
+struct ErrorText: View {
+    let text: String
+    @Environment(\.colors) private var colors
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .type(.body)
+            .foregroundStyle(colors.error)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .onAppear { AccessibilityNotification.Announcement(text).post() }
+    }
+}
+
+struct Labelled: View {
+    let label: String
+    let detail: String?
+    @Environment(\.colors) private var colors
+
+    init(_ label: String, detail: String?) {
+        self.label = label
+        self.detail = detail
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).type(.bodyLarge)
+            if let detail { Text(detail).type(.bodySmall).foregroundStyle(colors.muted) }
+        }
+    }
+}
+
+/// Leads somewhere, or has a menu.
+struct PageLinkView: View {
+    let link: PageLink
+    let screen: ScreenModel
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        let row = HStack(spacing: Gap.m) {
+            if let icon = link.icon { Image(systemName: icon.symbol).foregroundStyle(colors.muted).frame(width: 22) }
+            Labelled(link.label, detail: link.detail)
+            Spacer(minLength: 0)
+            if !link.menu.isEmpty {
+                Menu("More", systemImage: "ellipsis") { MenuItems(items: link.menu, pick: screen.press) }
+                    .labelStyle(.iconOnly)
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+            } else if link.opens {
+                Image(systemName: "chevron.forward").imageScale(.small).foregroundStyle(colors.muted)
+            }
+        }
+        .contentShape(.rect)
+        if link.opens {
+            Button { screen.press(link.id) } label: { row }
+                .buttonStyle(.plain)
+                .disabled(!link.enabled)
+                .contextMenu { MenuItems(items: link.menu, pick: screen.press) }
+        } else {
+            row
+        }
+    }
+}
+
+/// Numbered, in columns, and made to be selected.
+struct WordsView: View {
+    let words: [String]
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), alignment: .leading)], spacing: Gap.s) {
+            ForEach(Array(words.enumerated()), id: \.offset) { index, word in
+                HStack(spacing: Gap.xs) {
+                    Text("\(index + 1)").type(.bodySmall).monospacedDigit().foregroundStyle(colors.muted)
+                        .frame(width: 20, alignment: .trailing)
+                    Text(word).type(.label).textSelection(.enabled)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(Gap.m)
+        .background(colors.field, in: .rect(cornerRadius: Corner.card))
+    }
+}
+
+/// To be scanned or typed by another device.
+struct CodeView: View {
+    let text: String
+    let qr: Qr?
+
+    var body: some View {
+        VStack(spacing: Gap.l) {
+            if let qr {
+                Canvas { context, size in
+                    let count = Int(qr.size), square = size.width / CGFloat(count)
+                    var path = Path()
+                    for (index, dark) in qr.dark.enumerated() where dark {
+                        // A hair larger, so that no light shows between two of them.
+                        path.addRect(CGRect(
+                            x: CGFloat(index % count) * square, y: CGFloat(index / count) * square,
+                            width: square + 0.3, height: square + 0.3
+                        ))
+                    }
+                    context.fill(path, with: .color(.black))
+                }
+                .frame(width: 200, height: 200)
+                .padding(Gap.l)
+                .background(.white, in: .rect(cornerRadius: Corner.card))
+                .accessibilityLabel("QR code")
+            }
+            Text(text).font(.system(.body, design: .monospaced)).multilineTextAlignment(.center).textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}

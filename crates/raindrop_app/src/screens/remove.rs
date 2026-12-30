@@ -19,7 +19,7 @@ use crate::{
 pub async fn remove(app: &Arc<App>, server: ServerProfile) {
     let others = app.blocking(|app| app.core().shared.vault.other_devices()).await;
     let has_others = others.is_ok_and(|others| !others.is_empty());
-    let page = Page::dialog(format!("Remove {}?", server.name))
+    let page = Page::question(format!("Remove {}?", server.name))
         .text(
             "This takes the server off this device, along with the messages stored here for it. Your account stays on \
              the server: only your paired devices or your recovery words can sign back in to it, and you can add the \

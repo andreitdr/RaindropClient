@@ -7,11 +7,13 @@ macro_rules! paint {
         /// Each colour as `0xAARRGGBB`. What they are for is in `raindrop_core::look`.
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, uniffi::Record)]
         pub struct Paint {
+            #[uniffi(default)]
             pub dark: bool,
             /// The one warm colour, for what wants the person. It only glows: as text it is `attention`.
+            #[uniffi(default)]
             pub lamp: u32,
-            $(pub $surface: u32,)+
-            $(pub $color: u32,)+
+            $(#[uniffi(default)] pub $surface: u32,)+
+            $(#[uniffi(default)] pub $color: u32,)+
         }
 
         impl From<&Theme> for Paint {

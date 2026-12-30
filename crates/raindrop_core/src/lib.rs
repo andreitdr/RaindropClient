@@ -12,5 +12,4 @@ pub mod settings;
 pub mod storage;
 mod tasks;
 mod time;
-pub mod trial;
 pub mod voice;

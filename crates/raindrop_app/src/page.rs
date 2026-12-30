@@ -1,5 +1,7 @@
 //! What a screen shows, in words that all three UIs draw with their own controls. A UI adds no text and no rule of its
 //! own, so a screen is written and tested once.
+//!
+//! Some have another name in Swift and Kotlin, where a button already means the one that is drawn.
 
 use qrcode::{Color, EcLevel, QrCode};
 
@@ -33,16 +35,20 @@ pub enum Look {
     Settings,
     /// Over what is there. The buttons are at its foot.
     Dialog,
+    /// Like that, but only a few words and buttons, any of which ends it. Systems have their own way to ask.
+    Question,
 }
 
 /// Rows that belong together.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageSection")]
 pub struct Section {
     pub heading: Option<String>,
     pub rows: Vec<Row>,
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+#[uniffi(name = "PageRow")]
 pub enum Row {
     Mark {
         mark: Mark,
@@ -112,6 +118,7 @@ pub enum Tone {
 /// Something to type into. The UI keeps what is typed and says so on every change. It starts over with `value` when
 /// `version` is another than before.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageField")]
 pub struct Field {
     pub id: String,
     pub version: u32,
@@ -141,12 +148,14 @@ pub enum FieldKind {
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageChoice")]
 pub struct Choice {
     pub id: String,
     pub label: String,
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageLink")]
 pub struct Link {
     pub id: String,
     pub icon: Option<Icon>,
@@ -159,6 +168,7 @@ pub struct Link {
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageButton")]
 pub struct Button {
     pub id: String,
     pub icon: Option<Icon>,
@@ -168,6 +178,7 @@ pub struct Button {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[uniffi(name = "PageButtonStyle")]
 pub enum ButtonStyle {
     /// What most people came for. It shows that the page is busy.
     Main,
@@ -192,6 +203,7 @@ pub struct MenuItem {
 
 /// Each UI has its own drawing for every one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[uniffi(name = "PageIcon")]
 pub enum Icon {
     Add,
     Back,
@@ -258,6 +270,10 @@ impl Page {
 
     pub(crate) fn dialog(title: impl Into<String>) -> Self {
         Self::new(Look::Dialog, title)
+    }
+
+    pub(crate) fn question(title: impl Into<String>) -> Self {
+        Self::new(Look::Question, title)
     }
 
     pub(crate) fn row(mut self, row: Row) -> Self {
