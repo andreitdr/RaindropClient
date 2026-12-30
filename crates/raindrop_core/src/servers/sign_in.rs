@@ -11,9 +11,9 @@ use raindrop_proto::v1::{BeginAuthRequest, CompleteAuthRequest, IdentityReplacem
 
 use crate::{
     error::ApiError,
-    identity::{ClientIdentity, Secret, authenticator},
+    identity::{ClientIdentity, IdentityError, Secret, authenticator},
     net::Api,
-    storage::CryptoStore,
+    storage::{CryptoStore, KeystoreError, StoreError},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -22,6 +22,17 @@ pub enum SignInError {
     Api(#[from] ApiError),
     #[error(transparent)]
     Crypto(#[from] CryptoError),
+    /// This device could not read or keep what signing in needs.
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error(transparent)]
+    Identity(#[from] IdentityError),
+}
+
+impl From<KeystoreError> for SignInError {
+    fn from(error: KeystoreError) -> Self {
+        StoreError::from(error).into()
+    }
 }
 
 type Result<T> = std::result::Result<T, SignInError>;

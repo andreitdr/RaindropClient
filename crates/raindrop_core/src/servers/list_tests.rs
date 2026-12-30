@@ -39,7 +39,7 @@ impl Keystore for Keys {
 
 fn known(fingerprint: &str) -> KnownServer {
     KnownServer {
-        fingerprint: Some(Fingerprint::parse(fingerprint)),
+        fingerprint: Fingerprint::parse(fingerprint),
         identity_key: vec![4; 65],
         token: None,
     }

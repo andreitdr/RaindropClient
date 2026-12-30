@@ -22,13 +22,11 @@ impl CryptoStore {
         E: From<CryptoError> + Send + 'static,
     {
         let session = self.0.clone();
-        let done = tokio::task::spawn_blocking(move || match &mut *session.lock() {
+        super::blocking(move || match &mut *session.lock() {
             Some(session) => work(session),
             None => Err(CryptoError::Store("the store is closed".into()).into()),
-        });
-        // Only a panic in `work` gets here, as nothing cancels it, and it goes on as one.
-        done.await
-            .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
+        })
+        .await
     }
 
     /// Closes the file for everybody who has this store, once what is running is done.

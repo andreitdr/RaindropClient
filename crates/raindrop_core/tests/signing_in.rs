@@ -69,7 +69,7 @@ impl Visit {
         let channel = ServerChannel::new(address.ip().to_string(), address.port(), None);
         let api = Api::anonymous(channel.clone());
         let info = api.get_server_info(GetServerInfoRequest {}).await.unwrap();
-        assert!(trust::is_consistent(&info, &channel.pinner().observed().unwrap()));
+        assert!(trust::is_consistent(&info, &channel.pinner().presented().unwrap()));
         Some(Self {
             server,
             channel,
@@ -181,7 +181,7 @@ async fn a_renewed_certificate_is_followed_and_a_stranger_is_not() {
         return;
     };
     let (host, port) = (visit.channel.host().to_owned(), visit.channel.port());
-    let first = visit.channel.pinner().observed().unwrap();
+    let first = visit.channel.pinner().presented().unwrap();
     let secrets = ServerSecrets::new(Arc::new(MemoryKeystore::default()));
     secrets.pin_fingerprint("home", &first).unwrap();
     let ask = async |pinned: Fingerprint| {

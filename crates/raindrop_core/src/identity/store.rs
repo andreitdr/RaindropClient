@@ -41,10 +41,17 @@ impl fmt::Debug for ClientIdentity {
 
 /// A short name for a recovery seed: one-way, and enough to tell two apart.
 pub fn recovery_id(seed: &[u8; 32]) -> String {
-    let hash = Sha256::new()
-        .chain_update(b"raindrop/recovery-id/v1\n")
-        .chain_update(seed);
-    hash.finalize()[..8].iter().map(|byte| format!("{byte:02x}")).collect()
+    id_of("raindrop/recovery-id/v1\n", seed)
+}
+
+/// The same of an authenticator's secret.
+pub fn authenticator_id(secret: &[u8]) -> String {
+    id_of("raindrop/authenticator-id/v1\n", secret)
+}
+
+fn id_of(context: &str, secret: &[u8]) -> String {
+    let hash = Sha256::new().chain_update(context).chain_update(secret).finalize();
+    hash[..8].iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 const ROOT: &str = "client.root";

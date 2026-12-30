@@ -1,9 +1,6 @@
 //! The identity the app runs with, and every change to it.
 
-use std::{
-    sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::sync::Arc;
 
 use parking_lot::Mutex;
 use raindrop_crypto::{
@@ -15,7 +12,7 @@ use tokio::sync::watch;
 use zeroize::Zeroizing;
 
 use super::{ClientIdentity, IdentityStore, Secret, recovery_check::normalize_words};
-use crate::storage::KeystoreError;
+use crate::{storage::KeystoreError, time::now_ms};
 
 #[derive(Debug, thiserror::Error)]
 pub enum IdentityError {
@@ -182,11 +179,6 @@ impl IdentityKeeper {
 
 fn seed_of(recovery: &RecoveryKey) -> Secret {
     Zeroizing::new(*RecoverySeed::from_recovery_key(recovery).as_bytes())
-}
-
-fn now_ms() -> i64 {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
 }
 
 #[cfg(test)]

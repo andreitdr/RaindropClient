@@ -63,6 +63,26 @@ own key. The [vault](../crates/raindrop_core/src/identity/vault.rs) carries serv
 person's devices. Two devices compare it byte for byte, so the order of its fields is part of the format:
 `crates/raindrop_core/tests/samples/vaults.jsonl` was written by the Flutter client and must stay reproducible.
 
+## A server, from its address to a session
+
+| Step | Where |
+|---|---|
+| Reach it, find the person's account there, sign in, list it, or give up without a trace | [`Connecting`](../crates/raindrop_core/src/servers/connect.rs) |
+| Open its session at every start: the stored one, else a new one with the device's key | [`Sessions`](../crates/raindrop_core/src/servers/session.rs) |
+| Agree with the server that this device is the person's | [`device`](../crates/raindrop_core/src/servers/device.rs) |
+| Bring the vault up to date on both sides | [`VaultKeeper`](../crates/raindrop_core/src/servers/vault_keeper.rs) |
+| Take it off this device and erase what was kept | [`ServerList`](../crates/raindrop_core/src/servers/list.rs) |
+
+Every server is pinned to the certificate it showed first, **also when the system trusts that certificate**. The pin is
+only asked where the system's trust fails, so a renewed certificate from an authority is still accepted. Without the
+pin, a server with such a certificate would accept one that anybody made themselves on every connection, not just the
+first.
+
+Opening, adding and erasing one server take turns on one lock per server, so they never cross.
+
+A new device is paired through a server both can reach ([`pairing`](../crates/raindrop_core/src/servers/pairing.rs)).
+What protects the exchange is the code on the new device's screen, which that server never sees.
+
 ## Tests against real servers
 
 `tool/test-server.sh` builds `../RaindropServer` into `target/test-server`. Tests that need one start their own, with an

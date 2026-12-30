@@ -12,7 +12,7 @@ use tokio::sync::watch;
 
 use crate::{
     net::Fingerprint,
-    storage::{CryptoStore, CryptoStores, Key, Preferences, ServerSecrets, StoreError},
+    storage::{CryptoStore, CryptoStores, Key, Preferences, ServerSecrets, StoreError, blocking},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,8 +34,7 @@ impl ServerProfile {
 /// What a server is trusted by, and a session there if there is one.
 #[derive(Clone)]
 pub struct KnownServer {
-    /// `None` when the system trusts the certificate by itself.
-    pub fingerprint: Option<Fingerprint>,
+    pub fingerprint: Fingerprint,
     pub identity_key: Vec<u8>,
     pub token: Option<String>,
 }
@@ -98,17 +97,54 @@ impl ServerList {
         self.preferences.set(&LAST_OPEN, &id.to_owned())
     }
 
-    /// Lists a server with what is known of it, in turn with a removal that may still be erasing what was there. Pins
-    /// this device already has are kept. Adding a server back undoes having removed it from this device.
+    /// Lists a server the person added, in turn with a removal that may still be erasing what was there. Pins this
+    /// device already has are kept. Adding a server back undoes having removed it from this device.
     pub async fn add(&self, server: ServerProfile, known: KnownServer) -> Result<(), StoreError> {
         let slot = self.slot(&server.id);
         let _in_turn = slot.lock().await;
-        let (secrets, id) = (self.secrets.clone(), server.id.clone());
-        blocking(move || {
-            if secrets.fingerprint(&id)?.is_none()
-                && let Some(fingerprint) = &known.fingerprint
-            {
-                secrets.pin_fingerprint(&id, fingerprint)?;
+        self.pin(&server.id, known).await?;
+        let address = server.address();
+        self.list(server)?;
+        self.preferences.update(&HIDDEN, |hidden| {
+            hidden.remove(&address);
+        })?;
+        Ok(())
+    }
+
+    /// Lists a server the person added on another device, unless they took it off this one, or are doing so now.
+    /// `wanted` has the last word, asked when nothing can come between the answer and the adding.
+    pub async fn adopt(
+        &self,
+        server: ServerProfile,
+        known: KnownServer,
+        wanted: impl Fn() -> bool,
+    ) -> Result<(), StoreError> {
+        let slot = self.slot(&server.id);
+        let _in_turn = slot.lock().await;
+        let address = server.address();
+        let is_new = || {
+            let servers = self.servers.borrow();
+            !self.is_hidden(&address)
+                && !self.is_being_removed(&server.id)
+                && !servers
+                    .iter()
+                    .any(|one| one.id == server.id || one.address() == address)
+        };
+        if !is_new() || !wanted() {
+            return Ok(());
+        }
+        self.pin(&server.id, known).await?;
+        if is_new() && wanted() {
+            self.list(server)?;
+        }
+        Ok(())
+    }
+
+    async fn pin(&self, id: &str, known: KnownServer) -> Result<(), StoreError> {
+        let (secrets, id) = (self.secrets.clone(), id.to_owned());
+        let pinned = blocking(move || {
+            if secrets.fingerprint(&id)?.is_none() {
+                secrets.pin_fingerprint(&id, &known.fingerprint)?;
             }
             if secrets.identity_key(&id)?.is_none() {
                 secrets.pin_identity_key(&id, &known.identity_key)?;
@@ -117,17 +153,15 @@ impl ServerList {
                 Some(token) => secrets.save_session_token(&id, Some(token)),
                 None => Ok(()),
             }
-        })
-        .await?;
+        });
+        Ok(pinned.await?)
+    }
+
+    fn list(&self, server: ServerProfile) -> io::Result<()> {
         if self.get(&server.id).is_some() {
             return Ok(());
         }
-        let address = server.address();
-        self.change(|servers| servers.push(server))?;
-        self.preferences.update(&HIDDEN, |hidden| {
-            hidden.remove(&address);
-        })?;
-        Ok(())
+        self.change(|servers| servers.push(server))
     }
 
     pub fn rename(&self, id: &str, name: &str) -> io::Result<()> {
@@ -272,12 +306,6 @@ impl ServerList {
         });
         saved
     }
-}
-
-/// Runs `work` where it may wait for the disk and the keystore.
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
-    let done = tokio::task::spawn_blocking(work).await;
-    done.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
 }
 
 #[cfg(test)]

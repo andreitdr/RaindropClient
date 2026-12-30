@@ -103,7 +103,7 @@ async fn the_first_certificate_is_recorded_and_then_required() {
 
     let first = ServerChannel::new(address.ip().to_string(), address.port(), None);
     assert_eq!(ask(&first, None).await.unwrap().protocol_version, "2");
-    assert_eq!(first.pinner().observed(), Some(fingerprint.clone()));
+    assert_eq!(first.pinner().presented(), Some(fingerprint.clone()));
 
     let written = fingerprint.as_str().to_uppercase();
     let again = ServerChannel::new(

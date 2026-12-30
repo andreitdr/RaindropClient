@@ -10,7 +10,7 @@ use raindrop_proto::v1::{GetServerInfoRequest, GetServerInfoResponse};
 
 use crate::{
     error::{ApiError, ApiResult},
-    net::{Api, Fingerprint, ServerChannel},
+    net::{Api, Fingerprint, Pinner, ServerChannel},
     storage::{KeystoreError, ServerSecrets},
 };
 
@@ -41,6 +41,16 @@ pub fn is_consistent(info: &GetServerInfoResponse, presented: &Fingerprint) -> b
     }
 }
 
+/// On the first connection to a server the certificate is taken on trust, so what it says about itself should at least
+/// fit it. A certificate the system trusts needs no such vouching, and may be that of a proxy in front of the server.
+pub fn check_first_contact(info: &GetServerInfoResponse, pinner: &Pinner) -> ApiResult<()> {
+    let fits = pinner.system_trusts()
+        || pinner
+            .presented()
+            .is_none_or(|presented| is_consistent(info, &presented));
+    fits.then_some(()).ok_or_else(ApiError::certificate_mismatch)
+}
+
 /// For a pinned server whose certificate was refused. Asks it who it is over a connection that takes any certificate
 /// and carries nothing else, and pins the new certificate only if the key pinned for `server` signed it.
 pub async fn follow_certificate_change(
@@ -57,7 +67,7 @@ pub async fn follow_certificate_change(
     let info = Api::anonymous(probe.clone())
         .get_server_info(GetServerInfoRequest {})
         .await?;
-    let presented = probe.pinner().observed();
+    let presented = probe.pinner().presented();
     let vouched = presented.filter(|presented| {
         info.identity_key.as_ref() == Some(&pinned)
             && info.tls_binding_signature.is_some()

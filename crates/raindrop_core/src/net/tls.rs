@@ -2,7 +2,8 @@
 //!
 //! Most Raindrop servers have a certificate they made themselves, which no system trusts. The first connection
 //! records its fingerprint, and every later one requires that certificate, as SSH does with host keys. A
-//! certificate the system trusts never reaches the pin.
+//! certificate the system trusts never reaches the pin, but is recorded all the same: a server known without one would
+//! be open to anybody with a certificate they made themselves.
 
 use std::{
     fmt,
@@ -64,7 +65,8 @@ impl fmt::Debug for Fingerprint {
 #[derive(Debug, Default)]
 pub struct Pinner {
     pinned: Mutex<Option<Fingerprint>>,
-    observed: Mutex<Option<Fingerprint>>,
+    presented: Mutex<Option<Fingerprint>>,
+    system_trusts: AtomicBool,
     refused: AtomicBool,
 }
 
@@ -77,9 +79,14 @@ impl Pinner {
         })
     }
 
-    /// The certificate last presented, or `None` when the system trusted it by itself.
-    pub fn observed(&self) -> Option<Fingerprint> {
-        self.observed.lock().clone()
+    /// The certificate last presented.
+    pub fn presented(&self) -> Option<Fingerprint> {
+        self.presented.lock().clone()
+    }
+
+    /// Whether the system trusted that certificate by itself, and so nothing else was asked of it.
+    pub fn system_trusts(&self) -> bool {
+        self.system_trusts.load(Ordering::Acquire)
     }
 
     /// Whether the last certificate was refused, which a failed connection does not say.
@@ -92,10 +99,11 @@ impl Pinner {
         *self.pinned.lock() = Some(fingerprint);
     }
 
-    fn check(&self, certificate: &CertificateDer<'_>) -> bool {
+    fn check(&self, certificate: &CertificateDer<'_>, system_trusts: bool) -> bool {
         let presented = Fingerprint::of(certificate);
-        let accepted = self.pinned.lock().as_ref().is_none_or(|pinned| *pinned == presented);
-        *self.observed.lock() = Some(presented);
+        let accepted = system_trusts || self.pinned.lock().as_ref().is_none_or(|pinned| *pinned == presented);
+        *self.presented.lock() = Some(presented);
+        self.system_trusts.store(system_trusts, Ordering::Release);
         self.refused.store(!accepted, Ordering::Release);
         accepted
     }
@@ -193,12 +201,7 @@ impl ServerCertVerifier for Verifier {
         let trusted = self
             .system
             .verify_server_cert(certificate, intermediates, name, ocsp_response, now);
-        if trusted.is_ok() {
-            *self.pinner.observed.lock() = None;
-            self.pinner.refused.store(false, Ordering::Release);
-            return trusted;
-        }
-        if self.pinner.check(certificate) {
+        if self.pinner.check(certificate, trusted.is_ok()) {
             return Ok(ServerCertVerified::assertion());
         }
         Err(Error::InvalidCertificate(
@@ -237,5 +240,75 @@ impl ServerCertVerifier for Verifier {
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         provider().signature_verification_algorithms.supported_schemes()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Trusts the certificates whose first byte is 1.
+    #[derive(Debug)]
+    struct System;
+
+    impl ServerCertVerifier for System {
+        fn verify_server_cert(
+            &self,
+            certificate: &CertificateDer<'_>,
+            _: &[CertificateDer<'_>],
+            _: &ServerName<'_>,
+            _: &[u8],
+            _: UnixTime,
+        ) -> Result<ServerCertVerified, Error> {
+            if certificate[0] == 1 {
+                return Ok(ServerCertVerified::assertion());
+            }
+            Err(Error::InvalidCertificate(CertificateError::UnknownIssuer))
+        }
+
+        fn verify_tls12_signature(
+            &self,
+            _: &[u8],
+            _: &CertificateDer<'_>,
+            _: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, Error> {
+            unreachable!()
+        }
+
+        fn verify_tls13_signature(
+            &self,
+            _: &[u8],
+            _: &CertificateDer<'_>,
+            _: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, Error> {
+            unreachable!()
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn a_server_the_system_trusted_is_not_open_to_a_certificate_anybody_made() {
+        let (issued, renewed, homemade) = ([1, 1], [1, 2], [2, 2]);
+        let accepts = |pinner: &Arc<Pinner>, certificate: &[u8]| {
+            let verifier = Verifier {
+                system: Arc::new(System),
+                pinner: pinner.clone(),
+            };
+            let name = ServerName::try_from("chat.example").unwrap();
+            let certificate = CertificateDer::from(certificate.to_vec());
+            verifier
+                .verify_server_cert(&certificate, &[], &name, &[], UnixTime::now())
+                .is_ok()
+        };
+
+        let first = Pinner::new(None);
+        assert!(accepts(&first, &issued) && first.system_trusts());
+        let later = Pinner::new(first.presented());
+        assert!(!accepts(&later, &homemade) && later.refused());
+        assert!(accepts(&later, &renewed) && !later.refused(), "its owner renewed it");
+        assert!(accepts(&later, &issued));
     }
 }
