@@ -11,7 +11,7 @@ use super::removal;
 use crate::{
     app::App,
     observe::Changes,
-    page::{Button, Icon, Page, Row},
+    page::{Button, Icon, Page, Row, Section},
     screen::{Act, Ui},
 };
 
@@ -153,32 +153,33 @@ fn page(app: &App, open: &OpenServer, card: &Card) -> Page {
             buttons: vec![message.enabled(!is_blocked), Button::quiet(id, label).icon(icon)],
         });
     }
-    page = page.heading("Roles");
     let mine = open
         .roles()
         .roles()
         .get()
         .map(|mine| mine.permissions)
         .unwrap_or_default();
-    page = match (open.all_roles().all().get(), &card.held) {
+    let roles: Vec<_> = match (open.all_roles().all().get(), &card.held) {
         (Some(all), Some(held)) => {
             // Everybody has the other one already.
             let given = all.iter().filter(|role| role.kind != Kind::Everyone);
-            let page = given.fold(page, |page, role| page.row(switch(role, held, &mine)));
-            page.when(!roles::can_manage(&mine), |page| {
-                page.muted("Changing roles needs the Manage roles permission.")
-            })
+            let note = || Row::muted("Changing roles needs the Manage roles permission.");
+            let note = (!roles::can_manage(&mine)).then(note);
+            given.map(|role| switch(role, held, &mine)).chain(note).collect()
         }
-        _ if card.could_not_read => page.muted("Their roles could not be read."),
-        _ => page.row(Row::Waiting { label: None }),
+        _ if card.could_not_read => vec![Row::muted("Their roles could not be read.")],
+        _ => vec![Row::Waiting { label: None }],
     };
+    page = page.section(Section::of(roles).headed("Roles"));
     let can = |permission| !card.is_me && open.roles().can(permission);
     let kick = can(permissions::KICK_MEMBERS).then(|| Button::outlined("kick", "Kick…").icon(Icon::Timer));
     let ban = can(permissions::BAN_MEMBERS).then(|| Button::quiet_danger("ban", "Ban…").icon(Icon::Block));
     let away: Vec<_> = kick.into_iter().chain(ban).collect();
-    page.when(!away.is_empty(), |page| page.row(Row::Buttons { buttons: away }))
-        .error(&card.error)
-        .action(Button::quiet("close", "Close"))
+    page.when(!away.is_empty(), |page| {
+        page.section(Section::of([Row::Buttons { buttons: away }]))
+    })
+    .error(&card.error)
+    .action(Button::quiet("close", "Close"))
 }
 
 fn switch(role: &Role, held: &[String], mine: &[String]) -> Row {

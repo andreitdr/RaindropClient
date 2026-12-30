@@ -2,12 +2,12 @@
 
 use std::{rc::Rc, sync::Arc};
 
-use raindrop_app::{Listener, MainPane, ServerView, Sidebar, SidebarList, Subscription};
+use raindrop_app::{Listener, MainPane, MemberList, ServerView, Sidebar, SidebarList, Subscription};
 use slint::{ComponentHandle, DataTransfer, ModelRc, SharedString, VecModel};
 
 use crate::{
-    ButtonData, Channels, LineData, LineKind, MainKind, MainWindow, MenuData, SidebarData, SidebarState,
-    chat::OpenChat, convert::list,
+    ButtonData, Channels, LineData, LineKind, MainKind, MainWindow, MemberData, MembersData, MenuData, SidebarData,
+    SidebarState, chat::OpenChat, convert::list,
 };
 
 /// Before the id of a channel that is dragged, so that no other text is taken for one.
@@ -17,23 +17,30 @@ pub struct OpenServer {
     pub view: Arc<ServerView>,
     sidebar: Option<Sidebar>,
     lines: Rc<VecModel<LineData>>,
+    members: Option<MemberList>,
+    member_lines: Rc<VecModel<MemberData>>,
     pub chat: Option<OpenChat>,
     listener: Arc<dyn Listener>,
-    _subscriptions: [Arc<Subscription>; 2],
+    _subscriptions: [Arc<Subscription>; 3],
 }
 
 impl OpenServer {
     pub fn new(ui: &MainWindow, view: Arc<ServerView>, listener: Arc<dyn Listener>) -> Self {
         let lines = Rc::default();
         ui.set_lines(ModelRc::from(Rc::clone(&lines)));
+        let member_lines = Rc::default();
+        ui.set_member_lines(ModelRc::from(Rc::clone(&member_lines)));
         Self {
             _subscriptions: [
                 view.subscribe_sidebar(listener.clone()),
                 view.subscribe_main(listener.clone()),
+                view.subscribe_members(listener.clone()),
             ],
             view,
             sidebar: None,
             lines,
+            members: None,
+            member_lines,
             chat: None,
             listener,
         }
@@ -44,8 +51,14 @@ impl OpenServer {
         let sidebar = self.view.sidebar();
         if self.sidebar.as_ref() != Some(&sidebar) {
             ui.set_sidebar(around(&sidebar));
-            take_over(&self.lines, lines(&sidebar.list));
+            take_over(&self.lines, lines(&sidebar.list), is_same);
             self.sidebar = Some(sidebar);
+        }
+        let members = self.view.members();
+        if self.members.as_ref() != Some(&members) {
+            ui.set_members(around_members(&members));
+            take_over(&self.member_lines, member_lines(&members), PartialEq::eq);
+            self.members = Some(members);
         }
         match self.view.main() {
             MainPane::Chat { chat } => {
@@ -61,9 +74,10 @@ impl OpenServer {
                 self.chat = None;
                 ui.set_main(MainKind::Waiting);
             }
-            MainPane::Nothing { text } => {
+            MainPane::Nothing { text, buttons } => {
                 self.chat = None;
                 ui.set_nothing(text.into());
+                ui.set_nothing_buttons(list(buttons.into_iter().map(ButtonData::from)));
                 ui.set_main(MainKind::Nothing);
             }
         }
@@ -71,7 +85,7 @@ impl OpenServer {
 }
 
 /// Makes `model` hold `lines`, leaving alone those that did not change, so that a menu stays open over them.
-fn take_over(model: &VecModel<LineData>, lines: Vec<LineData>) {
+fn take_over<T: Clone + 'static>(model: &VecModel<T>, lines: Vec<T>, is_same: impl Fn(&T, &T) -> bool) {
     use slint::Model;
     for (place, line) in lines.iter().enumerate() {
         match model.row_data(place) {
@@ -99,6 +113,16 @@ fn is_same(a: &LineData, b: &LineData) -> bool {
 fn around(sidebar: &Sidebar) -> SidebarData {
     let mut data = SidebarData {
         title: (&*sidebar.title).into(),
+        reports: sidebar
+            .reports
+            .as_ref()
+            .map(|badge| (&*badge.label).into())
+            .unwrap_or_default(),
+        reports_hint: sidebar
+            .reports
+            .as_ref()
+            .map(|badge| (&*badge.description).into())
+            .unwrap_or_default(),
         person: (&*sidebar.person.name).into(),
         avatar: sidebar.person.avatar.clone().into(),
         ..SidebarData::default()
@@ -147,10 +171,53 @@ fn lines(shown: &SidebarList) -> Vec<LineData> {
             title: (&*channel.title).into(),
             symbol: channel.icon.into(),
             selected: channel.selected,
+            unread: channel.unread,
+            muted: channel.muted,
             menu: list(channel.menu.iter().cloned().map(MenuData::from)),
             section: (&*section.id).into(),
             takes_channels: section.takes_channels,
             ..LineData::default()
+        }));
+    }
+    lines
+}
+
+fn around_members(members: &MemberList) -> MembersData {
+    match members {
+        MemberList::Waiting => MembersData {
+            state: SidebarState::Waiting,
+            ..MembersData::default()
+        },
+        MemberList::Failed { text, button } => MembersData {
+            state: SidebarState::Failed,
+            text: text.into(),
+            button: button.clone().into(),
+        },
+        MemberList::Members { .. } => MembersData {
+            state: SidebarState::Channels,
+            ..MembersData::default()
+        },
+    }
+}
+
+fn member_lines(members: &MemberList) -> Vec<MemberData> {
+    let MemberList::Members { groups } = members else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    for group in groups {
+        lines.push(MemberData {
+            title: (&*group.title).into(),
+            count: group.count.cast_signed(),
+            ..MemberData::default()
+        });
+        lines.extend(group.members.iter().map(|member| MemberData {
+            id: (&*member.id).into(),
+            name: (&*member.name).into(),
+            avatar: member.avatar.clone().into(),
+            is_online: member.is_online,
+            is_you: member.is_you,
+            ..MemberData::default()
         }));
     }
     lines
@@ -175,6 +242,12 @@ pub fn listen(ui: &MainWindow, server: impl Fn() -> Option<Arc<ServerView>> + Cl
     channels.on_pick(move |about, item| {
         if let Some(server) = find() {
             server.pick(about.into(), item.into());
+        }
+    });
+    let find = server.clone();
+    channels.on_open_member(move |id| {
+        if let Some(server) = find() {
+            server.open_member(id.into());
         }
     });
     channels.on_payload(|id| SharedString::from(format!("{DRAGGED}{id}")).into());

@@ -3,7 +3,7 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use raindrop_app::{
-    BodyNote, ChatBody, ChatRow, ChatState, ChatView, Composer, ComposerKey, FileLook as CoreLook, FileRow,
+    BodyNote, ChatBody, ChatRow, ChatState, ChatView, Composer, ComposerKey, FileLook as CoreLook, FileRow, FileShelf,
     FileState as CoreFileState, Listener, MessageRow, PickedFile, RowMark, SpanLook, Subscription,
 };
 use slint::{Color, ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, StyledText, Weak};
@@ -233,10 +233,6 @@ fn around(state: &ChatState) -> ChatData {
         data.timer_hint = (&*timer.hint).into();
         data.timer_changes = timer.can_change;
     }
-    if let Some(viewer) = &state.viewer {
-        data.viewer = (&*viewer.path).into();
-        data.viewer_name = (&*viewer.name).into();
-    }
     match &state.body {
         ChatBody::Waiting => data.body = BodyKind::Waiting,
         ChatBody::Failed { text, button } => {
@@ -341,7 +337,7 @@ fn message_of(id: &str, message: MessageRow, mentions: (Color, Color)) -> ChatRo
         not_encrypted: text(message.not_encrypted),
         pinned: message.is_pinned,
         edited: message.is_edited,
-        files: list(message.files.into_iter().map(file_of)),
+        files: list(message.files.into_iter().map(file)),
         reactions: list(message.reactions.into_iter().map(|chip| ReactionData {
             emoji: chip.emoji.into(),
             count: chip.count.cast_signed(),
@@ -354,7 +350,7 @@ fn message_of(id: &str, message: MessageRow, mentions: (Color, Color)) -> ChatRo
     }
 }
 
-fn file_of(file: FileRow) -> FileData {
+pub fn file(file: FileRow) -> FileData {
     let (look, width, height) = match file.look {
         CoreLook::Card => (FileLook::Card, 0., 0.),
         CoreLook::Sending => (FileLook::Sending, 0., 0.),
@@ -446,8 +442,13 @@ fn literally(text: &str) -> String {
     marked
 }
 
-/// Hands what the person does in the conversation to the core. `chat` finds the one that is open.
-pub fn listen(ui: &MainWindow, chat: impl Fn() -> Option<Arc<ChatView>> + Clone + 'static) {
+/// Hands what the person does in the conversation to the core. `chat` finds the one that is open, and `shelves` every
+/// place where files are shown.
+pub fn listen(
+    ui: &MainWindow,
+    chat: impl Fn() -> Option<Arc<ChatView>> + Clone + 'static,
+    shelves: impl Fn() -> Vec<Arc<FileShelf>> + Clone + 'static,
+) {
     let global = ui.global::<Chat<'_>>();
     global.set_emoji(list(raindrop_app::all_reactions().into_iter().map(SharedString::from)));
     macro_rules! hand_over {
@@ -466,10 +467,6 @@ pub fn listen(ui: &MainWindow, chat: impl Fn() -> Option<Arc<ChatView>> + Clone 
         on_react(chat, row, emoji) => chat.react(row.into(), emoji.into());
         on_go_to(chat, message) => chat.go_to(message.into());
         on_scrolled(chat, is_at_end) => chat.scrolled(is_at_end);
-        on_load(chat, file) => chat.load_file(file.into());
-        on_show(chat, file) => chat.show_file(file.into());
-        on_save(chat, file) => chat.save_file(file.into());
-        on_close_viewer(chat) => chat.close_viewer();
         on_pick_offer(chat, id) => chat.pick_offer(id.into());
         on_cancel_about(chat) => chat.cancel_about();
         on_attach(chat) => chat.attach();
@@ -491,6 +488,12 @@ pub fn listen(ui: &MainWindow, chat: impl Fn() -> Option<Arc<ChatView>> + Clone 
             chat.add_files(files.filter_map(|path| file(path.into())).collect());
         };
     }
+    // Whichever of them has the file. The others do nothing.
+    let of = shelves.clone();
+    global.on_load(move |id| of().into_iter().for_each(|shelf| shelf.load(&id)));
+    let of = shelves.clone();
+    global.on_show(move |id| of().into_iter().for_each(|shelf| shelf.show(&id)));
+    global.on_save(move |id| shelves().into_iter().for_each(|shelf| shelf.save(&id)));
     global.on_has_files(|data| data.has_file_paths());
     global.on_key(move |key| {
         let key = match key {

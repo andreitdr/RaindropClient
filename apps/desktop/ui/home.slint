@@ -1,10 +1,12 @@
 import {
-    ChatData, ChatRowData, ComposerData, Core, HomeContent, LineData, MainKind, PageData, RailData, SidebarData, Symbol,
+    ButtonData, Channels, ChatData, ChatRowData, ComposerData, Core, HomeContent, LineData, MainKind, MemberData,
+    MembersData, PageData, PaneData, PaneKind, RailData, SidebarData, Symbol,
 } from "data.slint";
 import { MenuArea, SymbolButton } from "controls.slint";
-import { Colors, Corner, Gap, Hairline, Label, Motion, Place } from "look.slint";
+import { Colors, Corner, Gap, Hairline, Label, Motion, Place, SymbolView } from "look.slint";
 import { ChatView } from "chat.slint";
 import { DropShape } from "drop.slint";
+import { MembersView } from "members.slint";
 import { PageView } from "page.slint";
 import { SidebarView } from "sidebar.slint";
 import { Spinner } from "std-widgets.slint";
@@ -23,7 +25,7 @@ component ServerDrop inherits Rectangle {
     accessible-action-default => { Core.select-server(root.data.id); }
 
     MenuArea {
-        items: Core.server-menu;
+        items: root.data.menu;
         picked(item) => { Core.pick-from-server-menu(root.data.id, item); }
 
         keys := FocusScope {
@@ -63,6 +65,29 @@ component ServerDrop inherits Rectangle {
         }
     }
 
+    // Something is unread, at the edge of the window.
+    if root.data.unread: Rectangle {
+        x: -10px;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: Colors.lamp;
+    }
+    if root.data.muted: Rectangle {
+        x: root.width - self.width - 2px;
+        y: root.height - self.height - 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: Colors.rail;
+        SymbolView {
+            width: 12px;
+            height: 12px;
+            symbol: Symbol.mute;
+            colorize: Colors.muted;
+        }
+    }
+
     if touch.has-hover: tip := Rectangle {
         x: root.width + Gap.s;
         width: words.preferred-width + 20px;
@@ -70,7 +95,7 @@ component ServerDrop inherits Rectangle {
         background: Colors.ink;
         border-radius: Corner.small;
         words := Text {
-            text: root.data.name;
+            text: root.data.name + (root.data.muted ? " (muted)" : "");
             font-size: 12.5px;
             color: Colors.on-ink;
         }
@@ -119,15 +144,97 @@ component Rail inherits Rectangle {
     }
 }
 
-/// The rail of servers, and the one that is open: its channels, and the one of those that is shown.
-export component HomeView inherits Rectangle {
-    in property <[RailData]> rail;
+/// The conversation that is open, or what is in its place.
+component ContentView inherits Rectangle {
     in property <HomeContent> content;
     in property <PageData> pane;
-    in property <SidebarData> sidebar;
-    in property <[LineData]> lines;
     in property <MainKind> main;
     in property <string> nothing;
+    in property <[ButtonData]> nothing-buttons;
+    in property <ChatData> chat;
+    in property <[ChatRowData]> rows;
+    in property <ComposerData> composer;
+    in property <string> written;
+    in property <int> cursor;
+    in property <int> version;
+    in property <int> focus-turn;
+    in property <int> turn;
+    in property <int> aim;
+    in property <bool> is-behind;
+    in property <bool> is-covered;
+    in property <bool> is-narrow;
+    callback done();
+    callback menu();
+    background: Colors.chat;
+    border-radius: root.is-narrow ? 0px : Corner.sheet;
+    clip: true;
+
+    if root.content == HomeContent.waiting: Spinner { indeterminate: true; }
+    if root.content == HomeContent.pane: PageView {
+        page: root.pane;
+        done => { root.done(); }
+    }
+    if root.content == HomeContent.server && root.main == MainKind.chat: ChatView {
+        data: root.chat;
+        rows: root.rows;
+        composer: root.composer;
+        written: root.written;
+        cursor: root.cursor;
+        version: root.version;
+        focus-turn: root.focus-turn;
+        turn: root.turn;
+        aim: root.aim;
+        is-behind: root.is-behind;
+        has-menu: root.is-narrow;
+        is-covered: root.is-covered;
+        menu => { root.menu(); }
+    }
+    if root.content == HomeContent.server && root.main != MainKind.chat: VerticalLayout {
+        HorizontalLayout {
+            height: 52px;
+            padding: Gap.s;
+            if root.is-narrow: SymbolButton {
+                symbol: Symbol.menu;
+                name: "Servers and channels";
+                pressed => { root.menu(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            for button in root.nothing-buttons: SymbolButton {
+                symbol: button.symbol;
+                name: button.label;
+                pressed => { Channels.press(button.id); }
+            }
+        }
+        Hairline { }
+        Rectangle {
+            vertical-stretch: 1;
+            if root.main == MainKind.waiting: Spinner { indeterminate: true; }
+            if root.main == MainKind.nothing: Label {
+                width: parent.width - 64px;
+                text: root.nothing;
+                color: Colors.muted;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+/// The main view's panes, side by side. In a narrow window there is only the conversation, and the others are pulled
+/// out over it: the servers and channels from the left, and the members from the right.
+export component HomeView inherits Rectangle {
+    in property <[PaneData]> panes;
+    in property <bool> is-narrow;
+    in property <bool> has-members-out;
+    in property <[RailData]> rail;
+    in property <SidebarData> sidebar;
+    in property <[LineData]> lines;
+    in property <MembersData> members;
+    in property <[MemberData]> member-lines;
+    in property <HomeContent> content;
+    in property <PageData> pane;
+    in property <MainKind> main;
+    in property <string> nothing;
+    in property <[ButtonData]> nothing-buttons;
     in property <ChatData> chat;
     in property <[ChatRowData]> rows;
     in property <ComposerData> composer;
@@ -142,29 +249,72 @@ export component HomeView inherits Rectangle {
     callback done();
 
     property <bool> has-lists: root.content == HomeContent.server;
-    /// Under this width the lists are in a drawer over the conversation.
-    property <bool> is-narrow: root.has-lists && root.width < 680px;
+    /// Where there is no server to look into, the list of them is always there.
+    property <bool> is-one: root.is-narrow && root.has-lists;
     property <bool> is-open;
-    property <length> lists-width: 76px + (root.has-lists ? 300px : 0px);
-    background: root.is-narrow ? Colors.chat : Colors.rail;
+    background: root.is-one ? Colors.chat : Colors.rail;
 
-    // Before the lists, whose names reach over it.
-    Rectangle {
-        x: root.is-narrow ? 0px : root.lists-width;
-        y: root.is-narrow ? 0px : Gap.s;
-        width: root.width - self.x - (root.is-narrow ? 0px : Gap.s);
-        height: root.height - 2 * self.y;
-        background: Colors.chat;
-        border-radius: root.is-narrow ? 0px : Corner.sheet;
-        clip: true;
-
-        if root.content == HomeContent.waiting: Spinner { indeterminate: true; }
-        if root.content == HomeContent.pane: PageView {
-            page: root.pane;
-            done => { root.done(); }
+    if !root.is-one: HorizontalLayout {
+        for pane in root.panes: Rectangle {
+            property <bool> is-shown: pane.kind == PaneKind.servers || pane.kind == PaneKind.content || root.has-lists;
+            property <bool> is-content: pane.kind == PaneKind.content;
+            min-width: !self.is-shown ? 0px : self.is-content ? 200px : pane.width;
+            max-width: !self.is-shown ? 0px : self.is-content ? 100000px : pane.width;
+            horizontal-stretch: self.is-content ? 1 : 0;
+            // The names of the servers reach over what is beside them.
+            z: pane.kind == PaneKind.servers ? 1 : 0;
+            if pane.kind == PaneKind.servers: Rail {
+                rail: root.rail;
+                height: 100%;
+            }
+            if pane.kind == PaneKind.channels && root.has-lists: SidebarView {
+                width: 100%;
+                height: 100%;
+                data: root.sidebar;
+                lines: root.lines;
+            }
+            if pane.kind == PaneKind.members && root.has-lists: MembersView {
+                width: 100%;
+                height: 100%;
+                data: root.members;
+                lines: root.member-lines;
+            }
+            if self.is-content: ContentView {
+                x: 0px;
+                y: Gap.s;
+                width: parent.width - Gap.s;
+                height: parent.height - 2 * Gap.s;
+                content: root.content;
+                pane: root.pane;
+                main: root.main;
+                nothing: root.nothing;
+                nothing-buttons: root.nothing-buttons;
+                chat: root.chat;
+                rows: root.rows;
+                composer: root.composer;
+                written: root.written;
+                cursor: root.cursor;
+                version: root.version;
+                focus-turn: root.focus-turn;
+                turn: root.turn;
+                aim: root.aim;
+                is-behind: root.is-behind;
+                is-covered: root.is-covered;
+                done => { root.done(); }
+            }
         }
-        if root.has-lists && root.main == MainKind.chat: ChatView {
-            data: root.chat;
+    }
+
+    if root.is-one: Rectangle {
+        ContentView {
+            width: 100%;
+            height: 100%;
+            is-narrow: true;
+            content: root.content;
+            main: root.main;
+            nothing: root.nothing;
+            nothing-buttons: root.nothing-buttons;
+            chat: root.chat;
             rows: root.rows;
             composer: root.composer;
             written: root.written;
@@ -174,55 +324,43 @@ export component HomeView inherits Rectangle {
             turn: root.turn;
             aim: root.aim;
             is-behind: root.is-behind;
-            has-menu: root.is-narrow;
-            is-covered: root.is-covered || root.is-open;
+            is-covered: root.is-covered || root.is-open || root.has-members-out;
             menu => { root.is-open = true; }
         }
-        if root.has-lists && root.main != MainKind.chat: VerticalLayout {
-            HorizontalLayout {
-                height: 52px;
-                padding: Gap.s;
-                alignment: start;
-                if root.is-narrow: SymbolButton {
-                    symbol: Symbol.menu;
-                    name: "Servers and channels";
-                    pressed => { root.is-open = true; }
+        // What is under an open drawer waits.
+        Rectangle {
+            property <bool> is-dimmed: root.is-open || root.has-members-out;
+            background: black.with-alpha(self.is-dimmed ? 0.45 : 0);
+            animate background { duration: Motion.settle; }
+            if self.is-dimmed: TouchArea {
+                clicked => {
+                    root.is-open = false;
+                    Core.show-members(false);
                 }
-            }
-            Hairline { }
-            Rectangle {
-                vertical-stretch: 1;
-                if root.main == MainKind.waiting: Spinner { indeterminate: true; }
-                if root.main == MainKind.nothing: Label {
-                    width: parent.width - 64px;
-                    text: root.nothing;
-                    color: Colors.muted;
-                    horizontal-alignment: center;
-                }
+                scroll-event(event) => { accept }
             }
         }
-    }
-
-    // What is under an open drawer waits.
-    if root.is-narrow: Rectangle {
-        background: black.with-alpha(root.is-open ? 0.45 : 0);
-        animate background { duration: Motion.settle; }
-        if root.is-open: TouchArea {
-            clicked => { root.is-open = false; }
-            scroll-event(event) => { accept }
+        HorizontalLayout {
+            x: root.is-open ? 0px : -self.width;
+            width: min(76px + 300px, root.width - 56px);
+            visible: self.x > -self.width;
+            animate x { duration: Motion.settle; easing: ease-out; }
+            Rail { rail: root.rail; }
+            SidebarView {
+                data: root.sidebar;
+                lines: root.lines;
+                horizontal-stretch: 1;
+                opened => { root.is-open = false; }
+            }
         }
-    }
-    lists := HorizontalLayout {
-        x: root.is-narrow && !root.is-open ? -self.width : 0px;
-        width: root.is-narrow ? min(root.lists-width, root.width - 56px) : root.lists-width;
-        visible: self.x > -self.width;
-        animate x { duration: root.is-narrow ? Motion.settle : 0ms; easing: ease-out; }
-        Rail { rail: root.rail; }
-        if root.has-lists: SidebarView {
-            data: root.sidebar;
-            lines: root.lines;
-            horizontal-stretch: 1;
-            opened => { root.is-open = false; }
+        MembersView {
+            x: root.has-members-out ? root.width - self.width : root.width;
+            width: min(320px, root.width * 0.85);
+            height: 100%;
+            visible: self.x < root.width;
+            animate x { duration: Motion.settle; easing: ease-out; }
+            data: root.members;
+            lines: root.member-lines;
         }
     }
 }

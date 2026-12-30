@@ -546,6 +546,13 @@ impl Section {
         }
     }
 
+    /// What went wrong, in a page of settings, which has no other place for it.
+    pub(crate) fn error(error: &Option<String>) -> Option<Self> {
+        let text = error.clone()?;
+        let tone = Tone::Error;
+        Some(Self::of([Row::Text { text, tone }]))
+    }
+
     pub(crate) fn headed(mut self, heading: &str) -> Self {
         self.heading = Some(heading.into());
         self

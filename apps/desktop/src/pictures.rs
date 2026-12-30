@@ -17,7 +17,7 @@ use image::{
     imageops::FilterType,
     metadata::Orientation,
 };
-use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, Weak};
+use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, SharedString, Weak};
 
 use crate::{MainWindow, Pictures};
 
@@ -41,8 +41,13 @@ thread_local! {
     static KNOWN: RefCell<Known> = RefCell::default();
 }
 
-/// Has the window show pictures. `thumbnail` gives the small ones, which are JPEGs.
-pub fn listen(ui: &MainWindow, thumbnail: impl Fn(&str) -> Option<Vec<u8>> + 'static) {
+/// Has the window show pictures. `thumbnail` gives the small ones of files, and `portrait` the members', which are
+/// JPEGs.
+pub fn listen(
+    ui: &MainWindow,
+    thumbnail: impl Fn(&str) -> Option<Vec<u8>> + 'static,
+    portrait: impl Fn(&str) -> Option<Vec<u8>> + 'static,
+) {
     let reader = reader(ui.as_weak());
     let pictures = ui.global::<Pictures<'_>>();
     pictures.on_read(move |path, edge, _, now| {
@@ -60,21 +65,27 @@ pub fn listen(ui: &MainWindow, thumbnail: impl Fn(&str) -> Option<Vec<u8>> + 'st
             shown.any(|(_, shown)| shown.as_ref().is_some_and(|shown| shown.frames.len() > 1))
         })
     });
-    let small = RefCell::new(HashMap::<String, Image>::new());
-    pictures.on_thumbnail(move |id| {
-        let mut small = small.borrow_mut();
-        let read = || {
-            let jpeg = thumbnail(&id)?;
-            let picture = image::load_from_memory_with_format(&jpeg, ImageFormat::Jpeg).ok()?;
-            Some(Image::from_rgba8(pixels(&picture.into_rgba8())))
-        };
-        if !small.contains_key(id.as_str())
-            && let Some(picture) = read()
-        {
-            small.insert(id.to_string(), picture);
+    pictures.on_thumbnail(remembered(thumbnail));
+    pictures.on_portrait(remembered(portrait));
+}
+
+/// Each picture is decoded once.
+fn remembered(read: impl Fn(&str) -> Option<Vec<u8>> + 'static) -> impl Fn(SharedString) -> Image {
+    let known = RefCell::new(HashMap::<String, Image>::new());
+    move |id| {
+        let mut known = known.borrow_mut();
+        if let Some(picture) = known.get(id.as_str()) {
+            return picture.clone();
         }
-        small.get(id.as_str()).cloned().unwrap_or_default()
-    });
+        let decoded = read(&id).and_then(|jpeg| image::load_from_memory_with_format(&jpeg, ImageFormat::Jpeg).ok());
+        let Some(decoded) = decoded else {
+            // It may be here the next time.
+            return Image::default();
+        };
+        let picture = Image::from_rgba8(pixels(&decoded.into_rgba8()));
+        known.insert(id.into(), picture.clone());
+        picture
+    }
 }
 
 impl Shown {

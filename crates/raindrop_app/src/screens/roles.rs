@@ -303,21 +303,21 @@ fn editor(open: &OpenServer, editing: &Editing) -> Page {
             Section::of(switches).headed(title)
         })),
     }
+    sections.extend(Section::error(&editing.error));
+    if can_edit {
+        let (label, is_custom) = match role {
+            Some(role) => ("Save", role.kind == Kind::Custom),
+            None => ("Create role", false),
+        };
+        let mut buttons = vec![Button::main("save", label).enabled(known.is_some())];
+        buttons.extend(is_custom.then(|| Button::quiet_danger("delete", "Delete role").icon(Icon::Delete)));
+        sections.push(Section::of([Row::Buttons { buttons }]));
+    }
     if let Some(role) = role.filter(|role| role.kind != Kind::Everyone) {
         sections.push(holders(open, editing, roles::can_give(&mine, &role.permissions)));
     }
     let title = role.map_or("New role", |role| role.name.as_str());
-    let page = Page::settings(title, sections).error(&editing.error);
-    page.when(can_edit, |page| {
-        let save = match role {
-            Some(_) => "Save",
-            None => "Create role",
-        };
-        let page = page.action(Button::main("save", save).enabled(known.is_some()));
-        page.when(role.is_some_and(|role| role.kind == Kind::Custom), |page| {
-            page.action(Button::quiet_danger("delete", "Delete role").icon(Icon::Delete))
-        })
-    })
+    Page::settings(title, sections)
 }
 
 fn holders(open: &OpenServer, editing: &Editing, can_give: bool) -> Section {

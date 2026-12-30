@@ -11,11 +11,17 @@ use std::{
     time::Duration,
 };
 
-use raindrop_app::{App, Content, Host, Listener, MainPane, RailServer, Screen, Stage as CoreStage, Subscription};
-use slint::{ComponentHandle, Model, SharedString, Timer, VecModel, Weak};
+use raindrop_app::{
+    App, Content, HomeLayout, Host, Listener, MainPane, PaneKind as CorePane, RailServer, Row, Screen,
+    Stage as CoreStage, Subscription, Viewer,
+};
+use slint::{
+    ComponentHandle, Model, SharedString, Timer, VecModel, Weak,
+    winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent},
+};
 
 use crate::{
-    Core, HomeContent, MainWindow, MenuData, PageData, RailData, Stage, chat,
+    Chat, Core, HomeContent, MainWindow, PageData, PaneData, PaneKind, RailData, Stage, chat,
     convert::{list, option, paint},
     miniature, pictures,
     platform::{Desktop, System},
@@ -40,6 +46,7 @@ struct State {
     pages: Rc<VecModel<PageData>>,
     dialogs: Rc<VecModel<PageData>>,
     rail: Vec<RailServer>,
+    layout: Option<HomeLayout>,
     server: Option<OpenServer>,
     notice: u64,
     _subscriptions: [Arc<Subscription>; 2],
@@ -82,6 +89,7 @@ impl Window {
             pages: Rc::default(),
             dialogs: Rc::default(),
             rail: Vec::new(),
+            layout: None,
             server: None,
             notice: 0,
         };
@@ -139,7 +147,6 @@ fn listen(ui: &MainWindow, app: &Arc<App>) {
         }
     });
 
-    core.set_server_menu(list(app.server_menu().into_iter().map(MenuData::from)));
     let it = app.clone();
     core.on_select_server(move |id| it.clone().select_server(id.into()));
     let it = app.clone();
@@ -158,13 +165,54 @@ fn listen(ui: &MainWindow, app: &Arc<App>) {
         MainPane::Chat { chat } => Some(chat),
         _ => None,
     };
-    chat::listen(ui, chat.clone());
-    pictures::listen(ui, move |id| chat()?.thumbnail(id));
+    let it = app.clone();
+    let of_chat = chat.clone();
+    let shelves = move || {
+        let window = it.window();
+        let pages = window.pages.iter().chain(&window.dialogs).map(|screen| screen.page());
+        let rows = pages.flat_map(|page| page.sections).flat_map(|section| section.rows);
+        let of_pages = rows.filter_map(|row| match row {
+            Row::Files { shelf, .. } => Some(shelf),
+            _ => None,
+        });
+        of_pages.chain(of_chat().map(|chat| chat.files())).collect::<Vec<_>>()
+    };
+    chat::listen(ui, chat, shelves.clone());
+    let it = app.clone();
+    ui.global::<Chat<'_>>().on_close_viewer(move || it.close_viewer());
+    let it = app.clone();
+    core.on_show_members(move |shown| it.show_members(shown));
+    let thumbnail = move |id: &str| shelves().iter().find_map(|shelf| shelf.thumbnail(id));
+    let it = app.clone();
+    pictures::listen(ui, thumbnail, move |id| it.picture(id));
+    raindrop_system::on_open(open_notification(ui, app));
+    let it = app.clone();
+    ui.window().on_winit_window_event(move |_, event| {
+        if let WindowEvent::Focused(is_focused) = event {
+            it.set_in_front(*is_focused);
+        }
+        EventResult::Propagate
+    });
     playback::listen(ui);
     core.on_miniature(|paints, ratio| miniature::draw(paints.iter(), ratio));
     app.set_width(ui.get_room());
     let it = app.clone();
     core.on_resized(move |width| it.set_width(width));
+}
+
+/// Goes to what a notification is about, with the window in front.
+fn open_notification(ui: &MainWindow, app: &Arc<App>) -> impl Fn(&str, &str, &str) + Send + Sync + 'static {
+    let (ui, app) = (ui.as_weak(), app.clone());
+    move |server, channel, message| {
+        let _ = ui.upgrade_in_event_loop(|ui| {
+            ui.window().with_winit_window(|window| {
+                window.set_minimized(false);
+                window.focus_window();
+            });
+        });
+        app.clone()
+            .open_notification(server.into(), channel.into(), Some(message.into()));
+    }
 }
 
 /// The open screen with this id, wherever it is.
@@ -215,6 +263,26 @@ impl State {
             ui.set_rail(list(home.rail.iter().cloned().map(RailData::from)));
             self.rail = home.rail;
         }
+        if self.layout.as_ref() != Some(&home.layout) {
+            ui.set_panes(list(home.layout.panes.iter().map(|pane| PaneData {
+                kind: match pane.kind {
+                    CorePane::Servers => PaneKind::Servers,
+                    CorePane::Channels => PaneKind::Channels,
+                    CorePane::Content => PaneKind::Content,
+                    CorePane::Members => PaneKind::Members,
+                },
+                width: pane.width.unwrap_or_default(),
+            })));
+            ui.set_is_narrow(home.layout.is_narrow);
+            ui.set_has_members_out(home.layout.has_members_out);
+            self.layout = Some(home.layout);
+        }
+        let viewer = window.viewer.unwrap_or(Viewer {
+            name: String::new(),
+            path: String::new(),
+        });
+        ui.set_viewer(viewer.path.into());
+        ui.set_viewer_name(viewer.name.into());
         ui.set_content(match home.content {
             Content::Waiting => HomeContent::Waiting,
             Content::Pane { screen } => {

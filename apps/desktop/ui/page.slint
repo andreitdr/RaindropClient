@@ -2,8 +2,9 @@ import { ButtonData, Core, PageData, PageLook, RowData, RowKind, Symbol, Tone } 
 import {
     ActionButton, FieldView, Labelled, MenuArea, Pressable, SwitchView, SymbolButton,
 } from "controls.slint";
-import { BodyLarge, BodySmall, Colors, Corner, Gap, Hairline, Label, Place, Strong, SymbolView } from "look.slint";
+import { AvatarView, BodyLarge, BodySmall, Colors, Corner, Gap, Hairline, Label, Place, Strong, SymbolView } from "look.slint";
 import { DropMark, FallingDrop } from "drop.slint";
+import { FilesView } from "files.slint";
 import { ScrollView, Spinner } from "std-widgets.slint";
 
 export component RowView inherits VerticalLayout {
@@ -13,6 +14,8 @@ export component RowView inherits VerticalLayout {
     in property <bool> centered;
     /// The space inside a row that can be pressed.
     in property <length> inset: 0px;
+    /// How wide it can be, for files.
+    in property <length> room: 360px;
     callback done();
 
     property <TextHorizontalAlignment> align: root.centered ? center : left;
@@ -46,7 +49,8 @@ export component RowView inherits VerticalLayout {
     }
     if root.data.kind == RowKind.switch: Pressable {
         name: root.data.text;
-        enabled: !root.busy;
+        enabled: !root.busy && root.data.enabled;
+        opacity: root.data.enabled ? 1 : 0.5;
         border-radius: Corner.control;
         accessible-role: switch;
         accessible-checkable: true;
@@ -349,6 +353,41 @@ export component RowView inherits VerticalLayout {
             }
         }
     }
+    if root.data.kind == RowKind.person: HorizontalLayout {
+        spacing: Gap.m;
+        VerticalLayout {
+            alignment: center;
+            AvatarView {
+                data: root.data.avatar;
+                size: 56px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Strong {
+                text: root.data.text;
+                font-size: 19px;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+            if root.data.detail != "": Label {
+                text: root.data.detail;
+                color: Colors.muted;
+            }
+        }
+    }
+    if root.data.kind == RowKind.picture: HorizontalLayout {
+        alignment: center;
+        AvatarView {
+            data: root.data.avatar;
+            size: 96px;
+        }
+    }
+    if root.data.kind == RowKind.files: FilesView {
+        files: root.data.files;
+        room: root.room;
+    }
     if root.data.kind == RowKind.waiting: HorizontalLayout {
         alignment: root.centered || root.data.text == "" ? center : start;
         spacing: Gap.m;
@@ -550,7 +589,7 @@ export component DialogView inherits Rectangle {
             content := VerticalLayout {
                 padding: Gap.xl;
                 spacing: Gap.l;
-                Strong {
+                if root.page.title != "": Strong {
                     text: root.page.title;
                     font-size: 19px;
                 }

@@ -21,7 +21,7 @@ parking_lot.workspace = true
 raw-window-handle = "0.6"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 serde_json.workspace = true
-slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-skia", "accessibility", "raw-window-handle-06"] }
+slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-skia", "accessibility", "raw-window-handle-06", "unstable-winit-030"] }
 thiserror.workspace = true
 tokio.workspace = true
 

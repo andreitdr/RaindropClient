@@ -128,7 +128,7 @@ fn page(
     made: Option<&(String, String)>,
     error: &Option<String>,
 ) -> Page {
-    let mut sections = Vec::new();
+    let mut sections = Vec::from_iter(Section::error(error));
     let waiting = || vec![Row::Waiting { label: None }];
     if sees_removed(open) {
         let rows = match &lists.removed {
@@ -168,7 +168,7 @@ fn page(
         }
         sections.push(Section::of(rows));
     }
-    Page::settings("Removed members and invites", sections).error(error)
+    Page::settings("Removed members and invites", sections)
 }
 
 fn out(open: &OpenServer, lists: &Lists, removed: &Removed) -> Row {

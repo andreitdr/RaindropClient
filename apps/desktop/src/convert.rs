@@ -8,7 +8,8 @@ use slint::{Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffe
 
 use crate::{
     AvatarData, ButtonData, ButtonLook, Colors, FieldKind, MainWindow, MenuData, NavData, NavKind, PageLook, PaintData,
-    RailData, RowData, RowKind, Symbol, ThemeData, Tone, chat::styled,
+    RailData, RowData, RowKind, Symbol, ThemeData, Tone,
+    chat::{file, styled},
 };
 
 pub fn list<T: Clone + 'static>(items: impl IntoIterator<Item = T>) -> ModelRc<T> {
@@ -24,6 +25,7 @@ impl From<Icon> for Symbol {
         match icon {
             Icon::Account => Self::Account,
             Icon::Add => Self::Add,
+            Icon::AddMember => Self::AddMember,
             Icon::Archive => Self::Archive,
             Icon::Attach => Self::Attach,
             Icon::Back => Self::Back,
@@ -46,6 +48,7 @@ impl From<Icon> for Symbol {
             Icon::File => Self::File,
             Icon::Flag => Self::Flag,
             Icon::Folder => Self::Folder,
+            Icon::Hidden => Self::Hidden,
             Icon::Image => Self::Image,
             Icon::Info => Self::Info,
             Icon::Key => Self::Key,
@@ -54,10 +57,12 @@ impl From<Icon> for Symbol {
             Icon::Leave => Self::Leave,
             Icon::Lock => Self::Lock,
             Icon::MarkRead => Self::MarkRead,
+            Icon::Members => Self::Members,
             Icon::Movie => Self::Movie,
             Icon::Mute => Self::Mute,
             Icon::NewFolder => Self::NewFolder,
             Icon::Newest => Self::Newest,
+            Icon::Owner => Self::Owner,
             Icon::Pair => Self::Pair,
             Icon::Palette => Self::Palette,
             Icon::Pause => Self::Pause,
@@ -76,6 +81,7 @@ impl From<Icon> for Symbol {
             Icon::Server => Self::Server,
             Icon::Settings => Self::Settings,
             Icon::Shield => Self::Shield,
+            Icon::Shown => Self::Shown,
             Icon::Slides => Self::Slides,
             Icon::Sound => Self::Sound,
             Icon::Speaker => Self::Speaker,
@@ -138,6 +144,9 @@ impl From<RailServer> for RailData {
             name: server.name.into(),
             initial: server.initial.into(),
             selected: server.selected,
+            unread: server.unread,
+            muted: server.muted,
+            menu: list(server.menu.into_iter().map(MenuData::from)),
         }
     }
 }
@@ -170,6 +179,7 @@ impl From<Field> for RowData {
                 CoreFieldKind::Secret => FieldKind::Secret,
                 CoreFieldKind::Search => FieldKind::Search,
                 CoreFieldKind::Lines => FieldKind::Lines,
+                CoreFieldKind::Paragraph => FieldKind::Paragraph,
             },
             value: field.value.into(),
             version: field.version.cast_signed(),
@@ -222,10 +232,17 @@ impl From<Row> for RowData {
                 ..plain(RowKind::Text, text)
             },
             Row::Field { field } => field.into(),
-            Row::Switch { id, label, detail, on } => Self {
+            Row::Switch {
+                id,
+                label,
+                detail,
+                on,
+                enabled,
+            } => Self {
                 id: id.into(),
                 detail: text(detail),
                 on,
+                enabled,
                 ..plain(RowKind::Switch, label)
             },
             Row::Choice {
@@ -242,6 +259,19 @@ impl From<Row> for RowData {
                 ..plain(RowKind::Choice, label)
             },
             Row::Link { link } => link.into(),
+            Row::Person { avatar, name, about } => Self {
+                avatar: avatar.into(),
+                detail: text(about),
+                ..plain(RowKind::Person, name)
+            },
+            Row::Picture { avatar } => Self {
+                avatar: avatar.into(),
+                ..plain(RowKind::Picture, String::new())
+            },
+            Row::Files { files, .. } => Self {
+                files: list(files.into_iter().map(file)),
+                ..plain(RowKind::Files, String::new())
+            },
             Row::Buttons { buttons } => Self {
                 buttons: list(buttons.into_iter().map(ButtonData::from)),
                 ..plain(RowKind::Buttons, String::new())
@@ -361,6 +391,7 @@ impl From<Avatar> for AvatarData {
         Self {
             initial: avatar.initial.into(),
             tone: Color::from_argb_encoded(avatar.tone),
+            picture: text(avatar.picture),
         }
     }
 }

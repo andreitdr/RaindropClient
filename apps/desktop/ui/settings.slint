@@ -180,6 +180,7 @@ component SettingsRow inherits VerticalLayout {
                 page: root.page;
                 busy: root.busy;
                 inset: Gap.s;
+                room: root.room - 2 * Gap.l;
                 done => { root.done(); }
             }
         }

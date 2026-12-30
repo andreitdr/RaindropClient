@@ -7,7 +7,10 @@ use std::{
 };
 
 use image::{DynamicImage, RgbaImage, codecs::jpeg::JpegEncoder};
-use raindrop_app::{Host, LogLevel, PickedFile, Platform, PlatformError, SavePlace, System as Kind, VideoStill};
+use raindrop_app::{
+    Host, LogLevel, Notification, PickedFile, Platform, PlatformError, PushKey, PushToken, SavePlace, System as Kind,
+    VideoStill,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, Weak};
 
@@ -57,6 +60,10 @@ pub trait System: Send + Sync {
     fn is_owner(&self, window: isize, reason: &str) -> bool;
     /// Lets the person choose files, over the window.
     async fn pick_files(&self, window: &Weak<MainWindow>) -> Vec<PickedFile>;
+    /// The same for one picture.
+    async fn pick_picture(&self, window: &Weak<MainWindow>) -> Option<String>;
+    fn show_notification(&self, notification: &Notification);
+    fn clear_notifications(&self, server: &str, channel: Option<&str>);
     /// Asks where a file with this name goes.
     async fn choose_place(&self, window: &Weak<MainWindow>, name: String) -> Option<String>;
 }
@@ -106,6 +113,27 @@ impl System for ThisSystem {
         picked.into_iter().filter_map(file).collect()
     }
 
+    async fn pick_picture(&self, window: &Weak<MainWindow>) -> Option<String> {
+        let kinds = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+        let dialog = file_dialog(window).await?.add_filter("Pictures", &kinds);
+        Some(dialog.pick_file().await?.path().to_str()?.to_owned())
+    }
+
+    fn show_notification(&self, notification: &Notification) {
+        let Notification {
+            server,
+            channel,
+            message,
+            title,
+            text,
+        } = notification;
+        raindrop_system::notify(server, channel, message, title, text);
+    }
+
+    fn clear_notifications(&self, server: &str, channel: Option<&str>) {
+        raindrop_system::clear_notifications(server, channel);
+    }
+
     async fn choose_place(&self, window: &Weak<MainWindow>, name: String) -> Option<String> {
         let dialog = file_dialog(window).await?.set_file_name(name);
         let place = dialog.save_file().await?;
@@ -141,6 +169,14 @@ impl System for FakeSystem {
     async fn pick_files(&self, _: &Weak<MainWindow>) -> Vec<PickedFile> {
         Vec::new()
     }
+
+    async fn pick_picture(&self, _: &Weak<MainWindow>) -> Option<String> {
+        None
+    }
+
+    fn show_notification(&self, _: &Notification) {}
+
+    fn clear_notifications(&self, _: &str, _: Option<&str>) {}
 
     async fn choose_place(&self, _: &Weak<MainWindow>, _: String) -> Option<String> {
         None
@@ -218,6 +254,30 @@ impl Platform for Desktop {
     async fn pick_files(&self, _: String) -> Vec<PickedFile> {
         self.system.pick_files(&self.ui).await
     }
+
+    async fn pick_picture(&self, _: String) -> Option<String> {
+        self.system.pick_picture(&self.ui).await
+    }
+
+    /// Neither system asks.
+    async fn allow_notifications(&self) -> bool {
+        true
+    }
+
+    fn show_notification(&self, notification: Notification) {
+        self.system.show_notification(&notification);
+    }
+
+    fn clear_notifications(&self, server: String, channel: Option<String>) {
+        self.system.clear_notifications(&server, channel.as_deref());
+    }
+
+    /// Only phones are pushed to.
+    async fn push_token(&self) -> Option<PushToken> {
+        None
+    }
+
+    fn keep_push_key(&self, _: String, _: Option<PushKey>) {}
 
     async fn choose_place(&self, name: String) -> SavePlace {
         match self.system.choose_place(&self.ui, name).await {

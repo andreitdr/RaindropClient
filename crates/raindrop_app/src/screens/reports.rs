@@ -258,7 +258,8 @@ fn page(open: &OpenServer, reports: &Reports, looking: &Looking) -> Page {
              reporter revealed it, and the server checked that its author's device sent it.",
         ),
     ];
-    let mut page = Page::settings("Reported messages", vec![Section::of(top)]).error(&looking.error);
+    let top = [Section::of(top)].into_iter().chain(Section::error(&looking.error));
+    let mut page = Page::settings("Reported messages", top.collect());
     let pages = reports.pages().watch();
     let pages = pages.borrow();
     match &*pages {

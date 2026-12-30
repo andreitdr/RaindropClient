@@ -1,6 +1,7 @@
 # The name of a symbol here, its code in the font, and its name at Google.
 account e081 alternate_email
 add e047 add
+add_member f275 person_add_alt_1_outlined
 archive f0602 folder_zip_outlined
 attach f58e attach_file_rounded
 back e092 arrow_back
@@ -25,6 +26,8 @@ file f12d insert_drive_file_outlined
 flag f07b flag_outlined
 folder e20a drive_file_move_outline
 forward e15f chevron_right
+full_screen f7a6 fullscreen_rounded
+hidden f4a0 visibility_off_outlined
 image f120 image_outlined
 info e33d info_outline
 key f0624 key_outlined
@@ -34,6 +37,7 @@ leave e3b3 logout
 lock e3b1 lock_outline
 lost e4af phonelink_erase
 mark_read f1b3 mark_chat_read_outlined
+members e488 people_outline
 menu e3dc menu
 more e404 more_vert
 more_across e402 more_horiz
@@ -41,9 +45,10 @@ movie f1f5 movie_outlined
 mute f236 notifications_off_outlined
 new_folder ef8c create_new_folder_outlined
 newest e097 arrow_downward
+no_full_screen f7a5 fullscreen_exit_rounded
+owner f06a1 workspace_premium_outlined
 pair e053 add_link
 palette f24f palette_outlined
-no_full_screen f7a5 fullscreen_exit_rounded
 pause f0056 pause_rounded
 pdf f2a4 picture_as_pdf_outlined
 phone e5c6 smartphone
@@ -62,6 +67,7 @@ send f0147 send_rounded
 server efd4 dns_outlined
 settings f36e settings_outlined
 shield f379 shield_outlined
+shown f4a1 visibility_outlined
 slides f3a3 slideshow_outlined
 sound eea6 audiotrack_outlined
 speaker f4a8 volume_up_outlined
@@ -75,4 +81,3 @@ unmute f234 notifications_active_outlined
 up e0a0 arrow_upward
 voice e3e4 mic_none
 warning f02a0 warning_amber_rounded
-full_screen f7a6 fullscreen_rounded

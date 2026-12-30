@@ -1,4 +1,4 @@
-import { AvatarData, Symbol } from "data.slint";
+import { AvatarData, Pictures, Symbol } from "data.slint";
 import "../../../assets/fonts/Commissioner.ttf";
 import "../../../assets/fonts/CommissionerFlair-Bold.ttf";
 
@@ -163,6 +163,11 @@ export global Symbols {
         if (symbol == Symbol.more-across) { return @image-url("../../../assets/symbols/more_across.svg"); }
         if (symbol == Symbol.cloud-off) { return @image-url("../../../assets/symbols/cloud_off.svg"); }
         if (symbol == Symbol.play-circle) { return @image-url("../../../assets/symbols/play_circle.svg"); }
+        if (symbol == Symbol.add-member) { return @image-url("../../../assets/symbols/add_member.svg"); }
+        if (symbol == Symbol.hidden) { return @image-url("../../../assets/symbols/hidden.svg"); }
+        if (symbol == Symbol.members) { return @image-url("../../../assets/symbols/members.svg"); }
+        if (symbol == Symbol.owner) { return @image-url("../../../assets/symbols/owner.svg"); }
+        if (symbol == Symbol.shown) { return @image-url("../../../assets/symbols/shown.svg"); }
         if (symbol == Symbol.full-screen) { return @image-url("../../../assets/symbols/full_screen.svg"); }
         if (symbol == Symbol.no-full-screen) { return @image-url("../../../assets/symbols/no_full_screen.svg"); }
         return @image-url("");
@@ -185,8 +190,14 @@ export component AvatarView inherits Rectangle {
     width: root.size;
     height: root.size;
     border-radius: root.size / 2;
-    background: root.tone;
-    Text {
+    background: root.data.picture != "" ? transparent : root.tone;
+    clip: true;
+    if root.data.picture != "": Image {
+        width: 100%;
+        height: 100%;
+        source: Pictures.portrait(root.data.picture);
+    }
+    if root.data.picture == "": Text {
         text: root.data.initial;
         color: white;
         font-size: root.size * 0.42;

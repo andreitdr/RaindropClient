@@ -1,0 +1,111 @@
+import { Channels, MemberData, MembersData, SidebarState } from "data.slint";
+import { ActionButton, Pressable } from "controls.slint";
+import { AvatarView, BodySmall, Colors, Corner, Gap, Label, Strong } from "look.slint";
+import { ScrollView, Spinner } from "std-widgets.slint";
+
+component MemberLine inherits HorizontalLayout {
+    in property <MemberData> data;
+    padding-left: Gap.s;
+    padding-right: Gap.s;
+    Pressable {
+        name: root.data.name + (root.data.is-online ? ", online" : ", offline");
+        border-radius: Corner.control;
+        pressed => { Channels.open-member(root.data.id); }
+        HorizontalLayout {
+            padding-left: Gap.s;
+            padding-right: Gap.s;
+            padding-top: 5px;
+            padding-bottom: 5px;
+            spacing: 10px;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                AvatarView {
+                    data: root.data.avatar;
+                    size: 32px;
+                    opacity: root.data.is-online ? 1 : 0.5;
+                }
+                Rectangle {
+                    x: parent.width - self.width;
+                    y: parent.height - self.height;
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 5px;
+                    background: Colors.sidebar;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: root.data.is-online ? Colors.online : Colors.muted.with-alpha(0.5);
+                    }
+                }
+            }
+            Label {
+                text: root.data.name;
+                color: root.data.is-online ? Colors.ink : Colors.muted;
+                font-weight: 500;
+                wrap: no-wrap;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            if root.data.is-you: BodySmall {
+                font-size: 11.5px;
+                text: "you";
+                color: Colors.muted;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+/// Everybody on the server, those who are there first.
+export component MembersView inherits Rectangle {
+    in property <MembersData> data;
+    in property <[MemberData]> lines;
+    background: Colors.sidebar;
+
+    if root.data.state == SidebarState.waiting: Spinner { indeterminate: true; }
+    if root.data.state == SidebarState.failed: VerticalLayout {
+        alignment: center;
+        padding: Gap.l;
+        spacing: Gap.s;
+        BodySmall {
+            text: root.data.text;
+            color: Colors.error;
+        }
+        ActionButton {
+            data: root.data.button;
+            pressed => { Channels.press(root.data.button.id); }
+        }
+    }
+    if root.data.state == SidebarState.channels: ScrollView {
+        content-width: self.visible-width;
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            alignment: start;
+            padding-bottom: Gap.m;
+            for line in root.lines: VerticalLayout {
+                if line.title != "": HorizontalLayout {
+                    padding-left: Gap.l;
+                    padding-right: Gap.l;
+                    padding-top: Gap.l;
+                    padding-bottom: 6px;
+                    spacing: 6px;
+                    Strong {
+                        text: line.title;
+                        color: Colors.muted;
+                        font-size: 12.5px;
+                    }
+                    BodySmall {
+                        text: line.count;
+                        color: Colors.muted;
+                        horizontal-stretch: 1;
+                    }
+                }
+                if line.title == "": MemberLine { data: line; }
+            }
+        }
+    }
+}

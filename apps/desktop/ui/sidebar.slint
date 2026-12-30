@@ -76,7 +76,7 @@ component ChannelLine inherits HorizontalLayout {
         min-height: 34px;
 
         line := Pressable {
-            name: root.data.title;
+            name: root.data.title + (root.data.unread ? ", unread" : "") + (root.data.muted ? ", muted" : "");
             border-radius: Corner.control;
             background: root.data.selected ? Colors.chat : transparent;
             accessible-item-selected: root.data.selected;
@@ -101,13 +101,31 @@ component ChannelLine inherits HorizontalLayout {
                     }
                     Label {
                         text: root.data.title;
-                        color: root.data.selected ? Colors.ink : Colors.muted;
-                        font-weight: root.data.selected ? 700 : 500;
+                        color: root.data.selected || root.data.unread ? Colors.ink : Colors.muted;
+                        opacity: root.data.muted && !root.data.selected ? 0.6 : 1;
+                        font-weight: root.data.selected || root.data.unread ? 700 : 500;
                         wrap: no-wrap;
                         overflow: elide;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                         accessible-role: none;
+                    }
+                    // Under the button that comes with the pointer.
+                    if root.data.muted: SymbolView {
+                        y: (parent.height - self.height) / 2;
+                        width: 14px;
+                        height: 14px;
+                        symbol: Symbol.mute;
+                        colorize: Colors.muted;
+                        opacity: line.has-hover ? 0 : 1;
+                    }
+                    if root.data.unread: Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Colors.lamp;
+                        opacity: line.has-hover ? 0 : 1;
                     }
                 }
             }
@@ -153,6 +171,25 @@ export component SidebarView inherits Rectangle {
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                         accessible-role: none;
+                    }
+                    if root.data.reports != "": HorizontalLayout {
+                        spacing: Gap.xs;
+                        VerticalLayout {
+                            alignment: center;
+                            SymbolView {
+                                width: 16px;
+                                height: 16px;
+                                symbol: Symbol.flag;
+                                colorize: Colors.muted;
+                            }
+                        }
+                        BodySmall {
+                            text: root.data.reports;
+                            color: Colors.muted;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            accessible-label: root.data.reports-hint;
+                        }
                     }
                     SymbolView {
                         y: (parent.height - self.height) / 2;
@@ -215,9 +252,16 @@ export component SidebarView inherits Rectangle {
             spacing: Gap.s;
             VerticalLayout {
                 alignment: center;
-                AvatarView {
-                    data: root.data.avatar;
-                    size: 32px;
+                Pressable {
+                    name: "Your profile";
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 16px;
+                    pressed => { Channels.press("profile"); }
+                    AvatarView {
+                        data: root.data.avatar;
+                        size: 32px;
+                    }
                     Rectangle {
                         x: parent.width - self.width;
                         y: parent.height - self.height;

@@ -121,6 +121,13 @@ impl Walk {
         LogicalPosition::new(from.x + size.width / 2., from.y + size.height / 2.)
     }
 
+    fn click(&self, x: f32, y: f32) {
+        let (position, button) = (LogicalPosition::new(x, y), PointerEventButton::Left);
+        let window = self.ui.window();
+        window.dispatch_event(WindowEvent::PointerPressed { position, button });
+        window.dispatch_event(WindowEvent::PointerReleased { position, button });
+    }
+
     /// Scrolls the conversation, `distance` down.
     async fn scrolls(&self, distance: f32) {
         let position = LogicalPosition::new(700., 360.);
@@ -279,6 +286,16 @@ async fn go(walk: &Walk, port: u16) {
     walk.presses("Home").await;
     walk.sees("End-to-end encrypted on Home").await;
     walk.shows("server settings").await;
+    walk.presses("Roles").await;
+    walk.sees("Every member").await;
+    walk.shows("roles").await;
+    walk.presses("everyone").await;
+    walk.sees("You can see this role").await;
+    walk.shows("role").await;
+    walk.presses("Back").await;
+    walk.sees("Every member").await;
+    walk.presses("Back").await;
+    walk.sees("End-to-end encrypted on Home").await;
     walk.ui.window().set_size(LogicalSize::new(480., 720.));
     walk.sees("Settings").await;
     walk.shows("narrow").await;
@@ -312,6 +329,15 @@ async fn talk(walk: &Walk) {
     walk.key(Key::Return.into());
     walk.sees(LAST_WORDS).await;
     walk.shows("conversation").await;
+
+    walk.presses("bob, online").await;
+    walk.sees("Changing roles needs the Manage roles permission.").await;
+    walk.shows("member").await;
+    walk.presses("Close").await;
+    walk.presses("Your profile").await;
+    walk.types("About you", "Likes boats.").await;
+    walk.shows("profile").await;
+    walk.presses("Save").await;
 
     walk.hovers(LAST_WORDS).await;
     walk.shows("over a message").await;
@@ -403,6 +429,12 @@ async fn talk(walk: &Walk) {
 
     walk.ui.window().set_size(LogicalSize::new(480., 720.));
     walk.shows("narrow conversation").await;
+    walk.presses("Members").await;
+    walk.shows("members").await;
+    walk.presses("ada, online").await;
+    walk.sees("Likes boats.").await;
+    walk.presses("Close").await;
+    walk.click(20., 300.);
     walk.presses("Servers and channels").await;
     walk.shows("drawer").await;
     walk.presses("recipes").await;

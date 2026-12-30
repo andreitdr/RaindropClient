@@ -1,6 +1,6 @@
 import {
     ButtonData, ButtonLook, Channels, Chat, ChatData, ChatRowData, ComposerData, Core, HomeContent, LineData, MainKind,
-    PageData, PageLook, Pictures, Playback, RailData, SidebarData, Stage, Symbol,
+    MemberData, MembersData, PageData, PageLook, PaneData, Pictures, Playback, RailData, SidebarData, Stage, Symbol,
 } from "data.slint";
 import { SymbolButton } from "controls.slint";
 import { Colors, Corner, Gap, Label, Place } from "look.slint";
@@ -22,10 +22,16 @@ export component MainWindow inherits Window {
     in property <[RailData]> rail;
     in property <HomeContent> content;
     in property <PageData> pane;
+    in property <[PaneData]> panes;
+    in property <bool> is-narrow;
+    in property <bool> has-members-out;
     in property <SidebarData> sidebar;
     in property <[LineData]> lines;
+    in property <MembersData> members;
+    in property <[MemberData]> member-lines;
     in property <MainKind> main;
     in property <string> nothing;
+    in property <[ButtonData]> nothing-buttons;
     in property <ChatData> chat;
     in property <[ChatRowData]> rows;
     in property <ComposerData> composer;
@@ -36,6 +42,9 @@ export component MainWindow inherits Window {
     in property <int> turn;
     in property <int> aim;
     in property <bool> is-behind;
+    /// A picture over everything, if it has a path.
+    in property <string> viewer;
+    in property <string> viewer-name;
 
     /// Presses the main button of a page.
     pure function main-of(page: PageData) -> string {
@@ -86,10 +95,16 @@ export component MainWindow inherits Window {
         rail: root.rail;
         content: root.content;
         pane: root.pane;
+        panes: root.panes;
+        is-narrow: root.is-narrow;
+        has-members-out: root.has-members-out;
         sidebar: root.sidebar;
         lines: root.lines;
+        members: root.members;
+        member-lines: root.member-lines;
         main: root.main;
         nothing: root.nothing;
+        nothing-buttons: root.nothing-buttons;
         chat: root.chat;
         rows: root.rows;
         composer: root.composer;
@@ -100,7 +115,7 @@ export component MainWindow inherits Window {
         turn: root.turn;
         aim: root.aim;
         is-behind: root.is-behind;
-        is-covered: root.dialogs.length > 0 || root.pages.length > 0 || root.chat.viewer != "" || Playback.whole != "";
+        is-covered: root.dialogs.length > 0 || root.pages.length > 0 || root.viewer != "" || Playback.whole != "";
         done => { root.go-on(root.pane); }
     }
 
@@ -155,9 +170,9 @@ export component MainWindow inherits Window {
         if dialog.look == PageLook.panel: PanelView { page: dialog; }
     }
 
-    if root.chat.viewer != "" && root.main == MainKind.chat && root.content == HomeContent.server: PictureViewer {
-        path: root.chat.viewer;
-        name: root.chat.viewer-name;
+    if root.viewer != "": PictureViewer {
+        path: root.viewer;
+        name: root.viewer-name;
     }
     if Playback.whole != "": VideoViewer { }
 

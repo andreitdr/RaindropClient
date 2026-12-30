@@ -5,6 +5,7 @@ export enum Symbol {
     none,
     account,
     add,
+    add-member,
     archive,
     attach,
     back,
@@ -27,6 +28,7 @@ export enum Symbol {
     file,
     flag,
     folder,
+    hidden,
     image,
     info,
     key,
@@ -35,10 +37,12 @@ export enum Symbol {
     leave,
     lock,
     mark-read,
+    members,
     movie,
     mute,
     new-folder,
     newest,
+    owner,
     pair,
     palette,
     pause,
@@ -57,6 +61,7 @@ export enum Symbol {
     server,
     settings,
     shield,
+    shown,
     slides,
     sound,
     speaker,
@@ -100,7 +105,7 @@ export struct MenuData {
     apart: bool,
 }
 
-export enum FieldKind { plain, exact, number, secret, search, lines }
+export enum FieldKind { plain, exact, number, secret, search, lines, paragraph }
 
 export enum RowKind {
     /// The name of the rows that follow.
@@ -121,6 +126,9 @@ export enum RowKind {
     waiting,
     notice,
     themes,
+    person,
+    picture,
+    files,
 }
 
 /// The colours of a theme that its small picture is drawn in.
@@ -142,6 +150,37 @@ export struct ThemeData {
     detail: string,
     paints: [PaintData],
     chosen: bool,
+}
+
+/// What stands for a member.
+export struct AvatarData {
+    initial: string,
+    tone: color,
+    /// Asks for the picture that takes the letter's place, if there is one.
+    picture: string,
+}
+
+export enum FileLook { card, sending, image, video, sound }
+
+export enum FileState { waiting, loading, ready, failed }
+
+export struct FileData {
+    id: string,
+    symbol: Symbol,
+    name: string,
+    look: FileLook,
+    width: length,
+    height: length,
+    state: FileState,
+    /// From 0 to 1, or less than that when it is not known.
+    progress: float,
+    path: string,
+    problem: string,
+    detail: string,
+    warning: string,
+    thumbnail: string,
+    seconds: float,
+    can-save: bool,
 }
 
 /// One row of any kind. Each uses what it needs.
@@ -186,6 +225,9 @@ export struct RowData {
     styled: styled-text,
     picture: image,
     themes: [ThemeData],
+    // A member, or the person themselves.
+    avatar: AvatarData,
+    files: [FileData],
 }
 
 export enum NavKind { heading, entry, nothing }
@@ -222,17 +264,23 @@ export struct RailData {
     name: string,
     initial: string,
     selected: bool,
+    unread: bool,
+    muted: bool,
+    menu: [MenuData],
+}
+
+export enum PaneKind { servers, channels, content, members }
+
+/// One of the main view's panes.
+export struct PaneData {
+    kind: PaneKind,
+    /// Nothing for the one that takes what the others leave.
+    width: length,
 }
 
 export enum Stage { starting, cover, home }
 
 export enum HomeContent { waiting, pane, server }
-
-/// What stands for a member.
-export struct AvatarData {
-    initial: string,
-    tone: color,
-}
 
 export enum SidebarState { waiting, failed, empty, channels }
 
@@ -245,6 +293,8 @@ export struct LineData {
     title: string,
     symbol: Symbol,
     selected: bool,
+    unread: bool,
+    muted: bool,
     menu: [MenuData],
     /// At the end of a heading. It has none when it is without a label.
     button: ButtonData,
@@ -263,6 +313,26 @@ export struct SidebarData {
     can-drag: bool,
     person: string,
     avatar: AvatarData,
+    /// How many reports wait, and the same in words.
+    reports: string,
+    reports-hint: string,
+}
+
+/// One line of the member list: a heading when it has a title, and otherwise a member.
+export struct MemberData {
+    title: string,
+    count: int,
+    id: string,
+    name: string,
+    avatar: AvatarData,
+    is-online: bool,
+    is-you: bool,
+}
+
+export struct MembersData {
+    state: SidebarState,
+    text: string,
+    button: ButtonData,
 }
 
 export enum MainKind { waiting, nothing, chat }
@@ -292,32 +362,6 @@ export struct ChatData {
     body-button: ButtonData,
     to-present: ButtonData,
     typing: string,
-    /// A picture over everything, if it has a path.
-    viewer: string,
-    viewer-name: string,
-}
-
-export enum FileLook { card, sending, image, video, sound }
-
-export enum FileState { waiting, loading, ready, failed }
-
-export struct FileData {
-    id: string,
-    symbol: Symbol,
-    name: string,
-    look: FileLook,
-    width: length,
-    height: length,
-    state: FileState,
-    /// From 0 to 1, or less than that when it is not known.
-    progress: float,
-    path: string,
-    problem: string,
-    detail: string,
-    warning: string,
-    thumbnail: string,
-    seconds: float,
-    can-save: bool,
 }
 
 export struct ReactionData {
@@ -399,6 +443,7 @@ export global Channels {
     callback open(id: string);
     callback press(button: string);
     callback pick(about: string, item: string);
+    callback open-member(id: string);
     /// A channel on its way to another place in the list.
     pure callback payload(id: string) -> data-transfer;
     pure callback is-channel(data: data-transfer) -> bool;
@@ -439,6 +484,8 @@ export global Pictures {
     pure callback read(path: string, edge: int, ready: int, now: duration) -> image;
     pure callback moves(path: string, ready: int) -> bool;
     pure callback thumbnail(id: string) -> image;
+    /// A member's own.
+    pure callback portrait(id: string) -> image;
 }
 
 /// A sound or a video that is played, or none.
@@ -481,11 +528,11 @@ export global Core {
     callback select-server(id: string);
     callback pick-from-server-menu(server: string, item: string);
     callback add-server();
+    /// Shows the member list, or puts it away.
+    callback show-members(shown: bool);
     callback open-settings();
     /// How wide the window is.
     callback resized(width: float);
     /// The main view in a theme's colours, small, `ratio` times as wide as high.
     pure callback miniature(paints: [PaintData], ratio: float) -> image;
-
-    in property <[MenuData]> server-menu;
 }

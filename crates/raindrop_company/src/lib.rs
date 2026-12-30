@@ -44,7 +44,13 @@ impl Drop for Company {
 impl Company {
     /// `None` without the server that `tool/test-server.sh` builds.
     pub async fn start(settings: &[(&str, &str)]) -> Option<Self> {
-        let server = RaindropServer::start(settings)?;
+        // Off unless the owner says so, and there is more to see with them.
+        let settings: Vec<_> = [("notifications.enabled", "true")]
+            .iter()
+            .chain(settings)
+            .copied()
+            .collect();
+        let server = RaindropServer::start(&settings)?;
         let folder = tempfile::tempdir().expect("a folder");
         let (app, open) = join(&server, &folder).await;
         let general = furnish(&open).await;

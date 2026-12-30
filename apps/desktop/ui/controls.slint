@@ -135,7 +135,7 @@ export component FieldView inherits VerticalLayout {
     callback typed(text: string);
     /// The return key.
     callback done();
-    property <bool> is-long: root.data.field-kind == FieldKind.lines;
+    property <bool> is-long: root.data.field-kind == FieldKind.lines || root.data.field-kind == FieldKind.paragraph;
     property <int> version: root.data.version;
     property <string> id: root.data.id;
     property <color> mark: root.data.is-wrong ? Colors.error : input.has-focus ? Colors.accent : Colors.muted;
@@ -211,7 +211,7 @@ export component FieldView inherits VerticalLayout {
                     accepted => { root.done(); }
                     key-pressed(event) => {
                         // Words are typed in one go, so the return key means the same as everywhere else.
-                        if (event.text == Key.Return && root.is-long && !event.modifiers.shift) {
+                        if (event.text == Key.Return && root.data.field-kind == FieldKind.lines && !event.modifiers.shift) {
                             root.done();
                             return accept;
                         }
