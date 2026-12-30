@@ -1,0 +1,243 @@
+# Parity with the Flutter client
+
+Every feature of the Flutter client, and how far the Rust client has it. This list is how the rewrite knows it is
+done: nothing merges into `internal` while a row still has a `·`. Where the old docs and the Dart code disagree, the
+code decides.
+
+| Mark | Meaning |
+|---|---|
+| `·` | Not built yet |
+| `✓` | Built, and seen working or covered by a test on that platform |
+| `?` | Built and compiled, but not verified there. The last section says what is missing |
+| `—` | Does not apply |
+
+## Connecting and sessions
+
+Specified by [connecting-to-a-server](connecting-to-a-server.md), [servers-and-sessions](servers-and-sessions.md), [network-layer](network-layer.md), [live-updates](live-updates.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| One pinned gRPC connection per server; system trust first, then the pinned fingerprint | · | — | — | — | — | — |
+| Follow a certificate change only when the pinned identity key signed it | · | — | — | — | — | — |
+| Refusals as typed errors: reason, `RetryInfo`, metadata | · | — | — | — | — | — |
+| Connect screen: address, server info, refusing a server with no identity key | · | · | · | · | · | · |
+| Sign-in screen: username for a new account, none for a returning one | · | · | · | · | · | · |
+| Invite code when the server is invite-only or asks for one | · | · | · | · | · | · |
+| Claim code from the owner | · | · | · | · | · | · |
+| Authenticator code asked only when this device cannot compute it | · | · | · | · | · | · |
+| Session restore at launch, signing in again with the device key | · | — | — | — | — | — |
+| Sign-in pane: removed device, erased account, banned until a date, banned, Try again | · | · | · | · | · | · |
+| Unreachable pane with retry and Remove server | · | · | · | · | · | · |
+| Event stream: heartbeat, reconnect with backoff, resubscribe, hidden from presence | · | — | — | — | — | — |
+| Live sync: re-read on ready, buffer early events, poll only while down | · | — | — | — | — | — |
+| Catch up when the app returns to the front | · | — | · | · | — | — |
+| Several servers at once; last one restored | · | · | · | · | · | · |
+| Server rail with drops, unread and mention marks | · | · | · | · | · | · |
+| Server menu: mark as read, mute, settings, leave, remove | · | · | · | · | · | · |
+| Leave server: keep or erase the account, unlock first, hang up | · | · | · | · | · | · |
+| Remove server: only this device, or all my devices | · | · | · | · | · | · |
+| Finish erasing a removed server's data after a crash | · | — | — | — | — | — |
+
+## Identity
+
+Specified by [identity](identity.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Welcome: new, pair, recovery words, restore a cloud copy | · | · | · | · | · | · |
+| 24 recovery words shown once and typed back | · | · | · | · | · | · |
+| Unlock once per launch: system biometrics or passcode | · | · | · | · | · | — |
+| App PIN where the system cannot unlock (6 characters, not one digit repeated) | · | · | · | · | · | · |
+| Unlock again before sensitive actions | · | · | · | · | · | · |
+| Identity unreadable screen instead of Welcome | · | · | · | · | · | · |
+| Login keychain, one item, on ad hoc signed Macs | — | · | — | — | — | — |
+| Vault: merge, seal, sync with each server, times and ties | · | — | — | — | — | — |
+| Settings follow between devices: theme, layout, member media, typing, keep days | · | — | — | — | — | — |
+| Questions before anything the vault says erases messages | · | · | · | · | · | · |
+| Pair a device: code `RDP2-…`, QR, five minutes, relay checks | · | · | · | · | · | · |
+| Scan a pairing code with the camera | — | · | · | · | — | — |
+| Copy message history while pairing, with progress | · | · | · | · | · | · |
+| Recover with words, also after a theft | · | · | · | · | · | · |
+| New recovery words, older words list, retiring them | · | · | · | · | · | · |
+| Reminders to check the words | · | · | · | · | · | · |
+| Emergency kit (PDF) | · | · | · | · | · | · |
+| Authenticator: set up, remove, backup codes | · | · | · | · | · | · |
+| Waiting out a lost authenticator; other devices can stop it | · | · | · | · | · | · |
+| Cloud backup: iCloud Keychain, Block Store | · | — | · | · | — | — |
+| I lost a device | · | · | · | · | · | · |
+| Replace my identity, with journal and offline servers finished later | · | · | · | · | · | · |
+| Reclaim an account | · | · | · | · | · | · |
+| Rename this device | · | · | · | · | · | · |
+
+## Device sync
+
+Specified by [device-sync](device-sync.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Noise channel over TCP, one key a day | · | — | — | — | — | — |
+| Find the person's devices on the network (DNS-SD) | · | · | · | · | · | · |
+| Approve by pairing, by comparing 20 digits, or by vouching | · | · | · | · | · | · |
+| Message history kept the same, resumable | · | — | — | — | — | — |
+| Device list: last synced, remove, pair again | · | · | · | · | · | · |
+
+## Channels
+
+Specified by [channels](channels.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Channel list: unread, mute, voice participants | · | · | · | · | · | · |
+| Create, rename, delete, with the server's name rules | · | · | · | · | · | · |
+| Topics, order, categories; menus everywhere | · | · | · | · | · | · |
+| Drag to arrange | · | · | — | — | · | · |
+| Direct messages: open, list, block, unblock | · | · | · | · | · | · |
+| Disappearing messages: 1 day, 1 week, 4 weeks, badge | · | · | · | · | · | · |
+
+## Messages
+
+Specified by [messages-chat](messages-chat.md), [crypto](crypto.md), [wire-format](wire-format.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Timeline: day headings, grouping, tombstones, security marks | · | · | · | · | · | · |
+| History paging by cursor, load newer, jump to present | · | · | · | · | · | · |
+| Jump to a message and highlight it for 2 s | · | · | · | · | · | · |
+| Optimistic sending, retry, discard | · | · | · | · | · | · |
+| MLS groups: join, catch up, welcomes, key packages, reconcile, generations | · | — | — | — | — | — |
+| Decrypt oldest first; other devices' history | · | — | — | — | — | — |
+| Payload version 2, reading version 1 | · | — | — | — | — | — |
+| Rotate this device's keys (7 days or 500 messages) | · | — | — | — | — | — |
+| Attestations; hide what could not be reported or names the wrong author | · | — | — | — | — | — |
+| Changed identity key: banner, dialog, safety number, held messages | · | · | · | · | · | · |
+| Encryption setup pane | · | · | · | · | · | · |
+| Edit, reply, react (emoji picker) | · | · | · | · | · | · |
+| Delete: own always, others' with permission | · | · | · | · | · | · |
+| Report, with the choice to reveal files | · | · | · | · | · | · |
+| Pin, unpin, pins panel | · | · | · | · | · | · |
+| Mentions: suggestions, highlight | · | · | · | · | · | · |
+| Typing indicator, sending and showing | · | · | · | · | · | · |
+| Search: FTS index, panel, Cmd/Ctrl+F, jump | · | · | · | · | · | · |
+| Keep messages: forever, 1 year, 90 days, 30 days | · | · | · | · | · | · |
+| Forget expired messages on time | · | — | — | — | — | — |
+| Message toolbar on hover, sheet on long press, selectable text | — | · | · | · | · | · |
+
+## Attachments
+
+Specified by [attachments](attachments.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Pick files; drop files on the desktops | · | · | · | · | · | · |
+| Policy, permission and content checks before sending | · | — | — | — | — | — |
+| Encrypted upload in frames, resume, progress, cancel | · | · | · | · | · | · |
+| Encrypted download, cache of 512 MB, plaintext folder emptied | · | — | — | — | — | — |
+| Image, video and audio previews inline; full view | · | · | · | · | · | · |
+| Video thumbnails | — | · | · | · | · | · |
+| File card, saving, warnings, disguised programs blocked | · | · | · | · | · | · |
+
+## Members and moderation
+
+Specified by [members-presence](members-presence.md), [roles](roles.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Roster by presence, pushed updates | · | · | · | · | · | · |
+| Member card: picture, about, roles, actions | · | · | · | · | · | · |
+| Profiles: sealed picture and about line, editor | · | · | · | · | · | · |
+| Change username | · | · | · | · | · | · |
+| Kick (1 hour, 1 day, 7 days), ban | · | · | · | · | · | · |
+| Removed members and invites | · | · | · | · | · | · |
+| Reported messages: filter, resolve, dismiss, reopen, note, files | · | · | · | · | · | · |
+| Open report count | · | · | · | · | · | · |
+| Roles: list, editor, permissions from the server, assign | · | · | · | · | · | · |
+
+## Notifications
+
+Specified by [notifications](notifications.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Unread state and mutes synced with the server | · | — | — | — | — | — |
+| Mute choices for channels and servers | · | · | · | · | · | · |
+| Mark read when the newest message is on screen | · | · | · | · | · | · |
+| System notification: who and where, never what; mentions | · | · | · | · | · | · |
+| Opening one jumps to the message | · | · | · | · | · | · |
+| Encrypted pushes through each server's gateway | · | — | · | · | — | — |
+| Clear pushes take notifications down | — | — | · | · | — | — |
+
+## Calls
+
+Specified by [voice](voice.md), [mobile](mobile.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Join, leave, switch, move the call to this device | · | · | · | · | · | · |
+| Signalling through the pinned server | · | — | — | — | — | — |
+| Media key from the MLS group, rotation every 10 minutes, right key slot | · | — | — | — | — | — |
+| Refuse AV1 and unencrypted media, silence what does not decrypt | · | — | — | — | — | — |
+| Lock state in the call bar | · | · | · | · | · | · |
+| Mute, deafen as settings; mute for everyone | · | · | · | · | · | · |
+| Speaking ripples | · | · | · | · | · | · |
+| Per-member volume, mute, hide camera | · | · | · | · | · | · |
+| Microphone and speaker choice | · | · | — | — | · | · |
+| Earpiece or loudspeaker | · | — | · | · | — | — |
+| Echo cancellation, noise suppression, gain control | · | · | · | · | · | · |
+| Failed microphone: explained, retry | · | · | · | · | · | · |
+| Rejoin after a network drop, five tries | · | — | — | — | — | — |
+| Hang up releases every device at once; leave before quitting | · | · | · | · | · | · |
+| Camera: sheet, preview, picker, 360p/540p/720p, grant before track | · | · | · | · | · | · |
+| Camera effects: blur, picture, strength | · | · | · | · | — | — |
+| Camera off in the background | — | — | · | · | — | — |
+| Video tiles, placeholders, sizes reported to the media server | · | · | · | · | · | · |
+| Share a screen or a window, picker with thumbnails | · | · | — | — | · | · |
+| Share a phone's whole screen | · | — | · | · | — | — |
+| A window's sound, Windows 11, with the process-tree guard | · | — | — | — | · | — |
+| Share quality: ladder, ceilings, change without stopping | · | · | · | · | · | · |
+| What the share is really sending, and why | · | · | · | · | · | · |
+| Watch a share: stage, strip, full view, quality, volume | · | · | · | · | · | · |
+
+## Outside the window
+
+Specified by [background-and-live-calls](background-and-live-calls.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Keep running with the window closed, setting | — | · | — | — | · | · |
+| Menu bar item, tray or notification-area icon with call controls | — | · | — | — | · | · |
+| Notch island or menu bar pill | — | · | — | — | — | — |
+| Live Activity (macOS 27.3+, iOS) | — | · | · | — | — | — |
+| Call notification, chip, Live Update, foreground service | — | — | — | · | — | — |
+| Hide call details while locked | · | · | · | · | · | · |
+| One Raindrop at a time | — | — | — | — | · | — |
+| No App Nap while hidden or in a call | — | · | — | — | — | — |
+
+## Look, layout and settings
+
+Specified by [theming](theming.md), [layout](layout.md), [settings](settings.md), [native-feel-per-platform](native-feel-per-platform.md).
+
+| Feature | Core | macOS | iOS | Android | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Light and dark themes, match the system | · | · | · | · | · | · |
+| Theme editor, custom themes, contrast correction | · | · | · | · | · | · |
+| Drops, ripples, ground and sheet, Commissioner font | — | · | · | · | · | · |
+| Wide layout with four panes; one pane and drawers under 680 | — | · | · | · | · | · |
+| Layout file, normalising, unknown ids kept | · | — | — | — | — | — |
+| Layout editor: panes, widths, buttons, reset, import, export | · | · | · | · | · | · |
+| Device settings, identity settings, server settings | · | · | · | · | · | · |
+| Navigation pane beside settings from 840 | — | · | · | · | · | · |
+| 720 column on wide windows | — | · | · | · | · | · |
+| Sheets on phones, popovers and dialogs elsewhere | — | · | · | · | · | · |
+| Licences page; About Slint on Windows and Linux | — | · | · | · | · | · |
+| App icon | — | · | · | · | · | · |
+| Screen reader labels and keyboard use | — | · | · | · | · | · |
+
+## Left out on purpose
+
+Missing in the Flutter client too, and not part of the rewrite: push-to-talk, camera effects on Windows and Linux,
+a window's sound on macOS and Linux, microphone volume, a hardware codec for shares, threads. See
+[Roadmap](roadmap.md#not-implemented-yet).
+
+## Not verified
+
+Nothing yet.
