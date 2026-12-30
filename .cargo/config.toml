@@ -1,0 +1,21 @@
+# What linking LiveKit's libwebrtc needs, from https://github.com/livekit/rust-sdks/blob/main/.cargo/config.toml
+
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# Without -ObjC the Objective-C categories in libwebrtc's static library are dropped, and the process
+# aborts at startup.
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-args=-ObjC"]
+
+[target.aarch64-apple-ios]
+rustflags = ["-C", "link-args=-ObjC"]
+
+[target.aarch64-apple-ios-sim]
+rustflags = ["-C", "link-args=-ObjC"]
