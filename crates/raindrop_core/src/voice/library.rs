@@ -192,13 +192,13 @@ impl Receiver {
     }
 }
 
-#[cfg(target_vendor = "apple")]
+#[cfg(feature = "linked-media")]
 fn load() -> Result<&'static Library, EngineError> {
     // SAFETY: the function returns a static.
     Ok(unsafe { &*raindrop_media::library::raindrop_media() })
 }
 
-#[cfg(not(target_vendor = "apple"))]
+#[cfg(not(feature = "linked-media"))]
 fn load() -> Result<&'static Library, EngineError> {
     use std::{path::PathBuf, sync::OnceLock};
 

@@ -12,7 +12,6 @@ path = "src/main.rs"
 
 [dependencies]
 raindrop_core.workspace = true
-raindrop_ffi = { path = "../../crates/raindrop_ffi" }
 slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-skia", "accessibility"] }
 
 [build-dependencies]

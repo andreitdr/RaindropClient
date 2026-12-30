@@ -6432,7 +6432,6 @@ version = "0.1.0"
 dependencies = [
  "i-slint-backend-testing",
  "raindrop_core",
- "raindrop_ffi",
  "slint",
  "slint-build",
 ]

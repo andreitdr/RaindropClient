@@ -21,6 +21,9 @@ log.workspace = true
 tokio.workspace = true
 uniffi = { version = "0.33", features = ["cli", "tokio"] }
 
+[target.'cfg(target_vendor = "apple")'.dependencies]
+raindrop_core = { workspace = true, features = ["linked-media"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = { version = "0.15", default-features = false }
 

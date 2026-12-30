@@ -2,13 +2,13 @@
 
 use std::rc::Rc;
 
-use raindrop_ffi::{TrialMessage, trial_page};
+use raindrop_core::trial;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-impl From<TrialMessage> for TrialRow {
-    fn from(message: TrialMessage) -> Self {
+impl From<trial::Message> for TrialRow {
+    fn from(message: trial::Message) -> Self {
         Self {
             id: i32::try_from(message.id).unwrap_or_default(),
             author: message.author.into(),
@@ -22,11 +22,11 @@ impl From<TrialMessage> for TrialRow {
 fn timeline() -> Result<TrialTimeline, slint::PlatformError> {
     let window = TrialTimeline::new()?;
     let rows: Rc<VecModel<TrialRow>> = Rc::default();
-    rows.extend(trial_page(10_000, 50).into_iter().map(TrialRow::from));
+    rows.extend(trial::page(10_000, 50).into_iter().map(TrialRow::from));
     window.set_rows(ModelRc::from(rows.clone()));
     window.on_older_wanted(move || {
         let first = rows.row_data(0).map_or(0, |row| row.id);
-        for message in trial_page(first.unsigned_abs(), 50).into_iter().rev() {
+        for message in trial::page(first.unsigned_abs(), 50).into_iter().rev() {
             rows.insert(0, message.into());
         }
     });

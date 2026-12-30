@@ -2,4 +2,5 @@
 
 pub mod error;
 pub mod net;
+pub mod trial;
 pub mod voice;

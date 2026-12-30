@@ -20,20 +20,14 @@ pub struct TrialMessage {
     pub starts_group: bool,
 }
 
-/// `count` messages before the one with id `before`, oldest first. There are ten thousand.
-#[uniffi::export]
-pub fn trial_page(before: u32, count: u32) -> Vec<TrialMessage> {
-    const WORDS: [&str; 8] = ["rain", "on the", "window", "again", "tonight", "and", "nobody", "minds"];
-    (before.saturating_sub(count)..before)
-        .map(|id| TrialMessage {
-            id,
-            author: ["Ana", "Bogdan", "Călin"][(id as usize / 4) % 3].into(),
-            text: {
-                let words = (id * 7919 % 97) as usize / (1 + (id % 3) as usize) + 1;
-                let text: Vec<_> = (0..words).map(|word| WORDS[(id as usize + word * 3) % 8]).collect();
-                format!("{id}: {}", text.join(" "))
-            },
-            starts_group: id.is_multiple_of(4),
+fn page(before: u32) -> Vec<TrialMessage> {
+    let page = raindrop_core::trial::page(before, 50);
+    page.into_iter()
+        .map(|message| TrialMessage {
+            id: message.id,
+            author: message.author,
+            text: message.text,
+            starts_group: message.starts_group,
         })
         .collect()
 }
@@ -142,7 +136,7 @@ impl TrialTimeline {
     }
 
     pub fn before(&self, id: u32) -> Vec<TrialMessage> {
-        trial_page(id, 50)
+        page(id)
     }
 }
 
