@@ -30,6 +30,15 @@ targets:
       properties:
         CFBundleDisplayName: Raindrop
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         NSMicrophoneUsageDescription: Raindrop uses the microphone so you can talk in voice channels.
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.raindrop.raindropClient

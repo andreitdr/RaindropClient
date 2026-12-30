@@ -22,7 +22,12 @@ export SDKROOT
 set -- --target "$target" -p raindrop_ffi --lib
 [ "$profile" = debug ] || set -- "$@" --release
 cargo build "$@"
-cp "target/$target/$profile/libraindrop_ffi.a" "$BUILT_PRODUCTS_DIR/"
+# For a release without debug information: LiveKit's prebuilt parts name files that only its own builders have.
+if [ "$profile" = release ]; then
+  strip -S -o "$BUILT_PRODUCTS_DIR/libraindrop_ffi.a" "target/$target/release/libraindrop_ffi.a"
+else
+  cp "target/$target/debug/libraindrop_ffi.a" "$BUILT_PRODUCTS_DIR/"
+fi
 
 # The functions' names are read from an unstripped build for this Mac.
 cargo build -p raindrop_ffi
