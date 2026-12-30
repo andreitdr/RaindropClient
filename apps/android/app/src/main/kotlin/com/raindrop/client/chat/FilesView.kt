@@ -60,12 +60,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.raindrop.client.R
 import com.raindrop.client.core.ChatModel
+import com.raindrop.client.look.BarsOverDialog
 import com.raindrop.client.look.Corner
 import com.raindrop.client.look.Gap
 import com.raindrop.client.look.SymbolButton
@@ -202,7 +206,7 @@ private fun VideoFile(file: FileRow, chat: ChatModel, modifier: Modifier) {
     val state = file.state
     if (isWanted && state is FileState.Ready) {
         val player = rememberPlayer(state.path)
-        AndroidView({ PlayerView(it).apply { this.player = player } }, modifier)
+        VideoPlayer(player, modifier)
         return
     }
     val said = "${stringResource(R.string.play)} ${file.name}"
@@ -225,12 +229,46 @@ private fun VideoFile(file: FileRow, chat: ChatModel, modifier: Modifier) {
     }
 }
 
+/** Draws what [player] plays, where it is in the conversation or over the whole screen. */
+@Composable
+private fun VideoPlayer(player: ExoPlayer, modifier: Modifier) {
+    var isWhole by remember { mutableStateOf(false) }
+    if (!isWhole) return VideoSurface(player, false, modifier) { isWhole = true }
+    Box(modifier.background(Color.Black))
+    val whole = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    Dialog({ isWhole = false }, whole) {
+        BarsOverDialog(isLight = false)
+        VideoSurface(player, true, Modifier.fillMaxSize().background(Color.Black)) { isWhole = false }
+    }
+}
+
+@Composable
+private fun VideoSurface(player: ExoPlayer, isWhole: Boolean, modifier: Modifier, onTurn: () -> Unit) {
+    val turn by rememberUpdatedState(onTurn)
+    AndroidView(
+        { context ->
+            PlayerView(context).apply {
+                setShowPreviousButton(false)
+                setShowNextButton(false)
+                setFullscreenButtonState(isWhole)
+                setFullscreenButtonClickListener { turn() }
+                this.player = player
+            }
+        },
+        modifier,
+        // Two views never draw one player at once.
+        onRelease = { it.player = null },
+    )
+}
+
 /** Plays what is at [path] at once, and lets go of it when nobody looks any more. */
 @Composable
 private fun rememberPlayer(path: String): ExoPlayer {
     val context = LocalContext.current
     val player = remember(path) {
-        ExoPlayer.Builder(context).build().apply {
+        // A phone may have several decoders for a format, and the first is not always one that works.
+        val decoders = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+        ExoPlayer.Builder(context, decoders).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
             prepare()
             play()

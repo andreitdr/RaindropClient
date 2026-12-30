@@ -164,8 +164,7 @@ private fun Paint.scheme() = (if (dark) darkColorScheme() else lightColorScheme(
 
 /** Has the system draw its bars so that they can be read over a dialog that reaches under them. */
 @Composable
-fun BarsOverDialog() {
-    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+fun BarsOverDialog(isLight: Boolean = MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
     val view = LocalView.current
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
