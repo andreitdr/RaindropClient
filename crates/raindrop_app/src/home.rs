@@ -234,7 +234,8 @@ async fn follow_standing(app: &Arc<App>, server: &Arc<Server>) {
             Connection::New => app.show_content(Content::Waiting),
             Connection::Open(open) => {
                 let mut device = open.device();
-                let is_replaced = matches!(&*device.borrow_and_update(), Some(DeviceState::Replaced { .. }));
+                let was_replaced = |device: &Option<DeviceState>| matches!(device, Some(DeviceState::Replaced { .. }));
+                let is_replaced = was_replaced(&device.borrow_and_update());
                 let pane = async {
                     if is_replaced {
                         let pane = |ui| set_up_again::run(ui, server.clone());
@@ -248,8 +249,8 @@ async fn follow_standing(app: &Arc<App>, server: &Arc<Server>) {
                 };
                 tokio::select! {
                     () = pane => {}
-                    // It ends with its session.
-                    Ok(()) = device.changed() => {}
+                    // Whatever else is said of the device, what is on the screen stays. This ends with its session.
+                    Ok(_) = device.wait_for(|device| was_replaced(device) != is_replaced) => {}
                     changed = standing.changed() => if changed.is_err() { return },
                 }
                 continue;
