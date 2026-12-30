@@ -88,7 +88,10 @@ impl Network {
     }
 
     pub fn responded(&self, id: u64, status: u16, headers: Headers, body: Vec<u8>) {
-        let headers = headers.into_iter().map(|(name, value)| Header { name, value }).collect();
+        let headers = headers
+            .into_iter()
+            .map(|(name, value)| Header { name, value })
+            .collect();
         self.answer(id, Ok(HttpResponse { status, headers, body }));
     }
 

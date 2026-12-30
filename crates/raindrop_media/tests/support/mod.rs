@@ -94,7 +94,9 @@ impl NetworkHost for PlainSockets {
         let mut request = url.into_client_request().expect("a web socket address");
         for (name, value) in headers {
             let name: HeaderName = name.parse().expect("a header's name");
-            request.headers_mut().insert(name, value.parse().expect("a header's value"));
+            request
+                .headers_mut()
+                .insert(name, value.parse().expect("a header's value"));
         }
         let (writer, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
         self.writers.lock().insert(id, writer);

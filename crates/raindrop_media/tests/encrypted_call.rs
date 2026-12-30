@@ -13,10 +13,12 @@ use livekit::{
     },
     options::{TrackPublishOptions, VideoCodec},
     prelude::*,
+    rtc_engine::lk_runtime::LkRuntime,
     webrtc::{
         audio_frame::AudioFrame,
         audio_source::native::NativeAudioSource,
         audio_stream::native::NativeAudioStream,
+        peer_connection_factory::RtcConfiguration,
         prelude::{
             AudioSourceOptions, I420Buffer, RtcAudioSource, RtcVideoSource, VideoFrame, VideoResolution, VideoRotation,
         },
@@ -30,15 +32,17 @@ use tokio::{sync::mpsc::UnboundedReceiver, time::timeout};
 const PATIENCE: Duration = Duration::from_secs(15);
 const RATE: u32 = 48_000;
 
-/// The settings the Flutter client uses: sixteen slots, and never deriving a key from an old one.
-fn keys(key: &[u8], slot: i32) -> KeyProvider {
+/// The settings the Flutter client uses: sixteen slots, and never deriving a key from an old one. LiveKit always
+/// fills slot 0 and sends new tracks with it, so that slot gets a key nobody knows: a track left on it is heard by
+/// nobody.
+fn keys(owner: &str, key: &[u8], slot: i32) -> KeyProvider {
     let options = KeyProviderOptions {
         ratchet_window_size: 0,
         failure_tolerance: -1,
         key_ring_size: 16,
         ..Default::default()
     };
-    let provider = KeyProvider::with_shared_key(options, key.to_vec());
+    let provider = KeyProvider::with_shared_key(options, format!("known to {owner} alone").into_bytes());
     assert!(provider.set_shared_key(key.to_vec(), slot));
     provider
 }
@@ -51,7 +55,7 @@ struct Caller {
 
 impl Caller {
     async fn join(server: &MediaServer, name: &str, key: &[u8], slot: i32) -> Self {
-        let keys = keys(key, slot);
+        let keys = keys(name, key, slot);
         let mut options = RoomOptions::default();
         options.dynacast = true;
         options.flex_fec = false;
@@ -143,7 +147,7 @@ async fn publish(caller: &Caller, slot: i32) -> [tokio::task::JoinHandle<()>; 2]
     });
     let picture = tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_millis(33));
-        for n in 0u32.. {
+        for n in 0..u32::MAX {
             tick.tick().await;
             let mut buffer = I420Buffer::new(640, 360);
             let (y, u, v) = buffer.data_mut();
@@ -206,6 +210,10 @@ async fn encrypted_calls() {
         return;
     };
     PlainSockets::install();
+    // Closing a connection must not end all sound (livekit/rust-sdks#1468).
+    let runtime = LkRuntime::instance();
+    let closed = runtime.pc_factory().create_peer_connection(RtcConfiguration::default());
+    drop(closed.expect("a connection"));
     let (first, second) = (
         b"the group's key in one epoch 32b!",
         b"the group's key in the next 32b!!",
@@ -242,8 +250,11 @@ async fn encrypted_calls() {
     for caller in [alice, bob, stranger] {
         caller.room.close().await.expect("hangs up");
     }
+    // Everything of the first call is let go of, as it is once its screen has closed.
+    drop((sound, picture, overheard));
+    tokio::time::sleep(Duration::from_secs(1)).await;
 
-    // The second call in one process (livekit/rust-sdks#1468).
+    // The second call in one process.
     let alice = Caller::join(&server, "alice", second, 7).await;
     let mut bob = Caller::join(&server, "bob", second, 7).await;
     let media = publish(&alice, 7).await;
