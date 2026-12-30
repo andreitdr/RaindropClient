@@ -2,6 +2,7 @@
 
 pub mod authenticator;
 mod keeper;
+pub mod pairing;
 pub mod recovery_check;
 mod store;
 pub mod vault;
