@@ -2,6 +2,8 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use prost_types::Timestamp;
+
 pub fn now_ms() -> i64 {
     to_ms(SystemTime::now())
 }
@@ -9,6 +11,15 @@ pub fn now_ms() -> i64 {
 pub fn to_ms(time: SystemTime) -> i64 {
     let since = time.duration_since(UNIX_EPOCH).unwrap_or_default();
     i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+}
+
+/// A time the server gives. One it left out is 1970.
+pub fn stamp_ms(at: Option<&Timestamp>) -> i64 {
+    at.map_or(0, |at| {
+        at.seconds
+            .saturating_mul(1000)
+            .saturating_add(i64::from(at.nanos) / 1_000_000)
+    })
 }
 
 pub fn from_ms(ms: i64) -> SystemTime {

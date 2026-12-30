@@ -2,7 +2,9 @@
 
 use std::sync::{Arc, OnceLock};
 
-use raindrop_proto::v1::{CancelRecoveryRequest, GetRecoveryStatusRequest, PendingRecovery, server_event::Event};
+use raindrop_proto::v1::{
+    CancelRecoveryRequest, DeviceRef, GetRecoveryStatusRequest, PendingRecovery, server_event::Event,
+};
 use tokio::sync::watch;
 
 use super::{
@@ -14,6 +16,7 @@ use super::{
 };
 use crate::{
     error::ApiResult,
+    messages::{groups::ChannelGroups, janitor},
     net::{EventStream, Update, Updates},
     tasks::Tasks,
 };
@@ -23,6 +26,7 @@ pub struct OpenServer {
     pub session: Arc<ServerSession>,
     pub events: EventStream,
     device: watch::Sender<Option<DeviceState>>,
+    groups: Arc<watch::Sender<Option<Arc<ChannelGroups>>>>,
     recoveries: Arc<watch::Sender<Vec<PendingRecovery>>>,
     pub(super) username: Arc<watch::Sender<String>>,
     pub(super) devices: OnceLock<Arc<watch::Sender<OwnDevices>>>,
@@ -38,6 +42,7 @@ impl OpenServer {
             events: EventStream::start(session.api.clone(), visible, can_hide),
             session: session.clone(),
             device: watch::Sender::new(None),
+            groups: Arc::default(),
             recoveries: Arc::default(),
             username: Arc::new(watch::Sender::new(session.user.username.clone())),
             devices: OnceLock::new(),
@@ -45,8 +50,13 @@ impl OpenServer {
             tasks: Tasks::default(),
         };
         let updates = || open.events.updates(None);
-        open.tasks
-            .spawn(set_up(shared, session.clone(), open.device.clone(), updates()));
+        let setting_up = SettingUp {
+            shared,
+            session: session.clone(),
+            device: open.device.clone(),
+            groups: open.groups.clone(),
+        };
+        open.tasks.spawn(setting_up.run(updates(), updates()));
         open.tasks
             .spawn(follow_recoveries(session.clone(), open.recoveries.clone(), updates()));
         open.tasks
@@ -58,6 +68,14 @@ impl OpenServer {
     /// this one.
     pub(crate) fn stop(&self) {
         self.tasks.stop();
+        if let Some(groups) = &*self.groups.borrow() {
+            groups.stop();
+        }
+    }
+
+    /// The channels' encryption groups. `None` until this device is set up, and on a server without encryption.
+    pub fn groups(&self) -> watch::Receiver<Option<Arc<ChannelGroups>>> {
+        self.groups.subscribe()
     }
 
     /// Where this device stands with the account's encryption. `None` until the server has said.
@@ -79,37 +97,58 @@ impl OpenServer {
     }
 }
 
-/// Agrees with the server that this device is the person's, and then does the housekeeping nobody waits for.
-async fn set_up(
+/// What happens by itself as a session opens.
+struct SettingUp {
     shared: Arc<Shared>,
     session: Arc<ServerSession>,
-    standing: watch::Sender<Option<DeviceState>>,
-    mut updates: Updates,
-) {
-    if !session.offers(capabilities::DEVICES) {
-        return;
-    }
-    let host = &session.server.host;
-    loop {
-        match device::confirm(&session).await {
-            Ok(state) => {
-                let is_ready = matches!(state, DeviceState::Ready(_));
-                standing.send_replace(Some(state));
-                if is_ready {
-                    break;
-                }
-                return;
-            }
-            Err(error) => log::warn!("{host}: could not confirm this device: {error}"),
+    device: watch::Sender<Option<DeviceState>>,
+    groups: Arc<watch::Sender<Option<Arc<ChannelGroups>>>>,
+}
+
+impl SettingUp {
+    /// Agrees with the server that this device is the person's, starts the channels' groups with it, and then does the
+    /// housekeeping that nobody waits for.
+    async fn run(self, mut updates: Updates, for_groups: Updates) {
+        if !self.session.offers(capabilities::DEVICES) {
+            return;
         }
-        // Once the server answers again.
-        while !matches!(updates.next().await, Some(Update::Resync)) {}
+        let state = loop {
+            match device::confirm(&self.session).await {
+                Ok(state) => break state,
+                Err(error) => log::warn!("{}: could not confirm this device: {error}", self.session.server.host),
+            }
+            // Once the server answers again.
+            while !matches!(updates.next().await, Some(Update::Resync)) {}
+        };
+        self.device.send_replace(Some(state.clone()));
+        let DeviceState::Ready(device) = state else {
+            return;
+        };
+        let (shared, session) = (&self.shared, &self.session);
+        let forgetting = janitor::forget_on_time(
+            session.store.clone(),
+            shared.settings.clone(),
+            shared.preferences.watch(),
+        );
+        if session.offers(capabilities::DELIVERY) {
+            let me = DeviceRef {
+                user_id: device.user_id,
+                device_id: device.device_id,
+            };
+            let groups = ChannelGroups::start(session, me, for_groups);
+            self.groups.send_replace(Some(groups));
+        }
+        tokio::join!(forgetting, keep_house(shared, session));
     }
+}
+
+async fn keep_house(shared: &Shared, session: &ServerSession) {
+    let host = &session.server.host;
     // The vault first: it may say that the authenticator held here was replaced, and enrolling would put it back.
-    match shared.vault.sync(&session, true).await {
+    match shared.vault.sync(session, true).await {
         Ok(_) => {
             if let Some(identity) = shared.identity.current()
-                && let Err(error) = device::enrol_authenticator(&session, &identity, Vec::new()).await
+                && let Err(error) = device::enrol_authenticator(session, &identity, Vec::new()).await
             {
                 log::warn!("{host}: could not enrol the authenticator: {error}");
             }
@@ -119,7 +158,7 @@ async fn set_up(
     let Some(identity) = shared.identity.current() else {
         return;
     };
-    match device::ensure_authority(&session, &identity).await {
+    match device::ensure_authority(session, &identity).await {
         Ok(Authority::Unknown) => {}
         Ok(authority) => shared.record_words(&session.server.id, authority == Authority::Other),
         Err(error) => log::warn!("{host}: could not set up the recovery authority: {error}"),

@@ -15,18 +15,25 @@ const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 pub struct Api {
     channel: ServerChannel,
     token: Option<Arc<str>>,
+    #[cfg(test)]
+    pub(crate) faults: Arc<Faults>,
 }
 
 impl Api {
     pub fn anonymous(channel: ServerChannel) -> Self {
-        Self { channel, token: None }
+        Self {
+            channel,
+            token: None,
+            #[cfg(test)]
+            faults: Arc::default(),
+        }
     }
 
     /// The same connection with a session's token.
     pub fn signed_in(&self, token: &str) -> Self {
         Self {
-            channel: self.channel.clone(),
             token: Some(token.into()),
+            ..self.clone()
         }
     }
 
@@ -39,6 +46,41 @@ impl Api {
     }
 }
 
+/// What the network loses in a test, once each and one after the other.
+#[cfg(test)]
+#[derive(Debug, Default)]
+pub(crate) struct Faults(parking_lot::Mutex<Vec<(&'static str, Lost)>>);
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lost {
+    /// The server never hears of it.
+    Request,
+    /// The server has done it, and nobody is told.
+    Answer,
+}
+
+#[cfg(test)]
+impl Faults {
+    pub fn lose(&self, call: &'static str, lost: Lost) {
+        self.0.lock().push((call, lost));
+    }
+
+    /// Those that have not struck yet.
+    pub fn left(&self) -> usize {
+        self.0.lock().len()
+    }
+
+    fn strike(&self, call: &'static str, lost: Lost) -> ApiResult<()> {
+        let mut faults = self.0.lock();
+        if faults.first() != Some(&(call, lost)) {
+            return Ok(());
+        }
+        faults.remove(0);
+        Err(crate::error::ApiError::network("lost in a test"))
+    }
+}
+
 macro_rules! calls {
     ($($module:ident :: $client:ident { $($name:ident($request:ty) -> $response:ty;)* })*) => {
         impl Api {
@@ -46,7 +88,12 @@ macro_rules! calls {
                 pub async fn $name(&self, message: $request) -> ApiResult<$response> {
                     let mut client = $module::$client::new(self.channel.transport()).max_decoding_message_size(MAX_MESSAGE);
                     let request = self.channel.request(message, self.token());
-                    self.channel.call(client.$name(request)).await
+                    #[cfg(test)]
+                    self.faults.strike(stringify!($name), Lost::Request)?;
+                    let answer = self.channel.call(client.$name(request)).await;
+                    #[cfg(test)]
+                    self.faults.strike(stringify!($name), Lost::Answer)?;
+                    answer
                 }
             )*)*
         }

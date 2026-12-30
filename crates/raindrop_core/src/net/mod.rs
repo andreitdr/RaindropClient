@@ -7,6 +7,8 @@ mod socket;
 mod tls;
 
 pub use api::Api;
+#[cfg(test)]
+pub(crate) use api::Lost;
 pub use channel::ServerChannel;
 pub use events::{EventStream, StreamStatus, Update, Updates};
 pub use socket::{HttpResponse, Socket, SocketEvent, get, open_socket};
