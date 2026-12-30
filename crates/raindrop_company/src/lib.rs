@@ -80,7 +80,8 @@ async fn until<T, F>(mut watched: watch::Receiver<T>, mut found: impl FnMut(&T) 
             watched.changed().await.expect("it goes on");
         }
     };
-    timeout(SOON, search).await.expect("it comes soon")
+    let in_time = timeout(SOON, search).await;
+    in_time.unwrap_or_else(|_| panic!("waited in vain for {}", std::any::type_name::<T>()))
 }
 
 async fn join(server: &RaindropServer, folder: &TempDir) -> (Raindrop, Arc<OpenServer>) {

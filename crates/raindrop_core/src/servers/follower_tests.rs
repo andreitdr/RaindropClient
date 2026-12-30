@@ -275,15 +275,17 @@ async fn a_time_that_cannot_be_leaves_this_device_as_it_is() {
     let device = Device::new().await;
     device.in_use().await;
     device.kept(365);
-    for days in [
+    let wrong = [
         json!(1),
         json!(29),
         json!(36_501),
         json!(i64::MAX),
         json!("1"),
         json!(30.5),
-    ] {
-        device.hears_keep(days.clone(), now_ms()).await;
+    ];
+    // Each is later than the one before, however quick this computer is.
+    for (days, at) in wrong.into_iter().zip(now_ms()..) {
+        device.hears_keep(days.clone(), at).await;
         device.follower.record().unwrap();
         assert_eq!((device.keeps(), device.asks().await), (Some(365), vec![]), "{days}");
         assert_eq!(

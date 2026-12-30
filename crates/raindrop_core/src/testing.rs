@@ -1,9 +1,9 @@
 //! People on a throwaway server, for the tests of what goes on once they are signed in.
 
-use std::{path::Path, sync::Arc};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use futures_util::future::BoxFuture;
-use raindrop_proto::v1::{CreateChannelRequest, DeviceRef};
+use raindrop_proto::v1::{CreateChannelRequest, DeviceRef, GetKeyPackageCountRequest};
 use raindrop_testing::{RaindropServer, SOON};
 use tempfile::TempDir;
 use tokio::{sync::watch, time::timeout};
@@ -128,6 +128,17 @@ impl Resident {
             (*status == StreamStatus::Live).then_some(())
         })
         .await;
+        // Before that nobody can bring this device into a channel's encryption.
+        let api = &open.session.api;
+        let count = async || {
+            api.get_key_package_count(GetKeyPackageCountRequest {})
+                .await
+                .unwrap()
+                .one_time
+        };
+        while count().await == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         Self {
             _app: app,
             open,
@@ -151,7 +162,8 @@ pub async fn until<T, F>(mut watched: watch::Receiver<T>, mut found: impl FnMut(
         }
     };
     // Long enough for a busy computer. Nothing waits for it unless something is wrong.
-    timeout(SOON, search).await.expect("it comes soon")
+    let in_time = timeout(SOON, search).await;
+    in_time.unwrap_or_else(|_| panic!("waited in vain for {}", std::any::type_name::<T>()))
 }
 
 /// A system that cannot take a picture from a video.

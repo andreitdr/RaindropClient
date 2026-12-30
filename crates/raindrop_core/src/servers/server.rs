@@ -61,9 +61,16 @@ pub struct Server {
 type Orders = mpsc::UnboundedReceiver<Order>;
 
 impl Server {
-    /// The server and what keeps it open, which has to be run.
-    pub(crate) fn new(id: String, shared: Arc<Shared>) -> (Arc<Self>, impl Future<Output = ()> + Send + 'static) {
+    /// The server and what keeps it open, which has to be run. It goes on with `session`, or opens one.
+    pub(crate) fn new(
+        id: String,
+        shared: Arc<Shared>,
+        session: Option<ServerSession>,
+    ) -> (Arc<Self>, impl Future<Output = ()> + Send + 'static) {
         let (orders, received) = mpsc::unbounded_channel();
+        if let Some(session) = session {
+            let _ = orders.send(Order::Signed(Ok(session.into())));
+        }
         let standing = Standing {
             connection: Connection::New,
             trying: true,
@@ -152,7 +159,7 @@ impl Server {
         Ok(ends)
     }
 
-    /// Goes on with a session that adding the server has just made.
+    /// Goes on with a session that adding the server again has just made.
     pub(crate) fn take(&self, session: ServerSession) {
         self.order(Order::Signed(Ok(session.into())));
     }
@@ -163,7 +170,6 @@ impl Server {
     }
 
     async fn run(self: Arc<Self>, mut orders: Orders) {
-        // Adding a server hands its session over at once.
         let mut next = orders.try_recv().unwrap_or(Order::TryAgain);
         loop {
             let opened = match next {

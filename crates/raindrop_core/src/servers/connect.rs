@@ -100,6 +100,11 @@ impl Connecting {
         self.claim = Some(claim);
     }
 
+    /// The person's account there, by which the server is known here.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     pub async fn sign_in(&self, answers: Answers<'_>) -> Result<Session> {
         let store = self.list.open_store(&self.id).await?;
         let account = Account {

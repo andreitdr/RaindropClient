@@ -133,7 +133,8 @@ async fn until<T: Clone, F>(mut watched: watch::Receiver<T>, mut found: impl FnM
             watched.changed().await.expect("it goes on");
         }
     };
-    timeout(SOON, search).await.expect("it comes soon")
+    let in_time = timeout(SOON, search).await;
+    in_time.unwrap_or_else(|_| panic!("waited in vain for {}", std::any::type_name::<T>()))
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -194,6 +195,23 @@ async fn follow_a_server(settings: &[(&str, &str)]) {
     // Back in front: everything is to be read again.
     device.app.catch_up();
     next(|update| matches!(update, Update::Resync)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_is_added_is_not_opened_before_its_session_is_here() {
+    let Some(server) = RaindropServer::start(&[]) else {
+        return;
+    };
+    let device = Device::first();
+    let vault = &device.app.shared.vault;
+    // The vault hears of it last. Whatever opens it from the list alone is quicker, and signs in a second time.
+    let is_whole = async {
+        until(device.app.servers(), |servers| servers.values().next().map(|_| ())).await;
+        !vault.current().servers.is_empty()
+    };
+    let (id, is_whole) = tokio::join!(device.add(&server, "Home", "alice"), is_whole);
+    assert!(is_whole, "something else has opened it");
+    device.ready(&id).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

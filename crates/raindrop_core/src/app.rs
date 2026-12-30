@@ -1,6 +1,12 @@
 //! The running app: the person, their servers, and what goes on whichever screen is shown.
 
-use std::{collections::HashMap, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    io,
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 
 use parking_lot::Mutex;
 use tokio::{sync::watch, time::timeout};
@@ -72,6 +78,8 @@ struct Servers {
     running: watch::Sender<HashMap<String, Arc<Server>>>,
     /// One for each of those that run.
     tasks: Mutex<HashMap<String, Tasks>>,
+    /// Those that wait in the list for the session that adding them has made. Opening another would sign in twice.
+    arriving: Mutex<HashSet<String>>,
 }
 
 impl Raindrop {
@@ -132,8 +140,9 @@ impl Raindrop {
             shared: shared.clone(),
             running: watch::Sender::default(),
             tasks: Mutex::default(),
+            arriving: Mutex::default(),
         });
-        servers.follow_list();
+        servers.follow_list(None);
 
         let tasks = Tasks::default();
         let list = shared.list.clone();
@@ -176,13 +185,15 @@ impl Raindrop {
     /// Ends [`Connecting`] with a `session`: the server is in the list under `name`, on all the person's devices, and
     /// open. Returns its id.
     pub async fn add(&self, connecting: Connecting, session: Session, name: &str) -> Result<String> {
+        let arriving = Arriving::new(&self.servers, connecting.id());
         let session = connecting.finish(session, name).await?;
         let server = session.server.clone();
         self.record_added(&server, session.server_key.to_vec()).await?;
-        self.servers.follow_list();
-        if let Some(running) = self.server(&server.id) {
-            running.take(session);
+        match self.server(&server.id) {
+            Some(running) => running.take(session),
+            None => self.servers.follow_list(Some(session)),
         }
+        drop(arriving);
         Ok(server.id)
     }
 
@@ -226,7 +237,7 @@ impl Raindrop {
         if let Some(vault) = vault {
             self.take_vault(vault).await?;
         }
-        self.servers.follow_list();
+        self.servers.follow_list(None);
         Ok(())
     }
 
@@ -353,6 +364,30 @@ impl Raindrop {
     }
 }
 
+/// Holds a server back until its session is here.
+struct Arriving<'a> {
+    servers: &'a Servers,
+    id: String,
+}
+
+impl<'a> Arriving<'a> {
+    fn new(servers: &'a Servers, id: &str) -> Self {
+        servers.arriving.lock().insert(id.to_owned());
+        Self {
+            servers,
+            id: id.to_owned(),
+        }
+    }
+}
+
+impl Drop for Arriving<'_> {
+    fn drop(&mut self) {
+        self.servers.arriving.lock().remove(&self.id);
+        // If it never came, though the server is in the list, one is opened as for any other.
+        self.servers.follow_list(None);
+    }
+}
+
 impl Servers {
     fn get(&self, id: &str) -> Option<Arc<Server>> {
         self.running.borrow().get(id).cloned()
@@ -369,12 +404,12 @@ impl Servers {
     async fn keep_up(self: Arc<Self>) {
         let mut list = self.shared.list.watch();
         while list.changed().await.is_ok() {
-            self.follow_list();
+            self.follow_list(None);
         }
     }
 
-    /// Starts what is new in the list and stops what is gone from it.
-    fn follow_list(&self) {
+    /// Starts what is new in the list and stops what is gone from it. The server that `session` is of goes on with it.
+    fn follow_list(&self, mut session: Option<ServerSession>) {
         let list = &self.shared.list;
         let mut tasks = self.tasks.lock();
         let listed = list.all();
@@ -384,10 +419,12 @@ impl Servers {
             tasks.retain(|id, _| running.contains_key(id));
             let mut changed = running.len() != before;
             for server in listed {
-                if running.contains_key(&server.id) || list.is_being_removed(&server.id) {
+                let session = session.take_if(|session| session.server.id == server.id);
+                let is_awaited = session.is_none() && self.arriving.lock().contains(&server.id);
+                if is_awaited || running.contains_key(&server.id) || list.is_being_removed(&server.id) {
                     continue;
                 }
-                let (started, run) = Server::new(server.id.clone(), self.shared.clone());
+                let (started, run) = Server::new(server.id.clone(), self.shared.clone(), session);
                 let work = Tasks::default();
                 work.spawn(run);
                 tasks.insert(server.id.clone(), work);

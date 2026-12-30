@@ -12,7 +12,7 @@ raindrop_testing.workspace = true
 futures-util.workspace = true
 png = "0.18"
 tempfile = "3"
-tokio.workspace = true
+tokio = { workspace = true, features = ["signal"] }
 
 [lints]
 workspace = true

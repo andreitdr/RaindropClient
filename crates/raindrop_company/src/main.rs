@@ -9,6 +9,13 @@ async fn main() {
     let settings: Vec<_> = settings.iter().filter_map(|setting| setting.split_once('=')).collect();
     if let Some(company) = Company::start(&settings).await {
         println!("{}", company.address());
+        // The server ends with this, but not if this is killed.
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            signal(SignalKind::terminate()).expect("to be told").recv().await;
+        }
+        #[cfg(not(unix))]
         std::future::pending().await
     }
 }

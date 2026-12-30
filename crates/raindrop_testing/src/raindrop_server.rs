@@ -62,6 +62,8 @@ impl RaindropServer {
                 format!("Data Source={}", data("raindrop.db").display()),
             )
             .env("RAINDROP_ATTACHMENTS_PATH", data("attachments"))
+            // On a Mac it makes a keychain for its certificate there, and leaves it behind.
+            .env("TMPDIR", folder.join("data"))
             .env("RAINDROP_DASHBOARD_ENABLED", "false")
             .env("RAINDROP_RATE_LIMITS_ENABLED", "false")
             .stdin(Stdio::piped())
