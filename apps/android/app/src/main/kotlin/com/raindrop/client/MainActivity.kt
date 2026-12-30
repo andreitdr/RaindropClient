@@ -1,9 +1,11 @@
 package com.raindrop.client
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
+import com.raindrop.client.core.Notifications
 import com.raindrop.client.main.WindowView
 
 /** The window. A `FragmentActivity`, because that is what the system's own unlock prompt is shown from. */
@@ -14,15 +16,23 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { WindowView(app) }
+        // One that is made again has opened what it was started with.
+        if (savedInstanceState == null) Notifications.opened(intent, app.client::openNotification)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Notifications.opened(intent, app.client::openNotification)
     }
 
     override fun onResume() {
         super.onResume()
         app.platform.window.value = this
-        app.client.cameToFront()
+        app.client.setInFront(true)
     }
 
     override fun onPause() {
+        app.client.setInFront(false)
         app.platform.window.compareAndSet(this, null)
         super.onPause()
     }

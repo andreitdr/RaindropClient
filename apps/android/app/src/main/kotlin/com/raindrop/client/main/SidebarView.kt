@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,28 +26,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raindrop.client.R
 import com.raindrop.client.core.AppModel
 import com.raindrop.client.core.ServerModel
-import com.raindrop.client.look.AvatarView
 import com.raindrop.client.look.Corner
 import com.raindrop.client.look.Gap
 import com.raindrop.client.look.ItemsMenu
 import com.raindrop.client.look.LocalColors
+import com.raindrop.client.look.PresentAvatar
 import com.raindrop.client.look.SymbolButton
+import com.raindrop.client.look.UnreadMark
 import com.raindrop.client.look.place
 import com.raindrop.client.look.symbol
 import com.raindrop.client.pages.PageButtonView
@@ -75,10 +79,20 @@ fun SidebarView(app: AppModel, server: ServerModel, modifier: Modifier = Modifie
         ) {
             val style = MaterialTheme.typography.titleLarge.place
             Text(sidebar.title, Modifier.weight(1f), overflow = TextOverflow.Ellipsis, maxLines = 1, style = style)
+            sidebar.reports?.let { reports ->
+                Row(
+                    Modifier.clearAndSetSemantics { contentDescription = reports.description },
+                    Arrangement.spacedBy(Gap.xs),
+                    Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(PageIcon.FLAG.symbol), null, Modifier.size(16.dp), muted)
+                    Text(reports.label, color = muted, style = MaterialTheme.typography.labelMedium)
+                }
+            }
             Icon(painterResource(PageIcon.SETTINGS.symbol), null, Modifier.size(18.dp), muted)
         }
         Box(Modifier.weight(1f)) { ListView(sidebar.list, server, close) }
-        PersonPanel(sidebar.person, app)
+        PersonPanel(sidebar.person, app) { server.view.press("profile") }
     }
 }
 
@@ -149,6 +163,11 @@ private fun ChannelRow(channel: SidebarChannel, server: ServerModel, open: () ->
     var isMenuOpen by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val isStrong = channel.selected || channel.unread
+    val state = listOfNotNull(
+        stringResource(R.string.unread).takeIf { channel.unread },
+        stringResource(R.string.muted).takeIf { channel.muted },
+    ).joinToString()
     Box(Modifier.padding(horizontal = Gap.s, vertical = 1.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(Corner.control)
@@ -159,7 +178,10 @@ private fun ChannelRow(channel: SidebarChannel, server: ServerModel, open: () ->
                     onLongClick = { isMenuOpen = true }.takeIf { channel.menu.isNotEmpty() },
                     onClick = open,
                 )
-                .semantics { selected = channel.selected }
+                .semantics {
+                    selected = channel.selected
+                    if (state.isNotEmpty()) stateDescription = state
+                }
                 .heightIn(min = 44.dp)
                 .padding(horizontal = Gap.s),
             Arrangement.spacedBy(Gap.s),
@@ -169,11 +191,16 @@ private fun ChannelRow(channel: SidebarChannel, server: ServerModel, open: () ->
             Icon(painterResource(channel.icon.symbol), null, Modifier.size(18.dp), tint)
             Text(
                 channel.title,
-                color = if (channel.selected) scheme.onSurface else scheme.onSurfaceVariant,
+                Modifier.weight(1f).alpha(if (channel.muted && !channel.selected) 0.6f else 1f),
+                if (isStrong) scheme.onSurface else scheme.onSurfaceVariant,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
-                style = if (channel.selected) type.titleSmall else type.labelLarge,
+                style = if (isStrong) type.titleSmall else type.labelLarge,
             )
+            if (channel.muted) {
+                Icon(painterResource(PageIcon.MUTE.symbol), null, Modifier.size(14.dp), scheme.onSurfaceVariant)
+            }
+            if (channel.unread) UnreadMark(Modifier.padding(end = Gap.xs))
         }
         ItemsMenu(channel.menu, isMenuOpen, { isMenuOpen = false }) { server.view.pick(channel.id, it) }
     }
@@ -181,18 +208,15 @@ private fun ChannelRow(channel: SidebarChannel, server: ServerModel, open: () ->
 
 /** The person's name on the server, and their settings. */
 @Composable
-private fun PersonPanel(person: Person, app: AppModel) {
-    val colors = LocalColors.current
+private fun PersonPanel(person: Person, app: AppModel, openProfile: () -> Unit) {
     Row(
-        Modifier.padding(start = Gap.l, top = Gap.xs, end = Gap.xs, bottom = Gap.xs),
-        Arrangement.spacedBy(Gap.s),
+        Modifier.padding(start = 10.dp, top = Gap.xs, end = Gap.xs, bottom = Gap.xs),
+        Arrangement.spacedBy(2.dp),
         Alignment.CenterVertically,
     ) {
-        Box {
-            AvatarView(person.avatar, size = 32.dp)
-            val dot = Modifier.align(Alignment.BottomEnd).size(10.dp)
-            Box(dot.background(colors.sidebar, CircleShape).padding(2.dp).background(colors.online, CircleShape))
-        }
+        val profile = stringResource(R.string.your_profile)
+        val opens = Modifier.clip(Corner.control).clickable(role = Role.Button, onClick = openProfile)
+        PresentAvatar(person.avatar, true, opens.semantics { contentDescription = profile }.padding(6.dp))
         val style = MaterialTheme.typography.titleSmall
         Text(person.name, Modifier.weight(1f), overflow = TextOverflow.Ellipsis, maxLines = 1, style = style)
         val label = stringResource(R.string.user_settings)

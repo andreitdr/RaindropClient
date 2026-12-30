@@ -190,7 +190,10 @@ fun RaindropTheme(app: AppModel, content: @Composable () -> Unit) {
         }
     }
     val scheme = remember(paint) { paint.scheme() }
-    CompositionLocalProvider(LocalColors provides remember(paint) { Colors(paint) }) {
+    CompositionLocalProvider(
+        LocalColors provides remember(paint) { Colors(paint) },
+        LocalPictures provides app::picture,
+    ) {
         MaterialTheme(scheme, shapes, typography, content)
     }
 }

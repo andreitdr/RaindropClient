@@ -13,9 +13,11 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import uniffi.raindrop_app.PlatformException
 
-/** Keeps secrets in a file, encrypted under a key that the phone's keystore never hands out. */
-class Secrets(context: Context) {
-    private val file = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
+/** Keeps secrets in a [file], encrypted under a key that the phone's keystore never hands out. */
+class Secrets(context: Context, file: String = "secrets") {
+    private val file = context.getSharedPreferences(file, Context.MODE_PRIVATE)
+
+    fun names(): Set<String> = file.all.keys
 
     fun read(name: String): String? = failing {
         val kept = file.getString(name, null) ?: return null

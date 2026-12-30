@@ -20,6 +20,7 @@ val PageIcon.symbol: Int
     get() = when (this) {
         PageIcon.ACCOUNT -> R.drawable.symbol_account
         PageIcon.ADD -> R.drawable.symbol_add
+        PageIcon.ADD_MEMBER -> R.drawable.symbol_add_member
         PageIcon.ARCHIVE -> R.drawable.symbol_archive
         PageIcon.ATTACH -> R.drawable.symbol_attach
         PageIcon.BACK -> R.drawable.symbol_back
@@ -42,6 +43,7 @@ val PageIcon.symbol: Int
         PageIcon.FILE -> R.drawable.symbol_file
         PageIcon.FLAG -> R.drawable.symbol_flag
         PageIcon.FOLDER -> R.drawable.symbol_folder
+        PageIcon.HIDDEN -> R.drawable.symbol_hidden
         PageIcon.IMAGE -> R.drawable.symbol_image
         PageIcon.INFO -> R.drawable.symbol_info
         PageIcon.KEY -> R.drawable.symbol_key
@@ -50,10 +52,12 @@ val PageIcon.symbol: Int
         PageIcon.LEAVE -> R.drawable.symbol_leave
         PageIcon.LOCK -> R.drawable.symbol_lock
         PageIcon.MARK_READ -> R.drawable.symbol_mark_read
+        PageIcon.MEMBERS -> R.drawable.symbol_members
         PageIcon.MOVIE -> R.drawable.symbol_movie
         PageIcon.MUTE -> R.drawable.symbol_mute
         PageIcon.NEW_FOLDER -> R.drawable.symbol_new_folder
         PageIcon.NEWEST -> R.drawable.symbol_newest
+        PageIcon.OWNER -> R.drawable.symbol_owner
         PageIcon.PAIR -> R.drawable.symbol_pair
         PageIcon.PALETTE -> R.drawable.symbol_palette
         PageIcon.PAUSE -> R.drawable.symbol_pause
@@ -72,6 +76,7 @@ val PageIcon.symbol: Int
         PageIcon.SERVER -> R.drawable.symbol_server
         PageIcon.SETTINGS -> R.drawable.symbol_settings
         PageIcon.SHIELD -> R.drawable.symbol_shield
+        PageIcon.SHOWN -> R.drawable.symbol_shown
         PageIcon.SLIDES -> R.drawable.symbol_slides
         PageIcon.SOUND -> R.drawable.symbol_sound
         PageIcon.SPEAKER -> R.drawable.symbol_speaker

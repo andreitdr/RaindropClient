@@ -152,7 +152,7 @@ private fun MessageView(id: String, message: MessageRow, chat: ChatModel, hold: 
                     Marks(message, act)
                 }
             }
-            if (message.files.isNotEmpty()) FilesView(message.files, chat, Modifier.padding(top = 6.dp))
+            if (message.files.isNotEmpty()) FilesView(message.files, chat.files, Modifier.padding(top = 6.dp))
             if (message.reactions.isNotEmpty()) Reactions(message) { chat.chat.react(id, it) }
             message.failure?.let { failure ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

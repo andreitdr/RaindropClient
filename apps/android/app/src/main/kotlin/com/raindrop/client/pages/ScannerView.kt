@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.raindrop.client.look.Corner
@@ -102,7 +103,7 @@ private suspend fun scan(
 
     val preview = Preview.Builder().build().apply { setSurfaceProvider(show) }
     val reading = Executors.newSingleThreadExecutor()
-    val main = context.mainExecutor
+    val main = ContextCompat.getMainExecutor(context)
     var last: String? = null
     // Of the pictures that arrive while one is read, only the newest is kept.
     val codes = ImageAnalysis.Builder().build().apply {

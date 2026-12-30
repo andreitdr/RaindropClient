@@ -1,5 +1,7 @@
 //! Members, their roles and pictures, those who look after a server, and what is told of new messages.
 
+use raindrop_proto::v1::GetNotificationStateRequest;
+
 use super::*;
 use crate::{Avatar, MemberList, MemberRow, RailServer};
 
@@ -45,6 +47,24 @@ impl Device {
             switches(page).any(|(_, it, on, _)| it == label && on == to)
         })
         .await;
+    }
+
+    /// Waits until the server knows too, and so the person's other devices.
+    async fn has_told_what_it_read(&self, channel: &str) {
+        let (view, id) = (self.view(), self.listed(channel).unwrap().id);
+        timeout(SOON, async {
+            loop {
+                let request = GetNotificationStateRequest {};
+                let state = view.open().session.api.get_notification_state(request).await.unwrap();
+                let kept = state.channels.iter().find(|kept| kept.channel_id == id).unwrap();
+                if kept.read_up_to == kept.latest {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("the server to hear of it");
     }
 
     fn home_server(&self) -> RailServer {
@@ -276,6 +296,7 @@ async fn the_person_hears_of_what_they_do_not_see() {
     .await;
     ana.waits("the notification to go", || shown().is_empty().then_some(()))
         .await;
+    ana.has_told_what_it_read("general").await;
 
     // Elsewhere on the server.
     ana.makes_channel("quiet").await;
@@ -312,4 +333,19 @@ async fn the_person_hears_of_what_they_do_not_see() {
     ana.hears("general", "@ana psst").await;
     ana.waits("the notification to go", || shown().is_empty().then_some(()))
         .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_said_is_there_at_every_start() {
+    let Some((_server, mut ana, bob)) = two(&[]).await else {
+        return;
+    };
+    for turn in 0..3 {
+        let text = format!("number {turn}");
+        bob.says("general", &text).await;
+        ana.hears("general", &text).await;
+        ana.restart();
+        ana.is_in("Home").await;
+        ana.hears("general", &text).await;
+    }
 }

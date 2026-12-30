@@ -121,7 +121,7 @@ private fun SettingsSection(section: PageSection, screen: ScreenModel) {
         } else {
             Surface(Modifier.fillMaxWidth(), Corner.card, LocalColors.current.raised) {
                 Column {
-                    section.rows.forEachKeyed { index, row ->
+                    section.rows.EachKeyed { index, row ->
                         if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         val isNotice = row is PageRow.Notice
                         val ground = if (isNotice) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent

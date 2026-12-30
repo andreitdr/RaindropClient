@@ -57,7 +57,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raindrop.client.R
+import com.raindrop.client.chat.FilesView
 import com.raindrop.client.core.ScreenModel
+import com.raindrop.client.look.AvatarView
 import com.raindrop.client.look.Corner
 import com.raindrop.client.look.DropMark
 import com.raindrop.client.look.FallingDrop
@@ -110,13 +112,13 @@ fun PageRows(screen: ScreenModel, align: TextAlign = TextAlign.Start) {
         section.heading?.let {
             Text(it, Modifier.padding(top = Gap.s).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
         }
-        section.rows.forEachKeyed { _, row -> PageRowView(row, screen, align = align) }
+        section.rows.EachKeyed { _, row -> PageRowView(row, screen, align = align) }
     }
 }
 
 /** Fields keep what is typed in them while the rows around them come and go. */
 @Composable
-internal fun List<PageRow>.forEachKeyed(draw: @Composable (Int, PageRow) -> Unit) {
+internal fun List<PageRow>.EachKeyed(draw: @Composable (Int, PageRow) -> Unit) {
     val counts = mutableMapOf<String, Int>()
     forEachIndexed { index, row ->
         val kind = row.kind()
@@ -168,17 +170,26 @@ internal fun PageRowView(
         )
         is PageRow.Field -> PageFieldView(row.field, screen)
         is PageRow.Switch -> Row(
-            modifier.fillMaxWidth().toggleable(row.on, enabled = !isBusy, role = Role.Switch) {
+            modifier.fillMaxWidth().toggleable(row.on, enabled = row.enabled && !isBusy, role = Role.Switch) {
                 screen.screen.switch(row.id, it)
             }.then(inside),
             Arrangement.spacedBy(Gap.l),
             Alignment.CenterVertically,
         ) {
             Labelled(row.label, row.detail, Modifier.weight(1f))
-            Switch(row.on, null, enabled = !isBusy)
+            Switch(row.on, null, enabled = row.enabled && !isBusy)
         }
         is PageRow.Choice -> ChoiceView(row, screen, modifier, inside)
         is PageRow.Link -> LinkView(row.link, screen, modifier, inside)
+        is PageRow.Person -> Row(whole, Arrangement.spacedBy(Gap.m), Alignment.CenterVertically) {
+            AvatarView(row.avatar, size = 56.dp)
+            Column(Modifier.weight(1f)) {
+                Text(row.name, Modifier.semantics { heading() }, style = type.titleLarge)
+                row.about?.let { Text(it, color = scheme.onSurfaceVariant, style = type.bodyMedium) }
+            }
+        }
+        is PageRow.Picture -> Box(whole.fillMaxWidth(), Alignment.Center) { AvatarView(row.avatar, size = 96.dp) }
+        is PageRow.Files -> FilesView(row.files, row.shelf, whole)
         is PageRow.Buttons -> FlowRow(whole, horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
             for (button in row.buttons) PageButtonView(button, false) { screen.press(button.id) }
         }

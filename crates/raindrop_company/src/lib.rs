@@ -159,13 +159,14 @@ async fn furnish(open: &OpenServer) -> String {
     general
 }
 
-/// Answers everybody who writes in `channel`, each once.
+/// Greets everybody who writes in `channel`, and answers each question they have afterwards.
 async fn talk(open: Arc<OpenServer>, channel: String, folder: std::path::PathBuf) {
     let chat = open.chat(&channel);
     let me = open.session.user.user_id.clone();
     // Bob is in the channel's encryption before anybody else comes.
     say(&chat, "The kettle is on.").await;
-    let mut answered = HashSet::new();
+    let mut greeted = HashSet::new();
+    let mut heard = HashSet::new();
     let mut timeline = chat.timeline();
     loop {
         let news = {
@@ -173,12 +174,18 @@ async fn talk(open: Arc<OpenServer>, channel: String, folder: std::path::PathBuf
             let messages = now.ready().into_iter().flat_map(|timeline| &timeline.messages);
             messages
                 .filter(|message| message.author != me && message.text().is_some())
-                .find(|message| !answered.contains(&message.author))
+                .find(|message| !heard.contains(&message.id))
                 .cloned()
         };
-        if let Some(hello) = news {
-            answered.insert(hello.author.clone());
-            answer(&open, &chat, &hello, &folder).await;
+        if let Some(message) = news {
+            heard.insert(message.id.clone());
+            if greeted.insert(message.author.clone()) {
+                greet(&open, &chat, &message, &folder).await;
+            } else if message.text().is_some_and(|text| text.ends_with('?')) {
+                // Whoever asked has the time to look away, and to be told of it.
+                sleep(Duration::from_secs(5)).await;
+                say(&chat, "Yes, any time.").await;
+            }
         } else if timeline.changed().await.is_err() {
             return;
         }
@@ -202,7 +209,7 @@ async fn said(chat: &Chat, text: &str) -> Arc<Message> {
     until(chat.timeline(), find).await
 }
 
-async fn answer(open: &OpenServer, chat: &Chat, hello: &Message, folder: &Path) {
+async fn greet(open: &OpenServer, chat: &Chat, hello: &Message, folder: &Path) {
     let friend = hello.author.clone();
     let name = until(open.roster().watch(), |roster| {
         let member = roster.ready()?.iter().find(|member| member.id == friend)?;

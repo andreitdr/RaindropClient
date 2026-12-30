@@ -326,8 +326,14 @@ impl ChatView {
             let _reading = self.app.read(server, &self.channel);
             let seen = async {
                 sleep(SEEN).await;
-                if let Some((notifications, newest)) = self.open.notifications().zip(timeline.messages.last()) {
-                    notifications.mark_read(&self.channel, &newest.id).await;
+                if let Some(newest) = timeline.messages.last() {
+                    let (open, channel, newest) = (self.open.clone(), self.channel.clone(), newest.id.clone());
+                    // Apart from this, as what it changes at once ends the wait here before the server has heard of it.
+                    self.app.runtime().spawn(async move {
+                        if let Some(notifications) = open.notifications() {
+                            notifications.mark_read(&channel, &newest).await;
+                        }
+                    });
                 }
                 std::future::pending().await
             };

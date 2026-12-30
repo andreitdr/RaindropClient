@@ -23,13 +23,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,7 +89,6 @@ fun ConversationView(chat: ChatModel, openMenu: (() -> Unit)?) {
         }
         ComposerView(chat)
     }
-    state.viewer?.let { PictureViewer(it, chat.chat::closeViewer) }
 }
 
 @Composable
@@ -196,8 +195,9 @@ private fun MessageList(chat: ChatModel) {
     // Below it there is more to read, and not the present.
     val staysAtEnd = rows.firstOrNull()?.id != "newer"
     // A list keeps the row it is at, and so would leave what is new below the edge.
-    remember(rows.firstOrNull()?.id) {
-        if (staysAtEnd && Snapshot.withoutReadObservation(::isAtEnd)) list.requestScrollToItem(0)
+    DisposableEffect(rows.firstOrNull()?.id) {
+        if (staysAtEnd && isAtEnd()) list.requestScrollToItem(0)
+        onDispose {}
     }
     var held by remember { mutableStateOf<RowMark?>(null) }
 

@@ -2,6 +2,7 @@ package com.raindrop.client.chat
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -64,11 +65,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.raindrop.client.R
-import com.raindrop.client.core.ChatModel
 import com.raindrop.client.look.BarsOverDialog
 import com.raindrop.client.look.Corner
 import com.raindrop.client.look.Gap
@@ -80,20 +81,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import uniffi.raindrop_app.FileLook
 import uniffi.raindrop_app.FileRow
+import uniffi.raindrop_app.FileShelf
 import uniffi.raindrop_app.FileState
 import uniffi.raindrop_app.PageIcon
 
-/** The files of a message. */
+/** The files of a message, or of a report. */
 @Composable
-fun FilesView(files: List<FileRow>, chat: ChatModel, modifier: Modifier = Modifier) {
+fun FilesView(files: List<FileRow>, shelf: FileShelf, modifier: Modifier = Modifier) {
     val gap = Arrangement.spacedBy(Gap.s)
     FlowRow(modifier, horizontalArrangement = gap, verticalArrangement = gap) {
         for (file in files) key(file.id) {
             when (val look = file.look) {
-                FileLook.Card, FileLook.Sending -> FileCard(file, chat)
-                is FileLook.Image -> PictureFile(file, chat, Modifier.framed(look.width, look.height))
-                is FileLook.Video -> VideoFile(file, chat, Modifier.framed(look.width, look.height))
-                FileLook.Sound -> SoundFile(file, chat)
+                FileLook.Card, FileLook.Sending -> FileCard(file, shelf)
+                is FileLook.Image -> PictureFile(file, shelf, Modifier.framed(look.width, look.height))
+                is FileLook.Video -> VideoFile(file, shelf, Modifier.framed(look.width, look.height))
+                FileLook.Sound -> SoundFile(file, shelf)
             }
         }
     }
@@ -111,7 +113,7 @@ private fun Modifier.carded() = widthIn(max = 380.dp).fillMaxWidth().clip(Corner
     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, Corner.card)
 
 @Composable
-private fun FileCard(file: FileRow, chat: ChatModel) {
+private fun FileCard(file: FileRow, shelf: FileShelf) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val isSending = file.look == FileLook.Sending
@@ -135,7 +137,7 @@ private fun FileCard(file: FileRow, chat: ChatModel) {
         if (!isSending && state is FileState.Loading) {
             Loading(state.progress, Modifier.padding(Gap.m).size(20.dp))
         } else if (file.canSave) {
-            SymbolButton(PageIcon.SAVE.symbol, stringResource(R.string.save)) { chat.chat.saveFile(file.id) }
+            SymbolButton(PageIcon.SAVE.symbol, stringResource(R.string.save)) { shelf.save(file.id) }
         }
     }
 }
@@ -154,9 +156,9 @@ private fun Loading(progress: Float?, modifier: Modifier) {
 
 /** What a file's sender made of it, until the file itself is here. */
 @Composable
-private fun Thumbnail(file: FileRow, chat: ChatModel) {
+private fun Thumbnail(file: FileRow, shelf: FileShelf) {
     val picture = remember(file.thumbnail) {
-        file.thumbnail?.let(chat.chat::thumbnail)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+        file.thumbnail?.let(shelf::thumbnail)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
     }
     if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
 }
@@ -186,21 +188,21 @@ private fun LoadOverlay(file: FileRow) {
 }
 
 @Composable
-private fun PictureFile(file: FileRow, chat: ChatModel, modifier: Modifier) {
-    val opens = modifier.clickable(onClickLabel = file.name) { chat.chat.showFile(file.id) }
+private fun PictureFile(file: FileRow, shelf: FileShelf, modifier: Modifier) {
+    val opens = modifier.clickable(onClickLabel = file.name) { shelf.show(file.id) }
     Box(opens.semantics { contentDescription = file.name }, Alignment.Center) {
         val state = file.state
         if (state is FileState.Ready) {
             DiskPicture(state.path, 1080, Modifier.fillMaxSize(), fills = true)
         } else {
-            Thumbnail(file, chat)
+            Thumbnail(file, shelf)
             LoadOverlay(file)
         }
     }
 }
 
 @Composable
-private fun VideoFile(file: FileRow, chat: ChatModel, modifier: Modifier) {
+private fun VideoFile(file: FileRow, shelf: FileShelf, modifier: Modifier) {
     // The person has asked for it, which may be before it is here.
     var isWanted by remember { mutableStateOf(false) }
     val state = file.state
@@ -213,11 +215,11 @@ private fun VideoFile(file: FileRow, chat: ChatModel, modifier: Modifier) {
     Box(
         modifier.clickable(state !is FileState.Loading) {
             isWanted = true
-            chat.chat.loadFile(file.id)
+            shelf.load(file.id)
         }.semantics { contentDescription = said },
         Alignment.Center,
     ) {
-        Thumbnail(file, chat)
+        Thumbnail(file, shelf)
         if (state is FileState.Loading || state is FileState.Failed) {
             LoadOverlay(file)
         } else {
@@ -242,6 +244,7 @@ private fun VideoPlayer(player: ExoPlayer, modifier: Modifier) {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun VideoSurface(player: ExoPlayer, isWhole: Boolean, modifier: Modifier, onTurn: () -> Unit) {
     val turn by rememberUpdatedState(onTurn)
@@ -262,6 +265,7 @@ private fun VideoSurface(player: ExoPlayer, isWhole: Boolean, modifier: Modifier
 }
 
 /** Plays what is at [path] at once, and lets go of it when nobody looks any more. */
+@OptIn(UnstableApi::class)
 @Composable
 private fun rememberPlayer(path: String): ExoPlayer {
     val context = LocalContext.current
@@ -279,7 +283,7 @@ private fun rememberPlayer(path: String): ExoPlayer {
 }
 
 @Composable
-private fun SoundFile(file: FileRow, chat: ChatModel) {
+private fun SoundFile(file: FileRow, shelf: FileShelf) {
     var isWanted by remember { mutableStateOf(false) }
     val state = file.state
     val scheme = MaterialTheme.colorScheme
@@ -309,7 +313,7 @@ private fun SoundFile(file: FileRow, chat: ChatModel) {
                 when {
                     player == null -> {
                         isWanted = true
-                        chat.chat.loadFile(file.id)
+                        shelf.load(file.id)
                     }
                     player.isPlaying -> player.pause()
                     else -> {

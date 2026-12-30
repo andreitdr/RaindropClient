@@ -1,5 +1,7 @@
 package com.raindrop.client.core
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
@@ -7,12 +9,19 @@ import androidx.compose.runtime.setValue
 import uniffi.raindrop_app.Listener
 import uniffi.raindrop_app.Subscription
 
-/** Something the core changes by itself. It is read again each time the core says that it is another one. */
+private val drawing = Handler(Looper.getMainLooper())
+
+/**
+ * Something the core changes by itself. It is read again each time the core says that it is another one. To be made on
+ * the thread that draws.
+ */
 class Watched<T>(read: () -> T, subscribe: (Listener) -> Subscription) {
     // Before it is read for the first time, so that nothing is missed in between.
     private val subscription = subscribe(object : Listener {
         override fun changed() {
-            value = read()
+            val now = read()
+            // This is often made while the window is being drawn. What another thread changes until that is done is lost.
+            drawing.post { value = now }
         }
     })
 

@@ -110,7 +110,7 @@ fun PageFieldView(field: PageField, screen: ScreenModel) {
                 colors = fieldColors(),
             )
         } else {
-            val isLong = field.kind == FieldKind.LINES
+            val isLong = field.kind == FieldKind.LINES || field.kind == FieldKind.PARAGRAPH
             TextField(
                 state,
                 modifier.then(ringed),
@@ -151,18 +151,18 @@ private fun fieldColors(ground: Color = MaterialTheme.colorScheme.surfaceContain
 
 private fun FieldKind.keyboard(isLast: Boolean): KeyboardOptions {
     val action = when {
-        this == FieldKind.LINES -> ImeAction.Default
+        this == FieldKind.LINES || this == FieldKind.PARAGRAPH -> ImeAction.Default
         this == FieldKind.SEARCH -> ImeAction.Search
         isLast -> ImeAction.Go
         else -> ImeAction.Next
     }
     return KeyboardOptions(
         capitalization = when (this) {
-            FieldKind.PLAIN -> KeyboardCapitalization.Sentences
+            FieldKind.PLAIN, FieldKind.PARAGRAPH -> KeyboardCapitalization.Sentences
             FieldKind.CAPITALS -> KeyboardCapitalization.Characters
             else -> KeyboardCapitalization.None
         },
-        autoCorrectEnabled = this == FieldKind.PLAIN,
+        autoCorrectEnabled = this == FieldKind.PLAIN || this == FieldKind.PARAGRAPH,
         keyboardType = when (this) {
             FieldKind.ADDRESS -> KeyboardType.Uri
             FieldKind.NUMBER -> KeyboardType.Number

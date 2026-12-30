@@ -21,10 +21,17 @@ android {
             // No 32-bit x86: no current device or emulator needs it.
             abiFilters += rustTargets.keys
         }
+        // The Firebase project that pushes come through, which the publisher names. Without one there are none.
+        for ((name, property) in listOf("project" to "projectId", "app" to "appId", "key" to "apiKey", "sender" to "senderId")) {
+            val given = providers.gradleProperty("raindrop.fcm.$property")
+                .orElse(providers.environmentVariable("RAINDROP_FCM_${property.uppercase()}"))
+            resValue("string", "fcm_$name", given.getOrElse(""))
+        }
     }
 
     buildFeatures {
         compose = true
+        resValues = true
     }
 
     compileOptions {
@@ -54,6 +61,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.11.2")
     implementation("androidx.navigation3:navigation3-ui:1.2.2")
     implementation("androidx.compose.material3:material3")
+    // The last whose phones have tokens, which is how the push gateway names them. After it they have installation ids.
+    implementation("com.google.firebase:firebase-messaging:25.0.2")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // WebRTC's Java half, which `raindrop_media` calls.

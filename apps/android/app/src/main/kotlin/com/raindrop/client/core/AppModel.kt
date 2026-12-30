@@ -1,9 +1,13 @@
 package com.raindrop.client.core
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import uniffi.raindrop_app.ChatView
 import uniffi.raindrop_app.Client
 import uniffi.raindrop_app.Page
@@ -27,11 +31,19 @@ class AppModel(context: Context) {
     val stage get() = window.value.stage
     val notice get() = window.value.notice
     val paint get() = window.value.paint
+    val viewer get() = window.value.viewer
     val pages get() = open(window.value.pages)
     val dialogs get() = open(window.value.dialogs)
 
     /** The same model for as long as a screen is open, whatever it is read from. */
     fun model(screen: Screen): ScreenModel = screen.id().let { id -> models.getOrPut(id) { ScreenModel(screen, id) } }
+
+    private val pictures = LruCache<String, ImageBitmap>(200)
+
+    /** A member's picture. Another one has another name. */
+    fun picture(id: String): ImageBitmap? = pictures.get(id)
+        ?: client.picture(id)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+            ?.also { pictures.put(id, it) }
 
     private var server: ServerModel? = null
 
@@ -56,6 +68,7 @@ class AppModel(context: Context) {
 class ServerModel(val view: ServerView, val id: ULong) {
     val sidebar = Watched(view::sidebar, view::subscribeSidebar)
     val main = Watched(view::main, view::subscribeMain)
+    val members = Watched(view::members, view::subscribeMembers)
     private var chat: ChatModel? = null
 
     /** The same model for as long as the conversation is open. */
@@ -69,12 +82,14 @@ class ServerModel(val view: ServerView, val id: ULong) {
     fun end() {
         sidebar.end()
         main.end()
+        members.end()
         chat?.end()
     }
 }
 
 /** The conversation that is open. */
 class ChatModel(val chat: ChatView, val id: ULong) {
+    val files = chat.files()
     val state = Watched(chat::state, chat::subscribeState)
     val rows = Watched(chat::rows, chat::subscribeRows)
     val composer = Watched(chat::composer, chat::subscribeComposer)

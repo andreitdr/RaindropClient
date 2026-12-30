@@ -13,11 +13,13 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators
 import androidx.biometric.BiometricPrompt
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import java.io.ByteArrayOutputStream
@@ -36,9 +38,12 @@ import kotlinx.coroutines.withContext
 import uniffi.raindrop_app.Host
 import uniffi.raindrop_app.HostSystem
 import uniffi.raindrop_app.LogLevel
+import uniffi.raindrop_app.MessageNotification
 import uniffi.raindrop_app.PickedFile
 import uniffi.raindrop_app.Platform
 import uniffi.raindrop_app.PlatformException
+import uniffi.raindrop_app.PushKey
+import uniffi.raindrop_app.PushToken
 import uniffi.raindrop_app.SavePlace
 import uniffi.raindrop_app.VideoStill
 
@@ -47,6 +52,8 @@ class AndroidPlatform(private val context: Context) : Platform {
     /** The activity in front, if there is one: the system's prompts are shown over it. */
     val window = MutableStateFlow<FragmentActivity?>(null)
     private val secrets = Secrets(context)
+    private val notifications = Notifications(context)
+    private val pushes = Pushes(context)
 
     val host = Host(
         system = HostSystem.ANDROID,
@@ -126,16 +133,24 @@ class AndroidPlatform(private val context: Context) : Platform {
                 val name = nameOf(uri)
                 // Two of them may have the same name.
                 val copy = File(folder, "$index/${name.replace('/', '_')}")
-                try {
-                    copy.parentFile?.mkdirs()
-                    context.contentResolver.openInputStream(uri)?.use { from -> copy.outputStream().use(from::copyTo) }
-                    PickedFile(name, copy.path)
-                } catch (error: IOException) {
-                    Log.w("Raindrop", "a chosen file could not be read", error)
-                    null
-                }
+                if (copy(uri, copy)) PickedFile(name, copy.path) else null
             }
         }
+    }
+
+    override suspend fun pickPicture(folder: String): String? {
+        val pictures = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        val chosen = launch(ActivityResultContracts.PickVisualMedia(), pictures) ?: return null
+        val copy = File(folder, "picture")
+        return if (withContext(Dispatchers.IO) { copy(chosen, copy) }) copy.path else null
+    }
+
+    private fun copy(from: Uri, to: File) = try {
+        to.parentFile?.mkdirs()
+        context.contentResolver.openInputStream(from)?.use { chosen -> to.outputStream().use(chosen::copyTo) } != null
+    } catch (error: IOException) {
+        Log.w("Raindrop", "what was chosen could not be read", error)
+        false
     }
 
     private fun nameOf(uri: Uri): String {
@@ -180,6 +195,19 @@ class AndroidPlatform(private val context: Context) : Platform {
             video.release()
         }
     }
+
+    override suspend fun allowNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT >= 33) ask(Manifest.permission.POST_NOTIFICATIONS)
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    override fun showNotification(notification: MessageNotification) = notifications.show(notification)
+
+    override fun clearNotifications(server: String, channel: String?) = notifications.clear(server, channel)
+
+    override suspend fun pushToken(): PushToken? = pushes.token()
+
+    override fun keepPushKey(server: String, key: PushKey?) = pushes.keep(server, key)
 
     override fun copy(text: String) =
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))

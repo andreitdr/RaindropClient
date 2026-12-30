@@ -14,7 +14,10 @@
     <!-- Unlocking the app with a fingerprint or face before it signs in anywhere. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application android:name=".RaindropApplication" android:allowBackup="false"
+        android:dataExtractionRules="@xml/nothing_leaves" android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher" android:label="@string/app_name">
         <!-- It draws itself anew by itself when the window changes. -->
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
@@ -26,5 +29,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Pushes from servers, through their gateways and Google. It shows them itself, so the app need not run. -->
+        <service android:name=".core.PushListener" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

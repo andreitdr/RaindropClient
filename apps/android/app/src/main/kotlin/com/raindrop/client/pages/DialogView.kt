@@ -67,7 +67,8 @@ private fun SmallDialog(screen: ScreenModel, close: () -> Unit) {
                 }
             }
         },
-        title = { Text(page.title, style = MaterialTheme.typography.titleLarge) },
+        // One about a person begins with them.
+        title = page.title.ifEmpty { null }?.let { { Text(it, style = MaterialTheme.typography.titleLarge) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(Gap.l)) {
                 PageRows(screen)
@@ -128,7 +129,7 @@ private fun PanelView(screen: ScreenModel, close: () -> Unit) {
                     }
                     HorizontalDivider()
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(Gap.l), Arrangement.spacedBy(Gap.l)) {
-                        rows.filter { it != search && it != choice }.forEachKeyed { _, row -> PageRowView(row, screen) }
+                        rows.filter { it != search && it != choice }.EachKeyed { _, row -> PageRowView(row, screen) }
                     }
                 }
             }
