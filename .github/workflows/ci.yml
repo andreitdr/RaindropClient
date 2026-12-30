@@ -118,7 +118,9 @@ jobs:
       # own settings enforce it: Cargo.toml's lints, apps/apple/Config/Raindrop.xcconfig, and the Gradle file.
       - name: Compile (desktop)
         if: matrix.name == 'linux' || startsWith(matrix.name, 'windows')
-        run: cargo build --release --locked -p raindrop_desktop -p raindrop_media
+        run: |
+          cargo build --release --locked -p raindrop_desktop
+          cargo build --release --locked -p raindrop_media --config crates/raindrop_media/windows.toml
       - name: Compile (Android)
         if: matrix.name == 'android'
         working-directory: RaindropClient/apps/android
@@ -186,7 +188,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/livekit" && cd "$RUNNER_TEMP/livekit"
           from="https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_$LIVEKIT_VERSION"
           if [ "${{ matrix.name }}" = windows ]; then
-            curl -fsSLo server.zip "${from}_windows_amd64.zip" && unzip -q server.zip
+            curl -fsSLo server.zip "${from}_windows_amd64.zip"
+            "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf server.zip # Windows' own reads zip files
             cygpath -w "$PWD" >> "$GITHUB_PATH"
           else
             curl -fsSL "${from}_linux_amd64.tar.gz" | tar xz
@@ -202,5 +205,6 @@ jobs:
       - name: Test
         run: |
           # The app's call engine, which the core's tests load.
-          cargo build --locked -p raindrop_media
-          cargo test --locked --workspace
+          cargo build --locked -p raindrop_media --config crates/raindrop_media/windows.toml
+          cargo test --locked -p raindrop_media --config crates/raindrop_media/windows.toml
+          cargo test --locked --workspace --exclude raindrop_media

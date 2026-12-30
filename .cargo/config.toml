@@ -3,12 +3,6 @@
 [target.aarch64-unknown-linux-gnu]
 rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
-
-[target.aarch64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
-
 # Without -ObjC the Objective-C categories in libwebrtc's static library are dropped, and the process
 # aborts at startup.
 [target.aarch64-apple-darwin]

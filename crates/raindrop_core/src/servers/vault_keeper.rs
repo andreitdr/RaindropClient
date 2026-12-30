@@ -22,7 +22,7 @@ use super::{
 use crate::{
     identity::{
         ClientIdentity, IdentityKeeper, Secret, authenticator_id,
-        vault::{Vault, VaultDevice, VaultServer, VaultSetting, time_after},
+        vault::{UNKNOWN_TIME, Vault, VaultDevice, VaultServer, VaultSetting, time_after},
     },
     net::Fingerprint,
     storage::{Key, Preferences, ServerSecrets, StoreError, blocking},
@@ -240,6 +240,16 @@ impl VaultKeeper {
                 vault = vault.with_setting(name, VaultSetting { value, updated_at });
             }
             vault
+        })
+    }
+
+    /// Records settings from before they were carried, which give way to any choice made since.
+    pub(super) fn record_unknown(&self, values: Vec<(String, Value)>) -> Result<()> {
+        self.change(|vault| {
+            let updated_at = UNKNOWN_TIME;
+            values.into_iter().fold(vault, |vault, (name, value)| {
+                vault.with_setting(name, VaultSetting { value, updated_at })
+            })
         })
     }
 

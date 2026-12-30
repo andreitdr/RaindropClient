@@ -2,9 +2,11 @@
 
 pub mod error;
 pub mod identity;
+pub mod look;
 pub mod net;
 mod random;
 pub mod servers;
+pub mod settings;
 pub mod storage;
 mod time;
 pub mod trial;

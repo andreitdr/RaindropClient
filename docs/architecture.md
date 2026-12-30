@@ -98,6 +98,10 @@ corrupt each other's memory ([livekit/rust-sdks#1187](https://github.com/livekit
 | Windows, Linux, Android | `raindrop_media` is a shared library, loaded when the first call starts |
 | macOS, iOS | Linked in (`linked-media`): the store uses Apple's own cryptography there |
 
+On Windows the engine is also built differently: libwebrtc comes with Microsoft's C runtime linked in, and the ready-made
+Skia that Slint draws with needs the ordinary one. So the engine has flags of its own
+([`windows.toml`](../crates/raindrop_media/windows.toml)), and the app ships the runtime's files beside it.
+
 Both go through the same small C interface ([`raindrop_media_api`](../crates/raindrop_media_api/src/lib.rs)):
 commands and events as JSON, with an optional run of bytes beside them. The engine opens no connection to a server
 itself. It asks the core for one, so the pin above holds for calls too.

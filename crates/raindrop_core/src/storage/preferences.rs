@@ -5,6 +5,7 @@ use std::{fs, io, io::Write, marker::PhantomData, path::PathBuf};
 use parking_lot::Mutex;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
+use tokio::sync::watch;
 
 /// The name of one value and what it is. Each part of the app names its own.
 pub struct Key<T>(&'static str, PhantomData<fn() -> T>);
@@ -19,6 +20,7 @@ impl<T> Key<T> {
 pub struct Preferences {
     path: PathBuf,
     values: Mutex<Map<String, Value>>,
+    changed: watch::Sender<()>,
 }
 
 impl Preferences {
@@ -41,7 +43,13 @@ impl Preferences {
         Ok(Self {
             path,
             values: Mutex::new(values),
+            changed: watch::Sender::new(()),
         })
+    }
+
+    /// Tells of every change to any value from here on.
+    pub fn watch(&self) -> watch::Receiver<()> {
+        self.changed.subscribe()
     }
 
     /// `None` when it was never set, or holds something else than a `T`.
@@ -92,7 +100,9 @@ impl Preferences {
         let mut file = fs::File::create(&new)?;
         file.write_all(&serde_json::to_vec_pretty(&*values)?)?;
         file.sync_all()?;
-        fs::rename(new, &self.path)
+        fs::rename(new, &self.path)?;
+        self.changed.send_replace(());
+        Ok(())
     }
 }
 
