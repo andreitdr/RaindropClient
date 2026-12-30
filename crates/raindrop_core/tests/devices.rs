@@ -280,17 +280,7 @@ async fn new_words_and_a_new_authenticator_reach_the_other_device() {
         .unwrap();
     laptop.app.vault.mark_authenticator(Some(&secret)).unwrap();
     enrol_authenticator(&on_laptop, &laptop.person(), vec![]).await.unwrap();
-    let capabilities = on_laptop
-        .api
-        .get_server_info(GetServerInfoRequest {})
-        .await
-        .unwrap()
-        .capabilities;
-    let authority = async |device: &Device, session| {
-        ensure_authority(session, &device.person(), &capabilities)
-            .await
-            .unwrap()
-    };
+    let authority = async |device: &Device, session| ensure_authority(session, &device.person()).await.unwrap();
     assert_eq!(authority(&laptop, &on_laptop).await, Authority::Current);
 
     let phone = Device::new("Phone");

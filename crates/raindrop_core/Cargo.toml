@@ -30,6 +30,7 @@ serde_json = { workspace = true, features = ["raw_value"] }
 sha2 = "0.11"
 thiserror.workspace = true
 tokio.workspace = true
+tokio-stream = { version = "0.1", default-features = false }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake"] }
 tonic = { workspace = true, features = ["channel"] }

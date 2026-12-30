@@ -22,6 +22,11 @@ use crate::error::{ApiError, ApiResult};
 /// How long a call may take before it is given up as `network_error`. Streams live as long as they are wanted.
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// While a call or a stream is open, a connection that stays silent for this long is asked whether it is still there,
+/// and dropped when nothing answers: a phone that slept, or a computer that changed networks, would wait for minutes.
+const ASK_AFTER: Duration = Duration::from_secs(20);
+const ANSWER_WITHIN: Duration = Duration::from_secs(10);
+
 /// HTTP/2 inside TLS, with the server's certificate checked by [`Pinner`]. It connects when first used, and again
 /// after the connection drops. It knows nothing about users or channels: those build their generated clients on
 /// [`transport`](Self::transport) and send every call through [`call`](Self::call).
@@ -54,7 +59,9 @@ impl ServerChannel {
             .authority(authority)
             .path_and_query("/")
             .build();
-        let endpoint = Endpoint::from(uri.unwrap_or_else(|_| Uri::from_static("https://invalid.invalid")));
+        let endpoint = Endpoint::from(uri.unwrap_or_else(|_| Uri::from_static("https://invalid.invalid")))
+            .http2_keep_alive_interval(ASK_AFTER)
+            .keep_alive_timeout(ANSWER_WITHIN);
         Self {
             transport: endpoint.connect_with_connector_lazy(connector),
             pinner,

@@ -1,12 +1,16 @@
 //! The servers this device knows, and telling that one is still the same.
 
+pub mod capabilities;
 mod claim_code;
 mod connect;
 pub mod device;
 mod follower;
 mod list;
+mod open;
 pub mod pairing;
+mod server;
 mod session;
+mod shared;
 pub mod sign_in;
 pub mod trust;
 mod vault_keeper;
@@ -15,5 +19,8 @@ pub use claim_code::ClaimCode;
 pub use connect::Connecting;
 pub use follower::{Followed, Follower, Question};
 pub use list::{KnownServer, ServerList, ServerProfile};
+pub use open::OpenServer;
+pub use server::{Connection, Server, Standing};
 pub use session::{ServerSession, Sessions};
+pub use shared::Shared;
 pub use vault_keeper::{ThisDevice, VaultKeeper};

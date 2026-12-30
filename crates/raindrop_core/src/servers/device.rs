@@ -16,6 +16,7 @@ use raindrop_proto::v1::{
 };
 
 use super::{
+    capabilities,
     session::ServerSession,
     sign_in::{SignInError, with_authenticator_code},
 };
@@ -27,10 +28,7 @@ use crate::{
 
 type Result<T> = std::result::Result<T, SignInError>;
 
-/// Optional features a server names in its handshake.
-pub const DEVICES: &str = "e2ee.devices.v1";
-pub const IDENTITY_REPLACEMENT: &str = "identity.replacement.v1";
-
+#[derive(Clone, Debug)]
 pub enum DeviceState {
     /// It has its keys, is registered, and the session is bound to it.
     Ready(DeviceIdentity),
@@ -103,12 +101,8 @@ pub enum Authority {
 /// Gives the account its recovery authority, if it has none: what later lets the person replace their identity with
 /// the recovery words. Nothing happens on a device that does not hold the words' recipient yet, or whose account is
 /// still under the identity this one replaced.
-pub async fn ensure_authority(
-    session: &ServerSession,
-    identity: &ClientIdentity,
-    capabilities: &[String],
-) -> Result<Authority> {
-    let offered = capabilities.iter().any(|capability| capability == IDENTITY_REPLACEMENT);
+pub async fn ensure_authority(session: &ServerSession, identity: &ClientIdentity) -> Result<Authority> {
+    let offered = session.offers(capabilities::IDENTITY_REPLACEMENT);
     let Some(recipient) = identity.recovery_recipient.filter(|_| offered) else {
         return Ok(Authority::Unknown);
     };

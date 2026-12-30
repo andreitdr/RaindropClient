@@ -23,7 +23,7 @@ pub struct RaindropServer {
 
 impl RaindropServer {
     /// Starts the server `tool/test-server.sh` built, or returns `None` when there is none. `settings` replace those of
-    /// its `raindrop.json`, such as `("recoveryWaitDays", "0.0002")`.
+    /// its `raindrop.json`, such as `("recoveryWaitDays", "0.0002")` or `("notifications.enabled", "true")`.
     pub fn start(settings: &[(&str, &str)]) -> Option<Self> {
         let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-server");
         if !built.is_dir() {
@@ -146,11 +146,10 @@ impl Drop for RaindropServer {
 
 /// `config` (JSON with comments, so not parsed) with another value for the setting called `name`.
 fn with_setting(config: &str, name: &str, value: &str) -> String {
-    let start = config
-        .find(&format!("\"{name}\":"))
-        .expect("the server has this setting")
-        + name.len()
-        + 3;
+    let start = name.split('.').fold(0, |from, part| {
+        let part = format!("\"{part}\":");
+        from + config[from..].find(&part).expect("the server has this setting") + part.len()
+    });
     let end = start + config[start..].find([',', '\n']).expect("the end of the setting");
     format!("{} {value}{}", &config[..start], &config[end..])
 }

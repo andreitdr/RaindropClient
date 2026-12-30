@@ -83,6 +83,42 @@ Opening, adding and erasing one server take turns on one lock per server, so the
 A new device is paired through a server both can reach ([`pairing`](../crates/raindrop_core/src/servers/pairing.rs)).
 What protects the exchange is the code on the new device's screen, which that server never sees.
 
+## The running app
+
+[`Raindrop`](../crates/raindrop_core/src/app.rs) is the app without a screen. It keeps one
+[`Server`](../crates/raindrop_core/src/servers/server.rs) for each server in the list, whichever one is shown:
+
+| The server is | When | What ends it |
+|---|---|---|
+| Open | It has a session | The session ends, here or elsewhere: a new one is opened with the device's key |
+| Failed | It could not be reached | *Try again* |
+| Signed out | It answered, and only the person can help | What they supply, or the end of a recovery wait |
+
+An [`OpenServer`](../crates/raindrop_core/src/servers/open.rs) lasts as long as its session. Everything that follows the
+server belongs to it and stops with it, so nothing carries over from one session to the next.
+
+**Events are notifications, not the truth.** [`EventStream`](../crates/raindrop_core/src/net/events.rs) keeps one stream
+per server open, and the server replays nothing. So a feature follows `Updates`, which gives it each event, and
+`Resync` whenever it has to read again: after every `ready`, when it fell behind, and now and then while the stream is
+down. Make the `Updates` before the first read, so that nothing falls between the two.
+
+A stream is hidden until the person opens the server in this run: it hears everything and does not show them online. A
+server without `notifications.v1` may not take that change on an open stream, so there the stream is opened again.
+
+When a server shows another certificate while the app runs, the change is followed only if the server's pinned key
+signed it, as at a start. Otherwise the stream keeps trying and the session stays as it was.
+
+## What follows the person
+
+[`Follower`](../crates/raindrop_core/src/servers/follower.rs) carries settings between the person's devices in the vault.
+A setting that wants to follow implements `Followed`.
+
+**Nothing the vault says erases messages here unasked**, because a stolen device can write to it too. A server removed on
+another device, and a shorter time to keep messages, are a `Question` that this device's person answers.
+
+Colours are worked out in [`look`](../crates/raindrop_core/src/look) from a theme's seven, the same for every UI. The
+themes are the JSON files in `assets/themes`, in the format the Flutter client wrote.
+
 ## Tests against real servers
 
 `tool/test-server.sh` builds `../RaindropServer` into `target/test-server`. Tests that need one start their own, with an

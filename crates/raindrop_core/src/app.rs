@@ -1,0 +1,315 @@
+//! The running app: the person, their servers, and what goes on whichever screen is shown.
+
+use std::{collections::HashMap, io, path::Path, sync::Arc, time::Duration};
+
+use parking_lot::Mutex;
+use tokio::{sync::watch, time::timeout};
+
+use crate::{
+    identity::{AppLock, IdentityKeeper, IdentityStore},
+    look::Themes,
+    servers::{
+        Connecting, Followed, Follower, OpenServer, Question, Server, ServerList, ServerProfile, ServerSession,
+        Sessions, Shared, ThisDevice, VaultKeeper, sign_in::SignInError,
+    },
+    storage::{CryptoStores, Keystore, Preferences, ServerSecrets, StoreError, blocking},
+    tasks::Tasks,
+};
+use raindrop_proto::v1::Session;
+
+/// How long a server that is being taken off all the person's devices gets to hear of it.
+const LAST_WORD: Duration = Duration::from_secs(5);
+
+type Result<T> = std::result::Result<T, SignInError>;
+
+/// What taking a server off this device means for the person's others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Removal {
+    /// Nothing: they keep it, and it does not come back here from them.
+    Here,
+    /// Each of them asks whether it is to go from there too, once it hears of it.
+    Everywhere,
+    /// This is one of them, and the person said yes.
+    Followed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Removed {
+    Done,
+    /// No server was open to write it to, so the person's other devices only hear of it on the same network.
+    NobodyTold,
+    /// Another call is at it.
+    UnderWay,
+}
+
+/// Everything goes on until this is dropped.
+pub struct Raindrop {
+    pub shared: Arc<Shared>,
+    pub lock: AppLock,
+    servers: Arc<Servers>,
+    /// Held so that it stops with the app.
+    _tasks: Tasks,
+}
+
+/// The servers in the list, each kept open.
+struct Servers {
+    shared: Arc<Shared>,
+    running: watch::Sender<HashMap<String, Arc<Server>>>,
+    /// One for each of those that run.
+    tasks: Mutex<HashMap<String, Tasks>>,
+}
+
+impl Raindrop {
+    /// Waits for the disk and the keystore. Must be called within a Tokio runtime.
+    ///
+    /// `folder` must be one that the system neither shows to the person nor copies elsewhere. Fails when the identity
+    /// cannot be read: going on as if there were none would have the person make another in its place.
+    pub fn start(folder: &Path, keystore: Arc<dyn Keystore>, device: ThisDevice) -> Result<Self> {
+        std::fs::create_dir_all(folder).map_err(StoreError::from)?;
+        let preferences = Preferences::open(folder.join("preferences.json")).map_err(StoreError::from)?;
+        let preferences = Arc::new(preferences);
+        let store = IdentityStore::new(keystore.clone());
+        let identity = Arc::new(IdentityKeeper::open(store.clone())?);
+        let secrets = ServerSecrets::new(keystore);
+        let stores = CryptoStores::new(folder.join("crypto"), secrets.clone());
+        let list = Arc::new(ServerList::new(preferences.clone(), secrets.clone(), stores));
+        let vault = Arc::new(VaultKeeper::open(
+            preferences.clone(),
+            secrets.clone(),
+            identity.clone(),
+            list.clone(),
+            device,
+        ));
+        let themes = Arc::new(Themes::new(preferences.clone()));
+        let others: Vec<Arc<dyn Followed>> = Vec::new();
+        let follower = Follower::new(
+            vault.clone(),
+            identity.clone(),
+            list.clone(),
+            preferences.clone(),
+            themes.clone(),
+            others,
+        );
+        let shared = Arc::new(Shared::new(
+            Sessions::new(list.clone(), secrets, identity.clone(), preferences.clone()),
+            preferences,
+            identity,
+            list,
+            vault,
+            Arc::new(follower),
+            themes,
+        ));
+        let servers = Arc::new(Servers {
+            shared: shared.clone(),
+            running: watch::Sender::default(),
+            tasks: Mutex::default(),
+        });
+        servers.follow_list();
+
+        let tasks = Tasks::default();
+        let list = shared.list.clone();
+        tasks.spawn(async move { list.finish_removals().await });
+        tasks.spawn(servers.clone().keep_up());
+        let pushing = servers.clone();
+        tasks.spawn(shared.follower.clone().run(move || pushing.push_vault()));
+        Ok(Self {
+            shared,
+            lock: AppLock::new(store),
+            servers,
+            _tasks: tasks,
+        })
+    }
+
+    /// The servers by id, whenever one comes or goes. The order is [`ServerList`]'s.
+    pub fn servers(&self) -> watch::Receiver<HashMap<String, Arc<Server>>> {
+        self.servers.running.subscribe()
+    }
+
+    pub fn server(&self, id: &str) -> Option<Arc<Server>> {
+        self.servers.get(id)
+    }
+
+    /// The person opens a server.
+    pub fn show(&self, id: &str) -> io::Result<()> {
+        if let Some(server) = self.server(id) {
+            server.show();
+        }
+        self.shared.list.set_last_open(id)
+    }
+
+    /// The app is back in front.
+    pub fn catch_up(&self) {
+        for server in self.servers.running.borrow().values() {
+            server.catch_up();
+        }
+    }
+
+    /// Ends [`Connecting`] with a `session`: the server is in the list under `name`, on all the person's devices, and
+    /// open. Returns its id.
+    pub async fn add(&self, connecting: Connecting, session: Session, name: &str) -> Result<String> {
+        let session = connecting.finish(session, name).await?;
+        let server = session.server.clone();
+        let (shared, recorded) = (self.shared.clone(), session.clone());
+        blocking(move || {
+            shared.follower.forget_answer(&recorded.server.id)?;
+            shared.vault.added_here(&recorded)
+        })
+        .await?;
+        self.servers.follow_list();
+        self.hand_over(&server, session);
+        Ok(server.id)
+    }
+
+    fn hand_over(&self, server: &ServerProfile, session: ServerSession) {
+        if let Some(running) = self.server(&server.id) {
+            running.take(session);
+        }
+    }
+
+    /// Takes `server` off this device, with the keys and messages kept for it. Local, whatever `removal` says: the
+    /// account stays on the server, which is only told to forget this device if it happens to be listening.
+    ///
+    /// For [`Removal::Everywhere`] the vault is also written to the server itself before this device signs out of it:
+    /// it may be the only server there is.
+    pub async fn remove(&self, id: &str, removal: Removal) -> Result<Removed> {
+        let list = &self.shared.list;
+        let Some(_removing) = list.begin_removal(id) else {
+            return Ok(Removed::UnderWay);
+        };
+        let Some(server) = list.get(id) else {
+            return Ok(Removed::Done);
+        };
+        let open = self.server(id).and_then(|server| server.open());
+        let mut outcome = Removed::Done;
+        if removal == Removal::Everywhere {
+            // First, so that closing the app half way does not bring it back here from the person's other devices. Not
+            // marked when the vault names another account at this address, as after a reinstall: that is the live one.
+            let (vault, marked) = (self.shared.vault.clone(), server.clone());
+            if blocking(move || vault.mark_server_removed(&marked)).await? {
+                self.shared.follower.push_soon();
+                let told = match &open {
+                    Some(open) => timeout(LAST_WORD, self.shared.vault.sync(&open.session, false)).await,
+                    None => Ok(Ok(false)),
+                };
+                let told = matches!(told, Ok(Ok(true)));
+                let open = self.servers.all_open();
+                if !told && open.iter().all(|open| open.session.server.id == id) {
+                    outcome = Removed::NobodyTold;
+                }
+            }
+        }
+        self.servers.stop(id);
+        if let Some(open) = &open {
+            self.shared.sessions.log_out(&open.session, true).await?;
+        }
+        list.remove(id, removal == Removal::Here)
+            .await
+            .map_err(StoreError::from)?;
+        let (shared, id) = (self.shared.clone(), id.to_owned());
+        blocking(move || {
+            shared.record_words(&id, false);
+            shared.follower.forget_answer(&id)
+        })
+        .await?;
+        Ok(outcome)
+    }
+
+    /// Does what the person answered to `question`: yes erases, no keeps this device as it is. Nothing happens when it
+    /// is no longer asked.
+    pub async fn answer(&self, question: Question, yes: bool) -> Result<()> {
+        if !self.shared.follower.questions().await?.contains(&question) {
+            return Ok(());
+        }
+        match question {
+            Question::RemoveHereToo(server) if yes => drop(self.remove(&server.id, Removal::Followed).await?),
+            Question::KeepLessHereToo(days) if yes => {
+                let follower = self.shared.follower.clone();
+                blocking(move || follower.keep_less(days)).await?;
+            }
+            declined => {
+                let follower = self.shared.follower.clone();
+                blocking(move || follower.decline(&declined)).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Stops every device that waits to be added without an authenticator code, on every server with a session.
+    /// Returns how many servers could not be asked.
+    pub async fn cancel_recoveries(&self) -> usize {
+        let mut failed = 0;
+        for open in self.servers.all_open() {
+            if !open.recoveries().borrow().is_empty() && open.cancel_recoveries().await.is_err() {
+                failed += 1;
+            }
+        }
+        failed
+    }
+}
+
+impl Servers {
+    fn get(&self, id: &str) -> Option<Arc<Server>> {
+        self.running.borrow().get(id).cloned()
+    }
+
+    fn all_open(&self) -> Vec<Arc<OpenServer>> {
+        self.running
+            .borrow()
+            .values()
+            .filter_map(|server| server.open())
+            .collect()
+    }
+
+    async fn keep_up(self: Arc<Self>) {
+        let mut list = self.shared.list.watch();
+        while list.changed().await.is_ok() {
+            self.follow_list();
+        }
+    }
+
+    /// Starts what is new in the list and stops what is gone from it.
+    fn follow_list(&self) {
+        let list = &self.shared.list;
+        let mut tasks = self.tasks.lock();
+        let listed = list.all();
+        self.running.send_if_modified(|running| {
+            let before = running.len();
+            running.retain(|id, _| listed.iter().any(|server| server.id == *id));
+            tasks.retain(|id, _| running.contains_key(id));
+            let mut changed = running.len() != before;
+            for server in listed {
+                if running.contains_key(&server.id) || list.is_being_removed(&server.id) {
+                    continue;
+                }
+                let (started, run) = Server::new(server.id.clone(), self.shared.clone());
+                let work = Tasks::default();
+                work.spawn(run);
+                tasks.insert(server.id.clone(), work);
+                running.insert(server.id, started);
+                changed = true;
+            }
+            changed
+        });
+    }
+
+    fn stop(&self, id: &str) {
+        self.tasks.lock().remove(id);
+        let stopped = self.get(id).and_then(|server| server.open());
+        self.running.send_if_modified(|running| running.remove(id).is_some());
+        if let Some(open) = stopped {
+            open.stop();
+        }
+    }
+
+    /// Brings every open server's copy of the vault up to date, without waiting for it.
+    fn push_vault(&self) {
+        for open in self.all_open() {
+            let vault = self.shared.vault.clone();
+            tokio::spawn(async move {
+                if let Err(error) = vault.sync(&open.session, false).await {
+                    log::warn!("{}: could not sync the vault: {error}", open.session.server.host);
+                }
+            });
+        }
+    }
+}

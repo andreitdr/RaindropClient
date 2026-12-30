@@ -1,7 +1,7 @@
 //! The servers this device is on. Raindrop has no directory, so this is the person's list: it is fetched from nowhere.
 
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeSet, HashMap},
     io,
     sync::Arc,
 };
@@ -51,13 +51,26 @@ const TO_ERASE: Key<BTreeSet<String>> = Key::new("servers.to_erase");
 /// Opening and erasing a store take turns on this, so that they never cross.
 type StoreSlot = Arc<tokio::sync::Mutex<Option<CryptoStore>>>;
 
+/// A server is being removed for as long as this is held.
+pub struct Removing {
+    list: Arc<ServerList>,
+    id: String,
+}
+
+impl Drop for Removing {
+    fn drop(&mut self) {
+        self.list.count_removal(&self.id, false);
+    }
+}
+
 pub struct ServerList {
     preferences: Arc<Preferences>,
     secrets: ServerSecrets,
     stores: CryptoStores,
     servers: watch::Sender<Vec<ServerProfile>>,
     slots: Mutex<HashMap<String, StoreSlot>>,
-    removing: Mutex<HashSet<String>>,
+    /// How many are at it, by server.
+    removing: Mutex<HashMap<String, usize>>,
 }
 
 impl ServerList {
@@ -176,9 +189,31 @@ impl ServerList {
         self.preferences.get(&HIDDEN).unwrap_or_default().contains(address)
     }
 
-    /// Whether [`remove`](Self::remove) is at work on this one: the vault may say it is removed before the list does.
+    /// Says that a server is being removed, for longer than [`remove`](Self::remove) takes: the vault may say so before
+    /// the list does. `None` when somebody else is at it already.
+    pub fn begin_removal(self: &Arc<Self>, id: &str) -> Option<Removing> {
+        if self.is_being_removed(id) {
+            return None;
+        }
+        self.count_removal(id, true);
+        Some(Removing {
+            list: self.clone(),
+            id: id.to_owned(),
+        })
+    }
+
+    fn count_removal(&self, id: &str, begins: bool) {
+        let mut removing = self.removing.lock();
+        let count = removing.entry(id.to_owned()).or_default();
+        *count = if begins { *count + 1 } else { *count - 1 };
+        if *count == 0 {
+            removing.remove(id);
+        }
+    }
+
+    /// Whether this one is being taken off this device right now.
     pub fn is_being_removed(&self, id: &str) -> bool {
-        self.removing.lock().contains(id)
+        self.removing.lock().contains_key(id)
     }
 
     /// Takes a server off this device and erases what was kept for it. Entirely local, so it works when the server is
@@ -187,9 +222,9 @@ impl ServerList {
     ///
     /// Fails only when nothing was done. What could not be erased is tried again at the next start.
     pub async fn remove(&self, id: &str, hide: bool) -> io::Result<()> {
-        self.removing.lock().insert(id.to_owned());
+        self.count_removal(id, true);
         let removed = self.remove_in_turn(id, hide).await;
-        self.removing.lock().remove(id);
+        self.count_removal(id, false);
         removed
     }
 
@@ -248,6 +283,18 @@ impl ServerList {
         }
         *open = Some(store.clone());
         Ok(store)
+    }
+
+    /// Erases the store of a listed server, whose keys the server refuses for good. The next one to open it makes a new
+    /// one.
+    pub async fn renew_store(&self, id: &str) -> Result<(), StoreError> {
+        let slot = self.slot(id);
+        let mut store = slot.lock().await;
+        if let Some(store) = store.take() {
+            store.close();
+        }
+        let (stores, server) = (self.stores.clone(), id.to_owned());
+        blocking(move || stores.delete(&server)).await
     }
 
     /// Closes the store and erases it, for a server that was never listed: signing in was given up.

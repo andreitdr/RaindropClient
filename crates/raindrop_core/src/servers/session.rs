@@ -4,7 +4,8 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration, time::SystemTime};
 
 use raindrop_crypto::DeviceIdentity;
 use raindrop_proto::v1::{
-    GetMeRequest, LeaveServerRequest, LeaveServerResponse, LogoutRequest, RevokeDeviceRequest, Session, UserProfile,
+    GetMeRequest, GetServerInfoRequest, GetServerInfoResponse, LeaveServerRequest, LeaveServerResponse, LogoutRequest,
+    RevokeDeviceRequest, Session, UserProfile,
 };
 
 use super::{
@@ -37,6 +38,15 @@ pub struct ServerSession {
     pub store: CryptoStore,
     /// The server's pinned identity key.
     pub server_key: Arc<[u8]>,
+    /// What the server says about itself, as the session opened.
+    pub info: Arc<GetServerInfoResponse>,
+}
+
+impl ServerSession {
+    /// Whether the server has the optional feature `capability`, one of those in [`capabilities`](super::capabilities).
+    pub fn offers(&self, capability: &str) -> bool {
+        self.info.capabilities.iter().any(|offered| offered == capability)
+    }
 }
 
 /// Opens sessions on the servers in the list.
@@ -72,11 +82,18 @@ impl Sessions {
         let server = self.listed(id)?;
         match self.open_pinned(&server).await {
             Err(SignInError::Api(error)) if error.is_certificate_mismatch() => {
-                trust::follow_certificate_change(id, &server.host, server.port, &self.secrets).await?;
+                self.follow_certificate_change(id).await?;
                 self.open_pinned(&server).await
             }
             done => done,
         }
+    }
+
+    /// Pins the certificate the server shows now, if the server's own key signed it. Fails otherwise.
+    pub(super) async fn follow_certificate_change(&self, id: &str) -> Result<()> {
+        let server = self.listed(id)?;
+        trust::follow_certificate_change(id, &server.host, server.port, &self.secrets).await?;
+        Ok(())
     }
 
     async fn open_pinned(&self, server: &ServerProfile) -> Result<ServerSession> {
@@ -85,11 +102,12 @@ impl Sessions {
         if let Some(token) = token {
             let (api, server_key) = self.reach(server).await?;
             let api = api.signed_in(&token);
-            match api.get_me(GetMeRequest {}).await {
+            let info = api.get_server_info(GetServerInfoRequest {});
+            let (me, info) = tokio::join!(api.get_me(GetMeRequest {}), info);
+            match me {
                 Ok(me) => {
-                    return self
-                        .session(server, api, me.user.unwrap_or_default(), &server_key)
-                        .await;
+                    let user = me.user.unwrap_or_default();
+                    return self.session(server, api, user, &server_key, info?).await;
                 }
                 Err(error) if error.is("invalid_session") => self.keep_token(&server.id, None).await?,
                 Err(error) => return Err(error.into()),
@@ -114,8 +132,15 @@ impl Sessions {
         // In: any wait to get in without a code is over.
         self.set_recovery_wait(&server.id, None)?;
         let Session { token, user, .. } = session;
-        self.session(server, api.signed_in(&token), user.unwrap_or_default(), &server_key)
-            .await
+        let info = api.get_server_info(GetServerInfoRequest {}).await?;
+        self.session(
+            server,
+            api.signed_in(&token),
+            user.unwrap_or_default(),
+            &server_key,
+            info,
+        )
+        .await
     }
 
     /// Starts this device's wait to be let in without an authenticator code, for a person who has lost the
@@ -198,6 +223,7 @@ impl Sessions {
         api: Api,
         user: UserProfile,
         server_key: &[u8],
+        info: GetServerInfoResponse,
     ) -> Result<ServerSession> {
         Ok(ServerSession {
             server: server.clone(),
@@ -205,6 +231,7 @@ impl Sessions {
             api,
             user,
             server_key: server_key.into(),
+            info: info.into(),
         })
     }
 

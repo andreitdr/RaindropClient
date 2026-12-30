@@ -2,10 +2,12 @@
 
 mod api;
 mod channel;
+mod events;
 mod socket;
 mod tls;
 
 pub use api::Api;
 pub use channel::ServerChannel;
+pub use events::{EventStream, StreamStatus, Update, Updates};
 pub use socket::{HttpResponse, Socket, SocketEvent, get, open_socket};
 pub use tls::{Fingerprint, Pinner, TlsStream};

@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
-use raindrop_proto::v1::{GetServerInfoRequest, GetUserStatusRequest, GetUserStatusResponse, Session};
+use raindrop_proto::v1::{
+    GetServerInfoRequest, GetServerInfoResponse, GetUserStatusRequest, GetUserStatusResponse, Session,
+};
 
 use super::{
     ClaimCode, KnownServer, ServerList, ServerProfile,
@@ -27,7 +29,7 @@ pub struct Connecting {
     identity: Arc<ClientIdentity>,
     api: Api,
     server_key: Vec<u8>,
-    invite_only: bool,
+    info: Arc<GetServerInfoResponse>,
     /// The account's id, and so the server's in the list.
     id: String,
     claim: Option<ClaimCode>,
@@ -46,7 +48,7 @@ impl Connecting {
         let api = Api::anonymous(ServerChannel::new(host, port, None));
         let info = api.get_server_info(GetServerInfoRequest {}).await?;
         trust::check_first_contact(&info, api.channel().pinner())?;
-        let server_key = info.identity_key.ok_or_else(|| {
+        let server_key = info.identity_key.clone().ok_or_else(|| {
             ApiError::new(
                 "auth_unavailable",
                 "This server has no identity key, so this app cannot sign in to it. Ask whoever runs it to update the \
@@ -70,7 +72,7 @@ impl Connecting {
             identity,
             api,
             server_key,
-            invite_only: info.registration.as_deref() == Some("invite"),
+            info: info.into(),
             id,
             claim: None,
         })
@@ -85,7 +87,7 @@ impl Connecting {
     /// Whether the server lets a new account in only with an invite code. One that does not say so may still refuse
     /// with `invite_required`.
     pub fn invite_only(&self) -> bool {
-        self.invite_only
+        self.info.registration.as_deref() == Some("invite")
     }
 
     /// Takes over the account that a claim code names, instead of joining with the one the identity derives. Keys
@@ -147,6 +149,7 @@ impl Connecting {
             user: session.user.unwrap_or_default(),
             store,
             server_key: self.server_key.into(),
+            info: self.info,
         })
     }
 
