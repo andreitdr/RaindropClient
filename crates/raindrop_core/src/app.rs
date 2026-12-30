@@ -1,11 +1,12 @@
 //! The running app: the person, their servers, and what goes on whichever screen is shown.
 
-use std::{collections::HashMap, io, path::Path, sync::Arc, time::Duration};
+use std::{collections::HashMap, io, path::PathBuf, sync::Arc, time::Duration};
 
 use parking_lot::Mutex;
 use tokio::{sync::watch, time::timeout};
 
 use crate::{
+    files::{FileCache, Stills},
     identity::{AppLock, IdentityKeeper, IdentityStore, pairing::PairingPayload, vault::Vault},
     layout::Layouts,
     look::Themes,
@@ -45,6 +46,17 @@ pub enum Removed {
     UnderWay,
 }
 
+/// What the app runs on.
+pub struct Host {
+    /// One that the system neither shows to the person nor copies elsewhere.
+    pub folder: PathBuf,
+    /// One that the system may empty.
+    pub cache: PathBuf,
+    pub keystore: Arc<dyn Keystore>,
+    pub device: ThisDevice,
+    pub stills: Arc<dyn Stills>,
+}
+
 /// Everything goes on until this is dropped.
 pub struct Raindrop {
     pub shared: Arc<Shared>,
@@ -65,9 +77,17 @@ struct Servers {
 impl Raindrop {
     /// Waits for the disk and the keystore. Must be called within a Tokio runtime.
     ///
-    /// `folder` must be one that the system neither shows to the person nor copies elsewhere. Fails when the identity
-    /// cannot be read: going on as if there were none would have the person make another in its place.
-    pub fn start(folder: &Path, keystore: Arc<dyn Keystore>, device: ThisDevice) -> Result<Self> {
+    /// Fails when the identity cannot be read: going on as if there were none would have the person make another in its
+    /// place.
+    pub fn start(host: Host) -> Result<Self> {
+        let Host {
+            folder,
+            cache,
+            keystore,
+            device,
+            stills,
+        } = host;
+        let folder = folder.as_path();
         std::fs::create_dir_all(folder).map_err(StoreError::from)?;
         let preferences = Preferences::open(folder.join("preferences.json")).map_err(StoreError::from)?;
         let preferences = Arc::new(preferences);
@@ -97,6 +117,8 @@ impl Raindrop {
             sessions: Sessions::new(list.clone(), secrets, identity.clone(), preferences.clone()),
             settings: Settings::new(preferences.clone()),
             members: Members::new(preferences.clone()),
+            files: FileCache::open(&cache),
+            stills,
             follower: Arc::new(follower),
             older_words: watch::Sender::default(),
             preferences,

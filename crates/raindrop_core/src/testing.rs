@@ -1,14 +1,21 @@
 //! People on a throwaway server, for the tests of what goes on once they are signed in.
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc, time::Duration};
 
+use futures_util::future::BoxFuture;
 use raindrop_proto::v1::{CreateChannelRequest, DeviceRef};
 use raindrop_testing::RaindropServer;
 use tempfile::TempDir;
+use tokio::{sync::watch, time::timeout};
 
 use crate::{
+    app::{Host, Raindrop},
+    files::{Still, Stills},
     identity::{IdentityKeeper, IdentityStore, vault::Vault},
-    servers::{ClaimCode, Connecting, ServerList, ServerSession, device, sign_in::Answers},
+    net::StreamStatus,
+    servers::{
+        ClaimCode, Connecting, Connection, OpenServer, ServerList, ServerSession, ThisDevice, device, sign_in::Answers,
+    },
     storage::{CryptoStores, Keystore, MemoryKeystore, Preferences, ServerSecrets},
 };
 
@@ -73,5 +80,85 @@ impl Member {
         };
         let made = self.session.api.create_channel(request).await.unwrap();
         made.channel.unwrap().channel_id
+    }
+}
+
+/// Somebody with the whole app running, on one server.
+pub struct Resident {
+    /// Held so that it goes on.
+    _app: Raindrop,
+    pub open: Arc<OpenServer>,
+    pub folder: TempDir,
+}
+
+impl Resident {
+    pub async fn join(server: &RaindropServer, username: &str) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let host = Host {
+            folder: folder.path().join("data"),
+            cache: folder.path().join("cache"),
+            keystore: Arc::new(MemoryKeystore::default()),
+            device: ThisDevice {
+                platform: "linux".into(),
+                name: "Laptop".into(),
+            },
+            stills: Arc::new(NoStills),
+        };
+        let app = Raindrop::start(host).unwrap();
+        let shared = &app.shared;
+        shared.identity.create().unwrap();
+        let (person, vault) = (shared.identity.current().unwrap(), Vault::default());
+        let port = server.address().port();
+        let connecting = Connecting::reach(shared.list.clone(), person, &vault, "127.0.0.1", port);
+        let connecting = connecting.await.unwrap();
+        let answers = Answers {
+            username: Some(username),
+            ..Default::default()
+        };
+        let session = connecting.sign_in(answers).await.unwrap();
+        let id = app.add(connecting, session, "Home").await.unwrap();
+        let server = app.server(&id).unwrap();
+        let open = until(server.standing(), |standing| match &standing.connection {
+            Connection::Open(open) if !standing.trying => Some(open.clone()),
+            _ => None,
+        });
+        let open = open.await;
+        until(open.groups(), |groups| groups.clone()).await;
+        until(open.events.status(), |status| {
+            (*status == StreamStatus::Live).then_some(())
+        })
+        .await;
+        Self {
+            _app: app,
+            open,
+            folder,
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.open.session.user.user_id
+    }
+}
+
+/// The first answer that `found` has, now or after a change.
+pub async fn until<T, F>(mut watched: watch::Receiver<T>, mut found: impl FnMut(&T) -> Option<F>) -> F {
+    let search = async {
+        loop {
+            if let Some(answer) = found(&watched.borrow_and_update()) {
+                return answer;
+            }
+            watched.changed().await.expect("it goes on");
+        }
+    };
+    // Long enough for a busy computer. Nothing waits for it unless something is wrong.
+    timeout(Duration::from_secs(20), search).await.expect("it comes soon")
+}
+
+/// A system that cannot take a picture from a video.
+pub struct NoStills;
+
+impl Stills for NoStills {
+    fn take<'a>(&'a self, _: &'a Path) -> BoxFuture<'a, Option<Still>> {
+        Box::pin(async { None })
     }
 }

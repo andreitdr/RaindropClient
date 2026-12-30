@@ -2,8 +2,12 @@
 
 use std::{collections::HashMap, ops::RangeInclusive};
 
+use futures_util::future::BoxFuture;
 use raindrop_crypto::{CryptoError, Session, store::CachedMessage};
-use raindrop_proto::v1::{ChannelMessage, GetHistoryRequest, ListMessageUpdatesRequest, MessageUpdate};
+use raindrop_proto::v1::{
+    ChannelMessage, GetHistoryRequest, ListMessageUpdatesRequest, MessageUpdate, SendEncryptedMessageRequest,
+    SendMessageUpdateRequest,
+};
 
 use super::{ChannelGroups, GroupError, GroupEvent, Groups, InFlight, Joining, Result, Turn, group_id};
 use crate::{
@@ -88,11 +92,10 @@ pub enum Opened {
 }
 
 /// What the server says of something it has just stored.
-#[derive(Clone, Debug)]
-pub struct Stored {
-    pub id: String,
-    pub sent_at_ms: i64,
-    pub expires_at_ms: Option<i64>,
+struct Stored {
+    id: String,
+    sent_at_ms: i64,
+    expires_at_ms: Option<i64>,
 }
 
 /// Every generation up to `generation` that this device may hold something of. No honest server gets past the first
@@ -119,15 +122,54 @@ impl ChannelGroups {
         .await
     }
 
-    /// Encrypts `payload` for everybody in the channel and has `post` give it to the server. The plaintext is kept, as
-    /// this device cannot decrypt what it sent itself.
-    ///
-    /// What was posted and not kept would be unreadable here, so this must be waited for to the end.
-    pub async fn send<T>(
+    /// Encrypts a message for everybody in the channel and sends it. The plaintext is kept, as this device cannot
+    /// decrypt what it sent itself: one that was sent and not kept would be unreadable here, so this must be waited for
+    /// to the end.
+    pub async fn send_message(&self, channel: &str, payload: &Payload) -> Result<ChannelMessage> {
+        let post = |message| -> BoxFuture<'_, _> {
+            let request = SendEncryptedMessageRequest {
+                channel_id: channel.to_owned(),
+                message,
+                attachment_ids: payload.attested_files().map(|(id, _)| id.to_owned()).collect(),
+            };
+            Box::pin(async {
+                let sent = self.groups.api.send_encrypted_message(request).await?;
+                Ok(sent.message.unwrap_or_default())
+            })
+        };
+        let stored = |message: &ChannelMessage| Stored {
+            id: message.message_id.clone(),
+            sent_at_ms: stamp_ms(message.sent_at.as_ref()),
+            expires_at_ms: sent_at(message.expires_at.as_ref()),
+        };
+        self.send(channel, payload, post, stored).await
+    }
+
+    /// Sends an edit of a message, or a reaction to it, in the same way.
+    pub async fn send_update(&self, channel: &str, message: &str, payload: &Payload) -> Result<MessageUpdate> {
+        let post = |update| -> BoxFuture<'_, _> {
+            let request = SendMessageUpdateRequest {
+                message_id: message.to_owned(),
+                update,
+            };
+            Box::pin(async {
+                let sent = self.groups.api.send_message_update(request).await?;
+                Ok(sent.update.unwrap_or_default())
+            })
+        };
+        let stored = |update: &MessageUpdate| Stored {
+            id: update.update_id.clone(),
+            sent_at_ms: stamp_ms(update.sent_at.as_ref()),
+            expires_at_ms: sent_at(update.expires_at.as_ref()),
+        };
+        self.send(channel, payload, post, stored).await
+    }
+
+    async fn send<'a, T>(
         &self,
         channel: &str,
         payload: &Payload,
-        post: impl AsyncFn(Vec<u8>) -> ApiResult<T>,
+        post: impl Fn(Vec<u8>) -> BoxFuture<'a, ApiResult<T>>,
         stored: impl Fn(&T) -> Stored,
     ) -> Result<T> {
         let mut is_second = false;
@@ -139,7 +181,10 @@ impl ChannelGroups {
                     return Ok(answer);
                 }
                 Err(error) => {
-                    self.groups.in_flight.lock().remove(&ciphertext);
+                    // The server may have it, and only the answer was lost: then it comes back as an event.
+                    if !error.is_network() {
+                        self.groups.in_flight.lock().remove(&ciphertext);
+                    }
                     if !error.is("stale_epoch") || is_second {
                         return Err(error.into());
                     }
@@ -182,26 +227,7 @@ impl ChannelGroups {
     }
 
     async fn remember_sent(&self, channel: &str, ciphertext: &[u8], stored: Stored) {
-        let Some((group, payload)) = self
-            .groups
-            .in_flight
-            .lock()
-            .get(ciphertext)
-            .map(|sent| (sent.group.clone(), sent.payload.encode()))
-        else {
-            return;
-        };
-        let message = ciphertext.to_owned();
-        let kept = self.groups.in_group(&group, move |store, group| {
-            store.remember_sent(group, &stored.id, stored.sent_at_ms, &message, &payload)?;
-            forget_on_time(store, group, &stored.id, stored.expires_at_ms);
-            Ok(())
-        });
-        match kept.await {
-            Ok(()) => drop(self.groups.in_flight.lock().remove(ciphertext)),
-            // The server has it, so it is not sent again. It can be read here until the app is closed.
-            Err(error) => log::error!("groups: a sent message was not kept: {error}"),
-        }
+        self.groups.keep_sent(ciphertext, stored).await;
         let (groups, channel) = (self.groups.clone(), channel.to_owned());
         self.tasks.spawn(async move {
             // A send never waits for it, and one that fails is tried again after the next message.
@@ -416,6 +442,30 @@ fn forget_on_time(store: &Session, group: &[u8], id: &str, expires_at_ms: Option
     }
 }
 
+impl Groups {
+    /// Stores what this device sent, whether the server's answer or its event says first that it has it. Returns it, if
+    /// it is one of those that are on their way.
+    async fn keep_sent(&self, ciphertext: &[u8], stored: Stored) -> Option<Payload> {
+        let (group, payload) = {
+            let in_flight = self.in_flight.lock();
+            let sent = in_flight.get(ciphertext)?;
+            (sent.group.clone(), sent.payload.clone())
+        };
+        let (message, bytes) = (ciphertext.to_owned(), payload.encode());
+        let kept = self.in_group(&group, move |store, group| {
+            store.remember_sent(group, &stored.id, stored.sent_at_ms, &message, &bytes)?;
+            forget_on_time(store, group, &stored.id, stored.expires_at_ms);
+            Ok(())
+        });
+        match kept.await {
+            Ok(()) => drop(self.in_flight.lock().remove(ciphertext)),
+            // It can be read here until the app is closed.
+            Err(error) => log::error!("groups: a sent message was not kept: {error}"),
+        }
+        Some(payload)
+    }
+}
+
 impl Turn<'_> {
     pub(super) async fn open(&mut self, sealed: &Sealed) -> Result<Opened> {
         self.prepare_to_read(sealed).await?;
@@ -445,15 +495,24 @@ impl Turn<'_> {
             return Ok(Opened::Unreadable);
         }
         // This device's own, back from the server before the send has returned.
-        let in_flight = self.groups.in_flight.lock();
-        Ok(match in_flight.get(&sealed.ciphertext) {
-            Some(_) if sealed.author != self.groups.me.user_id => Opened::WrongAuthor,
-            Some(sent) => Opened::Read {
-                payload: sent.payload.clone().into(),
-                certificate: None,
-            },
-            None => Opened::Unreadable,
-        })
+        if sealed.author != self.groups.me.user_id {
+            let is_ours = self.groups.in_flight.lock().contains_key(&sealed.ciphertext);
+            return Ok(if is_ours {
+                Opened::WrongAuthor
+            } else {
+                Opened::Unreadable
+            });
+        }
+        let stored = Stored {
+            id: sealed.id.clone(),
+            sent_at_ms: sealed.sent_at_ms,
+            expires_at_ms: sealed.expires_at_ms,
+        };
+        let sent = self.groups.keep_sent(&sealed.ciphertext, stored).await;
+        Ok(sent.map_or(Opened::Unreadable, |sent| Opened::Read {
+            payload: sent.into(),
+            certificate: None,
+        }))
     }
 
     /// Reading this one before those that came earlier would lose them, so they are read first.

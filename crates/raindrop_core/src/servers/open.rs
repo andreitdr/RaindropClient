@@ -10,12 +10,17 @@ use tokio::sync::watch;
 use super::{
     ServerSession, VaultKeeper, capabilities,
     device::{self, Authority, DeviceState},
+    followed::Followed,
     own_devices::OwnDevices,
     shared::Shared,
     username,
 };
 use crate::{
+    channels::{Blocked, Channels},
+    chat::{Chat, Place, Search},
     error::ApiResult,
+    files::Files,
+    members::{MyRoles, Names, Roster, roster},
     messages::{groups::ChannelGroups, janitor},
     net::{EventStream, Update, Updates},
     tasks::Tasks,
@@ -31,7 +36,15 @@ pub struct OpenServer {
     pub(super) username: Arc<watch::Sender<String>>,
     pub(super) devices: OnceLock<Arc<watch::Sender<OwnDevices>>>,
     pub(super) vault: Arc<VaultKeeper>,
-    pub(super) tasks: Tasks,
+    pub(super) tasks: Arc<Tasks>,
+    shared: Arc<Shared>,
+    /// Followed from when they are first asked for.
+    channels: OnceLock<Channels>,
+    blocked: OnceLock<Blocked>,
+    roster: OnceLock<Arc<Followed<Roster>>>,
+    roles: OnceLock<MyRoles>,
+    names: OnceLock<Names>,
+    files: Arc<Files>,
 }
 
 impl OpenServer {
@@ -47,7 +60,20 @@ impl OpenServer {
             username: Arc::new(watch::Sender::new(session.user.username.clone())),
             devices: OnceLock::new(),
             vault: shared.vault.clone(),
-            tasks: Tasks::default(),
+            tasks: Arc::default(),
+            channels: OnceLock::new(),
+            blocked: OnceLock::new(),
+            roster: OnceLock::new(),
+            roles: OnceLock::new(),
+            names: OnceLock::new(),
+            files: Arc::new(Files::new(
+                session.api.clone(),
+                &session.server.id,
+                shared.files.clone(),
+                shared.stills.clone(),
+                session.offers(capabilities::ATTACHMENTS),
+            )),
+            shared: shared.clone(),
         };
         let updates = || open.events.updates(None);
         let setting_up = SettingUp {
@@ -76,6 +102,59 @@ impl OpenServer {
     /// The channels' encryption groups. `None` until this device is set up, and on a server without encryption.
     pub fn groups(&self) -> watch::Receiver<Option<Arc<ChannelGroups>>> {
         self.groups.subscribe()
+    }
+
+    pub fn channels(&self) -> &Channels {
+        let start = || Channels::start(self.session.api.clone(), self.events.updates(None), &self.tasks);
+        self.channels.get_or_init(start)
+    }
+
+    /// `None` on a server without direct messages.
+    pub fn blocked(&self) -> Option<&Blocked> {
+        let start = || Blocked::start(self.session.api.clone(), self.events.updates(None), &self.tasks);
+        self.session
+            .offers(capabilities::DIRECT_MESSAGES)
+            .then(|| self.blocked.get_or_init(start))
+    }
+
+    /// Everybody on the server.
+    pub fn roster(&self) -> &Followed<Roster> {
+        let start = || roster::start(self.session.api.clone(), &self.events, &self.tasks);
+        self.roster.get_or_init(start)
+    }
+
+    /// What the person may do on the whole server.
+    pub fn roles(&self) -> &MyRoles {
+        let start = || MyRoles::start(self.session.api.clone(), self.events.updates(None), &self.tasks);
+        self.roles.get_or_init(start)
+    }
+
+    /// What the members go by, those who have left too.
+    pub fn names(&self) -> &Names {
+        let start = || Names::start(self.session.api.clone(), self.events.updates(None), &self.tasks);
+        self.names.get_or_init(start)
+    }
+
+    pub fn files(&self) -> &Files {
+        &self.files
+    }
+
+    /// The messages of this server that this device has read.
+    pub fn search(&self) -> Search {
+        Search::new(self.session.store.clone())
+    }
+
+    /// The conversation in a channel, for as long as it is kept. Must be called within a Tokio runtime.
+    pub fn chat(&self, channel: &str) -> Chat {
+        let place = Place {
+            shared: self.shared.clone(),
+            session: self.session.clone(),
+            groups: self.groups.subscribe(),
+            device: self.device.subscribe(),
+            files: self.files.clone(),
+            tasks: self.tasks.clone(),
+        };
+        Chat::open(place, channel, &self.events)
     }
 
     /// Where this device stands with the account's encryption. `None` until the server has said.

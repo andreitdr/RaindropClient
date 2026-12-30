@@ -1,9 +1,11 @@
 //! The whole app without a screen, one for each of a person's devices, against real servers.
 
-use std::{sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc, time::Duration};
 
+use futures_util::future::BoxFuture;
 use raindrop_core::{
-    app::{Raindrop, Removal, Removed},
+    app::{Host, Raindrop, Removal, Removed},
+    files::{Still, Stills},
     identity::pairing::PairingPayload,
     net::{StreamStatus, Update},
     servers::{
@@ -105,7 +107,22 @@ fn start(folder: &TempDir, keystore: &Arc<dyn Keystore>) -> Raindrop {
         platform: "linux".into(),
         name: "Laptop".into(),
     };
-    Raindrop::start(folder.path(), keystore.clone(), device).unwrap()
+    let host = Host {
+        folder: folder.path().to_owned(),
+        cache: folder.path().join("cache"),
+        keystore: keystore.clone(),
+        device,
+        stills: Arc::new(NoStills),
+    };
+    Raindrop::start(host).unwrap()
+}
+
+struct NoStills;
+
+impl Stills for NoStills {
+    fn take<'a>(&'a self, _: &'a Path) -> BoxFuture<'a, Option<Still>> {
+        Box::pin(async { None })
+    }
 }
 
 /// The first answer that `found` has, now or after a change.

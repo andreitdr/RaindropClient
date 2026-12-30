@@ -1,19 +1,10 @@
 //! Groups on a real server, each step made by hand so that what is missed is known.
 
-use raindrop_proto::v1::{
-    ChannelMessage, DeleteMessageRequest, GetHistoryRequest, GetHistoryResponse, SendEncryptedMessageRequest,
-    SendMessageUpdateRequest,
-};
+use raindrop_proto::v1::{ChannelMessage, DeleteMessageRequest, GetHistoryRequest, GetHistoryResponse};
 use raindrop_testing::RaindropServer;
 
-use super::{read::Stored, *};
-use crate::{
-    messages::payload::PayloadKind,
-    net::Lost,
-    servers::ClaimCode,
-    testing::Member,
-    time::{now_ms, stamp_ms},
-};
+use super::*;
+use crate::{messages::payload::PayloadKind, net::Lost, servers::ClaimCode, testing::Member, time::now_ms};
 
 struct Person {
     member: Member,
@@ -46,15 +37,7 @@ impl Person {
     async fn try_to_send(&self, channel: &str, text: &str) -> Result<ChannelMessage> {
         let payload = Payload::new(PayloadKind::Text, text, "local", now_ms());
         let payload = self.groups.attest(channel, payload).await?;
-        let post = async |message| {
-            let request = SendEncryptedMessageRequest {
-                channel_id: channel.to_owned(),
-                message,
-                attachment_ids: Vec::new(),
-            };
-            Ok(self.api().send_encrypted_message(request).await?.message.unwrap())
-        };
-        self.groups.send(channel, &payload, post, stored).await
+        self.groups.send_message(channel, &payload).await
     }
 
     async fn send(&self, channel: &str, text: &str) -> ChannelMessage {
@@ -65,19 +48,10 @@ impl Person {
         let mut payload = Payload::new(kind, body, "local", now_ms());
         payload.target = Some(message.message_id.clone());
         let payload = self.groups.attest(&message.channel_id, payload).await.unwrap();
-        let post = async |update| {
-            let request = SendMessageUpdateRequest {
-                message_id: message.message_id.clone(),
-                update,
-            };
-            Ok(self.api().send_message_update(request).await?.update.unwrap())
-        };
-        let named = |update: &raindrop_proto::v1::MessageUpdate| Stored {
-            id: update.update_id.clone(),
-            sent_at_ms: stamp_ms(update.sent_at.as_ref()),
-            expires_at_ms: None,
-        };
-        let sent = self.groups.send(&message.channel_id, &payload, post, named).await;
+        let sent = self
+            .groups
+            .send_update(&message.channel_id, &message.message_id, &payload)
+            .await;
         sent.unwrap();
     }
 
@@ -130,14 +104,6 @@ impl Person {
 
     fn lose(&self, call: &'static str, lost: Lost) {
         self.api().faults.lose(call, lost);
-    }
-}
-
-fn stored(message: &ChannelMessage) -> Stored {
-    Stored {
-        id: message.message_id.clone(),
-        sent_at_ms: stamp_ms(message.sent_at.as_ref()),
-        expires_at_ms: message.expires_at.as_ref().map(|at| stamp_ms(Some(at))),
     }
 }
 

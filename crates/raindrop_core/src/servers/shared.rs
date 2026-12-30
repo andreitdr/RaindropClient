@@ -6,7 +6,12 @@ use tokio::sync::watch;
 
 use super::{Follower, ServerList, Sessions, VaultKeeper};
 use crate::{
-    identity::IdentityKeeper, layout::Layouts, look::Themes, settings::Settings, storage::Preferences,
+    files::{FileCache, Stills},
+    identity::IdentityKeeper,
+    layout::Layouts,
+    look::Themes,
+    settings::Settings,
+    storage::Preferences,
     voice::members::Members,
 };
 
@@ -21,6 +26,9 @@ pub struct Shared {
     pub settings: Settings,
     pub layouts: Arc<Layouts>,
     pub members: Members,
+    pub files: FileCache,
+    /// How this system takes a picture from a video that is sent.
+    pub stills: Arc<dyn Stills>,
     pub(crate) older_words: watch::Sender<BTreeSet<String>>,
 }
 

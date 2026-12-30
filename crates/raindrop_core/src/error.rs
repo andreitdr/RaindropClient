@@ -47,6 +47,11 @@ impl ApiError {
         Self::new("network_error", format!("Could not reach the server: {reason}"))
     }
 
+    /// It is over for whatever was still to be done in it.
+    pub fn session_ended() -> Self {
+        Self::new("session_ended", "The session with this server is over.")
+    }
+
     pub fn is(&self, code: &str) -> bool {
         self.code == code
     }

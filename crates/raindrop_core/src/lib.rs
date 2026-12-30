@@ -1,10 +1,14 @@
 //! Everything Raindrop does that is not drawing. See `docs/architecture.md`.
 
 pub mod app;
+pub mod channels;
+pub mod chat;
 pub mod error;
+pub mod files;
 pub mod identity;
 pub mod layout;
 pub mod look;
+pub mod members;
 pub mod messages;
 pub mod net;
 pub mod person;

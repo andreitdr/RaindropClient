@@ -13,6 +13,12 @@ pub fn secret<const N: usize>() -> Zeroizing<[u8; N]> {
     secret
 }
 
+pub fn bytes<const N: usize>() -> [u8; N] {
+    let mut bytes = [0; N];
+    fill(&mut bytes);
+    bytes
+}
+
 /// A number below `limit`, each as likely as the others.
 pub fn below(limit: u32) -> u32 {
     assert!(limit > 0, "nothing is below 0");

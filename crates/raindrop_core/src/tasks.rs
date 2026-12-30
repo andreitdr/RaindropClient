@@ -3,7 +3,7 @@
 use std::future::Future;
 
 use parking_lot::Mutex;
-use tokio::task::JoinSet;
+use tokio::{sync::oneshot, task::JoinSet};
 
 /// Everything in it stops when this is dropped. The work must not hold what holds this, or neither would ever go.
 #[derive(Default)]
@@ -15,6 +15,15 @@ impl Tasks {
         let mut tasks = self.0.lock();
         while tasks.try_join_next().is_some() {}
         tasks.spawn(work);
+    }
+
+    /// Does `work` to its end, even when nobody waits for it any more. `None` once these are stopped.
+    pub async fn finish<T: Send + 'static>(&self, work: impl Future<Output = T> + Send + 'static) -> Option<T> {
+        let (done, result) = oneshot::channel();
+        self.spawn(async move {
+            let _ = done.send(work.await);
+        });
+        result.await.ok()
     }
 
     pub fn stop(&self) {

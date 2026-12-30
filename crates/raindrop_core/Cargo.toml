@@ -21,8 +21,10 @@ futures-util.workspace = true
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 libloading = "0.9"
 log.workspace = true
+mime_guess = { version = "2", default-features = false }
 parking_lot.workspace = true
 prost.workspace = true
 prost-types.workspace = true
@@ -39,6 +41,7 @@ tokio-tungstenite = { version = "0.30", default-features = false, features = ["c
 tonic = { workspace = true, features = ["channel"] }
 tonic-types = "0.14"
 tower-service = "0.3"
+unicode-segmentation = "1"
 uuid = { version = "1", features = ["v4"] }
 zeroize = { version = "1", features = ["serde"] }
 

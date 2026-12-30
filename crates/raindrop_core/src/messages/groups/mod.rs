@@ -37,13 +37,13 @@ use parking_lot::Mutex;
 use raindrop_crypto::{CryptoError, Session, store::PendingIdentityChange};
 use raindrop_proto::v1::{DeviceRef, GetGroupGenerationRequest, server_event::Event};
 use tokio::{
-    sync::{MutexGuard, broadcast, oneshot, watch},
+    sync::{MutexGuard, broadcast, watch},
     task::JoinSet,
     time::sleep,
 };
 
 pub use id::{channel_of, group_id};
-pub use read::{Opened, Sealed, Stored};
+pub use read::{Opened, Sealed};
 
 use join::Joining;
 
@@ -251,12 +251,8 @@ impl ChannelGroups {
 
     /// Does `work` to its end, even when nobody waits for it any more.
     async fn finish<T: Send + 'static>(&self, work: impl Future<Output = Result<T>> + Send + 'static) -> Result<T> {
-        let (done, result) = oneshot::channel();
-        self.tasks.spawn(async move {
-            let _ = done.send(work.await);
-        });
-        let stopped = || ApiError::new("session_ended", "The session with this server is over.");
-        result.await.unwrap_or_else(|_| Err(stopped().into()))
+        let done = self.tasks.finish(work).await;
+        done.unwrap_or_else(|| Err(ApiError::session_ended().into()))
     }
 }
 
