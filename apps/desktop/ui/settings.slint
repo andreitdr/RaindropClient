@@ -126,12 +126,12 @@ component SettingsRow inherits VerticalLayout {
     in property <string> page;
     in property <bool> busy;
     in property <bool> is-first;
-    /// How wide the row is. Themes are in as many columns as fit.
+    /// How wide the row is, as themes are up to four beside each other.
     in property <length> room;
     callback done();
     property <bool> is-pressed: root.data.kind == RowKind.link || root.data.kind == RowKind.switch
         || root.data.kind == RowKind.choice;
-    property <int> columns: max(1, floor((root.room + Gap.m) / (180px + Gap.m)));
+    property <int> columns: min(4, max(1, floor(root.room / 200px)));
 
     padding-top: root.data.apart && !root.is-first ? Gap.l : 0px;
 

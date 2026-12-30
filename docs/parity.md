@@ -124,7 +124,7 @@ Specified by [messages-chat](messages-chat.md), [crypto](crypto.md), [wire-forma
 | Search: FTS index, panel, Cmd/Ctrl+F, jump | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Keep messages: forever, 1 year, 90 days, 30 days | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Forget expired messages on time | ✓ | — | — | — | — | — |
-| Message toolbar on hover, sheet on long press, selectable text | — | ✓ | ? | ✓ | ✓ | ✓ |
+| Message toolbar on hover, sheet on long press, selectable text | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Attachments
 
@@ -136,7 +136,7 @@ Specified by [attachments](attachments.md).
 | Policy, permission and content checks before sending | ✓ | — | — | — | — | — |
 | Encrypted upload in frames, resume, progress, cancel | ✓ | ? | ? | ✓ | ? | ? |
 | Encrypted download, cache of 512 MB, plaintext folder emptied | ✓ | — | — | — | — | — |
-| Image, video and audio previews inline; full view | ✓ | ? | ? | ? | ✓ | ✓ |
+| Image, video and audio previews inline; full view | ✓ | ? | ✓ | ✓ | ✓ | ✓ |
 | Video thumbnails | — | ? | ? | ? | ✓ | ✓ |
 | File card, saving, warnings, disguised programs blocked | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
@@ -233,7 +233,7 @@ Specified by [theming](theming.md), [layout](layout.md), [settings](settings.md)
 | 720 column on wide windows | — | ✓ | ✓ | ? | ✓ | ✓ |
 | Sheets on phones, popovers and dialogs elsewhere | — | · | · | · | · | · |
 | Licences page; About Slint on Windows and Linux | — | · | · | · | · | · |
-| App icon | — | ? | ? | ? | · | · |
+| App icon | — | ✓ | ✓ | ✓ | · | · |
 | Screen reader labels and keyboard use | — | · | · | · | · | · |
 
 ## Left out on purpose
@@ -257,4 +257,4 @@ The reasons for a `?` above, for as long as there are any:
 |---|---|
 | Conversations: older pages, messages that did not get there, changed identity keys | The three UIs draw them, but no walk brings them about yet. Their logic is tested in the core |
 | Dragging a channel, dropping a file, the system's dialogs for files | A person, or a system that lets a test move the pointer |
-| Videos on Apple and Android | Playing one there by hand |
+| Videos on the Mac, and sending one from Apple and Android | A person who tries it |

@@ -41,11 +41,11 @@ import com.raindrop.client.look.LocalColors
 import uniffi.raindrop_app.Paint
 import uniffi.raindrop_app.ThemeCard
 
-/** Themes to choose from, as many beside each other as fit. */
+/** Themes to choose from, up to four beside each other. */
 @Composable
 internal fun ThemesView(themes: List<ThemeCard>, press: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = ((maxWidth + Gap.m) / (180.dp + Gap.m)).toInt().coerceAtLeast(1)
+        val columns = (maxWidth / 200.dp).toInt().coerceIn(1, 4)
         Column(verticalArrangement = Arrangement.spacedBy(Gap.m)) {
             for (line in themes.chunked(columns)) {
                 // Each as high as the highest of its line.

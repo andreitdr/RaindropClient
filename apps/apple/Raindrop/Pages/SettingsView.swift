@@ -125,20 +125,23 @@ private extension ToggleStyle where Self == ToggleAtTheEnd {
     static var atTheEnd: ToggleAtTheEnd { ToggleAtTheEnd() }
 }
 
-/// Themes to choose from, as many beside each other as fit.
+/// Themes to choose from, up to four beside each other.
 private struct ThemesView: View {
     let themes: [ThemeCard]
     let press: (String) -> Void
+    @State private var width: CGFloat = 0
     @Environment(\.colors) private var colors
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: Gap.m)], spacing: Gap.m) {
+        let columns = min(4, max(1, Int(width / 200)))
+        LazyVGrid(columns: Array(repeating: GridItem(spacing: Gap.m), count: columns), spacing: Gap.m) {
             ForEach(themes, id: \.id) { theme in
                 Button { press(theme.id) } label: { card(theme) }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(theme.chosen ? .isSelected : [])
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     private func card(_ theme: ThemeCard) -> some View {
