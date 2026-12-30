@@ -64,6 +64,10 @@ impl Platform for Machine {
         true
     }
 
+    async fn allow_reaching(&self, _: String) -> bool {
+        false
+    }
+
     fn copy(&self, text: String) {
         *self.copied.lock() = Some(text);
     }
@@ -154,7 +158,7 @@ impl Device {
     /// Goes back from a page, or puts a dialog away.
     async fn closes(&self, text: &str) {
         let screen = self.sees(text).await;
-        screen.close();
+        screen.put_away();
         while self.screen().is_some_and(|now| now.id() == screen.id()) {
             pause().await;
         }
@@ -302,7 +306,7 @@ async fn a_new_person_writes_their_words_down_before_anything_else() {
     let device = Device::new();
     device.press("I'm new to Raindrop").await;
     let screen = device.sees("Save your recovery words").await;
-    screen.close();
+    screen.put_away();
     device.press("Copy").await;
     device.press("I wrote them down").await;
     let screen = device.sees("Check you saved them").await;

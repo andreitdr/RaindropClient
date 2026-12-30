@@ -1,0 +1,301 @@
+package com.raindrop.client.pages
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.raindrop.client.R
+import com.raindrop.client.core.ScreenModel
+import com.raindrop.client.look.Corner
+import com.raindrop.client.look.DropMark
+import com.raindrop.client.look.FallingDrop
+import com.raindrop.client.look.Gap
+import com.raindrop.client.look.ItemsMenu
+import com.raindrop.client.look.place
+import com.raindrop.client.look.symbol
+import uniffi.raindrop_app.Look
+import uniffi.raindrop_app.Mark
+import uniffi.raindrop_app.PageLink
+import uniffi.raindrop_app.PageRow
+import uniffi.raindrop_app.Qr
+import uniffi.raindrop_app.Tone
+
+/** Draws a page the core describes. Every screen without a drawing of its own goes through here. */
+@Composable
+fun PageView(screen: ScreenModel, modifier: Modifier = Modifier) {
+    val page = screen.page
+    val isCover = page.look == Look.COVER
+    BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).fillMaxWidth().heightIn(min = maxHeight).padding(Gap.xl),
+            Arrangement.Center,
+            Alignment.CenterHorizontally,
+        ) {
+            Column(
+                Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                Arrangement.spacedBy(Gap.l),
+                if (isCover) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
+                PageRows(screen, if (isCover) TextAlign.Center else TextAlign.Start)
+                page.error?.let { ErrorText(it) }
+                Column(Modifier.padding(top = Gap.s), Arrangement.spacedBy(Gap.s)) {
+                    for (action in page.actions) {
+                        PageButtonView(action, page.busy, Modifier.fillMaxWidth()) { screen.press(action.id) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The sections of a page, without its buttons. */
+@Composable
+fun PageRows(screen: ScreenModel, align: TextAlign = TextAlign.Start) {
+    for (section in screen.page.sections) {
+        section.heading?.let {
+            Text(it, Modifier.padding(top = Gap.s).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+        }
+        val counts = mutableMapOf<String, Int>()
+        for (row in section.rows) {
+            // Fields keep what is typed in them while the rows around them come and go.
+            val kind = row.kind()
+            val place = counts.merge(kind, 1, Int::plus)
+            key(kind, place) { PageRowView(row, screen, align) }
+        }
+    }
+}
+
+/** Rows with something in them go by their own name, and the others by their place among their kind. */
+private fun PageRow.kind(): String = when (this) {
+    is PageRow.Field -> "field ${field.id}"
+    is PageRow.Switch -> "switch $id"
+    is PageRow.Choice -> "choice $id"
+    is PageRow.Link -> "link ${link.id}"
+    else -> javaClass.name
+}
+
+@Composable
+private fun PageRowView(row: PageRow, screen: ScreenModel, align: TextAlign) {
+    val isBusy = screen.page.busy
+    val type = MaterialTheme.typography
+    val scheme = MaterialTheme.colorScheme
+    when (row) {
+        is PageRow.Mark -> when (row.mark) {
+            Mark.FALLING_DROP -> FallingDrop()
+            Mark.DROP -> DropMark()
+        }
+        is PageRow.Heading ->
+            Text(row.text, Modifier.semantics { heading() }, textAlign = align, style = type.headlineSmall.place)
+        is PageRow.Text -> Text(
+            row.text,
+            color = when (row.tone) {
+                Tone.NORMAL -> scheme.onSurface
+                Tone.MUTED -> scheme.onSurfaceVariant
+                Tone.ERROR -> scheme.error
+            },
+            textAlign = align,
+            style = type.bodyMedium,
+        )
+        is PageRow.Field -> PageFieldView(row.field, screen)
+        is PageRow.Switch -> Row(
+            Modifier.fillMaxWidth().toggleable(row.on, enabled = !isBusy, role = Role.Switch) {
+                screen.screen.switch(row.id, it)
+            },
+            Arrangement.spacedBy(Gap.l),
+            Alignment.CenterVertically,
+        ) {
+            Labelled(row.label, row.detail, Modifier.weight(1f))
+            Switch(row.on, null, enabled = !isBusy)
+        }
+        is PageRow.Choice -> ChoiceView(row, screen)
+        is PageRow.Link -> LinkView(row.link, screen)
+        is PageRow.Buttons -> FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+            for (button in row.buttons) PageButtonView(button, false) { screen.press(button.id) }
+        }
+        is PageRow.Words -> WordsView(row.words)
+        is PageRow.Code -> CodeView(row.text, row.qr)
+        is PageRow.Waiting -> Row(
+            Modifier.fillMaxWidth(),
+            Arrangement.spacedBy(Gap.m, if (row.label == null) Alignment.CenterHorizontally else Alignment.Start),
+            Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            row.label?.let { Text(it, color = scheme.onSurfaceVariant, style = type.bodyMedium) }
+        }
+    }
+}
+
+@Composable
+fun ErrorText(text: String) {
+    // Read out as soon as it appears.
+    val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    SelectionContainer {
+        Text(text, announced, MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun Labelled(label: String, detail: String?, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        detail?.let {
+            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** One of a few, from a menu. */
+@Composable
+private fun ChoiceView(row: PageRow.Choice, screen: ScreenModel) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().clickable(!screen.page.busy, role = Role.DropdownList) { isOpen = true },
+            Arrangement.spacedBy(Gap.l),
+            Alignment.CenterVertically,
+        ) {
+            Labelled(row.label, row.detail, Modifier.weight(1f))
+            val chosen = row.options.firstOrNull { it.id == row.chosen }?.label.orEmpty()
+            Text(chosen, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        }
+        DropdownMenu(isOpen, { isOpen = false }) {
+            for (option in row.options) {
+                DropdownMenuItem({ Text(option.label) }, onClick = {
+                    isOpen = false
+                    screen.screen.choose(row.id, option.id)
+                })
+            }
+        }
+    }
+}
+
+/** Leads somewhere, or has a menu. */
+@Composable
+private fun LinkView(link: PageLink, screen: ScreenModel) {
+    var isOpen by remember { mutableStateOf(false) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().clickable(link.opens && link.enabled && !screen.page.busy) { screen.press(link.id) }
+            .padding(vertical = Gap.s),
+        Arrangement.spacedBy(Gap.l),
+        Alignment.CenterVertically,
+    ) {
+        link.icon?.let { Icon(painterResource(it.symbol), null, tint = muted) }
+        Labelled(link.label, link.detail, Modifier.weight(1f))
+        if (link.menu.isNotEmpty()) {
+            Box {
+                IconButton({ isOpen = true }) {
+                    Icon(painterResource(R.drawable.symbol_more), stringResource(R.string.more), tint = muted)
+                }
+                ItemsMenu(link.menu, isOpen, { isOpen = false }, screen::press)
+            }
+        } else if (link.opens) {
+            Icon(painterResource(R.drawable.symbol_forward), null, tint = muted)
+        }
+    }
+}
+
+/** Numbered, in columns, and made to be selected. */
+@Composable
+private fun WordsView(words: List<String>) {
+    val type = MaterialTheme.typography
+    SelectionContainer {
+        FlowRow(
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, Corner.card)
+                .padding(Gap.m),
+            Arrangement.SpaceBetween,
+            Arrangement.spacedBy(Gap.s),
+            maxItemsInEachRow = 3,
+        ) {
+            words.forEachIndexed { index, word ->
+                Row(Modifier.weight(1f), Arrangement.spacedBy(Gap.xs), Alignment.CenterVertically) {
+                    Text(
+                        "${index + 1}",
+                        Modifier.width(20.dp),
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        style = type.bodySmall,
+                    )
+                    Text(word, style = type.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+/** To be scanned or typed by another device. */
+@Composable
+private fun CodeView(text: String, qr: Qr?) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap.l), Alignment.CenterHorizontally) {
+        if (qr != null) {
+            val description = stringResource(R.string.qr_code)
+            Canvas(
+                Modifier.background(Color.White, Corner.card).padding(Gap.l).size(200.dp)
+                    .clearAndSetSemantics { contentDescription = description },
+            ) {
+                val count = qr.size.toInt()
+                val square = size.width / count
+                qr.dark.forEachIndexed { index, dark ->
+                    if (dark) {
+                        val corner = Offset((index % count) * square, (index / count) * square)
+                        // A hair larger, so that no light shows between two of them.
+                        drawRect(Color.Black, corner, Size(square + 0.5f, square + 0.5f))
+                    }
+                }
+            }
+        }
+        SelectionContainer {
+            val style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace)
+            Text(text, textAlign = TextAlign.Center, style = style)
+        }
+    }
+}

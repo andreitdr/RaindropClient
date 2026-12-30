@@ -1,0 +1,21 @@
+[package]
+name = "raindrop_system"
+description = "What the desktop app needs of Windows and Linux."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Nothing here compiles C, so a Mac can check it for both: `tool/check-system.sh`.
+[target.'cfg(windows)'.dependencies]
+keyring-core = "1.1"
+windows = { version = "0.62", features = ["Security_Credentials_UI", "Win32_System_WinRT", "Win32_Foundation"] }
+windows-future = "0.3"
+windows-native-keyring-store = "1.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring-core = "1.1"
+zbus-secret-service-keyring-store = { version = "2.1", features = ["crypto-rust"] }
+
+[lints]
+workspace = true

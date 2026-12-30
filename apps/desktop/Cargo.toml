@@ -11,14 +11,26 @@ name = "raindrop"
 path = "src/main.rs"
 
 [dependencies]
+raindrop_app.workspace = true
 raindrop_core.workspace = true
-slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-skia", "accessibility"] }
+raindrop_system = { path = "../../crates/raindrop_system" }
+async-trait.workspace = true
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+parking_lot.workspace = true
+raw-window-handle = "0.6"
+serde_json.workspace = true
+slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-skia", "accessibility", "raw-window-handle-06"] }
+thiserror.workspace = true
+tokio.workspace = true
 
 [build-dependencies]
 slint-build = "1.19"
 
 [dev-dependencies]
-i-slint-backend-testing = "=1.19.1"
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-skia"] }
+png = "0.18"
+raindrop_testing.workspace = true
+tempfile = "3"
 
 [lints]
 workspace = true

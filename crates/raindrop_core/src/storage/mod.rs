@@ -10,8 +10,7 @@ mod server_secrets;
 pub use crypto_store::CryptoStore;
 pub use crypto_stores::{CryptoStores, StoreError};
 pub use keystore::{Keystore, KeystoreError, MemoryKeystore, SingleItem};
-pub(crate) use preferences::write_whole;
-pub use preferences::{Key, Preferences};
+pub use preferences::{Key, Preferences, write_whole};
 pub use server_secrets::{PushTarget, ServerSecrets};
 
 /// Runs `work` where it may wait for the disk and the keystore.

@@ -1,0 +1,12 @@
+[package]
+name = "symbols"
+description = "Draws assets/symbols/ from Google's Material Icons font."
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ttf-parser = "0.25"
+
+# Not part of the app.
+[workspace]

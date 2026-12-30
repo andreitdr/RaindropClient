@@ -89,6 +89,9 @@ final class ApplePlatform: Platform {
 
     // MARK: The rest
 
+    /// iOS asks by itself, the first time a machine on the person's own network is reached for.
+    func allowReaching(host: String) async -> Bool { false }
+
     func copy(text: String) {
         DispatchQueue.main.async {
             #if os(macOS)

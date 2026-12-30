@@ -1,0 +1,168 @@
+//! What the core asks of the system, on Windows and Linux.
+
+use std::{env, io, path::PathBuf, sync::Arc};
+
+use raindrop_app::{Host, LogLevel, Platform, PlatformError, System as Kind};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use slint::{ComponentHandle, Weak};
+
+use crate::{MainWindow, secrets::Secrets};
+
+/// What runs the app, and where it keeps its data.
+pub fn host() -> io::Result<Host> {
+    let from = |name: &str| env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+    let (system, folder, name) = if cfg!(windows) {
+        let folder = from("LOCALAPPDATA").map(|data| data.join("Raindrop"));
+        (Kind::Windows, folder, env::var("COMPUTERNAME").ok())
+    } else if cfg!(target_os = "linux") {
+        let data = from("XDG_DATA_HOME").or_else(|| Some(from("HOME")?.join(".local/share")));
+        let name = std::fs::read_to_string("/proc/sys/kernel/hostname").ok();
+        (Kind::Linux, data.map(|data| data.join("raindrop")), name)
+    } else {
+        // Only to try the app: its key goes with the program, so what is kept is of no use afterwards.
+        let folder = env::temp_dir().join(format!("raindrop-{}", std::process::id()));
+        (Kind::Linux, Some(folder), None)
+    };
+    let folder = folder.ok_or_else(|| io::Error::other("this account has no folder for the data of programs"))?;
+    std::fs::create_dir_all(&folder)?;
+    let folder = folder.into_os_string().into_string();
+    Ok(Host {
+        system,
+        name: name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()),
+        folder: folder.map_err(|folder| io::Error::other(format!("{} is not text", folder.display())))?,
+    })
+}
+
+/// What the tests stand something else in for.
+pub trait System: Send + Sync {
+    /// `None` when there is none yet, which is not the same as one that the system does not hand over.
+    fn read_key(&self) -> Result<Option<Vec<u8>>, String>;
+    fn write_key(&self, key: &[u8]) -> Result<(), String>;
+    fn can_check_owner(&self) -> bool;
+    /// Waits for the person's answer, over the window with this handle.
+    fn is_owner(&self, window: isize, reason: &str) -> bool;
+}
+
+/// The computer this runs on.
+pub struct ThisSystem;
+
+impl System for ThisSystem {
+    fn read_key(&self) -> Result<Option<Vec<u8>>, String> {
+        raindrop_system::read_key()
+    }
+
+    fn write_key(&self, key: &[u8]) -> Result<(), String> {
+        raindrop_system::write_key(key)
+    }
+
+    fn can_check_owner(&self) -> bool {
+        raindrop_system::can_check_owner()
+    }
+
+    fn is_owner(&self, window: isize, reason: &str) -> bool {
+        raindrop_system::is_owner(window, reason)
+    }
+}
+
+/// Has a keyring, and no check of its owner.
+#[cfg(test)]
+#[derive(Default)]
+pub struct FakeSystem(parking_lot::Mutex<Option<Vec<u8>>>);
+
+#[cfg(test)]
+impl System for FakeSystem {
+    fn read_key(&self) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.0.lock().clone())
+    }
+
+    fn write_key(&self, key: &[u8]) -> Result<(), String> {
+        *self.0.lock() = Some(key.to_vec());
+        Ok(())
+    }
+
+    fn can_check_owner(&self) -> bool {
+        false
+    }
+
+    fn is_owner(&self, _: isize, _: &str) -> bool {
+        false
+    }
+}
+
+pub struct Desktop {
+    ui: Weak<MainWindow>,
+    system: Arc<dyn System>,
+    secrets: Secrets,
+}
+
+impl Desktop {
+    pub fn new(ui: Weak<MainWindow>, host: &Host, system: Arc<dyn System>) -> Self {
+        let secrets = Secrets::new(PathBuf::from(&host.folder).join("secrets"), system.clone());
+        Self { ui, system, secrets }
+    }
+
+    /// The window's handle, which Windows shows its prompts over.
+    async fn handle(&self) -> Option<isize> {
+        let (tell, told) = tokio::sync::oneshot::channel();
+        let asked = self.ui.upgrade_in_event_loop(|ui| {
+            let window = ui.window().window_handle();
+            let handle = window.window_handle().ok().map(|handle| handle.as_raw());
+            let _ = tell.send(match handle {
+                Some(RawWindowHandle::Win32(handle)) => Some(handle.hwnd.get()),
+                _ => None,
+            });
+        });
+        asked.ok()?;
+        told.await.ok()?
+    }
+}
+
+fn failed(reason: impl ToString) -> PlatformError {
+    let reason = reason.to_string();
+    PlatformError::Failed { reason }
+}
+
+#[async_trait::async_trait]
+impl Platform for Desktop {
+    fn read_secret(&self, key: String) -> Result<Option<String>, PlatformError> {
+        self.secrets.read(&key).map_err(failed)
+    }
+
+    fn write_secret(&self, key: String, value: String) -> Result<(), PlatformError> {
+        self.secrets.write(&key, Some(value)).map_err(failed)
+    }
+
+    fn delete_secret(&self, key: String) -> Result<(), PlatformError> {
+        self.secrets.write(&key, None).map_err(failed)
+    }
+
+    fn can_check_owner(&self) -> bool {
+        self.system.can_check_owner()
+    }
+
+    async fn is_owner(&self, reason: String) -> bool {
+        let Some(window) = self.handle().await else {
+            return false;
+        };
+        let system = self.system.clone();
+        let asked = tokio::task::spawn_blocking(move || system.is_owner(window, &reason));
+        asked.await.unwrap_or_default()
+    }
+
+    async fn allow_reaching(&self, _: String) -> bool {
+        false
+    }
+
+    fn copy(&self, text: String) {
+        let _ = self.ui.upgrade_in_event_loop(move |ui| ui.invoke_copy(text.into()));
+    }
+
+    fn log(&self, level: LogLevel, line: String) {
+        let level = match level {
+            LogLevel::Error => "error: ",
+            LogLevel::Warning => "warning: ",
+            LogLevel::Info => "",
+        };
+        eprintln!("{level}{line}");
+    }
+}

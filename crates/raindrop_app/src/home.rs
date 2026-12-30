@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use raindrop_core::servers::{Connection, ServerProfile};
+use raindrop_core::servers::{Connection, Server, ServerProfile};
 use tokio::sync::watch;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -178,6 +178,27 @@ async fn follow(app: &Arc<App>, id: &str) {
         return;
     };
     server.show();
+    // One that came from another device was never asked about here.
+    let host = app
+        .core()
+        .shared
+        .list
+        .get(id)
+        .map(|server| server.host)
+        .unwrap_or_default();
+    let allowing = async {
+        if app.platform().allow_reaching(host).await {
+            server.try_again();
+        }
+        std::future::pending().await
+    };
+    tokio::select! {
+        () = allowing => {}
+        () = follow_standing(app, &server) => {}
+    }
+}
+
+async fn follow_standing(app: &Arc<App>, server: &Arc<Server>) {
     loop {
         let mut standing = server.standing();
         let now = standing.borrow_and_update().connection.clone();

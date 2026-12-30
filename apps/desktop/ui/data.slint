@@ -1,0 +1,138 @@
+// What the core describes, in Slint's own types. `src/convert.rs` fills these in.
+
+/// The name of a drawing in assets/symbols.
+export enum Symbol {
+    none,
+    add,
+    back,
+    camera,
+    copy,
+    devices,
+    layout,
+    leave,
+    mark-read,
+    mute,
+    palette,
+    remove,
+    save,
+    scan,
+    server,
+    settings,
+    speech,
+    unmute,
+    voice,
+    forward,
+    more,
+}
+
+export enum Tone { normal, muted, error }
+
+export enum ButtonLook { main, outlined, quiet, danger, quiet-danger }
+
+export struct ButtonData {
+    id: string,
+    label: string,
+    symbol: Symbol,
+    look: ButtonLook,
+    enabled: bool,
+}
+
+export struct MenuData {
+    id: string,
+    label: string,
+    symbol: Symbol,
+    enabled: bool,
+    apart: bool,
+}
+
+export enum FieldKind { plain, exact, number, secret, lines }
+
+export enum RowKind {
+    /// The name of the rows that follow.
+    section,
+    falling-drop,
+    drop,
+    heading,
+    text,
+    field,
+    switch,
+    choice,
+    link,
+    buttons,
+    words,
+    code,
+    waiting,
+}
+
+/// One row of any kind. Each uses what it needs.
+export struct RowData {
+    kind: RowKind,
+    id: string,
+    /// What it says, or its name.
+    text: string,
+    detail: string,
+    tone: Tone,
+    enabled: bool,
+
+    // A field.
+    field-kind: FieldKind,
+    value: string,
+    version: int,
+    example: string,
+    is-wrong: bool,
+    is-first: bool,
+
+    // A switch.
+    on: bool,
+
+    // A choice.
+    options: [string],
+    chosen: int,
+
+    // A link.
+    symbol: Symbol,
+    opens: bool,
+    menu: [MenuData],
+
+    buttons: [ButtonData],
+    words: [string],
+    picture: image,
+}
+
+export enum PageLook { cover, card, pane, settings, dialog }
+
+export struct PageData {
+    id: string,
+    look: PageLook,
+    title: string,
+    rows: [RowData],
+    error: string,
+    actions: [ButtonData],
+    stays: bool,
+    busy: bool,
+}
+
+export struct RailData {
+    id: string,
+    name: string,
+    initial: string,
+    selected: bool,
+}
+
+export enum Stage { starting, cover, home }
+
+export enum HomeContent { waiting, pane, server }
+
+/// Everything the window does goes through here to the core.
+export global Core {
+    callback press(page: string, id: string);
+    callback write(page: string, id: string, text: string);
+    callback switch(page: string, id: string, on: bool);
+    callback choose(page: string, id: string, option: int);
+    callback put-away(page: string);
+    callback select-server(id: string);
+    callback pick-from-server-menu(server: string, item: string);
+    callback add-server();
+
+    in property <[MenuData]> server-menu;
+}

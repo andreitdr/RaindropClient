@@ -1,0 +1,118 @@
+import { Symbol } from "data.slint";
+import "../../../assets/fonts/Commissioner.ttf";
+import "../../../assets/fonts/CommissionerFlair-Bold.ttf";
+
+/// The theme's colours. What they are for is in `raindrop_core::look`.
+export global Colors {
+    in property <bool> dark;
+    in property <color> lamp;
+    in property <color> rail;
+    in property <color> sidebar;
+    in property <color> chat;
+    in property <color> raised;
+    in property <color> online;
+    in property <color> ink;
+    in property <color> muted;
+    in property <color> accent;
+    in property <color> on-accent;
+    in property <color> tint;
+    in property <color> on-tint;
+    in property <color> error;
+    in property <color> on-error;
+    in property <color> field;
+    in property <color> outline;
+    in property <color> hairline;
+    in property <color> on-ink;
+}
+
+/// The app's spacing steps. Anything that needs a gap takes one of these.
+export global Gap {
+    out property <length> xs: 4px;
+    out property <length> s: 8px;
+    out property <length> m: 12px;
+    out property <length> l: 16px;
+    out property <length> xl: 24px;
+}
+
+/// Corner radii, by what a thing is: the larger the surface, the rounder it is, so nested corners stay concentric.
+export global Corner {
+    /// The conversation's sheet and dialogs.
+    out property <length> sheet: 18px;
+    /// Cards, menus and tiles.
+    out property <length> card: 14px;
+    /// Buttons, fields and rows that can be selected.
+    out property <length> control: 10px;
+    /// Small things inside a control.
+    out property <length> small: 6px;
+}
+
+export global Motion {
+    /// Something answering the pointer.
+    out property <duration> quick: 140ms;
+    /// Something changing its shape or place.
+    out property <duration> settle: 240ms;
+}
+
+/// Seven sizes on a scale of about 1.18, and three weights: 400 to read, 500 for controls, 700 for names.
+export component Label inherits Text {
+    color: Colors.ink;
+    font-size: 14px;
+    font-weight: 400;
+    wrap: word-wrap;
+}
+
+export component BodyLarge inherits Label {
+    font-size: 15px;
+}
+
+export component BodySmall inherits Label {
+    font-size: 12.5px;
+}
+
+export component Strong inherits Label {
+    font-weight: 700;
+}
+
+/// The flared cut of the typeface, for the names of places: a server, a channel, a page. Everything else is in the
+/// plain cut, so a flare always says "this is where you are".
+export component Place inherits Label {
+    font-family: "Commissioner Flair";
+    font-weight: 700;
+    font-size: 23px;
+    letter-spacing: -0.2px;
+}
+
+export global Symbols {
+    /// Its drawing, in black: it is coloured where it is shown.
+    public pure function drawing(symbol: Symbol) -> image {
+        if (symbol == Symbol.add) { return @image-url("../../../assets/symbols/add.svg"); }
+        if (symbol == Symbol.back) { return @image-url("../../../assets/symbols/back.svg"); }
+        if (symbol == Symbol.camera) { return @image-url("../../../assets/symbols/camera.svg"); }
+        if (symbol == Symbol.copy) { return @image-url("../../../assets/symbols/copy.svg"); }
+        if (symbol == Symbol.devices) { return @image-url("../../../assets/symbols/devices.svg"); }
+        if (symbol == Symbol.layout) { return @image-url("../../../assets/symbols/layout.svg"); }
+        if (symbol == Symbol.leave) { return @image-url("../../../assets/symbols/leave.svg"); }
+        if (symbol == Symbol.mark-read) { return @image-url("../../../assets/symbols/mark_read.svg"); }
+        if (symbol == Symbol.mute) { return @image-url("../../../assets/symbols/mute.svg"); }
+        if (symbol == Symbol.palette) { return @image-url("../../../assets/symbols/palette.svg"); }
+        if (symbol == Symbol.remove) { return @image-url("../../../assets/symbols/remove.svg"); }
+        if (symbol == Symbol.save) { return @image-url("../../../assets/symbols/save.svg"); }
+        if (symbol == Symbol.scan) { return @image-url("../../../assets/symbols/scan.svg"); }
+        if (symbol == Symbol.server) { return @image-url("../../../assets/symbols/server.svg"); }
+        if (symbol == Symbol.settings) { return @image-url("../../../assets/symbols/settings.svg"); }
+        if (symbol == Symbol.speech) { return @image-url("../../../assets/symbols/speech.svg"); }
+        if (symbol == Symbol.unmute) { return @image-url("../../../assets/symbols/unmute.svg"); }
+        if (symbol == Symbol.voice) { return @image-url("../../../assets/symbols/voice.svg"); }
+        if (symbol == Symbol.forward) { return @image-url("../../../assets/symbols/forward.svg"); }
+        if (symbol == Symbol.more) { return @image-url("../../../assets/symbols/more.svg"); }
+        return @image-url("");
+    }
+}
+
+export component SymbolView inherits Image {
+    in property <Symbol> symbol;
+    source: Symbols.drawing(root.symbol);
+    colorize: Colors.ink;
+    width: 20px;
+    height: 20px;
+}

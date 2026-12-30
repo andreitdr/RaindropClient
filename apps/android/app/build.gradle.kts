@@ -46,11 +46,47 @@ kotlin {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.biometric:biometric:1.4.0")
+    implementation("androidx.navigation3:navigation3-ui:1.2.2")
     implementation("androidx.compose.material3:material3")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // WebRTC's Java half, which `raindrop_media` calls.
     implementation(files(layout.buildDirectory.file("rust/libwebrtc.jar")).builtBy("cargoBuild"))
+}
+
+// ── What the apps share ────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The typeface, and the symbols as the drawings that Android knows. */
+abstract class SharedAssets : DefaultTask() {
+    @get:InputFile abstract val typeface: RegularFileProperty
+    @get:InputDirectory abstract val symbols: DirectoryProperty
+    @get:OutputDirectory abstract val resources: DirectoryProperty
+
+    @TaskAction
+    fun make() {
+        val out = resources.get().asFile.apply { deleteRecursively() }
+        typeface.get().asFile.copyTo(out.resolve("font/commissioner.ttf"))
+        val drawings = out.resolve("drawable").apply { mkdirs() }
+        val path = Regex(" d=\"([^\"]+)\"")
+        for (symbol in symbols.get().asFile.listFiles { file -> file.extension == "svg" }.orEmpty()) {
+            val drawn = path.find(symbol.readText())!!.groupValues[1]
+            drawings.resolve("symbol_${symbol.nameWithoutExtension}.xml").writeText(
+                """
+                <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp"
+                    android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+                    <path android:fillColor="#FF000000" android:pathData="$drawn" />
+                </vector>
+                """.trimIndent(),
+            )
+        }
+    }
+}
+
+val sharedAssets = tasks.register<SharedAssets>("sharedAssets") {
+    val assets = rootProject.layout.projectDirectory.dir("../../assets")
+    typeface = assets.file("fonts/Commissioner.ttf")
+    symbols = assets.dir("symbols")
 }
 
 // ── The Rust core ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -127,6 +163,7 @@ val cargoBuild = tasks.register<CargoBuild>("cargoBuild") {
 }
 
 androidComponents.onVariants { variant ->
+    variant.sources.res?.addGeneratedSourceDirectory(sharedAssets, SharedAssets::resources)
     variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoBuild, CargoBuild::libraries)
     variant.sources.kotlin?.addGeneratedSourceDirectory(cargoBuild, CargoBuild::bindings)
 }

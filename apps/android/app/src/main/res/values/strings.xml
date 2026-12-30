@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Raindrop</string>
+
+    <!-- What a screen reader says of buttons that show only a symbol. -->
+    <string name="add_server">Add a server</string>
+    <string name="back">Back</string>
+    <string name="more">More</string>
+    <string name="qr_code">QR code</string>
 </resources>

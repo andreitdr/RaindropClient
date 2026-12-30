@@ -61,6 +61,7 @@ pub async fn run(mut ui: Ui) -> String {
 }
 
 async fn reach(app: &Arc<App>, host: &str, port: u16) -> Result<(Connecting, GetUserStatusResponse), SignInError> {
+    app.platform().allow_reaching(host.into()).await;
     let shared = &app.core().shared;
     let identity = shared
         .identity

@@ -31,6 +31,7 @@ pub async fn run(mut ui: Ui) {
         let Some((host, port)) = address else {
             continue;
         };
+        app.platform().allow_reaching(host.clone()).await;
         let recovered = match ui.work(recover(&host, port, &words)).await {
             Ok(recovered) => recovered,
             Err(why) => {

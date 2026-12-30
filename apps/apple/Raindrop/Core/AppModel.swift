@@ -37,7 +37,7 @@ final class AppModel {
     func close(_ screen: ScreenModel) {
         guard !screen.page.stays else { return }
         closing.insert(screen.id)
-        screen.screen.close()
+        screen.screen.putAway()
     }
 
     private func open(_ screens: [Screen]) -> [ScreenModel] {

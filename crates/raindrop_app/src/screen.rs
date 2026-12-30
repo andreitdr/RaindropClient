@@ -88,7 +88,7 @@ impl Screen {
     }
 
     /// The person goes back, or puts a dialog away.
-    pub fn close(&self) {
+    pub fn put_away(&self) {
         if !self.page.borrow().stays {
             self.app.close(self.id);
         }

@@ -1,0 +1,9 @@
+package com.raindrop.client
+
+import android.app.Application
+import com.raindrop.client.core.AppModel
+
+class RaindropApplication : Application() {
+    /** There is one for as long as the process runs, whatever becomes of the activity. */
+    val app by lazy { AppModel(this) }
+}

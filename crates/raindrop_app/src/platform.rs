@@ -33,6 +33,10 @@ pub trait Platform: Send + Sync {
     /// Has the system check it. `reason` says what for. False when they gave up or are not.
     async fn is_owner(&self, reason: String) -> bool;
 
+    /// Before a server is reached for: Android has the person agree before an app may talk to a machine on their own
+    /// network. Returns whether that is allowed now and was not before.
+    async fn allow_reaching(&self, host: String) -> bool;
+
     fn copy(&self, text: String);
 
     /// One line for the system's log. Never anything the person wrote, nor a secret.
@@ -87,6 +91,7 @@ pub struct Host {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[uniffi(name = "HostSystem")]
 pub enum System {
     Ios,
     Android,

@@ -1,0 +1,131 @@
+import { ButtonData, ButtonLook, Core, HomeContent, PageData, RailData, Stage, Symbol } from "data.slint";
+import { SymbolButton } from "controls.slint";
+import { Colors, Corner, Gap, Label, Place } from "look.slint";
+import { DialogView, PageView } from "page.slint";
+import { HomeView } from "home.slint";
+import { Palette, Spinner } from "std-widgets.slint";
+
+export { Colors, Core }
+
+/// Everything there is: the stage, the pages over it, and the dialogs over those.
+export component MainWindow inherits Window {
+    in property <Stage> stage;
+    in property <PageData> cover;
+    in property <[PageData]> pages;
+    in property <[PageData]> dialogs;
+    in property <string> notice;
+    in property <[RailData]> rail;
+    in property <HomeContent> content;
+    in property <PageData> pane;
+
+    /// Presses the main button of a page.
+    pure function main-of(page: PageData) -> string {
+        return page.actions[0].look == ButtonLook.main ? page.actions[0].id
+            : page.actions[1].look == ButtonLook.main ? page.actions[1].id
+            : "";
+    }
+    function go-on(page: PageData) {
+        if (root.main-of(page) != "" && !page.busy) { Core.press(page.id, root.main-of(page)); }
+    }
+
+    /// Puts words on the clipboard, which only a field can.
+    public function copy(text: string) {
+        clipboard.text = text;
+        clipboard.select-all();
+        clipboard.copy();
+        clipboard.text = "";
+    }
+
+    title: "Raindrop";
+    icon: @image-url("../../../assets/icon/icon_rounded.svg");
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    min-width: 400px;
+    min-height: 480px;
+    background: Colors.sidebar;
+    default-font-family: "Commissioner";
+    default-font-size: 14px;
+
+    property <bool> dark: Colors.dark;
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+
+    clipboard := TextInput {
+        visible: false;
+        width: 0px;
+        height: 0px;
+    }
+
+    if root.stage == Stage.starting: Spinner { indeterminate: true; }
+    if root.stage == Stage.cover && root.pages.length == 0: PageView {
+        page: root.cover;
+        done => { root.go-on(root.cover); }
+    }
+    if root.stage == Stage.home && root.pages.length == 0: HomeView {
+        rail: root.rail;
+        content: root.content;
+        pane: root.pane;
+        done => { root.go-on(root.pane); }
+    }
+
+    // Only the last one is seen.
+    for page[place] in root.pages: Rectangle {
+        if place == root.pages.length - 1: FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Escape || (event.text == Key.LeftArrow && event.modifiers.alt)) {
+                    Core.put-away(page.id);
+                    return accept;
+                }
+                return reject;
+            }
+
+            VerticalLayout {
+                HorizontalLayout {
+                    height: 52px;
+                    padding: Gap.s;
+                    spacing: Gap.s;
+                    SymbolButton {
+                        symbol: Symbol.back;
+                        name: "Back";
+                        ink: Colors.ink;
+                        pressed => { Core.put-away(page.id); }
+                    }
+                    Place {
+                        text: page.title;
+                        font-size: 19px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+                PageView {
+                    page: page;
+                    vertical-stretch: 1;
+                    done => { root.go-on(page); }
+                }
+            }
+        }
+    }
+
+    for dialog in root.dialogs: DialogView {
+        page: dialog;
+        done => { root.go-on(dialog); }
+    }
+
+    // A few words at the foot of the window that go by themselves.
+    if root.notice != "": Rectangle {
+        y: root.height - self.height - Gap.l;
+        width: min(480px, root.width - 2 * Gap.l, words.preferred-width);
+        height: words.preferred-height;
+        background: Colors.ink;
+        border-radius: Corner.control;
+        words := HorizontalLayout {
+            padding: Gap.m;
+            padding-left: Gap.l;
+            padding-right: Gap.l;
+            Label {
+                text: root.notice;
+                color: Colors.on-ink;
+                accessible-role: text;
+            }
+        }
+    }
+}

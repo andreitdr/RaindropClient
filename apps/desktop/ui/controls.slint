@@ -1,0 +1,283 @@
+import { ButtonData, ButtonLook, FieldKind, MenuData, RowData, Symbol } from "data.slint";
+import { BodyLarge, BodySmall, Colors, Corner, Gap, Label, Motion, SymbolView, Symbols } from "look.slint";
+import { Spinner } from "std-widgets.slint";
+
+/// Something that can be pressed, by a pointer, the keyboard or a screen reader. It shows where the focus is.
+export component Pressable inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <string> name;
+    out property <bool> has-focus: keys.has-focus;
+    out property <bool> has-hover: touch.has-hover;
+    callback pressed();
+
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.pressed(); }
+
+    @children
+
+    // Over the content, whatever its colour.
+    Rectangle {
+        border-radius: root.border-radius;
+        background: Colors.ink.with-alpha(touch.pressed ? 0.12 : touch.has-hover && root.enabled ? 0.06 : 0);
+        border-width: keys.has-focus ? 2px : 0px;
+        border-color: Colors.ink;
+        animate background { duration: Motion.quick; }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.pressed(); }
+    }
+
+    keys := FocusScope {
+        // A click does not move the focus out of a field.
+        focus-on-click: false;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.pressed();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+export component ActionButton inherits Pressable {
+    in property <ButtonData> data;
+    /// Whether the page does something, and nothing can be pressed.
+    in property <bool> busy;
+    property <bool> is-quiet: root.data.look == ButtonLook.quiet || root.data.look == ButtonLook.quiet-danger;
+    property <color> ink: root.data.look == ButtonLook.main ? Colors.on-accent
+        : root.data.look == ButtonLook.danger ? Colors.on-error
+        : root.data.look == ButtonLook.quiet ? Colors.accent
+        : root.data.look == ButtonLook.quiet-danger ? Colors.error
+        : Colors.ink;
+
+    name: root.data.label;
+    enabled: root.data.enabled && !root.busy;
+    min-height: 36px;
+    border-radius: Corner.control;
+    background: root.data.look == ButtonLook.main ? Colors.accent
+        : root.data.look == ButtonLook.danger ? Colors.error
+        : transparent;
+    opacity: root.enabled ? 1 : 0.5;
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: Gap.s;
+        padding: Gap.s;
+        padding-left: root.is-quiet ? Gap.m : Gap.l;
+        padding-right: self.padding-left;
+
+        if root.busy && root.data.look == ButtonLook.main: VerticalLayout {
+            alignment: center;
+            Spinner {
+                width: 16px;
+                height: 16px;
+                indeterminate: true;
+            }
+        }
+        if root.data.symbol != Symbol.none: VerticalLayout {
+            alignment: center;
+            SymbolView {
+                width: 18px;
+                height: 18px;
+                symbol: root.data.symbol;
+                colorize: root.ink;
+            }
+        }
+        Label {
+            text: root.data.label;
+            color: root.ink;
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    if root.data.look == ButtonLook.outlined: Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Colors.outline;
+    }
+}
+
+/// A round button that shows only a symbol.
+export component SymbolButton inherits Pressable {
+    in property <Symbol> symbol;
+    in property <color> ink: Colors.muted;
+    width: 36px;
+    height: 36px;
+    border-radius: Corner.control;
+
+    SymbolView {
+        symbol: root.symbol;
+        colorize: root.ink;
+    }
+}
+
+/// Something to type into: its name inside a ring, above what is typed.
+export component FieldView inherits VerticalLayout {
+    in property <RowData> data;
+    in property <bool> enabled: true;
+    /// Every letter.
+    callback typed(text: string);
+    /// The return key.
+    callback done();
+    property <bool> is-long: root.data.field-kind == FieldKind.lines;
+    property <int> version: root.data.version;
+    property <string> id: root.data.id;
+    property <color> mark: root.data.is-wrong ? Colors.error : input.has-focus ? Colors.accent : Colors.muted;
+
+    spacing: Gap.xs;
+
+    changed version => { input.text = root.data.value; }
+    changed id => { input.text = root.data.value; }
+    init => {
+        input.text = root.data.value;
+        // Whoever opens a page to type can begin at once.
+        if (root.data.is-first) { input.focus(); }
+    }
+
+    Rectangle {
+        background: Colors.field;
+        border-radius: Corner.control;
+        border-width: input.has-focus ? 2px : root.data.is-wrong ? 1px : 0px;
+        border-color: root.mark;
+
+        TouchArea {
+            mouse-cursor: text;
+            clicked => { input.focus(); }
+        }
+
+        VerticalLayout {
+            padding: Gap.s;
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 2px;
+
+            BodySmall {
+                font-size: 11.5px;
+                font-weight: 500;
+                text: root.data.text;
+                color: root.mark;
+                accessible-role: none;
+            }
+
+            view := Rectangle {
+                clip: true;
+                height: root.is-long ? max(60px, input.preferred-height) : input.preferred-height;
+
+                if input.text == "" && root.data.example != "": BodyLarge {
+                    x: 0px;
+                    text: root.data.example;
+                    color: Colors.muted.with-alpha(0.7);
+                    accessible-role: none;
+                }
+
+                input := TextInput {
+                    // How far a line longer than the field has moved, so that the cursor is always in view.
+                    property <length> moved;
+                    x: root.is-long ? 0px : min(0px, max(view.width - self.width, self.moved));
+                    y: 0px;
+                    width: root.is-long ? view.width : max(view.width, self.preferred-width + 2px);
+                    height: root.is-long ? view.height : self.preferred-height;
+                    enabled: root.enabled;
+                    single-line: !root.is-long;
+                    wrap: root.is-long ? word-wrap : no-wrap;
+                    input-type: root.data.field-kind == FieldKind.secret ? password
+                        : root.data.field-kind == FieldKind.number ? number
+                        : InputType.text;
+                    color: Colors.ink;
+                    font-size: 15px;
+                    selection-background-color: Colors.accent.with-alpha(0.3);
+                    selection-foreground-color: Colors.ink;
+                    accessible-role: text-input;
+                    accessible-label: root.data.text;
+                    accessible-placeholder-text: root.data.example;
+                    accessible-description: root.data.detail;
+                    edited => { root.typed(self.text); }
+                    accepted => { root.done(); }
+                    key-pressed(event) => {
+                        // Words are typed in one go, so the return key means the same as everywhere else.
+                        if (event.text == Key.Return && root.is-long && !event.modifiers.shift) {
+                            root.done();
+                            return accept;
+                        }
+                        return reject;
+                    }
+                    cursor-position-changed(cursor) => {
+                        if (cursor.x + self.moved < 0px) {
+                            self.moved = -cursor.x;
+                        } else if (cursor.x + self.moved > view.width - 2px) {
+                            self.moved = view.width - cursor.x - 2px;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.data.detail != "": HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        BodySmall {
+            text: root.data.detail;
+            color: root.data.is-wrong ? Colors.error : Colors.muted;
+        }
+    }
+}
+
+/// On or off.
+export component SwitchView inherits Rectangle {
+    in property <bool> on;
+    width: 40px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.on ? Colors.accent : Colors.field;
+    border-width: root.on ? 0px : 1px;
+    border-color: Colors.outline;
+    animate background { duration: Motion.quick; }
+
+    Rectangle {
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        y: 4px;
+        x: root.on ? 20px : 4px;
+        background: root.on ? Colors.on-accent : Colors.muted;
+        animate x { duration: Motion.quick; easing: ease-out; }
+    }
+}
+
+/// The entries of a menu, for a right click on what is inside or for `open`.
+export component MenuArea inherits ContextMenuArea {
+    in property <[MenuData]> items;
+    callback picked(id: string);
+
+    Menu {
+        for item in root.items: MenuItem {
+            title: item.label;
+            icon: Symbols.drawing(item.symbol);
+            enabled: item.enabled;
+            activated => { root.picked(item.id); }
+        }
+    }
+}
+
+export component Labelled inherits VerticalLayout {
+    in property <string> text;
+    in property <string> detail;
+    alignment: center;
+    spacing: 2px;
+    BodyLarge { text: root.text; }
+    if root.detail != "": BodySmall {
+        text: root.detail;
+        color: Colors.muted;
+    }
+}

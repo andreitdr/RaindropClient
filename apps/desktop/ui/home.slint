@@ -1,0 +1,129 @@
+import { Core, HomeContent, PageData, RailData, Symbol } from "data.slint";
+import { MenuArea, SymbolButton } from "controls.slint";
+import { Colors, Corner, Gap, Motion, Place } from "look.slint";
+import { DropShape } from "drop.slint";
+import { PageView } from "page.slint";
+import { ScrollView, Spinner } from "std-widgets.slint";
+
+/// A circle for a server, drawn up into the app's drop while it is the one that is open.
+component ServerDrop inherits Rectangle {
+    in property <RailData> data;
+    property <float> amount: root.data.selected ? 1 : 0;
+    animate amount { duration: Motion.settle; easing: ease-out; }
+    width: 56px;
+    height: 60px;
+
+    accessible-role: button;
+    accessible-label: root.data.name;
+    accessible-item-selected: root.data.selected;
+    accessible-action-default => { Core.select-server(root.data.id); }
+
+    MenuArea {
+        items: Core.server-menu;
+        picked(item) => { Core.pick-from-server-menu(root.data.id, item); }
+
+        keys := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if (event.text == " " || event.text == Key.Return) {
+                    Core.select-server(root.data.id);
+                    return accept;
+                }
+                return reject;
+            }
+
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Core.select-server(root.data.id); }
+
+                DropShape {
+                    width: 56px;
+                    height: 56px;
+                    y: 2px;
+                    amount: root.amount;
+                    fill: Colors.raised.mix(Colors.accent, 1 - root.amount);
+                    // A width of nothing would still be drawn as a hairline.
+                    stroke: keys.has-focus ? Colors.ink : transparent;
+                    stroke-width: 2px;
+                }
+
+                Place {
+                    text: root.data.initial;
+                    font-size: 19px;
+                    color: root.data.selected ? Colors.on-accent : Colors.ink;
+                    // A drop is heavier at the bottom, so its letter sits lower than a circle's.
+                    y: (parent.height - self.height) / 2 + 5px * root.amount;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+
+    if touch.has-hover: tip := Rectangle {
+        x: root.width + Gap.s;
+        width: words.preferred-width + 20px;
+        height: 28px;
+        background: Colors.ink;
+        border-radius: Corner.small;
+        words := Text {
+            text: root.data.name;
+            font-size: 12.5px;
+            color: Colors.on-ink;
+        }
+    }
+}
+
+/// The rail of servers, and the one that is open.
+export component HomeView inherits Rectangle {
+    in property <[RailData]> rail;
+    in property <HomeContent> content;
+    in property <PageData> pane;
+    callback done();
+    background: Colors.rail;
+
+    // Before the rail, whose names reach over it.
+    Rectangle {
+        x: 76px;
+        y: Gap.s;
+        width: root.width - 76px - Gap.s;
+        height: root.height - 2 * Gap.s;
+        background: Colors.chat;
+        border-radius: Corner.sheet;
+        clip: true;
+
+        if root.content == HomeContent.waiting: Spinner { indeterminate: true; }
+        if root.content == HomeContent.pane: PageView {
+            page: root.pane;
+            done => { root.done(); }
+        }
+    }
+
+    VerticalLayout {
+        x: 0px;
+        width: 76px;
+        padding-top: Gap.s;
+        padding-bottom: Gap.m;
+        spacing: Gap.m;
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: start;
+            for server in root.rail: HorizontalLayout {
+                alignment: center;
+                ServerDrop { data: server; }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            SymbolButton {
+                width: 48px;
+                height: 48px;
+                border-radius: 24px;
+                background: Colors.raised;
+                ink: Colors.accent;
+                symbol: Symbol.add;
+                name: "Add a server";
+                pressed => { Core.add-server(); }
+            }
+        }
+    }
+}

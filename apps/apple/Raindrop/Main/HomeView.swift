@@ -80,7 +80,7 @@ private struct ServerDrop: View {
                 .contentShape(DropShape(amount: amount))
                 // The drop stands a little taller than its place, and the menu lifts all of it.
                 .padding(Gap.xs)
-                .contentShape(.contextMenuPreview, .circle)
+                .liftedWhole()
                 .padding(-Gap.xs)
         }
         .buttonStyle(.plain)
@@ -91,5 +91,16 @@ private struct ServerDrop: View {
         .contextMenu {
             MenuItems(items: app.client.serverMenu()) { app.client.pickFromServerMenu(server: server.id, item: $0) }
         }
+    }
+}
+
+private extension View {
+    /// A phone lifts what a menu is about off the page. A Mac does not.
+    func liftedWhole() -> some View {
+        #if os(iOS)
+        contentShape(.contextMenuPreview, .circle)
+        #else
+        self
+        #endif
     }
 }

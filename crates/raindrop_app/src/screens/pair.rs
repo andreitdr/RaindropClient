@@ -27,6 +27,7 @@ pub async fn run(mut ui: Ui) {
         let Some((host, port)) = address::read(&ui) else {
             continue;
         };
+        app.platform().allow_reaching(host.clone()).await;
         let name = app.core().shared.vault.device_name();
         let api = Api::anonymous(ServerChannel::new(host, port, None));
         let asking = match ui.work(Asking::start(api, &name, app.host().system.id())).await {
