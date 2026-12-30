@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -130,6 +132,10 @@ private fun NarrowServer(app: AppModel, server: ServerModel, width: Dp) {
     val scope = rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { drawer.close() } }
     BackHandler(drawer.isOpen, close)
+    // The keyboard belongs to the conversation, and would cover half of the lists.
+    val focus = LocalFocusManager.current
+    val isOpening = drawer.targetValue == DrawerValue.Open
+    LaunchedEffect(isOpening) { if (isOpening) focus.clearFocus() }
     val lists = @Composable {
         ModalDrawerSheet(
             Modifier.width(minOf(76.dp + 300.dp, width - 56.dp)),

@@ -97,9 +97,16 @@ private struct NarrowServer: View {
             }
             // Pulled out from the edge, and pushed back from anywhere.
             .overlay(alignment: .leading) {
-                if !isOpen { Color.clear.frame(width: 16).contentShape(.rect).gesture(pull(length)) }
+                if !isOpen { Color.clear.frame(width: 20).contentShape(.rect).gesture(pull(length)) }
             }
             .gesture(pull(length), isEnabled: isOpen)
+            #if os(iOS)
+            // The keyboard belongs to the conversation, and would cover half of the lists.
+            .onChange(of: shown > 0) { _, isSeen in
+                guard isSeen else { return }
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
+            #endif
     }
 
     private func close() { withAnimation(.settle) { isOpen = false } }
