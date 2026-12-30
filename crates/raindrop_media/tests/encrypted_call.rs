@@ -11,7 +11,7 @@ use livekit::{
         E2eeOptions, EncryptionType,
         key_provider::{KeyProvider, KeyProviderOptions},
     },
-    options::{TrackPublishOptions, VideoCodec},
+    options::{TrackPublishOptions, VideoCodec, video},
     prelude::*,
     rtc_engine::lk_runtime::LkRuntime,
     webrtc::{
@@ -26,7 +26,8 @@ use livekit::{
         video_stream::native::NativeVideoStream,
     },
 };
-use support::{MediaServer, PlainSockets};
+use raindrop_testing::MediaServer;
+use support::PlainSockets;
 use tokio::{sync::mpsc::UnboundedReceiver, time::timeout};
 
 const PATIENCE: Duration = Duration::from_secs(15);
@@ -77,12 +78,17 @@ impl Caller {
     }
 
     async fn track(&mut self, kind: TrackKind) -> RemoteTrack {
+        self.publication(kind).await.0
+    }
+
+    async fn publication(&mut self, kind: TrackKind) -> (RemoteTrack, RemoteTrackPublication) {
         timeout(PATIENCE, async {
             loop {
-                if let RoomEvent::TrackSubscribed { track, .. } = self.events.recv().await.expect("the call goes on")
+                if let RoomEvent::TrackSubscribed { track, publication, .. } =
+                    self.events.recv().await.expect("the call goes on")
                     && track.kind() == kind
                 {
-                    return track;
+                    return (track, publication);
                 }
             }
         })
@@ -106,17 +112,19 @@ async fn publish(caller: &Caller, slot: i32) -> [tokio::task::JoinHandle<()>; 2]
         .await
         .expect("publishes sound");
 
-    let video = NativeVideoSource::new(
+    let frames = NativeVideoSource::new(
         VideoResolution {
             width: 640,
             height: 360,
         },
         false,
     );
-    let camera = LocalVideoTrack::create_video_track("camera", RtcVideoSource::Native(video.clone()));
+    let camera = LocalVideoTrack::create_video_track("camera", RtcVideoSource::Native(frames.clone()));
     let options = TrackPublishOptions {
         source: TrackSource::Camera,
         video_codec: VideoCodec::VP8,
+        // Said, not left to LiveKit: for a picture this size its smaller version would be as large as the whole.
+        simulcast_layers: Some(vec![video::H180]),
         ..Default::default()
     };
     caller
@@ -154,7 +162,7 @@ async fn publish(caller: &Caller, slot: i32) -> [tokio::task::JoinHandle<()>; 2]
             y.fill(200u8.wrapping_sub((n % 32) as u8));
             u.fill(90);
             v.fill(160);
-            video.capture_frame(&VideoFrame::new(VideoRotation::VideoRotation0, buffer));
+            frames.capture_frame(&VideoFrame::new(VideoRotation::VideoRotation0, buffer));
         }
     });
     [tone, picture]
@@ -174,6 +182,24 @@ async fn hears_the_tone(track: &RemoteTrack) -> bool {
                 0
             };
             if loud == 20 {
+                return true;
+            }
+        }
+        false
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Whether a frame as wide as `wanted` says comes within a few seconds.
+async fn arrives(track: &RemoteTrack, wanted: impl Fn(u32) -> bool) -> bool {
+    let RemoteTrack::Video(track) = track else {
+        panic!("not video")
+    };
+    let mut stream = NativeVideoStream::new(track.rtc_track());
+    timeout(Duration::from_secs(4), async {
+        while let Some(frame) = stream.next().await {
+            if wanted(frame.buffer.width()) {
                 return true;
             }
         }
@@ -224,12 +250,31 @@ async fn encrypted_calls() {
     let mut stranger = Caller::join(&server, "stranger", b"not the key of this call at all!!", 5).await;
     let media = publish(&alice, 5).await;
 
-    let (sound, picture) = (bob.track(TrackKind::Audio).await, bob.track(TrackKind::Video).await);
+    let sound = bob.track(TrackKind::Audio).await;
+    let (picture, sent) = bob.publication(TrackKind::Video).await;
     assert!(
         hears_the_tone(&sound).await,
         "a member hears it, with the key in a slot other than 0"
     );
     assert!(sees_the_picture(&picture).await, "a member sees it");
+    // Nobody picks the size of a video for us in the Rust SDK: what is asked for is what has to arrive.
+    sent.update_video_dimensions(TrackDimension(160, 90));
+    assert!(
+        arrives(&picture, |width| width < 640).await,
+        "a small tile gets a small picture"
+    );
+    sent.update_video_dimensions(TrackDimension(640, 360));
+    assert!(
+        arrives(&picture, |width| width == 640).await,
+        "and a large one the whole"
+    );
+    sent.set_enabled(false);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(
+        !arrives(&picture, |_| true).await,
+        "and nothing is sent for one nobody looks at"
+    );
+    sent.set_enabled(true);
     let overheard = stranger.track(TrackKind::Audio).await;
     assert!(
         !hears_the_tone(&overheard).await,

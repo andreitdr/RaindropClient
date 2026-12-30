@@ -21,7 +21,7 @@ pub enum EngineError {
     WrongVersion,
 }
 
-/// A running call engine. Dropping it ends its call.
+/// A running call engine. Dropping it ends its call and waits for its threads, up to two seconds.
 pub struct MediaEngine {
     link: Arc<Link>,
     /// What the engine passes back with every event. Freed only once it has stopped.

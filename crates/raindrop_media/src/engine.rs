@@ -61,7 +61,9 @@ impl Drop for Engine {
         let (closed, _) = mpsc::unbounded_channel();
         self.call = closed;
         if let Some(runtime) = self.runtime.take() {
-            runtime.shutdown_timeout(STOP_TIMEOUT);
+            // On a thread of its own, since this may be one of the app's own Tokio threads, which must not wait.
+            let stopping = std::thread::spawn(move || runtime.shutdown_timeout(STOP_TIMEOUT));
+            let _ = stopping.join();
         }
     }
 }

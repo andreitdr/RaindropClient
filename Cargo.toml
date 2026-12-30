@@ -14,6 +14,7 @@ raindrop_crypto = { path = "../RaindropCrypto/crates/raindrop_crypto" }
 raindrop_media = { path = "crates/raindrop_media" }
 raindrop_media_api = { path = "crates/raindrop_media_api" }
 raindrop_proto = { path = "crates/raindrop_proto" }
+raindrop_testing = { path = "crates/raindrop_testing" }
 raindrop_video = { path = "../RaindropCrypto/crates/raindrop_video" }
 
 async-trait = "0.1"

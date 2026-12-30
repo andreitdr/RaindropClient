@@ -186,7 +186,7 @@ final class TimelineScrollView<Item: Identifiable, Row: View>: NewestFirstScroll
     /// Whether every row on screen is really drawn where `places` says.
     var isDrawn: Bool {
         visiblePlaces(in: visible).allSatisfy { place in
-            shown[item(place).id].map { $0.view.superview != nil && $0.view.frame.minY == edges[place] } ?? false
+            shown[item(place).id].map { $0.view.superview != nil && abs($0.view.frame.minY - edges[place]) < 0.5 } ?? false
         }
     }
 }

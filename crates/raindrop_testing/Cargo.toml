@@ -1,0 +1,16 @@
+[package]
+name = "raindrop_testing"
+description = "What the tests of several crates need: throwaway servers. Never part of the app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+livekit-api = { version = "=0.12.3", default-features = false, features = ["access-token"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
+tokio.workspace = true
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+
+[lints]
+workspace = true

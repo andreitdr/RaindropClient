@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use livekit::{
-    AudioError, PlatformAudio, RoomError,
+    PlatformAudio, RoomError,
     e2ee::{
         E2eeOptions, EncryptionType,
         key_provider::{KeyProvider, KeyProviderOptions},
@@ -39,7 +39,7 @@ pub async fn run(mut commands: UnboundedReceiver<Command>, report: Arc<dyn Repor
             command = commands.recv() => match command {
                 Some(Command::Join(join)) => {
                     leave(call.take()).await;
-                    match Call::join(join).await {
+                    match Call::join(join, &*report).await {
                         Ok((joined, room_events)) => {
                             call = Some(joined);
                             events = room_events;
@@ -96,17 +96,10 @@ async fn leave(call: Option<Call>) {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-enum JoinError {
-    #[error(transparent)]
-    Room(#[from] RoomError),
-    #[error("no sound device: {0}")]
-    Audio(#[from] AudioError),
-}
-
 impl Call {
-    async fn join(join: Join) -> Result<(Self, UnboundedReceiver<RoomEvent>), JoinError> {
-        let audio = PlatformAudio::new()?;
+    async fn join(join: Join, report: &dyn Report) -> Result<(Self, UnboundedReceiver<RoomEvent>), RoomError> {
+        // A machine without a sound device can still listen in on what is shown, and be seen.
+        let audio = PlatformAudio::new();
         let keys = join.key.as_ref().map(key_ring);
         let mut options = RoomOptions::default();
         options.dynacast = true;
@@ -120,9 +113,17 @@ impl Call {
             room,
             keys,
             slot: join.key.map_or(0, |key| key.slot.into()),
-            _audio: Some(audio.clone()),
+            _audio: audio.as_ref().ok().cloned(),
         };
         if join.microphone {
+            let audio = match audio {
+                Ok(audio) => audio,
+                Err(error) => {
+                    let reason = error.to_string();
+                    report.report(Event::MicrophoneFailed { reason }, &[]);
+                    return Ok((call, events));
+                }
+            };
             let track = LocalAudioTrack::create_audio_track("microphone", audio.rtc_source());
             let options = TrackPublishOptions {
                 source: TrackSource::Microphone,

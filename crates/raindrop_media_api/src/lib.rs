@@ -79,6 +79,10 @@ pub enum Event {
     Left {
         reason: String,
     },
+    /// The call goes on, but nobody hears this device.
+    MicrophoneFailed {
+        reason: String,
+    },
     /// Whether what `member` sends can be decrypted with the call's key.
     Encryption {
         member: String,

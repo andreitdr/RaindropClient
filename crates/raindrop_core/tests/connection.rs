@@ -1,6 +1,6 @@
 //! The TLS check and the translation of failures, against a small server with a certificate of its own.
 
-use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
+use std::{collections::HashMap, net::SocketAddr, time::Duration};
 
 use raindrop_core::{
     error::ApiError,
@@ -11,8 +11,8 @@ use raindrop_proto::v1::{
     server_service_client::ServerServiceClient,
     server_service_server::{ServerService, ServerServiceServer},
 };
+use raindrop_testing::TlsServer;
 use tokio::{net::TcpListener, sync::mpsc};
-use tokio_rustls::{TlsAcceptor, rustls};
 use tonic::{Code, Request, Response, Status};
 use tonic_types::{ErrorDetails, StatusExt};
 
@@ -53,28 +53,12 @@ impl ServerService for Server {
 
 /// Serves gRPC, or an echoing web socket to a caller that asks for HTTP/1.1.
 async fn serve() -> (SocketAddr, Fingerprint) {
-    let made = rcgen::generate_simple_self_signed(["somewhere.else".to_owned()]).unwrap();
-    let certificate = made.cert.der().clone();
-    let fingerprint = Fingerprint::of(&certificate);
-    let key = rustls::pki_types::PrivatePkcs8KeyDer::from(made.signing_key.serialize_der()).into();
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let mut config = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![certificate], key)
-        .unwrap();
-    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-    let acceptor = TlsAcceptor::from(Arc::new(config));
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
+    let server = TlsServer::bind(&["h2", "http/1.1"]).await;
+    let (address, fingerprint) = (server.address(), Fingerprint::of(&server.certificate().into()));
     let (accepted, streams) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let Ok(mut stream) = acceptor.accept(stream).await else {
-                continue;
-            };
+            let mut stream = server.accept().await;
             if stream.get_ref().1.alpn_protocol() == Some(b"http/1.1") {
                 tokio::spawn(echo(stream));
             } else {
