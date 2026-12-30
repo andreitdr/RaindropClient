@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:grpc/grpc.dart';
+import 'package:grpc/grpc.dart' hide ClientChannel;
+import 'package:grpc/service_api.dart' show ClientChannel;
+import 'package:http2/transport.dart' show ClientTransportConnection;
 
 import 'api_exception.dart';
 import 'tls_pinning.dart';
@@ -18,32 +21,42 @@ class RaindropChannel {
   /// Streams have no deadline: they live as long as they are wanted.
   static const unaryTimeout = Duration(seconds: 20);
 
-  /// [pinnedFingerprint] is the previously-trusted fingerprint for this
-  /// server, or null to accept-and-record on first connection (TOFU).
+  /// For a server this app knows: it has to present the certificate with
+  /// [pinnedFingerprint], or one the system trusts. With nothing pinned (null),
+  /// only the latter will do.
   factory RaindropChannel.forServer({
     required String host,
     required int port,
-    String? pinnedFingerprint,
-  }) {
-    final pinner = CertificatePinner(
-      pinnedFingerprint: pinnedFingerprint,
-      port: port,
-    );
-    final channel = ClientChannel(
-      host,
-      port: port,
-      options: ChannelOptions(
-        // Only consulted when the platform's own validation fails — the
-        // self-signed certificate a Raindrop server generates. See
-        // CertificatePinner.
-        credentials: ChannelCredentials.secure(
-          onBadCertificate: pinner.accepts,
-        ),
-        connectTimeout: const Duration(seconds: 10),
-      ),
-    );
-    return RaindropChannel._(channel, pinner, host, port);
-  }
+    required String? pinnedFingerprint,
+  }) => RaindropChannel._to(
+    host,
+    port,
+    CertificatePinner(pinnedFingerprint: pinnedFingerprint),
+  );
+
+  /// For a server this app has never spoken to, or one whose new certificate is
+  /// to be looked at: accepts any certificate, and holds this channel to it from
+  /// then on. Nothing that is not for just anybody may be sent before what the
+  /// server says of itself was checked (`ServerTrust`).
+  factory RaindropChannel.firstContact({
+    required String host,
+    required int port,
+  }) => RaindropChannel._to(host, port, CertificatePinner.firstContact());
+
+  factory RaindropChannel._to(
+    String host,
+    int port,
+    CertificatePinner pinner,
+  ) => RaindropChannel._(
+    ClientTransportConnectorChannel(
+      _PinnedConnector(host, port, pinner),
+      // Only so that calls say they are made over TLS: the connector opens it.
+      options: const ChannelOptions(credentials: ChannelCredentials.secure()),
+    ),
+    pinner,
+    host,
+    port,
+  );
 
   /// What the generated clients are built on.
   final ClientChannel channel;
@@ -122,4 +135,41 @@ class RaindropChannel {
   }
 
   Future<void> close() => channel.shutdown();
+}
+
+/// Opens a channel's connections through its [CertificatePinner], which
+/// package:grpc's own connector would only ask about certificates the system
+/// does not trust.
+class _PinnedConnector implements ClientTransportConnector {
+  _PinnedConnector(this._host, this._port, this._pinner);
+
+  static const _connectTimeout = Duration(seconds: 10);
+
+  final String _host;
+  final int _port;
+  final CertificatePinner _pinner;
+  SecureSocket? _socket;
+
+  @override
+  Future<ClientTransportConnection> connect() async {
+    final socket = await _pinner.connect(
+      _host,
+      _port,
+      protocols: const ['h2'],
+      timeout: _connectTimeout,
+    );
+    // Don't wait for more to send before sending a request.
+    socket.setOption(SocketOption.tcpNoDelay, true);
+    _socket = socket;
+    return ClientTransportConnection.viaSocket(socket);
+  }
+
+  @override
+  String get authority => _port == 443 ? _host : '$_host:$_port';
+
+  @override
+  Future<void> get done async => _socket?.done;
+
+  @override
+  void shutdown() => _socket?.destroy();
 }

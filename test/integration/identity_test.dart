@@ -53,7 +53,7 @@ void main() {
       externalLibrary: ExternalLibrary.open(File(_library).absolute.path),
     );
     final parts = _server!.split(':');
-    client = RaindropChannel.forServer(host: parts[0], port: int.parse(parts[1]));
+    client = RaindropChannel.firstContact(host: parts[0], port: int.parse(parts[1]));
     users = UsersApi(client);
     api = E2eeApi(client);
     serverKey = (await users.serverInfo()).identityKey!;

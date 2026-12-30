@@ -91,8 +91,8 @@ session: its capabilities, and where it sends pushes.
 
 1. Finds the `ServerProfile` in `ServersController`'s list. Without one the session is `null`.
 2. Reads the session token from `SecureStore`. If there is one, it builds a `RaindropChannel` pinned to the stored
-   fingerprint and calls `UserService.GetMe`. The fingerprint is registered with `PinRegistry` too, for the voice
-   engine's sockets ([Voice](voice.md#how-a-call-is-carried)).
+   fingerprint and calls `UserService.GetMe`. Without a stored fingerprint the channel accepts only a certificate the
+   system trusts.
 3. With no token, or on `invalid_session`, signs in again with the device key
    ([`signInWithDevice`](identity.md#signing-in)) and saves the new token. Sessions lapse after twelve idle hours, and a
    restarted server forgets them all; the person notices neither.
@@ -100,6 +100,12 @@ session: its capabilities, and where it sends pushes.
    nothing about the account.
 5. On a certificate mismatch it follows the change only if the pinned identity key signed the new certificate
    (`ServerTrust.followCertificateChange`), and then tries steps 2 and 3 again.
+6. With the session open, it brings the pins up to date
+   ([`ServerTrust.settlePins`](network-layer.md#servertrust-following-a-certificate-change)): a server that an older
+   build left without them is pinned, and goes into the [vault](identity.md#the-vault), and a renewed certificate is
+   followed. The fingerprint is registered with `PinRegistry` too, for the voice engine's sockets
+   ([Voice](voice.md#how-a-call-is-carried)). When the identity key is missing and there is no session to restore,
+   this comes before step 3, which needs the key.
 
 While the person's [identity is being replaced](identity.md#replacing-the-identity) and this server is still to be seen
 to, a stored token belongs to the old identity and is not used. The sign-in is then `replaceIdentityOnServer`, and its

@@ -38,7 +38,8 @@ Submitting does this:
 
 1. `flow.probe()` calls `ServerService.GetServerInfo` to check that the server answers. This first call also opens the
    gRPC connection, and with it the TLS handshake `CertificatePinner` observes (see [Network layer](network-layer.md)).
-   What the server says about itself is checked for consistency. A server with no identity key is refused
+   Unless the system trusts the certificate, what the server says about itself has to fit it
+   (`ServerTrust.checkFirstContact`). A server with no identity key is refused
    (`auth_unavailable`), because there would be nothing to derive an account from.
 2. `probe()` works out the account id with `IdentityCrypto.accountId(root, serverKey)`. The server knows the person by
    this id, it is the same from every device of theirs, and it is also this client's local storage key
@@ -86,10 +87,11 @@ code.
 
 On success, `flow.persist(ref, session: ..., displayName: ...)`:
 
-1. Pins the certificate fingerprint seen during the flow, but only if nothing was pinned for this id yet
-   ([trust on first use](network-layer.md#certificatepinner-trust-on-first-use)). It also pins the server's identity
-   key. That key later lets the client follow a replaced certificate, and every sign-in is derived from it and signed
-   against it.
+1. Pins the certificate fingerprint seen during the flow
+   ([trust on first use](network-layer.md#certificatepinner-trust-on-first-use)) and the server's identity key
+   (`ServerTrust.settlePins`), whether or not the system trusts the certificate. The key later lets the client follow a
+   replaced certificate, and every sign-in is derived from it and signed against it. The flow's connection is held to
+   that certificate too, since the session goes on using it.
 2. Saves the session token to `SecureStore`.
 3. Hands the new `ServerSession` over with `serverSessionProvider(guid).notifier.adopt(...)`. This comes before the
    server is listed, so that the session provider's first build takes this session and does not open a second one.
@@ -120,6 +122,8 @@ This flow is never used to sign in again. `ServerSessionController` renews a lap
 
 - `test/features/onboarding/server_auth_screen_test.dart` backs out of the join screen and checks that the keys are
   deleted without an error.
+- `test/features/onboarding/connect_server_flow_test.dart` adds a server over a real connection and checks the pins and
+  the vault, with a certificate the system trusts and with the server's own.
 - `test/features/onboarding/claim_code_test.dart` reads claim codes.
 - `test/integration/reclaim_test.dart` takes an account back with a claim code, against a live server.
 

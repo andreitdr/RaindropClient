@@ -61,15 +61,14 @@ class _RecoverScreenState extends ConsumerState<RecoverScreen> {
     });
     final host = _host.text.trim();
     final port = int.parse(_port.text.trim());
-    final client = RaindropChannel.forServer(host: host, port: port);
+    final client = RaindropChannel.firstContact(host: host, port: port);
 
     try {
       final info = await UsersApi(client).serverInfo();
+      ServerTrust.checkFirstContact(info, client.pinner);
       final presented = client.pinner.observedFingerprint;
       final serverKey = info.identityKey;
-      if (presented == null ||
-          serverKey == null ||
-          !ServerTrust.isConsistent(info, presented)) {
+      if (presented == null || serverKey == null) {
         throw ApiException.certificateMismatch();
       }
 

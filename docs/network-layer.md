@@ -67,11 +67,22 @@ feature can fall back on, usually the name `unknown`.
 
 ### `RaindropChannel`: the transport
 
-[`raindrop_channel.dart`](../lib/core/network/raindrop_channel.dart) is one gRPC connection to **one** server.
-`RaindropChannel.forServer({host, port, pinnedFingerprint})` builds a `ClientChannel` with
-`ChannelCredentials.secure(onBadCertificate: pinner.accepts)`: TLS only, with [the pin below](#trusting-a-server),
-and 10 s to connect. It knows nothing about users, sessions or channels. The per-domain wrappers build their
-generated clients on its `channel`.
+[`raindrop_channel.dart`](../lib/core/network/raindrop_channel.dart) is one gRPC connection to **one** server: TLS
+only, with [the pin below](#trusting-a-server), and 10 s to connect. It knows nothing about users, sessions or
+channels. The per-domain wrappers build their generated clients on its `channel`.
+
+There are two ways to make one, and which it is decides what a missing pin means:
+
+- `RaindropChannel.forServer({host, port, pinnedFingerprint})` is for a server in the list. `pinnedFingerprint` has to
+  be given, and `null` means "only a certificate the system trusts".
+- `RaindropChannel.firstContact({host, port})` is for a server the app has never spoken to (adding one, pairing,
+  recovering), and for the probe that looks at a changed certificate. It accepts any certificate, and is held to that
+  one when it reconnects.
+
+The connections are opened by a small connector of its own (`_PinnedConnector`), through `CertificatePinner.connect`,
+and handed to gRPC as an HTTP/2 transport (`package:http2`, which gRPC itself uses). gRPC's own connector only offers
+`onBadCertificate`, which is never called for a certificate the system trusts, so the app would not learn which one
+that was.
 
 - `call(send, {token, timeout})` runs one unary call:
   - It attaches the session token as `authorization: Bearer <token>` metadata. Nothing else ever goes in metadata,
@@ -125,22 +136,35 @@ whichever `oneof` case it carries, so a feature filters first and then reads the
 ### `CertificatePinner`: trust-on-first-use
 
 [`tls_pinning.dart`](../lib/core/network/tls_pinning.dart) implements the trust-on-first-use model the server
-documents, in the style of SSH host keys.
+documents, in the style of SSH host keys. `connect` finishes the TLS handshake, looks at the certificate the server
+presented, and closes the connection again, with nothing sent over it, when that certificate is not accepted:
 
-- The fingerprint is `sha256(cert.der)`, matching the server's own
-  `Convert.ToHexString(SHA256.HashData(certificate.RawData))`. It is compared case-insensitively after
-  normalization.
-- `pinnedFingerprint == null` means accept and record (a first connection). Otherwise an exact match is required.
-  `rejected` remembers whether the last certificate was refused.
-- `observedFingerprint` records whatever certificate was actually presented, as a side effect of the handshake, so
-  the caller can pin it after a successful first connection
-  ([Connecting to a server](connecting-to-a-server.md)).
+| The certificate | Pinned before | Nothing pinned | First contact |
+|---|---|---|---|
+| The system trusts it | Accepted | Accepted | Accepted |
+| It is the pinned one | Accepted | | |
+| Anything else | Refused | Refused | Accepted, as the first one |
 
-It is wired in as the gRPC channel's `onBadCertificate` handler (`accepts`), which **only fires when the platform's
-normal certificate validation fails**. That is the case for the self-signed certificate a Raindrop server generates
-by default. A CA-issued certificate validates normally and never reaches the handler, which matches the server's own
-trust model ([Transport security](../../RaindropServer/docs/transport-security.md)). gRPC gives the handler the host
-but not the port, so a pinner is built for its channel's own port.
+- **A certificate the system trusts** (from Let's Encrypt, say) is always accepted, so that its owner can renew it. It
+  is recorded and pinned like any other. Without a pin, a server would be open to anybody on the network with a
+  certificate they made themselves.
+- **Nothing pinned is never "accept anything".** Builds before this was fixed did not pin a certificate the system
+  trusted, so a server added by one has no pins. It is held to the system's trust, and
+  [pinned then](#servertrust-following-a-certificate-change).
+- **First contact** (`CertificatePinner.firstContact`) takes the first certificate it sees, and holds the channel to it
+  from then on, also before anything is written to `SecureStore`. The channel a server was added over is the session's
+  for the rest of the run, so it has to be as strict as one made from a stored pin.
+
+What it records:
+
+- `observedFingerprint` is the certificate last presented, accepted or not.
+- `systemTrusts` says whether the system trusted that one by itself.
+- `pinnedFingerprint` is the one the channel is held to: the stored pin, or else the first one accepted.
+- `rejected` remembers whether the last certificate was refused.
+
+The fingerprint is `sha256(cert.der)`, matching the server's own
+`Convert.ToHexString(SHA256.HashData(certificate.RawData))`. It is compared case-insensitively after normalization. The
+server's side of this is in its [Transport security doc](../../RaindropServer/docs/transport-security.md).
 
 ### `ServerTrust`: following a certificate change
 
@@ -151,9 +175,19 @@ the fingerprint, and uses it to follow a certificate the owner replaced on purpo
 - `verifyTlsBinding` checks the server's ECDSA P-256 signature (`r‖s`) over
   `"raindrop/tls-binding/v1\n" + fingerprint` with pointycastle. Malformed input returns `false` and never throws.
 - `isConsistent(info, presented)` requires that the fingerprint `GetServerInfo` advertises is the certificate the
-  handshake presented, and that the identity key signed it. `ConnectServerFlow.probe` runs it on first contact.
-- `pinIdentityIfMissing` pins the key over an already-pinned connection.
-- `followCertificateChange` runs when a pinned connection fails with `certificate_mismatch`:
+  handshake presented, and that the identity key signed it.
+- `checkFirstContact(info, pinner)` requires that of a server the app meets for the first time, when adding one, pairing
+  and recovering. It is not asked of a certificate the system trusts, which may be that of a proxy in front of the
+  server.
+- `settlePins` brings the stored pins up to what an accepted connection showed. `ConnectServerFlow.persist` calls it
+  for a new server, and `ServerSessionController` each time a session opens. It asks the server for its info only when
+  there is something to do:
+  - With no certificate pinned, it pins the one presented.
+  - With no identity key pinned, it pins the server's, if that key signed the certificate the server speaks of.
+  - When a certificate the system trusts has taken the pinned one's place (a renewal), it pins the new one, if the
+    pinned identity key signed it. Otherwise the pin stays as it is, and the new certificate is accepted only for as
+    long as the system trusts it.
+- `followCertificateChange` runs when a connection fails with `certificate_mismatch`:
   - It makes one unauthenticated `GetServerInfo` call over a probe channel that accepts any certificate.
   - It re-pins only if the **pinned** identity key signed the certificate that probe was presented.
   - With no identity key pinned, or with any check failing, the mismatch stands.
@@ -164,8 +198,9 @@ the fingerprint, and uses it to follow a certificate the owner replaced on purpo
 
 The media of a call does not go through `RaindropChannel`. The voice engine (`core/voice/`) opens its own sockets,
 so [`PinRegistry`](../lib/core/network/pin_registry.dart) and `PinnedHttpOverrides` install a process-wide
-`HttpOverrides.global` that trusts exactly the fingerprints this client has pinned. LiveKit's signalling socket to
-the server's relay therefore gets the same pin as everything else. See [Voice](voice.md#how-a-call-is-carried).
+`HttpOverrides.global`. Where the system does not trust a certificate, it accepts exactly the fingerprints this client
+has pinned, and nothing at all for an address without one. LiveKit's signalling socket to the server's relay therefore
+gets the same pin as everything else. See [Voice](voice.md#how-a-call-is-carried).
 
 ## The per-domain API wrappers
 
@@ -209,7 +244,8 @@ over it.
 
 ## Trying it without the app
 
-The network layer depends on `grpc`, `protobuf`, `crypto` and `pointycastle`, plus `SecureStore` for `ServerTrust`.
+The network layer depends on `grpc`, `http2`, `protobuf`, `crypto` and `pointycastle`, plus `SecureStore` for
+`ServerTrust`.
 [`test/integration/transport_test.dart`](../test/integration/transport_test.dart) drives it against a live server: the
 handshake and the pin, error codes, and the event stream. It is the quickest way to check a change here:
 
@@ -224,6 +260,12 @@ There are no passwords to register with, so it signs its people up with a device
 
 [`test/integration/roles_test.dart`](../test/integration/roles_test.dart) does the same for `RolesApi` and needs a
 fresh database ([Roles](roles.md#tests)).
+
+Which certificates are accepted is tested without a server of its own, over real TLS on this machine:
+[`test/core/network/tls_pinning_test.dart`](../test/core/network/tls_pinning_test.dart) for the channel and the voice
+sockets, and `session_pins_test.dart`, `connect_server_flow_test.dart` and `recover_screen_test.dart` for the features
+that pin. `test/support/fake_server.dart` answers the calls they make, and `test/support/test_certificates.dart` makes
+certificates and an authority that the system trusts for the length of a test.
 
 ## Related
 
