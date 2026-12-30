@@ -22,6 +22,14 @@ pub fn stamp_ms(at: Option<&Timestamp>) -> i64 {
     })
 }
 
+/// A time as the server takes it.
+pub fn stamp(ms: i64) -> Timestamp {
+    Timestamp {
+        seconds: ms.div_euclid(1000),
+        nanos: (ms.rem_euclid(1000) * 1_000_000) as i32,
+    }
+}
+
 pub fn from_ms(ms: i64) -> SystemTime {
     UNIX_EPOCH + Duration::from_millis(ms.try_into().unwrap_or_default())
 }

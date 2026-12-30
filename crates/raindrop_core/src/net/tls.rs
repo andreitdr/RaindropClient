@@ -79,6 +79,12 @@ impl Pinner {
         })
     }
 
+    /// Accepts only what the system trusts.
+    pub(super) fn of_the_system() -> Arc<Self> {
+        // No certificate has this one.
+        Self::new(Some(Fingerprint::parse("")))
+    }
+
     /// The certificate last presented.
     pub fn presented(&self) -> Option<Fingerprint> {
         self.presented.lock().clone()

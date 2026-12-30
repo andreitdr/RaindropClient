@@ -20,7 +20,6 @@ pub use updates::{Update, UpdateKind};
 use std::sync::Arc;
 
 use futures_util::future::{BoxFuture, FutureExt};
-use raindrop_crypto::root::RootSecret;
 use raindrop_proto::v1::{
     AttestedAttachment, AttestedFiles, DeleteMessageRequest, DeleteMessageUpdateRequest, NotifyTypingRequest,
     ReportMessageRequest, RevealedFile,
@@ -101,18 +100,8 @@ impl Place {
 
     /// The key that others open the person's profile with, which goes along with each message.
     fn profile_key(&self) -> Option<Vec<u8>> {
-        if !self.session.offers(capabilities::PROFILES) {
-            return None;
-        }
-        let identity = self.shared.identity.current()?;
-        let root = RootSecret::from_bytes(identity.root.as_slice());
-        match root.and_then(|root| root.profile_key(&self.session.server_key)) {
-            Ok(key) => Some(key.to_vec()),
-            Err(error) => {
-                log::warn!("chat: no profile key to send: {error}");
-                None
-            }
-        }
+        let has_profiles = self.session.offers(capabilities::PROFILES);
+        has_profiles.then(|| self.shared.profile_key(&self.session)).flatten()
     }
 }
 

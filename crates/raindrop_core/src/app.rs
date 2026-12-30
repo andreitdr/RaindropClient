@@ -16,6 +16,7 @@ use crate::{
     identity::{AppLock, IdentityKeeper, IdentityStore, pairing::PairingPayload, vault::Vault},
     layout::Layouts,
     look::Themes,
+    notifications::Pushes,
     servers::{
         Connecting, Follower, OpenServer, Question, Server, ServerList, ServerProfile, ServerSession, Sessions, Shared,
         ThisDevice, VaultKeeper, recover::Recovered, sign_in::SignInError,
@@ -122,6 +123,7 @@ impl Raindrop {
             layouts.clone(),
         );
         let shared = Arc::new(Shared {
+            pushes: Pushes::new(secrets.clone()),
             sessions: Sessions::new(list.clone(), secrets, identity.clone(), preferences.clone()),
             settings: Settings::new(preferences.clone()),
             members: Members::new(preferences.clone()),

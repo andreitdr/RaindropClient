@@ -11,6 +11,7 @@ pub mod look;
 pub mod members;
 pub mod messages;
 pub mod net;
+pub mod notifications;
 pub mod person;
 mod random;
 pub mod servers;

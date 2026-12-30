@@ -110,7 +110,8 @@ fn shrink(reader: ImageReader<impl std::io::BufRead + std::io::Seek>, video: Opt
     })
 }
 
-fn on_white(image: DynamicImage) -> DynamicImage {
+/// Without what shows through.
+pub(crate) fn on_white(image: DynamicImage) -> DynamicImage {
     if !image.color().has_alpha() {
         return DynamicImage::ImageRgb8(image.into_rgb8());
     }

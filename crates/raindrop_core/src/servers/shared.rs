@@ -2,14 +2,16 @@
 
 use std::{collections::BTreeSet, sync::Arc};
 
+use raindrop_crypto::root::RootSecret;
 use tokio::sync::watch;
 
-use super::{Follower, ServerList, Sessions, VaultKeeper};
+use super::{Follower, ServerList, ServerSession, Sessions, VaultKeeper};
 use crate::{
     files::{FileCache, Stills},
     identity::IdentityKeeper,
     layout::Layouts,
     look::Themes,
+    notifications::Pushes,
     settings::Settings,
     storage::Preferences,
     voice::members::Members,
@@ -27,6 +29,7 @@ pub struct Shared {
     pub layouts: Arc<Layouts>,
     pub members: Members,
     pub files: FileCache,
+    pub pushes: Pushes,
     /// How this system takes a picture from a video that is sent.
     pub stills: Arc<dyn Stills>,
     pub(crate) older_words: watch::Sender<BTreeSet<String>>,
@@ -36,6 +39,19 @@ impl Shared {
     /// The servers where the identity can still be replaced with recovery words the person has replaced since, by id.
     pub fn older_words(&self) -> watch::Receiver<BTreeSet<String>> {
         self.older_words.subscribe()
+    }
+
+    /// What the person's profile on a server is sealed with. Every device of theirs has the same.
+    pub(crate) fn profile_key(&self, session: &ServerSession) -> Option<Vec<u8>> {
+        let identity = self.identity.current()?;
+        let root = RootSecret::from_bytes(identity.root.as_slice());
+        match root.and_then(|root| root.profile_key(&session.server_key)) {
+            Ok(key) => Some(key.to_vec()),
+            Err(error) => {
+                log::warn!("profiles: there is no key to the person's own: {error}");
+                None
+            }
+        }
     }
 
     pub(crate) fn record_words(&self, server: &str, older: bool) {

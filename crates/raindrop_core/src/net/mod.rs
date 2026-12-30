@@ -11,5 +11,6 @@ pub use api::Api;
 pub(crate) use api::Lost;
 pub use channel::ServerChannel;
 pub use events::{EventStream, StreamStatus, Update, Updates};
+pub(crate) use socket::post_json;
 pub use socket::{HttpResponse, Socket, SocketEvent, get, open_socket};
 pub use tls::{Fingerprint, Pinner, TlsStream};

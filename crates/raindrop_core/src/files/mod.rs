@@ -11,6 +11,7 @@ mod transfers;
 pub use cache::{FileCache, safe_name};
 pub use content::{Content, Format};
 pub use policy::{Policy, show_size};
+pub(crate) use preview::on_white;
 pub use preview::{PreviewKind, Still, Stills};
 pub use transfers::{FileError, Files, OutgoingFile, Received};
 

@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock};
 
 use raindrop_proto::v1::{
-    CancelRecoveryRequest, DeviceRef, GetRecoveryStatusRequest, PendingRecovery, server_event::Event,
+    CancelRecoveryRequest, ChannelMessage, DeviceRef, GetRecoveryStatusRequest, PendingRecovery, server_event::Event,
 };
 use tokio::sync::watch;
 
@@ -12,6 +12,7 @@ use super::{
     device::{self, Authority, DeviceState},
     followed::Followed,
     own_devices::OwnDevices,
+    permissions,
     shared::Shared,
     username,
 };
@@ -20,9 +21,13 @@ use crate::{
     chat::{Chat, Place, Search},
     error::ApiResult,
     files::Files,
-    members::{MyRoles, Names, Roster, roster},
-    messages::{groups::ChannelGroups, janitor},
+    members::{Moderation, MyRoles, Names, Profiles, Reports, Roles, Roster, roster},
+    messages::{
+        groups::{ChannelGroups, Opened, Sealed},
+        janitor,
+    },
     net::{EventStream, Update, Updates},
+    notifications::Notifications,
     tasks::Tasks,
 };
 
@@ -44,15 +49,25 @@ pub struct OpenServer {
     roster: OnceLock<Arc<Followed<Roster>>>,
     roles: OnceLock<MyRoles>,
     names: OnceLock<Names>,
+    all_roles: OnceLock<Roles>,
+    profiles: OnceLock<Profiles>,
+    open_reports: OnceLock<Reports>,
+    closed_reports: OnceLock<Reports>,
     files: Arc<Files>,
+    /// Followed from the start, whether or not the person looks at the server.
+    notifications: Option<Notifications>,
 }
 
 impl OpenServer {
     pub(super) fn start(shared: Arc<Shared>, session: ServerSession, visible: bool) -> Arc<Self> {
         let session = Arc::new(session);
-        let can_hide = session.offers(capabilities::NOTIFICATIONS);
+        let has_notifications = session.offers(capabilities::NOTIFICATIONS);
+        let events = EventStream::start(session.api.clone(), visible, has_notifications);
+        let tasks = Arc::<Tasks>::default();
+        let notify = || Notifications::start(session.api.clone(), &session.user.user_id, &events, &tasks);
         let open = Self {
-            events: EventStream::start(session.api.clone(), visible, can_hide),
+            notifications: has_notifications.then(notify),
+            events,
             session: session.clone(),
             device: watch::Sender::new(None),
             groups: Arc::default(),
@@ -60,12 +75,16 @@ impl OpenServer {
             username: Arc::new(watch::Sender::new(session.user.username.clone())),
             devices: OnceLock::new(),
             vault: shared.vault.clone(),
-            tasks: Arc::default(),
+            tasks,
             channels: OnceLock::new(),
             blocked: OnceLock::new(),
             roster: OnceLock::new(),
             roles: OnceLock::new(),
             names: OnceLock::new(),
+            all_roles: OnceLock::new(),
+            profiles: OnceLock::new(),
+            open_reports: OnceLock::new(),
+            closed_reports: OnceLock::new(),
             files: Arc::new(Files::new(
                 session.api.clone(),
                 &session.server.id,
@@ -133,6 +152,62 @@ impl OpenServer {
     pub fn names(&self) -> &Names {
         let start = || Names::start(self.session.api.clone(), self.events.updates(None), &self.tasks);
         self.names.get_or_init(start)
+    }
+
+    /// Every role there is, and who has it.
+    pub fn all_roles(&self) -> &Roles {
+        let updates = || self.events.updates(None);
+        self.all_roles
+            .get_or_init(|| Roles::start(self.session.api.clone(), updates, &self.tasks))
+    }
+
+    /// `None` on a server that keeps none.
+    pub fn profiles(&self) -> Option<&Profiles> {
+        let start = || {
+            let (shared, session) = (self.shared.clone(), self.session.clone());
+            Profiles::start(shared, session, self.groups(), self.events.updates(None), &self.tasks)
+        };
+        let has_any = self.session.offers(capabilities::PROFILES);
+        has_any.then(|| self.profiles.get_or_init(start))
+    }
+
+    pub fn moderation(&self) -> Moderation {
+        Moderation::new(self.session.api.clone())
+    }
+
+    /// The reported messages that nobody has dealt with yet, or the others. `None` when they are not the person's to
+    /// judge, or not known to be.
+    pub fn reports(&self, are_open: bool) -> Option<&Reports> {
+        let start = || {
+            let updates = self.events.updates(None);
+            Reports::start(self.session.api.clone(), are_open, updates, &self.tasks)
+        };
+        let kept = if are_open {
+            &self.open_reports
+        } else {
+            &self.closed_reports
+        };
+        let may_judge = self.session.offers(capabilities::REPORTS) && self.roles().can(permissions::ADMINISTRATOR);
+        may_judge.then(|| kept.get_or_init(start))
+    }
+
+    /// What is unread and what is muted. `None` on a server that does not keep it.
+    pub fn notifications(&self) -> Option<&Notifications> {
+        self.notifications.as_ref()
+    }
+
+    /// Whether a message mentions the person, which only this device can tell.
+    pub async fn mentions_me(&self, message: &ChannelMessage) -> bool {
+        let groups = self.groups.borrow().clone();
+        let Some((groups, sealed)) = groups.zip(Sealed::message(message)) else {
+            return false;
+        };
+        let opened = groups.open(vec![sealed]).await;
+        let Some(Opened::Read { payload, .. }) = opened.ok().and_then(|mut opened| opened.pop()) else {
+            return false;
+        };
+        let me = &self.session.user.user_id;
+        payload.mentions.iter().any(|mention| mention.user_id == *me)
     }
 
     pub fn files(&self) -> &Files {

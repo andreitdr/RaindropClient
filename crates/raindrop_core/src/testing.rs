@@ -14,7 +14,8 @@ use crate::{
     identity::{IdentityKeeper, IdentityStore, vault::Vault},
     net::StreamStatus,
     servers::{
-        ClaimCode, Connecting, Connection, OpenServer, ServerList, ServerSession, ThisDevice, device, sign_in::Answers,
+        ClaimCode, Connecting, Connection, OpenServer, ServerList, ServerSession, Standing, ThisDevice, device,
+        sign_in::Answers,
     },
     storage::{CryptoStores, Keystore, MemoryKeystore, Preferences, ServerSecrets},
 };
@@ -85,8 +86,7 @@ impl Member {
 
 /// Somebody with the whole app running, on one server.
 pub struct Resident {
-    /// Held so that it goes on.
-    _app: Raindrop,
+    app: Raindrop,
     pub open: Arc<OpenServer>,
     pub folder: TempDir,
 }
@@ -139,15 +139,16 @@ impl Resident {
         while count().await == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        Self {
-            _app: app,
-            open,
-            folder,
-        }
+        Self { app, open, folder }
     }
 
     pub fn id(&self) -> &str {
         &self.open.session.user.user_id
+    }
+
+    pub fn standing(&self) -> watch::Receiver<Standing> {
+        let server = self.app.server(&self.open.session.server.id);
+        server.expect("the server").standing()
     }
 }
 

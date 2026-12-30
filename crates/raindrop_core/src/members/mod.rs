@@ -1,9 +1,19 @@
 //! Who is on a server: the members with their presence, what somebody goes by, and what the person may do there.
 
+mod moderation;
 mod names;
+mod profiles;
+pub mod reports;
+pub mod roles;
 pub(crate) mod roster;
+#[cfg(test)]
+mod tests;
 
+pub use moderation::{Invite, Moderation, Removal, Removed};
 pub use names::{Name, Names};
+pub use profiles::{MAX_ABOUT, Profile, ProfileError, Profiles, picture_from};
+pub use reports::Reports;
+pub use roles::Roles;
 pub use roster::{Member, Roster};
 
 use std::sync::Arc;

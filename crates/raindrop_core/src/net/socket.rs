@@ -2,11 +2,11 @@
 //! the only connections that are not gRPC, because the protocol is LiveKit's own. They get the same certificate
 //! check as everything else.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::{BodyExt, Empty, Limited};
-use hyper::{Request, Uri, body::Bytes};
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::{Method, Request, Uri, body::Bytes};
 use hyper_util::rt::TokioIo;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderName};
@@ -15,6 +15,9 @@ use super::{Pinner, TlsStream};
 
 /// More than any answer about a call is long.
 const MAX_BODY: usize = 1024 * 1024;
+
+/// How long an answer that nobody looks at may take.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 pub enum SocketEvent {
     Received(Vec<u8>),
@@ -87,15 +90,34 @@ pub struct HttpResponse {
 
 /// Reads `url`, which must be `https`.
 pub async fn get(pinner: &Arc<Pinner>, url: &str, headers: Vec<(String, String)>) -> Result<HttpResponse, String> {
+    ask(pinner, url, Method::GET, headers, String::new()).await
+}
+
+/// Sends `body` to `url`, which must be `https` and have a certificate that the system trusts.
+pub async fn post_json(url: &str, body: String) -> Result<HttpResponse, String> {
+    let headers = vec![("content-type".into(), "application/json".into())];
+    let pinner = Pinner::of_the_system();
+    let asked = ask(&pinner, url, Method::POST, headers, body);
+    let answered = tokio::time::timeout(PATIENCE, asked).await;
+    answered.unwrap_or_else(|_| Err("no answer".into()))
+}
+
+async fn ask(
+    pinner: &Arc<Pinner>,
+    url: &str,
+    method: Method,
+    headers: Vec<(String, String)>,
+    body: String,
+) -> Result<HttpResponse, String> {
     let uri: Uri = url.parse().map_err(text)?;
     let stream = connect(pinner, &uri, "https").await?;
     let path = uri.path_and_query().map_or("/", |path| path.as_str());
     let authority = uri.authority().map_or("", |authority| authority.as_str());
-    let mut request = Request::get(path).header("host", authority);
+    let mut request = Request::builder().method(method).uri(path).header("host", authority);
     for (name, value) in headers {
         request = request.header(name, value);
     }
-    let request = request.body(Empty::<Bytes>::new()).map_err(text)?;
+    let request = request.body(Full::new(Bytes::from(body))).map_err(text)?;
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
         .await
         .map_err(text)?;
