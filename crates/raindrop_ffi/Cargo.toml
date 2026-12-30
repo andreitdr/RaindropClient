@@ -1,0 +1,28 @@
+[package]
+name = "raindrop_ffi"
+description = "The core for Swift and Kotlin."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bindgen.rs"
+
+[dependencies]
+raindrop_core.workspace = true
+raindrop_crypto.workspace = true
+raindrop_media_api.workspace = true
+log.workspace = true
+tokio.workspace = true
+uniffi = { version = "0.33", features = ["cli", "tokio"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = { version = "0.15", default-features = false }
+
+[lints]
+workspace = true

@@ -1,0 +1,57 @@
+# The Xcode project, made by `xcodegen` and not committed: run it here after a fresh clone or a change to this file.
+name: Raindrop
+
+options:
+  bundleIdPrefix: com.raindrop
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+configFiles:
+  Debug: Config/Raindrop.xcconfig
+  Release: Config/Raindrop.xcconfig
+
+targets:
+  Raindrop:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    platform: auto
+    sources:
+      - Raindrop
+      - path: Generated
+        optional: true
+        type: folder
+        buildPhase: none
+      - path: Generated/raindrop_ffi.swift
+        optional: true
+    info:
+      path: Raindrop/Info.plist
+      properties:
+        CFBundleDisplayName: Raindrop
+        UILaunchScreen: {}
+        NSMicrophoneUsageDescription: Raindrop uses the microphone so you can talk in voice channels.
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.raindrop.raindropClient
+      # No Apple Developer account is needed for the Mac: it is signed for this machine alone.
+      CODE_SIGN_IDENTITY[sdk=macosx*]: "-"
+    preBuildScripts:
+      - name: Build the Rust core
+        script: '"$SRCROOT/tool/build-core.sh"'
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(BUILT_PRODUCTS_DIR)/libraindrop_ffi.a
+          - $(SRCROOT)/Generated/raindrop_ffi.swift
+    dependencies:
+      - sdk: AudioToolbox.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreAudio.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: Network.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: VideoToolbox.framework

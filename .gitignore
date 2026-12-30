@@ -54,3 +54,15 @@ app.*.map.json
 
 # Rust
 /target/
+
+# Made by xcodegen and tool/build-core.sh
+/apps/apple/Raindrop.xcodeproj/
+/apps/apple/Generated/
+/apps/apple/Raindrop/Info.plist
+/apps/apple/build/
+
+# Gradle
+/apps/android/.gradle/
+/apps/android/.kotlin/
+/apps/android/**/build/
+/apps/android/local.properties

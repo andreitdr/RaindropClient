@@ -1,0 +1,7 @@
+//! Compiles the UI. Debug builds keep the names of its elements, which the tests find them by.
+
+fn main() {
+    let debug = std::env::var("PROFILE").is_ok_and(|profile| profile == "debug");
+    let config = slint_build::CompilerConfiguration::new().with_debug_info(debug);
+    slint_build::compile_with_config("ui/trial.slint", config).expect("the UI compiles");
+}

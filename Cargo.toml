@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["apps/desktop", "crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ license = "UNLICENSED"
 publish = false
 
 [workspace.dependencies]
+raindrop_core = { path = "crates/raindrop_core" }
 raindrop_crypto = { path = "../RaindropCrypto/crates/raindrop_crypto" }
 raindrop_media = { path = "crates/raindrop_media" }
 raindrop_media_api = { path = "crates/raindrop_media_api" }
