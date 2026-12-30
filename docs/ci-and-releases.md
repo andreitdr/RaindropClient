@@ -149,7 +149,9 @@ The first two exist only on the runner and go away with its checkout.
 - **macOS signing.** The project signs with the developer's own Apple Development certificate, which CI does not
   have, so `project.pbxproj` is rewritten to ad-hoc signing, and the step fails if any `Apple Development` identity
   survives. It also drops the empty `keychain-access-groups` entitlement, which Xcode 27.3 refuses to sign without a
-  provisioning profile.
+  provisioning profile. macOS keeps an app with no team out of the data protection keychain (error -34018), so the same
+  step has the app built with `--dart-define=RAINDROP_LOGIN_KEYCHAIN=true`, which keeps its secrets in the
+  [login keychain](identity.md#the-login-keychain-on-released-macs) instead.
 - **Windows OpenSSL.** `rusqlite`'s bundled SQLCipher builds OpenSSL from source, which needs Strawberry Perl and, on
   x64, NASM. Git Bash otherwise puts Git's cut-down Perl first on `PATH`, and OpenSSL's `Configure` fails on it.
 - **Windows path length.** OpenSSL's build tree under the default build folder exceeds the 260-character limit, so

@@ -23,6 +23,7 @@ import '../../security/controllers/recovery_watch.dart';
 import '../../security/widgets/encryption_setup_pane.dart';
 import '../../security/widgets/recovery_alert.dart';
 import '../../identity/controllers/identity_controller.dart';
+import '../../identity/screens/identity_unreadable_screen.dart';
 import '../../identity/screens/welcome_screen.dart';
 import '../../identity/widgets/device_sync_widgets.dart';
 import '../../identity/widgets/lock_gate.dart';
@@ -59,6 +60,11 @@ class HomeShell extends ConsumerWidget {
     final identity = ref.watch(identityProvider);
     if (identity.isLoading && !identity.hasValue) {
       return const Scaffold(body: Center(child: AdaptiveActivityIndicator()));
+    }
+    // Not the welcome screen: making an identity there would replace the one
+    // that could not be read.
+    if (identity.hasError && !identity.hasValue) {
+      return IdentityUnreadableScreen(error: identity.error!);
     }
     if (identity.valueOrNull == null) return const WelcomeScreen();
 

@@ -505,6 +505,11 @@ it; see [CI & releases](ci-and-releases.md#the-rust-library-for-the-tests).
 RAINDROP_TEST_SERVER=localhost:5097 flutter test test/integration
 ```
 
+- `tool/integration_test.sh` runs them against a throwaway server on the test server (`TEST_HOST` in
+  `../RaindropServer/deploy.local.env`, or `--host` and `--user`): it builds `ServerCli` from
+  `../RaindropServer` as it is on disk, starts it there on port 5097 behind an SSH tunnel, with a new SQLite
+  database for every test file, and removes it afterwards. It needs a key login but no `sudo`, and leaves the
+  server installed there alone. Name test files to run only those.
 - They skip themselves unless `RAINDROP_TEST_SERVER=host:port` names a server and the Rust library is built
   (`cargo build -p raindrop_crypto_ffi` in `RaindropCrypto/`). The helper looks for the macOS library
   (`libraindrop_crypto_ffi.dylib`), so today they run on a Mac only.

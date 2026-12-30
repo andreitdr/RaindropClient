@@ -154,10 +154,13 @@ jobs:
           ' macos/Runner.xcodeproj/project.pbxproj
           grep -c 'Apple Development' macos/Runner.xcodeproj/project.pbxproj && exit 1 || true
           # Xcode 27.3 refuses to sign ad hoc with a keychain-access-groups entitlement, even an empty one
-          # ("requires a provisioning profile"). Ours is empty, so nothing is lost without it.
+          # ("requires a provisioning profile").
           for f in macos/Runner/*.entitlements; do
             /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$f"
           done
+          # Without a team, macOS refuses the app the data protection keychain (error -34018), so this
+          # build keeps its secrets in the login keychain (lib/core/storage/login_keychain.dart).
+          echo "SIGNING_DEFINES=--dart-define=RAINDROP_LOGIN_KEYCHAIN=true" >> "$GITHUB_ENV"
 
       # rusqlite's bundled SQLCipher compiles OpenSSL from source, which needs a full Perl and (on x64)
       # NASM. Strawberry Perl is x64 only; the ARM64 runner runs it under Windows' x64 emulation.
@@ -226,7 +229,7 @@ jobs:
         if: matrix.name != 'android' && matrix.name != 'ios'
         run: |
           if [ -n "${STRAWBERRY_PERL_BIN:-}" ]; then export PATH="$STRAWBERRY_PERL_BIN:$PATH"; fi
-          flutter build ${{ matrix.target || matrix.name }} --release
+          flutter build ${{ matrix.target || matrix.name }} --release ${SIGNING_DEFINES:-}
 
       # An APK rather than an app bundle: it is the artefact a person can actually install,
       # and it fails on the same things a bundle would. Release signing falls back to the

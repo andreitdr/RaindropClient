@@ -221,6 +221,9 @@ See [Background and live calls](background-and-live-calls.md).
   has the `ANDROID_*` signing secrets, so a newer one only installs after the old one is uninstalled
   ([Android and iOS](mobile.md#android-1)). [CI & releases](ci-and-releases.md)
 - **Code signing and notarisation.** CI switches macOS to ad-hoc signing, so released desktop builds are unsigned.
+  Until the Mac app is signed by a team it keeps its secrets in the
+  [login keychain](identity.md#the-login-keychain-on-released-macs), asks for the password again after an update, and has
+  no iCloud backup. Moving to a team signature also has to carry those secrets over.
 
 ## Deliberately not planned
 

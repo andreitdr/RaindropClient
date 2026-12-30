@@ -32,7 +32,7 @@ The route table is the one exception: `core/router/` names the screens.
 | `voice/` | `VoiceEngine` (a call's media, transport-agnostic) and `LiveKitVoiceEngine`, the only code that imports livekit_client / flutter_webrtc; `CallSessionHost` | [Voice](voice.md) |
 | `video/` | The camera effects' handle on the Rust library | [Voice](voice.md#camera-effects) |
 | `media/` | `MediaPlayback` for video and audio attachments, and what a file is from its first bytes | [Attachments](attachments.md) |
-| `storage/` | `AppPrefs` (plain prefs), `SecureStore` (Keychain/Credential Manager/libsecret/Keystore), `IdentityStore`, `CloudBackupStore` and `AttachmentCache` | [Storage](storage.md) |
+| `storage/` | `AppPrefs` (plain prefs), `SecureStore` (Keychain/Credential Manager/libsecret/Keystore), `LoginKeychain` (where released Mac builds keep their secrets), `IdentityStore`, `CloudBackupStore` and `AttachmentCache` | [Storage](storage.md) |
 | `layout/` | `LayoutConfig` (the main view's pane order, widths and slot buttons, as JSON), `LayoutStore` (the layout file), `LayoutScope`/`LayoutRow`/`LayoutSlot`, and the editor's `LayoutEditBarrier`. Ids are open strings. | [Layout](layout.md) |
 | `widgets/` | `Panel` and `PaneSheet`, `AdaptiveSwitch`, `AdaptiveActivityIndicator`, `showAdaptiveConfirm`, `showAdaptiveSheet`, `readablePadding`, the drop and the ripple | [Native feel per platform](native-feel-per-platform.md), [Theming](theming.md) |
 | `models/` | `ServerProfile`, the one cross-feature domain model | [Servers & sessions](servers-and-sessions.md) |
