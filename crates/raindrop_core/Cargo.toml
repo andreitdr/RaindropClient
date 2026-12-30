@@ -36,7 +36,7 @@ tonic = { workspace = true, features = ["channel"] }
 tonic-types = "0.14"
 tower-service = "0.3"
 uuid = { version = "1", features = ["v4"] }
-zeroize = "1"
+zeroize = { version = "1", features = ["serde"] }
 
 # Android's own checker needs Java; its trusted certificates are files, and those are what it trusts for an app.
 [target.'cfg(target_os = "android")'.dependencies]

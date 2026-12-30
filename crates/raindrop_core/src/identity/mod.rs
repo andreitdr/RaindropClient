@@ -4,6 +4,7 @@ pub mod authenticator;
 mod keeper;
 pub mod recovery_check;
 mod store;
+pub mod vault;
 
 pub use keeper::{IdentityError, IdentityKeeper};
 pub use store::{ClientIdentity, IdentityStore, Secret, recovery_id};
