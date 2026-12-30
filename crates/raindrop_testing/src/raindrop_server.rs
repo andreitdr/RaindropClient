@@ -25,6 +25,7 @@ impl RaindropServer {
     /// Starts the server `tool/test-server.sh` built, or returns `None` when there is none. `settings` replace those of
     /// its `raindrop.json`, such as `("recoveryWaitDays", "0.0002")` or `("notifications.enabled", "true")`.
     pub fn start(settings: &[(&str, &str)]) -> Option<Self> {
+        crate::print_log();
         let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-server");
         if !built.is_dir() {
             eprintln!("skipped: run tool/test-server.sh first");

@@ -6673,6 +6673,7 @@ name = "raindrop_testing"
 version = "0.1.0"
 dependencies = [
  "livekit-api",
+ "log",
  "rcgen",
  "tokio",
  "tokio-rustls",

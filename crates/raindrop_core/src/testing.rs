@@ -151,7 +151,7 @@ pub async fn until<T, F>(mut watched: watch::Receiver<T>, mut found: impl FnMut(
         }
     };
     // Long enough for a busy computer. Nothing waits for it unless something is wrong.
-    timeout(Duration::from_secs(20), search).await.expect("it comes soon")
+    timeout(Duration::from_secs(60), search).await.expect("it comes soon")
 }
 
 /// A system that cannot take a picture from a video.

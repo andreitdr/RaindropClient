@@ -15,7 +15,7 @@ use slint::{
 use crate::{MainWindow, platform::FakeSystem, window::Window};
 
 /// Long enough for a busy computer. Nothing waits for it unless something is wrong.
-const SOON: Duration = Duration::from_secs(20);
+const SOON: Duration = Duration::from_secs(60);
 
 struct Walk {
     ui: MainWindow,

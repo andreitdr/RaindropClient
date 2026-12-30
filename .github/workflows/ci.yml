@@ -226,6 +226,7 @@ jobs:
       - name: Test
         env:
           RAINDROP_PICTURES: ${{ runner.temp }}/pictures
+          RAINDROP_LOG: "1"
         run: |
           mkdir -p "$RAINDROP_PICTURES"
           # The app's call engine, which the core's tests load.
