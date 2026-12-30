@@ -6,33 +6,68 @@ extension PageIcon {
         switch self {
         case .account: "at"
         case .add: "plus"
+        case .archive: "doc.zipper"
+        case .attach: "paperclip"
         case .back: "chevron.backward"
+        case .block: "nosign"
         case .camera: "camera"
+        case .channel: "number"
         case .check: "checklist"
+        case .close: "xmark"
         case .code: "rectangle.and.pencil.and.ellipsis"
         case .computer: "desktopcomputer"
         case .copy: "doc.on.doc"
+        case .delete: "trash"
         case .devices: "laptopcomputer.and.iphone"
+        case .direct: "at"
+        case .document: "doc.text"
+        case .down: "arrow.down"
+        case .edit: "pencil"
         case .error: "exclamationmark.circle"
+        case .file: "doc"
+        case .flag: "flag"
+        case .folder: "folder"
+        case .image: "photo"
+        case .info: "info.circle"
         case .key: "key"
         case .keyOff: "key.slash"
         case .layout: "rectangle.3.group"
         case .leave: "rectangle.portrait.and.arrow.right"
         case .lock: "lock"
         case .markRead: "checkmark.circle"
+        case .movie: "film"
         case .mute: "bell.slash"
+        case .newFolder: "folder.badge.plus"
+        case .newest: "arrow.down.to.line"
         case .pair: "link.badge.plus"
         case .palette: "paintpalette"
+        case .pause: "pause.fill"
+        case .pdf: "doc.richtext"
         case .phone: "iphone"
+        case .pin: "pin"
+        case .pinned: "pin.fill"
+        case .play: "play.fill"
+        case .react: "face.smiling"
         case .remove: "minus.circle"
+        case .reply: "arrowshape.turn.up.left"
         case .save: "square.and.arrow.down"
         case .scan: "qrcode.viewfinder"
+        case .search: "magnifyingglass"
+        case .send: "paperplane.fill"
         case .server: "server.rack"
         case .settings: "gearshape"
         case .shield: "shield"
+        case .slides: "rectangle.on.rectangle"
+        case .sound: "waveform"
+        case .speaker: "speaker.wave.2"
         case .speech: "text.bubble"
+        case .table: "tablecells"
+        case .timer: "timer"
+        case .topic: "text.alignleft"
+        case .unknown: "questionmark.circle"
         case .unlocked: "lock.open"
         case .unmute: "bell"
+        case .up: "arrow.up"
         case .voice: "mic"
         case .warning: "exclamationmark.triangle"
         }
@@ -50,7 +85,12 @@ struct MenuItems: View {
             Button(role: item.danger ? .destructive : nil) {
                 pick(item.id)
             } label: {
-                Label(item.label, systemImage: item.icon.symbol)
+                Label {
+                    Text(item.label)
+                    if let detail = item.detail { Text(detail) }
+                } icon: {
+                    Image(systemName: item.icon.symbol)
+                }
             }
             .disabled(!item.enabled)
         }

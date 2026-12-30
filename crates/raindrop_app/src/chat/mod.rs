@@ -32,7 +32,7 @@ use self::{
     rows::{Around, Drawn},
 };
 use crate::{
-    app::App,
+    app::{App, next_id},
     observe::{Changes, Listener, Subscription},
     page::{Button, Field, FieldKind, Icon, Notice, Page},
     platform::System,
@@ -118,6 +118,7 @@ struct Rows {
 /// One conversation on the screen. What is written in it is kept when it goes.
 #[derive(uniffi::Object)]
 pub struct ChatView {
+    id: u64,
     app: Arc<App>,
     open: Arc<OpenServer>,
     channel: String,
@@ -140,9 +141,9 @@ pub struct ChatView {
 
 #[uniffi::export]
 impl ChatView {
-    /// Its channel's.
-    pub fn id(&self) -> String {
-        self.channel.clone()
+    /// Another for each time a conversation is opened.
+    pub fn id(&self) -> u64 {
+        self.id
     }
 
     pub fn state(&self) -> ChatState {
@@ -262,6 +263,7 @@ impl ChatView {
         let chat = open.chat(channel);
         let draft = app.draft(&open.session.server.id, channel);
         let view = Self {
+            id: next_id(),
             state: watch::Sender::new(ChatState {
                 icon: Icon::Channel,
                 title: String::new(),
@@ -552,15 +554,8 @@ impl ChatView {
         self.focus.send_modify(|focus| *focus += 1);
     }
 
-    /// Waits until the messages are here, or cannot be read.
-    async fn settled(&self) {
-        let mut timeline = self.chat.timeline();
-        let _ = timeline.wait_for(|reading| !matches!(reading, Reading::Loading)).await;
-    }
-
     async fn jump(&self, message: &str) {
-        self.settled().await;
-        if !self.chat.find(message).await {
+        if self.chat.settled().await.is_err() || !self.chat.find(message).await {
             return self.aim_at(None);
         }
         self.highlighted.send_replace(Some(message.to_owned()));

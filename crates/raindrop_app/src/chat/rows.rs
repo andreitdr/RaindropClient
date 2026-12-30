@@ -16,8 +16,8 @@ use raindrop_core::{
 use super::files::{FileNow, FileRow, message_file, pending_file};
 use crate::{
     app::next_id,
-    home::initial,
     page::{Button, Icon, MenuItem, Span, SpanLook},
+    paint::Avatar,
     wording::{local, short_day_and_time},
 };
 
@@ -68,8 +68,8 @@ pub enum ChatRow {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct MessageRow {
     pub author: String,
-    /// What stands for them. `None` when the message goes on from the one above.
-    pub initial: Option<String>,
+    /// `None` when the message goes on from the one above.
+    pub avatar: Option<Avatar>,
     /// The hour, beside the name. In a message that goes on it is shown while the pointer is over it.
     pub time: String,
     /// The day too.
@@ -317,7 +317,7 @@ impl Around<'_> {
         let files = message.attachments.iter().filter(|_| !is_deleted);
         let is_pinned = self.pinned.as_ref().is_some_and(|pinned| pinned.contains(&message.id));
         MessageRow {
-            initial: (!goes_on).then(|| initial(&author)),
+            avatar: (!goes_on).then(|| Avatar::of(&message.author, &author)),
             author,
             time: hour(at),
             when: short_day_and_time(message.sent_at_ms),
@@ -347,7 +347,7 @@ impl Around<'_> {
             buttons: vec![Button::quiet("retry", "Retry"), Button::quiet("discard", "Discard")],
         };
         MessageRow {
-            initial: (!goes_on).then(|| initial(&self.my_name)),
+            avatar: (!goes_on).then(|| Avatar::of(self.me, &self.my_name)),
             author: self.my_name.clone(),
             time: hour(at),
             when: short_day_and_time(pending.written_at_ms),

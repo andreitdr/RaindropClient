@@ -172,7 +172,7 @@ themes are the JSON files in `assets/themes`, in the format the Flutter client w
 
 `tool/test-server.sh` builds `../RaindropServer` into `target/test-server`. Tests that need one start their own, with an
 empty database, and skip themselves when it is not built. The call tests need `livekit-server` on the PATH.
-`cargo run -p raindrop_testing --example serve` runs one to try the apps with.
+`cargo run -p raindrop_company` runs one to try the apps with, where Bob answers whoever writes in #general.
 
 **Screens** are tested without a UI in [`raindrop_app`](../crates/raindrop_app/src/tests.rs): several devices of one
 person, each pressing buttons by their labels. Each UI then has a walk that goes from the first start through the

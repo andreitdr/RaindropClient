@@ -6519,6 +6519,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "raindrop_company"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "png",
+ "raindrop_core",
+ "raindrop_testing",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "raindrop_core"
 version = "0.1.0"
 dependencies = [

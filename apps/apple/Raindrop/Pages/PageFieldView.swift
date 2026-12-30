@@ -16,9 +16,29 @@ struct PageFieldView: View {
     }
 
     var body: some View {
+        if field.kind == .search { search } else { labelled }
+    }
+
+    /// Without a ring around it, as it is the head of what is below.
+    private var search: some View {
+        HStack(spacing: Gap.m) {
+            Image(systemName: PageIcon.search.symbol).foregroundStyle(colors.muted)
+            input
+                .type(.bodyLarge)
+                .textFieldStyle(.plain)
+                .focused(focus, equals: field.id)
+                .accessibilityLabel(field.label)
+                #if os(iOS)
+                .submitLabel(.search)
+                #endif
+        }
+        .padding(.vertical, Gap.s)
+    }
+
+    private var labelled: some View {
         let isFocused = focus.wrappedValue == field.id
         let ring = field.problem != nil ? colors.error : isFocused ? colors.accent : .clear
-        VStack(alignment: .leading, spacing: Gap.xs) {
+        return VStack(alignment: .leading, spacing: Gap.xs) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(field.label)
                     .type(.labelSmall)
@@ -69,7 +89,7 @@ struct PageFieldView: View {
         switch field.kind {
         case .secret: SecureField("", text: typed, prompt: example)
         case .lines: TextField("", text: typed, prompt: example, axis: .vertical).lineLimit(3...8).exact()
-        case .plain: TextField("", text: typed, prompt: example)
+        case .plain, .search: TextField("", text: typed, prompt: example)
         case .exact: TextField("", text: typed, prompt: example).exact()
         #if os(iOS)
         case .capitals: TextField("", text: typed, prompt: example).exact().textInputAutocapitalization(.characters)

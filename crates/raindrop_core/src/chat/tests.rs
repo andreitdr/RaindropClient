@@ -148,24 +148,32 @@ async fn people_talk_change_their_words_and_react() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn what_does_not_get_there_waits_for_the_person() {
-    let Some((_server, ana, bob, _)) = two(&[]).await else {
+    let Some((_server, ana, bob, channel)) = two(&[]).await else {
         return;
     };
+    // Written before the messages are here, it waits for them.
+    let early = ana.who.open.chat(&channel);
+    early.send(says("early")).await.unwrap();
+    bob.reads(&["hello", "early"]).await;
+    ana.message("early").await;
+    ana.chat.delete(&ana.message("early").await.id).await.unwrap();
+    bob.reads(&["hello", "Deleted"]).await;
+
     ana.lose("send_encrypted_message", Lost::Request);
     let failed = ana.chat.send(says("lost")).await.unwrap_err();
     assert!(matches!(failed, ChatError::Group(GroupError::Api(error)) if error.is_network()));
     let pending = ana.timeline().pending.clone();
     assert!(pending.len() == 1 && pending[0].has_failed);
     ana.chat.retry(&pending[0].id).await.unwrap();
-    bob.reads(&["hello", "lost"]).await;
+    bob.reads(&["hello", "Deleted", "lost"]).await;
     assert!(ana.timeline().pending.is_empty());
 
     // The server had it, and says so by the event.
     ana.lose("send_encrypted_message", Lost::Answer);
     let _ = ana.chat.send(says("once")).await;
     ana.sees(|timeline| timeline.pending.is_empty().then_some(())).await;
-    bob.reads(&["hello", "lost", "once"]).await;
-    ana.reads(&["hello", "lost", "once"]).await;
+    bob.reads(&["hello", "Deleted", "lost", "once"]).await;
+    ana.reads(&["hello", "Deleted", "lost", "once"]).await;
 
     ana.lose("send_encrypted_message", Lost::Request);
     let _ = ana.chat.send(says("never mind")).await;

@@ -1,8 +1,5 @@
 //! What every screen shows and does, for the three UIs to draw. See `docs/architecture.md`.
 
-// What a screen waits for is nested deeper than the compiler expects.
-#![recursion_limit = "256"]
-
 mod app;
 mod chat;
 mod home;
@@ -27,7 +24,7 @@ pub use chat::{
 pub use home::{Content, Home, RailServer};
 pub use observe::{Listener, Subscription};
 pub use page::*;
-pub use paint::Paint;
+pub use paint::{Avatar, Paint};
 pub use platform::{Host, LogLevel, PickedFile, Platform, PlatformError, SavePlace, System, VideoStill};
 pub use qr::{Qr, read_qr};
 pub use screen::Screen;

@@ -33,6 +33,7 @@ use std::{
     time::Duration,
 };
 
+use futures_util::future::{BoxFuture, FutureExt};
 use parking_lot::Mutex;
 use raindrop_crypto::{CryptoError, Session, store::PendingIdentityChange};
 use raindrop_proto::v1::{DeviceRef, GetGroupGenerationRequest, server_event::Event};
@@ -250,9 +251,16 @@ impl ChannelGroups {
     }
 
     /// Does `work` to its end, even when nobody waits for it any more.
-    async fn finish<T: Send + 'static>(&self, work: impl Future<Output = Result<T>> + Send + 'static) -> Result<T> {
-        let done = self.tasks.finish(work).await;
-        done.unwrap_or_else(|| Err(ApiError::session_ended().into()))
+    fn finish<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = Result<T>> + Send + 'static,
+    ) -> BoxFuture<'_, Result<T>> {
+        let work = work.boxed();
+        async move {
+            let done = self.tasks.finish(work).await;
+            done.unwrap_or_else(|| Err(ApiError::session_ended().into()))
+        }
+        .boxed()
     }
 }
 

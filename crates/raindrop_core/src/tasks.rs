@@ -2,6 +2,7 @@
 
 use std::future::Future;
 
+use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use tokio::{sync::oneshot, task::JoinSet};
 
@@ -18,7 +19,9 @@ impl Tasks {
     }
 
     /// Does `work` to its end, even when nobody waits for it any more. `None` once these are stopped.
-    pub async fn finish<T: Send + 'static>(&self, work: impl Future<Output = T> + Send + 'static) -> Option<T> {
+    ///
+    /// Boxed, as what is waited for is nested in the type of what waits, deeper than the compiler goes.
+    pub async fn finish<T: Send + 'static>(&self, work: BoxFuture<'static, T>) -> Option<T> {
         let (done, result) = oneshot::channel();
         self.spawn(async move {
             let _ = done.send(work.await);

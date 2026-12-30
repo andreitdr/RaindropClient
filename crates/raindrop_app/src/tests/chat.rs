@@ -102,10 +102,23 @@ impl Device {
     async fn sends(&self, chat: &Arc<ChatView>, text: &str) -> String {
         self.composes(chat, "place to write", |composer| composer.can_send)
             .await;
-        chat.write(text.into(), String::new());
+        write(chat, text, "");
         chat.clone().send();
         self.reads(text).await.0
     }
+}
+
+/// What a UI does from its own thread, on which nothing of the core's runs.
+fn outside<T: Send>(act: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|threads| threads.spawn(act).join().unwrap())
+}
+
+fn write(chat: &ChatView, before: &str, after: &str) {
+    outside(|| chat.write(before.into(), after.into()));
+}
+
+fn key(chat: &Arc<ChatView>, key: ComposerKey) -> bool {
+    outside(|| chat.clone().key(key))
 }
 
 fn actions(message: &MessageRow) -> Vec<&str> {
@@ -236,26 +249,29 @@ async fn two_people_talk() {
 
     ana.sends(&anas, "hello").await;
     let (hello, shown) = bob.reads("hello").await;
-    assert_eq!((shown.author.as_str(), shown.initial.as_deref()), ("ana", Some("A")));
+    assert_eq!(
+        (shown.author.as_str(), shown.avatar.as_ref().unwrap().initial.as_str()),
+        ("ana", "A")
+    );
     assert_eq!(actions(&shown), ["reply", "report"]);
     assert!(matches!(&bob.rows()[0].1, ChatRow::Day { .. }));
 
     // A name is completed with the keys.
-    bobs.write("sure, @a".into(), " !".into());
+    write(&bobs, "sure, @a", " !");
     let offered = bob
         .composes(&bobs, "an offer", |composer| !composer.offers.is_empty())
         .await;
     assert_eq!(offered.offers[0].name, "ana");
     assert!(offered.offers[0].is_online);
-    assert!(bobs.clone().key(ComposerKey::Escape));
+    assert!(key(&bobs, ComposerKey::Escape));
     bob.composes(&bobs, "no offer", |composer| composer.offers.is_empty())
         .await;
-    assert!(!bobs.clone().key(ComposerKey::Enter), "it sends");
-    bobs.write("sure, ".into(), " !".into());
-    bobs.write("sure, @a".into(), " !".into());
+    assert!(!key(&bobs, ComposerKey::Enter), "it sends");
+    write(&bobs, "sure, ", " !");
+    write(&bobs, "sure, @a", " !");
     bob.composes(&bobs, "the offer again", |composer| !composer.offers.is_empty())
         .await;
-    assert!(bobs.clone().key(ComposerKey::Tab));
+    assert!(key(&bobs, ComposerKey::Tab));
     let composer = bob
         .composes(&bobs, "the whole name", |composer| composer.offers.is_empty())
         .await;
@@ -283,16 +299,16 @@ async fn two_people_talk() {
     // The next goes on from it, and is changed with the arrow key.
     bob.sends(&bobs, "one mor").await;
     let (_, shown) = ana.reads("one mor").await;
-    assert_eq!((shown.author.as_str(), shown.initial), ("bob", None));
+    assert_eq!((shown.author.as_str(), shown.avatar), ("bob", None));
     bob.composes(&bobs, "an empty place", |composer| composer.before.is_empty())
         .await;
-    bobs.write("a thought".into(), String::new());
-    assert!(!bobs.clone().key(ComposerKey::Up));
-    bobs.write(String::new(), String::new());
-    assert!(bobs.clone().key(ComposerKey::Up));
+    write(&bobs, "a thought", "");
+    assert!(!key(&bobs, ComposerKey::Up));
+    write(&bobs, "", "");
+    assert!(key(&bobs, ComposerKey::Up));
     let composer = bob.composes(&bobs, "the message", |composer| composer.is_editing).await;
     assert_eq!(composer.before, "one mor");
-    bobs.write("one more".into(), String::new());
+    write(&bobs, "one more", "");
     bobs.clone().send();
     let (more, shown) = ana.reads("one more").await;
     assert!(shown.is_edited);
@@ -380,7 +396,7 @@ async fn files_are_sent_shown_and_saved() {
             .then_some(())
     })
     .await;
-    anas.write("look".into(), String::new());
+    write(&anas, "look", "");
     anas.clone().send();
 
     let (_, shown) = bob

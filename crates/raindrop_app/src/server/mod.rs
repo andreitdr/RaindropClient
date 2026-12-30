@@ -15,7 +15,7 @@ use raindrop_core::{
 use tokio::sync::watch;
 
 use crate::{
-    app::App,
+    app::{App, next_id},
     chat::ChatView,
     observe::{Changes, Listener, Subscription},
     screens::{channels as dialogs, settings, settings::Place},
@@ -45,6 +45,7 @@ enum Target {
 
 #[derive(uniffi::Object)]
 pub struct ServerView {
+    id: u64,
     app: Arc<App>,
     open: Arc<OpenServer>,
     sidebar: watch::Sender<Sidebar>,
@@ -53,6 +54,11 @@ pub struct ServerView {
 
 #[uniffi::export]
 impl ServerView {
+    /// Another for each time a server is opened.
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
     pub fn sidebar(&self) -> Sidebar {
         self.sidebar.borrow().clone()
     }
@@ -70,7 +76,7 @@ impl ServerView {
     }
 
     pub fn open_channel(&self, id: String) {
-        self.app.choose_channel(self.id(), id);
+        self.app.choose_channel(self.server(), id);
     }
 
     /// One of the sidebar's buttons.
@@ -81,7 +87,7 @@ impl ServerView {
                 "text" => dialogs::create(&view, ChannelKind::Text).await,
                 "voice" => dialogs::create(&view, ChannelKind::Voice).await,
                 "category" => dialogs::create_category(&view).await,
-                "settings" => settings::open(&view.app, Place::Server(view.id().to_owned())).await,
+                "settings" => settings::open(&view.app, Place::Server(view.server().to_owned())).await,
                 "retry" => view.open.channels().list().read_again(),
                 _ => {}
             }
@@ -122,6 +128,7 @@ impl ServerView {
 impl ServerView {
     pub(crate) fn new(app: Arc<App>, open: Arc<OpenServer>) -> Arc<Self> {
         let view = Self {
+            id: next_id(),
             app,
             open,
             sidebar: watch::Sender::default(),
@@ -139,7 +146,7 @@ impl ServerView {
         &self.open
     }
 
-    pub(crate) fn id(&self) -> &str {
+    pub(crate) fn server(&self) -> &str {
         &self.open.session.server.id
     }
 
@@ -201,7 +208,7 @@ impl ServerView {
         let Reading::Ready(list) = &*channels else {
             return Target::Waiting;
         };
-        let chosen = self.app.chosen_channel(self.id());
+        let chosen = self.app.chosen_channel(self.server());
         match list.to_open(chosen.as_deref()) {
             Some(channel) if channel.kind == ChannelKind::Text => Target::Chat(channel.id.clone()),
             Some(_) => Target::Nothing("Only text channels can be opened in this version."),

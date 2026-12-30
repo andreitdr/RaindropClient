@@ -4,32 +4,160 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.colors) private var colors
+    @State private var width: CGFloat = 0
 
     var body: some View {
-        HStack(spacing: 0) {
-            ServerRail(servers: app.home.value.rail)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(colors.chat)
-                .clipShape(.rect(cornerRadius: Corner.sheet))
-                .padding([.vertical, .trailing], Gap.s)
-        }
-        .background(colors.rail)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(colors.rail)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     @ViewBuilder private var content: some View {
         switch app.home.value.content {
-        case .waiting: ProgressView()
+        case .waiting:
+            BesideTheRail { ProgressView() }
         case let .pane(screen):
             let screen = app.model(screen)
-            PageView(screen: screen).id(screen.id)
-        case .server: Color.clear
+            BesideTheRail { PageView(screen: screen).id(screen.id) }
+        case let .server(view):
+            let server = app.model(view)
+            // Under this width the lists are in a drawer over the conversation.
+            if width >= 680 { WideServer(server: server) } else { NarrowServer(server: server, width: width) }
         }
     }
 }
 
+/// The rail, and what is there instead of a server's channels.
+private struct BesideTheRail<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ServerRail()
+            Sheet { content }
+        }
+    }
+}
+
+/// The rounded sheet that the conversation is on.
+private struct Sheet<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(colors.chat)
+            .clipShape(.rect(cornerRadius: Corner.sheet))
+            .padding([.vertical, .trailing], Gap.s)
+    }
+}
+
+private struct WideServer: View {
+    let server: ServerModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ServerRail()
+            SidebarView(server: server) {}.frame(width: 300)
+            Sheet { MainPaneView(server: server, openMenu: nil) }
+        }
+    }
+}
+
+private struct NarrowServer: View {
+    let server: ServerModel
+    let width: CGFloat
+    @State private var isOpen = false
+    @GestureState private var dragged: CGFloat = 0
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        let length = max(0, min(76 + 300, width - 56))
+        let shown = min(length, max(0, (isOpen ? length : 0) + dragged))
+        MainPaneView(server: server) { withAnimation(.settle) { isOpen = true } }
+            .background(colors.chat)
+            .overlay {
+                Color.black.opacity(0.45 * (length > 0 ? shown / length : 0))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(isOpen)
+                    .onTapGesture { close() }
+                    .accessibilityHidden(true)
+            }
+            .overlay(alignment: .leading) {
+                HStack(spacing: 0) {
+                    ServerRail()
+                    SidebarView(server: server, close: close)
+                }
+                .frame(width: length)
+                .background(colors.sidebar)
+                .offset(x: shown - length)
+                .accessibilityHidden(!isOpen)
+            }
+            // Pulled out from the edge, and pushed back from anywhere.
+            .overlay(alignment: .leading) {
+                if !isOpen { Color.clear.frame(width: 16).contentShape(.rect).gesture(pull(length)) }
+            }
+            .gesture(pull(length), isEnabled: isOpen)
+    }
+
+    private func close() { withAnimation(.settle) { isOpen = false } }
+
+    private func pull(_ length: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 8)
+            .updating($dragged) { drag, dragged, _ in dragged = drag.translation.width }
+            .onEnded { drag in
+                let end = (isOpen ? length : 0) + drag.predictedEndTranslation.width
+                withAnimation(.settle) { isOpen = end > length / 2 }
+            }
+    }
+}
+
+/// The channel that is open, or why there is none.
+private struct MainPaneView: View {
+    let server: ServerModel
+    let openMenu: (() -> Void)?
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        switch server.main.value {
+        case .waiting:
+            empty { ProgressView() }
+        case let .nothing(text):
+            empty {
+                Text(text).type(.body).foregroundStyle(colors.muted).multilineTextAlignment(.center).padding(32)
+            }
+        case let .chat(chat):
+            let chat = server.model(chat)
+            ConversationView(chat: chat, openMenu: openMenu).id(chat.id)
+        }
+    }
+
+    private func empty(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            HStack { if let openMenu { MenuButton(press: openMenu) } }
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            Hairline()
+            content().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Opens the lists where there is no room for them.
+struct MenuButton: View {
+    let press: () -> Void
+
+    var body: some View { SymbolButton(symbol: "line.3.horizontal", label: "Servers and channels", press: press) }
+}
+
+struct Hairline: View {
+    @Environment(\.colors) private var colors
+
+    var body: some View { Rectangle().fill(colors.hairline).frame(height: 1) }
+}
+
 private struct ServerRail: View {
-    let servers: [RailServer]
     @Environment(AppModel.self) private var app
     @Environment(\.colors) private var colors
 
@@ -37,38 +165,26 @@ private struct ServerRail: View {
         VStack(spacing: Gap.m) {
             ScrollView {
                 VStack(spacing: Gap.m) {
-                    ForEach(servers, id: \.id) { ServerDrop(server: $0) }
+                    ForEach(app.home.value.rail, id: \.id) { ServerDrop(server: $0) }
                 }
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.never)
-            RailButton(icon: .settings, label: "User settings") { app.client.openSettings() }
-            RailButton(icon: .add, label: "Add a server") { app.client.addServer() }
+            Button { app.client.addServer() } label: {
+                Image(systemName: PageIcon.add.symbol)
+                    .imageScale(.large)
+                    .frame(width: 48, height: 48)
+                    .background(colors.raised, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(colors.accent)
+            .help("Add a server")
+            .accessibilityLabel("Add a server")
         }
         .padding(.vertical, Gap.m)
         .frame(width: 76)
         .background(colors.rail)
-    }
-}
-
-private struct RailButton: View {
-    let icon: PageIcon
-    let label: String
-    let press: () -> Void
-    @Environment(\.colors) private var colors
-
-    var body: some View {
-        Button(action: press) {
-            Image(systemName: icon.symbol)
-                .imageScale(.large)
-                .frame(width: 48, height: 48)
-                .background(colors.raised, in: .circle)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(colors.accent)
-        .help(label)
-        .accessibilityLabel(label)
     }
 }
 

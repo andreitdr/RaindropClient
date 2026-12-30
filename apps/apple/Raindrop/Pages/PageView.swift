@@ -69,6 +69,8 @@ extension [PageRow] {
             case .buttons: "buttons"
             case .words: "words"
             case .code: "code"
+            case .number: "number"
+            case let .found(found): "found \(found.id)"
             case .waiting: "waiting"
             case .scanner: "scanner"
             case .notice: "notice"
@@ -128,6 +130,10 @@ struct PageRowView: View {
             WordsView(words: words)
         case let .code(text, qr):
             CodeView(text: text, qr: qr)
+        case let .number(label, digits, detail, strong):
+            NumberView(label: label, digits: digits, detail: detail, strong: strong)
+        case let .found(found):
+            FoundView(found: found, press: screen.press)
         case let .waiting(label):
             HStack(spacing: Gap.m) {
                 ProgressView().controlSize(.small)
@@ -239,6 +245,68 @@ struct WordsView: View {
         }
         .padding(Gap.m)
         .background(colors.field, in: .rect(cornerRadius: Corner.card))
+    }
+}
+
+/// Digits to compare with somebody else's.
+private struct NumberView: View {
+    let label: String
+    let digits: String
+    let detail: String
+    let strong: Bool
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Gap.xs) {
+            Text(label).type(.label).foregroundStyle(colors.muted)
+            Text(lines)
+                .font(.system(size: 15, weight: strong ? .bold : .regular, design: .monospaced))
+                .lineSpacing(6)
+                .textSelection(.enabled)
+            Text(detail).font(.system(size: 12, design: .monospaced)).foregroundStyle(colors.muted)
+        }
+    }
+
+    /// Four groups of five to a line.
+    private var lines: String {
+        let digits = Array(digits)
+        let groups = stride(from: 0, to: digits.count, by: 5).map { String(digits[$0 ..< min($0 + 5, digits.count)]) }
+        let lines = stride(from: 0, to: groups.count, by: 4).map { groups[$0 ..< min($0 + 4, groups.count)] }
+        return lines.map { $0.joined(separator: " ") }.joined(separator: "\n")
+    }
+}
+
+/// A message found somewhere else.
+private struct FoundView: View {
+    let found: Found
+    let press: (String) -> Void
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        HStack(spacing: Gap.s) {
+            if found.id.isEmpty {
+                words.textSelection(.enabled)
+            } else {
+                Button { press(found.id) } label: { words.contentShape(.rect) }.buttonStyle(.plain)
+            }
+            if let button = found.button { SymbolButton(button, size: 13) { press(button.id) } }
+        }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if found.author.isEmpty {
+                SpansText(spans: found.text)
+                Text(found.place).type(.bodySmall).foregroundStyle(colors.muted)
+            } else {
+                HStack(spacing: Gap.s) {
+                    Text(found.author).type(.titleSmall).lineLimit(1)
+                    Text(found.place).type(.bodySmall).foregroundStyle(colors.muted).lineLimit(1)
+                }
+                SpansText(spans: found.text).lineLimit(3)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

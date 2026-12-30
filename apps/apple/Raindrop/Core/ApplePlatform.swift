@@ -1,7 +1,10 @@
+import AVFoundation
 import Foundation
+import ImageIO
 import LocalAuthentication
 import os
 import Security
+import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 import SystemConfiguration
@@ -106,6 +109,64 @@ final class ApplePlatform: Platform {
         }
     }
 
+    // MARK: Files
+
+    #if os(macOS)
+    func pickFiles(folder _: String) async -> [PickedFile] {
+        await MainActor.run {
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = true
+            guard panel.runModal() == .OK else { return [] }
+            return panel.urls.map { PickedFile(name: $0.lastPathComponent, path: $0.path) }
+        }
+    }
+
+    func choosePlace(name: String) async -> SavePlace {
+        await MainActor.run {
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = name
+            guard panel.runModal() == .OK, let url = panel.url else { return .nowhere }
+            return .path(path: url.path)
+        }
+    }
+
+    func exportFile(path _: String, name _: String, mimeType _: String) async throws -> Bool { false }
+    #else
+    func pickFiles(folder _: String) async -> [PickedFile] {
+        // The system hands over copies, which it erases again by itself.
+        let files = await DocumentPicker.open { UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true) }
+        return files.map { PickedFile(name: $0.lastPathComponent, path: $0.path) }
+    }
+
+    func choosePlace(name _: String) async -> SavePlace { .later }
+
+    func exportFile(path: String, name _: String, mimeType _: String) async throws -> Bool {
+        let file = URL(filePath: path)
+        return await !DocumentPicker.open { UIDocumentPickerViewController(forExporting: [file], asCopy: true) }.isEmpty
+    }
+    #endif
+
+    func videoStill(path: String) async -> VideoStill? {
+        let video = AVURLAsset(url: URL(filePath: path))
+        guard let track = try? await video.loadTracks(withMediaType: .video).first,
+              let (size, turn) = try? await track.load(.naturalSize, .preferredTransform),
+              let length = try? await video.load(.duration)
+        else { return nil }
+        let images = AVAssetImageGenerator(asset: video)
+        images.appliesPreferredTrackTransform = true
+        images.maximumSize = CGSize(width: 640, height: 640)
+        // The very first is often black.
+        let time = CMTimeMinimum(CMTime(seconds: 1, preferredTimescale: 600), CMTimeMultiplyByFloat64(length, multiplier: 0.1))
+        guard let still = try? await images.image(at: time).image, let jpeg = still.jpeg else { return nil }
+        let seen = size.applying(turn)
+        return VideoStill(
+            image: jpeg, width: UInt32(abs(seen.width)), height: UInt32(abs(seen.height)),
+            durationMs: length.isNumeric ? Int64(length.seconds * 1000) : nil
+        )
+    }
+
+    // MARK: The log
+
     func log(level: LogLevel, line: String) {
         switch level {
         case .error: logger.error("\(line, privacy: .public)")
@@ -114,3 +175,48 @@ final class ApplePlatform: Platform {
         }
     }
 }
+
+private extension CGImage {
+    var jpeg: Data? {
+        let data = NSMutableData()
+        let kind = UTType.jpeg.identifier as CFString
+        guard let file = CGImageDestinationCreateWithData(data, kind, 1, nil) else { return nil }
+        CGImageDestinationAddImage(file, self, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        return CGImageDestinationFinalize(file) ? data as Data : nil
+    }
+}
+
+#if os(iOS)
+/// The system's own view of the files on the phone, over whatever is shown.
+@MainActor
+private final class DocumentPicker: NSObject, UIDocumentPickerDelegate {
+    /// Held until the person is done, as the picker does not.
+    private static var open: DocumentPicker?
+    private let done: CheckedContinuation<[URL], Never>
+
+    private init(_ done: CheckedContinuation<[URL], Never>) { self.done = done }
+
+    static func open(_ make: @MainActor () -> UIDocumentPickerViewController) async -> [URL] {
+        guard open == nil, let window = UIApplication.shared.connectedScenes
+            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, var top = window.rootViewController
+        else { return [] }
+        while let over = top.presentedViewController { top = over }
+        let picker = make()
+        picker.allowsMultipleSelection = true
+        return await withCheckedContinuation {
+            let delegate = DocumentPicker($0)
+            open = delegate
+            picker.delegate = delegate
+            top.present(picker, animated: true)
+        }
+    }
+
+    private func finish(_ files: [URL]) {
+        Self.open = nil
+        done.resume(returning: files)
+    }
+
+    func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt files: [URL]) { finish(files) }
+    func documentPickerWasCancelled(_: UIDocumentPickerViewController) { finish([]) }
+}
+#endif

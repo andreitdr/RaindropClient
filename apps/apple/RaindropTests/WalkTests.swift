@@ -5,7 +5,7 @@ import XCTest
 #endif
 
 /// Uses the app as a person would, with the system it asks things of kept in memory. The server to join is named by
-/// `RAINDROP_TEST_SERVER` (`cargo run -p raindrop_testing --example serve` prints one), and pictures of each step go to
+/// `RAINDROP_TEST_SERVER` (`cargo run -p raindrop_company` prints one, with Bob on it), and pictures of each step go to
 /// the folder that `RAINDROP_PICTURES` names. Without the first, nothing is tried.
 @MainActor
 final class WalkTests: XCTestCase {
@@ -38,7 +38,7 @@ final class WalkTests: XCTestCase {
         try await walk.write("Username", "ada\(Int.random(in: 1000 ... 9999))")
         try await walk.press("Join")
         try await walk.waits("the server") { walk.app.home.value.rail.first?.selected == true }
-        try await walk.picture("server")
+        try await talk(walk)
 
         walk.app.client.openSettings()
         try await walk.press("Dark")
@@ -63,6 +63,66 @@ final class WalkTests: XCTestCase {
         try await walk.picture("narrow")
         #endif
     }
+}
+
+/// Says hello to Bob, who has a lot to say.
+@MainActor
+private func talk(_ walk: Walk) async throws {
+    try await walk.waits("the first message") { walk.message("The kettle is on.") != nil || walk.rows.count == 1 }
+    try await walk.picture("server")
+    let chat = try XCTUnwrap(walk.chat)
+    chat.write(before: "Hello! Is ", after: " there?")
+    chat.write(before: "Hello! Is @b", after: " there?")
+    try await walk.waits("an offer") { !chat.composer().offers.isEmpty }
+    try await walk.picture("mention")
+    chat.pickOffer(id: chat.composer().offers[0].id)
+    chat.send()
+    try await walk.waits("Bob's last words") { walk.message("Say something back whenever you like.") != nil }
+    try await walk.picture("conversation")
+    #if os(iOS)
+    try await walk.dark { try await walk.picture("conversation in the dark") }
+    #endif
+
+    chat.press(button: "search")
+    let search = try await walk.page { $0.fields.contains { $0.kind == .search } }
+    search.write(id: search.page().fields[0].id, text: "kitch")
+    try await walk.waits("what was found") { search.page().rows.contains { if case .found = $0 { true } else { false } } }
+    try await walk.picture("search")
+    try await walk.press("Close")
+    chat.press(button: "pins")
+    try await walk.sees("Pinned in #general")
+    try await walk.picture("pins")
+    try await walk.press("Close")
+
+    let soup = try XCTUnwrap(walk.message("There is soup in the kitchen."))
+    chat.act(row: soup.id, action: "edits")
+    try await walk.sees("Edit history")
+    try await walk.picture("edits")
+    try await walk.press("Close")
+    chat.act(row: soup.id, action: "report")
+    try await walk.sees("Report message?")
+    try await walk.picture("report")
+    try await walk.press("Cancel")
+    let mine = try XCTUnwrap(walk.rows.first { !$0.message.reactions.isEmpty })
+    chat.act(row: mine.id, action: "edit")
+    try await walk.waits("the edit") { chat.composer().isEditing }
+    try await walk.picture("editing")
+    chat.cancelAbout()
+
+    let story = try XCTUnwrap(walk.rows.first { $0.message.files.contains { $0.look != .card } })
+    chat.showFile(id: story.message.files[0].id)
+    try await walk.waits("the picture") { chat.state().viewer != nil }
+    try await walk.picture("picture")
+    chat.closeViewer()
+    chat.goTo(message: mine.id)
+    try await walk.waits("the message") { walk.rows.contains { $0.message.isHighlighted } }
+    try await walk.picture("jumped to")
+    #if os(macOS)
+    try await Task.sleep(for: .seconds(1))
+    walk.window.setContentSize(NSSize(width: 480, height: 720))
+    try await walk.picture("narrow conversation")
+    walk.window.setContentSize(NSSize(width: 1100, height: 720))
+    #endif
 }
 
 /// The app in a window of its own, which on the Mac is never on the screen.
@@ -115,12 +175,37 @@ private final class Walk {
         return nil
     }
 
+    /// The conversation that is open.
+    var chat: ChatView? {
+        guard case let .server(view) = app.home.value.content, case let .chat(chat) = view.main() else { return nil }
+        return chat
+    }
+
+    var rows: [(id: String, message: MessageRow)] {
+        guard let chat else { return [] }
+        return chat.rows().rows.compactMap {
+            if case let .message(message) = chat.row(id: $0.id) { ($0.id, message) } else { nil }
+        }
+    }
+
+    func message(_ text: String) -> (id: String, message: MessageRow)? {
+        rows.last { $0.message.text.map(\.text).joined() == text }
+    }
+
+    func dark(_ look: () async throws -> Void) async throws {
+        app.client.setSystemDark(dark: true)
+        try await look()
+        app.client.setSystemDark(dark: false)
+    }
+
     func waits(_ what: String, until isSo: () -> Bool) async throws {
-        for _ in 0 ..< 600 {
+        for _ in 0 ..< 400 {
             if isSo() { return }
             try await Task.sleep(for: .milliseconds(50))
         }
-        XCTFail("waited for \(what), and there is \(top?.page().title ?? "nothing"): \(top?.page().said ?? [])")
+        let here = top.map { "\($0.page().title): \($0.page().said)" }
+        let chat = chat.map { "\($0.state().body), \(rows.map(\.message))" }
+        XCTFail("waited for \(what), and there is \(here ?? chat ?? "\(app.home.value.content)")")
         throw CancellationError()
     }
 
@@ -160,7 +245,11 @@ private final class Walk {
     /// The window, and the sheet over it if there is one, once what moves has come to rest.
     func picture(_ name: String) async throws {
         guard let pictures else { return }
+        #if os(iOS)
         try await Task.sleep(for: .milliseconds(1500))
+        #else
+        try await Task.sleep(for: .milliseconds(700))
+        #endif
         step += 1
         #if os(iOS)
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
@@ -201,6 +290,7 @@ private extension Page {
             switch row {
             case let .buttons(buttons): found += buttons.map { ($0.label, $0.id) }
             case let .notice(notice): found.append((notice.button.label, notice.button.id))
+            case let .found(message): if let button = message.button { found.append((button.label, button.id)) }
             case let .themes(themes): found += themes.map { ($0.name, $0.id) }
             case let .link(link):
                 if link.opens { found.append((link.label, link.id)) }
@@ -224,6 +314,10 @@ private final class TestPlatform: Platform {
     func isOwner(reason: String) async -> Bool { false }
     func allowReaching(host: String) async -> Bool { false }
     func copy(text: String) {}
+    func pickFiles(folder: String) async -> [PickedFile] { [] }
+    func choosePlace(name: String) async -> SavePlace { .nowhere }
+    func exportFile(path: String, name: String, mimeType: String) async throws -> Bool { false }
+    func videoStill(path: String) async -> VideoStill? { nil }
     func log(level: LogLevel, line: String) { if level != .info { print(line) } }
 }
 

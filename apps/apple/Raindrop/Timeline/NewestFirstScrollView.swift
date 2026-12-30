@@ -38,6 +38,8 @@ class NewestFirstScrollView: NSScrollView {
     /// Scrolls, or changes size.
     func windowChanged() {}
 
+    func stopScrolling() {}
+
     func move(to distance: CGFloat) {
         contentView.setBoundsOrigin(CGPoint(x: 0, y: distance))
         reflectScrolledClipView(contentView)
@@ -71,6 +73,7 @@ class NewestFirstScrollView: UIScrollView {
         contentInsetAdjustmentBehavior = .never
         // The status bar is at the wrong end of an upside-down view.
         scrollsToTop = false
+        keyboardDismissMode = .interactive
     }
 
     @available(*, unavailable)
@@ -92,6 +95,8 @@ class NewestFirstScrollView: UIScrollView {
 
     /// Scrolls, or changes size.
     func windowChanged() {}
+
+    func stopScrolling() { setContentOffset(contentOffset, animated: false) }
 
     func move(to distance: CGFloat) {
         // Not `contentOffset`, which would stop a scroll that is still running out.

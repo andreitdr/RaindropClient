@@ -48,7 +48,7 @@ extension EnvironmentValues {
 
 /// Seven sizes on a scale of about 1.18, and three weights: regular to read, medium for controls, bold for names.
 enum TextLook {
-    case headline, title, titleSmall, bodyLarge, body, bodySmall, label, labelSmall
+    case headline, title, titleSmall, bodyLarge, body, bodySmall, heading, label, labelSmall
 
     fileprivate var size: CGFloat {
         switch self {
@@ -56,14 +56,14 @@ enum TextLook {
         case .title: 19
         case .bodyLarge: 15
         case .titleSmall, .body, .label: 14
-        case .bodySmall: 12.5
+        case .bodySmall, .heading: 12.5
         case .labelSmall: 11.5
         }
     }
 
     fileprivate var weight: CGFloat {
         switch self {
-        case .headline, .title, .titleSmall: 700
+        case .headline, .title, .titleSmall, .heading: 700
         case .label, .labelSmall: 500
         case .bodyLarge, .body, .bodySmall: 400
         }
@@ -73,9 +73,41 @@ enum TextLook {
     fileprivate var leading: CGFloat {
         switch self {
         case .headline, .title, .label: 0.05
-        case .titleSmall, .bodySmall, .labelSmall: 0.13
+        case .titleSmall, .bodySmall, .heading, .labelSmall: 0.13
         case .bodyLarge, .body: 0.18
         }
+    }
+}
+
+/// Words that are not all drawn in one way, as one text: it can be selected, and breaks into lines, as one.
+struct SpansText: View {
+    let spans: [TextSpan]
+    var look = TextLook.body
+    @Environment(\.colors) private var colors
+    @ScaledMetric private var scale: CGFloat = 1
+
+    var body: some View {
+        let size = (look.size * scale * 2).rounded() / 2
+        let bold = Typeface.font(size: size, weight: 700, isPlace: false)
+        spans.reduce(Text(verbatim: "")) { text, span in
+            let part = Text(verbatim: span.text)
+            return switch span.look {
+            case .plain: Text("\(text)\(part)")
+            case .bold: Text("\(text)\(part.font(bold))")
+            case .mention: Text("\(text)\(part.font(bold).foregroundStyle(colors.accent))")
+            case .mentionOfYou: Text("\(text)\(part.font(bold).foregroundStyle(colors.attention))")
+            }
+        }
+        .type(look)
+    }
+}
+
+extension CTFont {
+    /// What is read, for the system's own text views.
+    @MainActor static func body(scale: CGFloat) -> CTFont {
+        let size = (TextLook.body.size * scale * 2).rounded() / 2
+        return Typeface.drawn(size: size, weight: TextLook.body.weight, isPlace: false)
+            ?? CTFontCreateUIFontForLanguage(.system, size, nil)!
     }
 }
 
@@ -90,7 +122,14 @@ private enum Typeface {
     static func font(size: CGFloat, weight: CGFloat, isPlace: Bool) -> Font {
         let cut = Cut(size: size, weight: weight, isPlace: isPlace)
         if let font = made[cut] { return font }
-        guard let descriptor else { return .system(size: size) }
+        guard let drawn = drawn(size: size, weight: weight, isPlace: isPlace) else { return .system(size: size) }
+        let font = Font(drawn)
+        made[cut] = font
+        return font
+    }
+
+    static func drawn(size: CGFloat, weight: CGFloat, isPlace: Bool) -> CTFont? {
+        guard let descriptor else { return nil }
         var axes = [tag("wght"): weight]
         if isPlace {
             axes[tag("FLAR")] = 100
@@ -99,9 +138,7 @@ private enum Typeface {
         let varied = CTFontDescriptorCreateCopyWithAttributes(
             descriptor, [kCTFontVariationAttribute: axes] as CFDictionary
         )
-        let font = Font(CTFontCreateWithFontDescriptor(varied, size, nil))
-        made[cut] = font
-        return font
+        return CTFontCreateWithFontDescriptor(varied, size, nil)
     }
 
     private static func tag(_ name: String) -> UInt32 {

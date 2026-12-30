@@ -1,6 +1,25 @@
 //! The colours to draw with, as a UI takes them.
 
-use raindrop_core::look::{Palette, Surfaces, Theme};
+use raindrop_core::look::{Palette, Surfaces, Theme, person_tone};
+
+use crate::home::initial;
+
+/// What stands for a member: a letter on a colour that is always theirs.
+#[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
+pub struct Avatar {
+    pub initial: String,
+    /// Dark enough for white. Like the colours of [`Paint`].
+    pub tone: u32,
+}
+
+impl Avatar {
+    pub(crate) fn of(user_id: &str, name: &str) -> Self {
+        Self {
+            initial: initial(name),
+            tone: person_tone(user_id).to_argb(),
+        }
+    }
+}
 
 macro_rules! paint {
     ($($surface:ident),+; $($color:ident),+) => {

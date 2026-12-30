@@ -19,6 +19,7 @@ pub use updates::{Update, UpdateKind};
 
 use std::sync::Arc;
 
+use futures_util::future::{BoxFuture, FutureExt};
 use raindrop_crypto::root::RootSecret;
 use raindrop_proto::v1::{
     AttestedAttachment, AttestedFiles, DeleteMessageRequest, DeleteMessageUpdateRequest, NotifyTypingRequest,
@@ -220,8 +221,10 @@ impl Chat {
         });
     }
 
-    /// Shows the message at once, and sends it. One that does not get there stays, marked as failed.
+    /// Shows the message as soon as there is something to show it in, and sends it. One that does not get there stays,
+    /// marked as failed. Fails at once, with nothing sent, when the conversation could not be read.
     pub async fn send(&self, draft: Draft) -> Result<()> {
+        self.settled().await?;
         self.telling.start_over();
         let pending = Pending {
             id: new_id(),
@@ -244,6 +247,19 @@ impl Chat {
         self.conversation
             .change(|timeline, _| timeline.pending.push(Arc::new(pending)));
         self.deliver(id).await
+    }
+
+    /// Waits until the messages are here.
+    pub async fn settled(&self) -> Result<()> {
+        let mut timeline = self.timeline();
+        let settled = timeline
+            .wait_for(|timeline| !matches!(timeline, Reading::Loading))
+            .await;
+        match settled.as_deref() {
+            Ok(Reading::Failed(error)) => Err(error.clone().into()),
+            Ok(_) => Ok(()),
+            Err(_) => Err(ApiError::session_ended().into()),
+        }
     }
 
     /// Sends a message again that did not get there.
@@ -399,9 +415,13 @@ impl Chat {
     }
 
     /// Does `work` to its end, even when the conversation is closed before that.
-    async fn finish(&self, work: impl Future<Output = Result<()>> + Send + 'static) -> Result<()> {
-        let done = self.conversation.place.tasks.finish(work).await;
-        done.unwrap_or_else(|| Err(ApiError::session_ended().into()))
+    fn finish(&self, work: impl Future<Output = Result<()>> + Send + 'static) -> BoxFuture<'_, Result<()>> {
+        let work = work.boxed();
+        async move {
+            let done = self.conversation.place.tasks.finish(work).await;
+            done.unwrap_or_else(|| Err(ApiError::session_ended().into()))
+        }
+        .boxed()
     }
 }
 

@@ -136,6 +136,8 @@ impl Draft {
 impl ChatView {
     /// What is written now, before and after the cursor.
     pub fn write(&self, before: String, after: String) {
+        // The UI's own thread is not one that work is started from.
+        let _on_it = self.app.runtime().enter();
         let mut is_new = false;
         self.draft.send_if_modified(|draft| {
             if draft.before == before && draft.after == after {
@@ -163,6 +165,7 @@ impl ChatView {
 
     /// Whether the key was for more than writing. If not, the field does with it what it always does.
     pub fn key(self: Arc<Self>, key: ComposerKey) -> bool {
+        let _on_it = self.app.runtime().enter();
         let offers = self.offers();
         let draft = self.draft.borrow().clone();
         if !offers.is_empty() {
@@ -189,6 +192,7 @@ impl ChatView {
 
     /// Completes the name that is being written.
     pub fn pick_offer(&self, id: String) {
+        let _on_it = self.app.runtime().enter();
         let offer = self.offers().into_iter().find(|offer| offer.user_id == id);
         if let Some(offer) = offer {
             self.draft.send_modify(|draft| {
@@ -389,7 +393,10 @@ impl ChatView {
         if is_detached {
             // The message is shown where it goes: at the newest end.
             self.chat.start_over();
-            self.settled().await;
+        }
+        // What is written stays where it is until then.
+        if self.app.report(self.chat.settled().await).is_none() {
+            return;
         }
         let outgoing = Outgoing {
             mentions: self.mentions(&text),

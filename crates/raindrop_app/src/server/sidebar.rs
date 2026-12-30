@@ -7,8 +7,8 @@ use raindrop_core::{
 
 use super::{ServerView, channel_title, section_kind};
 use crate::{
-    home::initial,
     page::{Button, Icon, MenuItem},
+    paint::Avatar,
     platform::System,
     wording::disappearing_label,
 };
@@ -25,7 +25,7 @@ pub struct Sidebar {
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
 pub struct Person {
     pub name: String,
-    pub initial: String,
+    pub avatar: Avatar,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Enum)]
@@ -96,13 +96,13 @@ pub(crate) fn channel_icon(channel: &Channel) -> Icon {
 
 impl ServerView {
     pub(super) fn draw_sidebar(&self) {
-        let list = self.app.core().shared.list.get(self.id());
+        let list = self.app.core().shared.list.get(self.server());
         let name = self.open.username().borrow().clone();
         let sidebar = Sidebar {
             title: list.map(|server| server.name).unwrap_or_default(),
             list: self.list(),
             person: Person {
-                initial: initial(&name),
+                avatar: Avatar::of(&self.open.session.user.user_id, &name),
                 name,
             },
         };
@@ -135,7 +135,7 @@ impl ServerView {
             Reading::Ready(list) if list.channels.is_empty() => return nothing(may.create),
             Reading::Ready(list) => list,
         };
-        let chosen = self.app.chosen_channel(self.id());
+        let chosen = self.app.chosen_channel(self.server());
         let selected = list.to_open(chosen.as_deref()).map(|channel| channel.id.as_str());
         let even_empty: &[_] = if may.create {
             &[ChannelKind::Text, ChannelKind::Voice]

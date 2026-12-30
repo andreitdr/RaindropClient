@@ -13,16 +13,24 @@ private typealias Representable = UIViewRepresentable
 /// Rows are placed by their distance from the bottom, so older ones extend the far end and nothing on screen moves.
 /// Whatever changes elsewhere (a new message, a row that turns out taller than guessed, another window width), the
 /// rows being read keep their place; at the newest end, the list stays there. SwiftUI's own lists guess at both.
-struct TimelineList<Item: Identifiable, Row: View>: Representable where Item.ID: Sendable {
+struct TimelineList<Item: Identifiable & Equatable, Row: View>: Representable where Item.ID == String {
     /// Oldest first.
     let items: [Item]
-    /// The rows on screen, as positions in `items`, after every scroll and change.
-    var onVisible: (ClosedRange<Int>) -> Void = { _ in }
+    /// The colours. Rows are drawn again with others, and otherwise only when their item is another.
+    var look = Paint()
+    /// Whether the newest row stays in view once it is.
+    var staysAtEnd = true
+    /// Where to scroll to, once for each turn.
+    var aim = Aim(turn: 0, row: nil)
+    /// Whether the newest row is in view, or nearly so, after every scroll and change.
+    var onScroll: (Bool) -> Void = { _ in }
     @ViewBuilder let row: (Item) -> Row
 
     private func update(_ view: TimelineScrollView<Item, Row>) {
-        view.onVisible = onVisible
-        view.show(items, row: row)
+        view.onScroll = onScroll
+        view.staysAtEnd = staysAtEnd
+        view.show(items, look: look, row: row)
+        view.follow(aim)
     }
 
     #if os(macOS)
@@ -34,13 +42,19 @@ struct TimelineList<Item: Identifiable, Row: View>: Representable where Item.ID:
     #endif
 }
 
-final class TimelineScrollView<Item: Identifiable, Row: View>: NewestFirstScrollView where Item.ID: Sendable {
-    fileprivate var onVisible: (ClosedRange<Int>) -> Void = { _ in }
+final class TimelineScrollView<Item: Identifiable & Equatable, Row: View>: NewestFirstScrollView
+    where Item.ID == String {
+    fileprivate var onScroll: (Bool) -> Void = { _ in }
+    fileprivate var staysAtEnd = true
+    private var look = Paint()
+    private var turn: UInt64?
+    /// An aim that came before there was a window to scroll in.
+    private var waiting: Aim?
 
     private var items: [Item] = []
     private var row: ((Item) -> Row)?
     private var heights: [Item.ID: CGFloat] = [:]
-    private var measuredWidth: CGFloat = 0
+    private var measured = CGSize.zero
     /// Rows measured at another width: their old height is still the best guess.
     private var stale: Set<Item.ID> = []
     private var shown: [Item.ID: HostingController<Row>] = [:]
@@ -50,30 +64,56 @@ final class TimelineScrollView<Item: Identifiable, Row: View>: NewestFirstScroll
     private var placing = false
 
     /// Whether the newest row is in view, and so stays there.
-    private var isAtEnd: Bool { visible.minY <= 1 }
+    private var isAtEnd: Bool { staysAtEnd && visible.minY <= 1 }
 
-    func show(_ items: [Item], row: @escaping (Item) -> Row) {
-        let anchor = anchor
-        self.items = items
+    func show(_ items: [Item], look: Paint, row: @escaping (Item) -> Row) {
         self.row = row
-        for (index, item) in items.enumerated().reversed() {
-            guard let controller = shown[item.id] else { continue }
-            controller.rootView = row(item)
-            stale.insert(items[index].id)
+        guard items != self.items || look != self.look else { return }
+        let anchor = anchor
+        let before = look == self.look ? Dictionary(self.items.map { ($0.id, $0) }) { $1 } : [:]
+        self.items = items
+        self.look = look
+        for item in items where item != before[item.id] {
+            shown[item.id]?.rootView = row(item)
+            stale.insert(item.id)
         }
         let known = Set(items.map(\.id))
         heights = heights.filter { known.contains($0.key) }
         place(keeping: anchor)
     }
 
+    /// Scrolls to the newest end, or puts a row a little above the middle.
+    func follow(_ aim: Aim) {
+        defer { turn = aim.turn }
+        // What it was aimed at before this was shown is over, but for a row that is waited for.
+        guard let turn else { return waiting = aim.row == nil ? nil : aim }
+        if aim.turn != turn { waiting = aim }
+        reach()
+    }
+
+    private func reach() {
+        guard measured.width > 0, let aim = waiting else { return }
+        waiting = nil
+        guard let row = aim.row else {
+            stopScrolling()
+            move(to: 0)
+            return place(keeping: nil)
+        }
+        guard items.contains(where: { $0.id == row }) else { return }
+        stopScrolling()
+        // Its height is only known once it was placed.
+        for _ in 0 ..< 2 { place(keeping: (row, visible.height * 0.6 - (heights[row] ?? 40) / 2)) }
+    }
+
     override func windowChanged() {
         guard !placing else { return }
         let anchor = anchor
-        if visible.width != measuredWidth {
-            measuredWidth = visible.width
-            stale = Set(heights.keys)
-        }
-        place(keeping: anchor)
+        let isResized = visible.size != measured
+        if visible.width != measured.width { stale = Set(heights.keys) }
+        measured = visible.size
+        // A list that is pulled past its end bounces back by itself.
+        place(keeping: anchor, mayBePulled: !isResized)
+        reach()
     }
 
     /// A row to hold still, and where its lower edge is in the window; none at the newest end.
@@ -108,8 +148,8 @@ final class TimelineScrollView<Item: Identifiable, Row: View>: NewestFirstScroll
         }
     }
 
-    private func place(keeping anchor: (id: Item.ID, y: CGFloat)?) {
-        guard measuredWidth > 0, let row else { return }
+    private func place(keeping anchor: (id: Item.ID, y: CGFloat)?, mayBePulled: Bool = false) {
+        guard measured.width > 0, let row else { return }
         placing = true
         defer { placing = false }
 
@@ -123,14 +163,14 @@ final class TimelineScrollView<Item: Identifiable, Row: View>: NewestFirstScroll
             if let anchor, let index = items.lastIndex(where: { $0.id == anchor.id }) {
                 window.origin.y = edges[items.count - 1 - index] - anchor.y
             }
-            window.origin.y = min(max(0, window.origin.y), length - window.height)
+            if !mayBePulled { window.origin.y = min(max(0, window.origin.y), length - window.height) }
             wanted = visiblePlaces(in: window.insetBy(dx: 0, dy: -window.height / 2))
             var changed = false
             for place in wanted {
                 let item = item(place)
                 let controller = controller(for: item, row: row)
                 guard heights[item.id] == nil || stale.contains(item.id) else { continue }
-                let size = controller.sizeThatFits(in: CGSize(width: measuredWidth, height: .greatestFiniteMagnitude))
+                let size = controller.sizeThatFits(in: CGSize(width: measured.width, height: .greatestFiniteMagnitude))
                 stale.remove(item.id)
                 if heights[item.id] != size.height {
                     heights[item.id] = size.height
@@ -139,7 +179,8 @@ final class TimelineScrollView<Item: Identifiable, Row: View>: NewestFirstScroll
             }
             if !changed { break }
         }
-        if window.minY != self.visible.minY { move(to: window.minY) }
+        // The system rounds to its pixels, which is no reason to move again.
+        if abs(window.minY - visible.minY) >= 1 { move(to: window.minY) }
 
         let keep = Set(wanted.map { item($0).id })
         for (id, controller) in shown where !keep.contains(id) {
@@ -148,13 +189,10 @@ final class TimelineScrollView<Item: Identifiable, Row: View>: NewestFirstScroll
             if spare.count < 20 { spare.append(controller) }
         }
         for place in wanted {
-            let frame = CGRect(x: 0, y: edges[place], width: measuredWidth, height: edges[place + 1] - edges[place])
+            let frame = CGRect(x: 0, y: edges[place], width: measured.width, height: edges[place + 1] - edges[place])
             if let view = shown[item(place).id]?.view { put(view, in: frame) }
         }
-        let onScreen = visiblePlaces(in: window)
-        if !onScreen.isEmpty {
-            onVisible(items.count - onScreen.upperBound...items.count - 1 - onScreen.lowerBound)
-        }
+        if !items.isEmpty { onScroll(window.minY < 120) }
     }
 
     private func controller(for item: Item, row: (Item) -> Row) -> HostingController<Row> {
