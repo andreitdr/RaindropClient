@@ -44,6 +44,9 @@ targets:
       PRODUCT_BUNDLE_IDENTIFIER: com.raindrop.raindropClient
       # No Apple Developer account is needed for the Mac: it is signed for this machine alone.
       CODE_SIGN_IDENTITY[sdk=macosx*]: "-"
+      # No separate file of debug symbols: LiveKit's prebuilt parts name ones that only its own builders have, and
+      # looking for them warns.
+      DEBUG_INFORMATION_FORMAT: dwarf
     preBuildScripts:
       - name: Build the Rust core
         script: '"$SRCROOT/tool/build-core.sh"'
