@@ -11,8 +11,9 @@ crates/raindrop_media_api   what the app and the call engine say to each other
 crates/raindrop_media       the call engine: LiveKit and WebRTC
 crates/raindrop_ffi         raindrop_app as a library for Swift and Kotlin (UniFFI)
 crates/raindrop_bindgen     writes the Swift and Kotlin that call it
-crates/raindrop_system      Windows and Linux: the keystore, and unlocking with Windows Hello
+crates/raindrop_system      Windows and Linux: the keystore, Windows Hello, and playing sounds and videos
 crates/raindrop_testing     throwaway servers for tests, never part of the app
+crates/raindrop_company     such a server with Bob on it, to look at the UIs with
 apps/apple                  SwiftUI, for macOS and iOS
 apps/android                Jetpack Compose
 apps/desktop                Slint, for Windows and Linux
@@ -156,6 +157,44 @@ server without `notifications.v1` may not take that change on an open stream, so
 When a server shows another certificate while the app runs, the change is followed only if the server's pinned key
 signed it, as at a start. Otherwise the stream keeps trying and the session stays as it was.
 
+## Channels and conversations
+
+What an open server shows is not a page: it changes all the time, and a conversation has no end. So it has views of its
+own, which work like pages otherwise. A UI subscribes, hears that something changed, and reads again.
+
+| View | What it shows | From the core |
+|---|---|---|
+| [`ServerView`](../crates/raindrop_app/src/server/mod.rs) | The list of channels, and what is beside it | [`Channels`](../crates/raindrop_core/src/channels/mod.rs) |
+| [`ChatView`](../crates/raindrop_app/src/chat/mod.rs) | One channel: head, messages, files, the place to write | [`Chat`](../crates/raindrop_core/src/chat/mod.rs) |
+
+Search, pins and the edits of a message are pages again, with the look `Panel`.
+
+**The rows of a conversation** are a list of marks: an id, and a version that changes when the row does. A UI compares
+marks, and asks for a row only as it draws it. That is also when the row's pictures are fetched, so a long history costs
+nothing until somebody looks at it. The place to write works the other way round: the UI has the text and reports it with
+every letter, and takes over the core's only when its `version` changes, as after a name is completed.
+
+What is written and not sent is kept for each channel while the app runs.
+
+**Messages are read oldest first**, whichever channel is open. The key of a skipped message is gone for good, so
+[`Groups`](../crates/raindrop_core/src/messages/groups/mod.rs) reads what was missed before anything newer. It joins each
+channel's encryption, repairs it, and holds back what comes under a changed identity until the person has decided. A
+message that cannot be proven to be its author's is not shown.
+
+**Files** ([`files`](../crates/raindrop_core/src/files/mod.rs)) are encrypted here, each with its own key. A file has to be
+what its name says, by its first bytes, before it is sent, shown, played or saved. What is opened lies readable in
+`cache/opened`, which is emptied at every start.
+
+| UI | Sounds and videos |
+|---|---|
+| Apple | AVFoundation |
+| Android | Media3 |
+| Windows | The system's `MediaPlayer` ([`windows.rs`](../crates/raindrop_system/src/player/windows.rs)) |
+| Linux | libmpv, loaded when it is first needed ([`mpv.rs`](../crates/raindrop_system/src/player/mpv.rs)). A Mac with mpv from Homebrew plays through it too, so this can be tried there. |
+
+On Windows and Linux the player hands over one picture after another, and Slint draws them. libmpv is told to read
+nothing but the file itself, as it comes from somebody else.
+
 ## What follows the person
 
 [`Follower`](../crates/raindrop_core/src/servers/follower.rs) carries settings between the person's devices in the vault:
@@ -172,7 +211,8 @@ themes are the JSON files in `assets/themes`, in the format the Flutter client w
 
 `tool/test-server.sh` builds `../RaindropServer` into `target/test-server`. Tests that need one start their own, with an
 empty database, and skip themselves when it is not built. The call tests need `livekit-server` on the PATH.
-`cargo run -p raindrop_company` runs one to try the apps with, where Bob answers whoever writes in #general.
+`cargo run -p raindrop_company` runs one to try the apps with, where Bob answers whoever writes in #general. The walks
+below talk to him.
 
 **Screens** are tested without a UI in [`raindrop_app`](../crates/raindrop_app/src/tests.rs): several devices of one
 person, each pressing buttons by their labels. Each UI then has a walk that goes from the first start through the

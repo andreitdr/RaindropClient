@@ -138,6 +138,7 @@ export component HomeView inherits Rectangle {
     in property <int> turn;
     in property <int> aim;
     in property <bool> is-behind;
+    in property <bool> is-covered;
     callback done();
 
     property <bool> has-lists: root.content == HomeContent.server;
@@ -174,6 +175,7 @@ export component HomeView inherits Rectangle {
             aim: root.aim;
             is-behind: root.is-behind;
             has-menu: root.is-narrow;
+            is-covered: root.is-covered || root.is-open;
             menu => { root.is-open = true; }
         }
         if root.has-lists && root.main != MainKind.chat: VerticalLayout {

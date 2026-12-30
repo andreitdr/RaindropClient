@@ -92,11 +92,11 @@ Specified by [channels](channels.md).
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Channel list: unread, mute, voice participants | · | · | · | · | · | · |
-| Create, rename, delete, with the server's name rules | · | · | · | · | · | · |
-| Topics, order, categories; menus everywhere | · | · | · | · | · | · |
-| Drag to arrange | · | · | — | — | · | · |
+| Create, rename, delete, with the server's name rules | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Topics, order, categories; menus everywhere | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Drag to arrange | ✓ | ? | — | — | ? | ? |
 | Direct messages: open, list, block, unblock | · | · | · | · | · | · |
-| Disappearing messages: 1 day, 1 week, 4 weeks, badge | · | · | · | · | · | · |
+| Disappearing messages: 1 day, 1 week, 4 weeks, badge | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Messages
 
@@ -104,27 +104,27 @@ Specified by [messages-chat](messages-chat.md), [crypto](crypto.md), [wire-forma
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Timeline: day headings, grouping, tombstones, security marks | · | · | · | · | · | · |
-| History paging by cursor, load newer, jump to present | · | · | · | · | · | · |
-| Jump to a message and highlight it for 2 s | · | · | · | · | · | · |
-| Optimistic sending, retry, discard | · | · | · | · | · | · |
-| MLS groups: join, catch up, welcomes, key packages, reconcile, generations | · | — | — | — | — | — |
+| Timeline: day headings, grouping, tombstones, security marks | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| History paging by cursor, load newer, jump to present | ✓ | ? | ? | ? | ? | ? |
+| Jump to a message and highlight it for 2 s | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Optimistic sending, retry, discard | ✓ | ? | ? | ? | ? | ? |
+| MLS groups: join, catch up, welcomes, key packages, reconcile, generations | ✓ | — | — | — | — | — |
 | Decrypt oldest first; other devices' history | · | — | — | — | — | — |
-| Payload version 2, reading version 1 | · | — | — | — | — | — |
-| Rotate this device's keys (7 days or 500 messages) | · | — | — | — | — | — |
-| Attestations; hide what could not be reported or names the wrong author | · | — | — | — | — | — |
-| Changed identity key: banner, dialog, safety number, held messages | · | · | · | · | · | · |
-| Encryption setup pane | · | · | · | · | · | · |
-| Edit, reply, react (emoji picker) | · | · | · | · | · | · |
-| Delete: own always, others' with permission | · | · | · | · | · | · |
-| Report, with the choice to reveal files | · | · | · | · | · | · |
-| Pin, unpin, pins panel | · | · | · | · | · | · |
-| Mentions: suggestions, highlight | · | · | · | · | · | · |
-| Typing indicator, sending and showing | · | · | · | · | · | · |
-| Search: FTS index, panel, Cmd/Ctrl+F, jump | · | · | · | · | · | · |
-| Keep messages: forever, 1 year, 90 days, 30 days | · | · | · | · | · | · |
-| Forget expired messages on time | · | — | — | — | — | — |
-| Message toolbar on hover, sheet on long press, selectable text | — | · | · | · | · | · |
+| Payload version 2, reading version 1 | ✓ | — | — | — | — | — |
+| Rotate this device's keys (7 days or 500 messages) | ✓ | — | — | — | — | — |
+| Attestations; hide what could not be reported or names the wrong author | ✓ | — | — | — | — | — |
+| Changed identity key: banner, dialog, safety number, held messages | ✓ | ? | ? | ? | ? | ? |
+| Encryption setup pane | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Edit, reply, react (emoji picker) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Delete: own always, others' with permission | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Report, with the choice to reveal files | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Pin, unpin, pins panel | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Mentions: suggestions, highlight | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Typing indicator, sending and showing | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Search: FTS index, panel, Cmd/Ctrl+F, jump | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Keep messages: forever, 1 year, 90 days, 30 days | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Forget expired messages on time | ✓ | — | — | — | — | — |
+| Message toolbar on hover, sheet on long press, selectable text | — | ✓ | ? | ✓ | ✓ | ✓ |
 
 ## Attachments
 
@@ -132,13 +132,13 @@ Specified by [attachments](attachments.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Pick files; drop files on the desktops | · | · | · | · | · | · |
-| Policy, permission and content checks before sending | · | — | — | — | — | — |
-| Encrypted upload in frames, resume, progress, cancel | · | · | · | · | · | · |
-| Encrypted download, cache of 512 MB, plaintext folder emptied | · | — | — | — | — | — |
-| Image, video and audio previews inline; full view | · | · | · | · | · | · |
-| Video thumbnails | — | · | · | · | · | · |
-| File card, saving, warnings, disguised programs blocked | · | · | · | · | · | · |
+| Pick files; drop files on the desktops | ✓ | ? | ? | ✓ | ? | ? |
+| Policy, permission and content checks before sending | ✓ | — | — | — | — | — |
+| Encrypted upload in frames, resume, progress, cancel | ✓ | ? | ? | ✓ | ? | ? |
+| Encrypted download, cache of 512 MB, plaintext folder emptied | ✓ | — | — | — | — | — |
+| Image, video and audio previews inline; full view | ✓ | ? | ? | ? | ✓ | ✓ |
+| Video thumbnails | — | ? | ? | ? | ✓ | ✓ |
+| File card, saving, warnings, disguised programs blocked | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Members and moderation
 
@@ -242,6 +242,19 @@ Missing in the Flutter client too, and not part of the rewrite: push-to-talk, ca
 a window's sound on macOS and Linux, microphone volume, a hardware codec for shares, threads. See
 [Roadmap](roadmap.md#not-implemented-yet).
 
+## Differences
+
+- What is written and not sent is kept for each channel while the app runs. The Flutter client took it along to the next
+  channel.
+- A sound or a video goes on when it is scrolled out of sight on Windows and Linux, until another channel is opened.
+- Linux has no volume in the video player. The system's mixer has one for the app.
+
 ## Not verified
 
-Nothing yet.
+The reasons for a `?` above, for as long as there are any:
+
+| What | What it takes |
+|---|---|
+| Conversations: older pages, messages that did not get there, changed identity keys | The three UIs draw them, but no walk brings them about yet. Their logic is tested in the core |
+| Dragging a channel, dropping a file, the system's dialogs for files | A person, or a system that lets a test move the pointer |
+| Videos on Apple and Android | Playing one there by hand |

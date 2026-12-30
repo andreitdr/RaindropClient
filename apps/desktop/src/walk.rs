@@ -328,6 +328,21 @@ async fn talk(walk: &Walk) {
     walk.presses("Send").await;
     walk.sees("Goes to the message this replies to").await;
 
+    walk.types(example, "On second thought…").await;
+    walk.key(Key::Return.into());
+    walk.finds("a message that is sent", |element| {
+        element
+            .accessible_label()
+            .is_some_and(|label| label == "On second thought…")
+    })
+    .await;
+    walk.hovers("On second thought…").await;
+    walk.presses("Delete message").await;
+    walk.sees("Delete message?").await;
+    walk.shows("delete").await;
+    walk.presses("Delete").await;
+    walk.sees("Message deleted").await;
+
     let window = walk.ui.window();
     let control = SharedString::from(Key::Control);
     window.dispatch_event(WindowEvent::KeyPressed { text: control.clone() });

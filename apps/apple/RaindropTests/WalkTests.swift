@@ -103,6 +103,13 @@ private func talk(_ walk: Walk) async throws {
     try await walk.sees("Report message?")
     try await walk.picture("report")
     try await walk.press("Cancel")
+    chat.write(before: "On second thought…", after: "")
+    chat.send()
+    try await walk.waits("a message that is sent") { walk.message("On second thought…")?.message.actions.isEmpty == false }
+    try chat.act(row: XCTUnwrap(walk.message("On second thought…")).id, action: "delete")
+    try await walk.sees("Delete message?")
+    try await walk.press("Delete")
+    try await walk.waits("it is gone") { walk.rows.contains { $0.message.note?.text == "Message deleted" } }
     let mine = try XCTUnwrap(walk.rows.first { !$0.message.reactions.isEmpty })
     chat.act(row: mine.id, action: "edit")
     try await walk.waits("the edit") { chat.composer().isEditing }

@@ -541,8 +541,14 @@ export component ChatView inherits Rectangle {
     /// Below the rows there is more to read, and not the present.
     in property <bool> is-behind;
     in property <bool> has-menu;
+    /// Something else is in front of it, and has the keyboard.
+    in property <bool> is-covered;
     callback menu();
     background: Colors.chat;
+    changed is-covered => {
+        if (!root.is-covered) { writing.take-focus(); }
+    }
+    init => { writing.take-focus(); }
 
     FocusScope {
         capture-key-pressed(event) => {
@@ -656,7 +662,7 @@ export component ChatView inherits Rectangle {
                     vertical-alignment: center;
                 }
             }
-            ComposerView {
+            writing := ComposerView {
                 data: root.composer;
                 written: root.written;
                 cursor: root.cursor;

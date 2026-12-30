@@ -20,6 +20,7 @@ export component ComposerView inherits HorizontalLayout {
         input.set-selection-offsets(root.cursor, root.cursor);
     }
     changed version => { root.take-over(); }
+    public function take-focus() { input.focus(); }
     changed focus-turn => { input.focus(); }
     init => { root.take-over(); }
 
