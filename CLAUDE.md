@@ -92,7 +92,7 @@ and three that stand a fake platform up behind a channel or a binding
 (`test/core/voice/call_session_host_test.dart`, `test/core/platform/app_lifecycle_test.dart`,
 `test/core/platform/app_residency_test.dart`), and reading the macOS version (`test/core/platform/mac_version_test.dart`), and notifications
 (`test/core/network/notifications_api_test.dart`, `test/features/notifications/*`), and what a file really is from its first bytes (`test/core/media/file_signature_test.dart`), and how a refusal's
-`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and changing a username (`test/features/members/username_test.dart`, `username_dialog_test.dart`, `test/integration/username_test.dart`), and reports (`test/features/members/reports_test.dart`, `report_files_test.dart`, `test/integration/e2ee_reports_test.dart`, and cases in `e2ee_attachments_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and device sync (`test/core/sync/*`, `test/features/identity/{sync_peers,device_sync_session,device_sync,device_sync_pairs,device_sync_removal,device_sync_identity,device_sync_dialling,device_sync_widgets,device_list_watch,pairing_adopt,vault_follower,vault_keep_days,vault_settings,vault_time_limit,text_prompt}_test.dart`, `test/features/home/vault_questions_test.dart`, `test/features/servers/servers_erasure_test.dart`, `test/features/chat/history_arrived_test.dart`, `test/core/theme/theme_catalog_test.dart`, `test/support/`, `test/integration/device_sync_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`), and widget tests of single screens and dialogs beside the rest of their feature (`test/features/{chat,home,identity,onboarding,roles,settings}/`). The tests of
+`RetryInfo` and `ErrorInfo.metadata` are read (`test/core/network/api_exception_test.dart`), and which certificates are accepted and pinned, over real TLS (`test/core/network/tls_pinning_test.dart`, `test/features/servers/session_pins_test.dart`, `test/features/onboarding/connect_server_flow_test.dart`, `test/features/identity/recover_screen_test.dart`, with `test/support/fake_server.dart` and `test_certificates.dart`), and the moderation calls (`test/core/network/members_api_test.dart`), and profiles (`test/features/members/member_profile_test.dart`, `test/integration/profiles_test.dart`), and changing a username (`test/features/members/username_test.dart`, `username_dialog_test.dart`, `test/integration/username_test.dart`), and reports (`test/features/members/reports_test.dart`, `report_files_test.dart`, `test/integration/e2ee_reports_test.dart`, and cases in `e2ee_attachments_test.dart`), and replacing the identity (`test/features/identity/identity_replacement_test.dart`, `lost_device_test.dart`, `test/integration/identity_replacement_test.dart`, and cases in `channel_groups_test.dart` and `identity_change_dialog_test.dart`), and device sync (`test/core/sync/*`, `test/features/identity/{sync_peers,device_sync_session,device_sync,device_sync_pairs,device_sync_removal,device_sync_identity,device_sync_dialling,device_sync_widgets,device_list_watch,pairing_adopt,vault_follower,vault_keep_days,vault_settings,vault_time_limit,text_prompt}_test.dart`, `test/features/home/vault_questions_test.dart`, `test/features/servers/servers_erasure_test.dart`, `test/features/chat/history_arrived_test.dart`, `test/core/theme/theme_catalog_test.dart`, `test/support/`, `test/integration/device_sync_test.dart`), and disappearing messages (`test/features/chat/disappearing_test.dart`, plus cases in `chat_top_bar_test.dart`, `channel_messages_test.dart` and `message_search_test.dart`, and `test/integration/disappearing_test.dart`), and widget tests of single screens and dialogs beside the rest of their feature (`test/features/{chat,home,identity,onboarding,roles,settings}/`). The tests of
 the crypto facade, file encryption, device sync, erasing a server and the camera effects run the real Rust core and **skip
 themselves** unless `cargo build -p raindrop_crypto_ffi` was run in `RaindropCrypto/`; CI's `test` job builds it, on Linux, so
 such a test must not count on macOS or on fixed delays (`docs/ci-and-releases.md#the-rust-library-for-the-tests`). Note that
@@ -366,9 +366,9 @@ lifecycle:
    which takes over an existing account: `ConnectServerFlow.useClaim`).
    `GetServerInfo` says whether the server is `open` or `invite`-only (`ServerInfo.registration`; absent
    means open). `ServerAuthScreen` asks for an invite code when it is `invite` (`ConnectServerFlow.needsInvite`,
-   `signIn(inviteCode:)`, `signInWithDevice(inviteCode:)`), or when the server refuses with `invite_required`. On success `ConnectServerFlow.persist` pins the fingerprint and identity key (only
-   if nothing was pinned yet — trust-on-first-use), saves the session token, and registers the server
-   with `ServersController`.
+   `signIn(inviteCode:)`, `signInWithDevice(inviteCode:)`), or when the server refuses with `invite_required`. On success `ConnectServerFlow.persist` pins the fingerprint and identity key
+   (`ServerTrust.settlePins`: trust-on-first-use, whether or not the system trusts the certificate), saves the
+   session token, and registers the server with `ServersController`.
 
 **There are no passwords.** A person has one identity (`features/identity/`, full detail
 [`docs/identity.md`](docs/identity.md)): a root secret held by their paired devices, from which every
@@ -453,12 +453,15 @@ Alongside the fingerprint, the client pins the server's **identity key** (`core/
 When a pinned certificate stops matching, session restore follows the change only if that pinned key
 signed the new certificate; otherwise the mismatch stands.
 
-`core/network/tls_pinning.dart` explains why pinning is implemented as the gRPC channel's
-`onBadCertificate` handler (and `HttpClient.badCertificateCallback` for LiveKit's sockets): it only fires
-when the platform's default trust check *fails*, which is exactly the self-signed-certificate case the
-server defaults to. A pin refusal and an unreachable server both surface from gRPC as a failure to
-connect; the pinner's `rejected` flag is what makes the first `certificate_mismatch`. A CA-issued certificate validates
-normally and never reaches this code — matching the server's own documented trust model.
+`core/network/tls_pinning.dart` opens each connection itself (`CertificatePinner.connect`, under gRPC through a
+connector in `raindrop_channel.dart`) and looks at the certificate the handshake presented, because
+`onBadCertificate` only fires when the platform's trust check *fails*. A certificate the system trusts is always
+accepted, so it can be renewed, and is **pinned like any other**. **A missing pin never means "accept anything"**:
+`RaindropChannel.forServer` with a null pin accepts only what the system trusts (a server added by an older build,
+pinned as its next session opens), and only `RaindropChannel.firstContact` takes any certificate, then stays with it.
+LiveKit's sockets get the same rule from `HttpClient.badCertificateCallback` (`PinRegistry`). A pin refusal and an
+unreachable server both surface from gRPC as a failure to connect; the pinner's `rejected` flag is what makes the
+first `certificate_mismatch`.
 
 ### Messages
 

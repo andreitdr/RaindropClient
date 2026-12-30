@@ -54,7 +54,7 @@ class ConnectServerFlow {
   /// abandoned flow made.
   final CryptoStores stores;
 
-  late final RaindropChannel client = RaindropChannel.forServer(
+  late final RaindropChannel client = RaindropChannel.firstContact(
     host: host,
     port: port,
   );
@@ -74,16 +74,13 @@ class ConnectServerFlow {
   Uint8List get _serverKey => _probed!.identityKey!;
 
   /// Fetches the server's identity and derives the account from it. On a
-  /// first connection the certificate is taken on trust, so this at least
-  /// checks the server's story is consistent: the fingerprint it advertises
-  /// is the certificate the handshake presented, and its identity key signed
-  /// that certificate.
+  /// first connection the certificate is taken on trust, so unless the system
+  /// trusts it, this at least checks the server's story is consistent: the
+  /// fingerprint it advertises is the certificate the handshake presented, and
+  /// its identity key signed that certificate.
   Future<ServerInfo> probe() async {
     final info = await usersApi.serverInfo();
-    final presented = client.pinner.observedFingerprint;
-    if (presented != null && !ServerTrust.isConsistent(info, presented)) {
-      throw ApiException.certificateMismatch();
-    }
+    ServerTrust.checkFirstContact(info, client.pinner);
     final key = info.identityKey;
     if (key == null) {
       // The account is derived from this key and the sign-in signature covers
@@ -175,19 +172,12 @@ class ConnectServerFlow {
     required String displayName,
   }) async {
     const secure = SecureStore();
-    final observed = client.pinner.observedFingerprint;
-    if (observed != null && await secure.pinnedFingerprint(guid) == null) {
-      await secure.pinFingerprint(guid, observed);
-    }
+    await ServerTrust.settlePins(
+      serverId: guid,
+      pinner: client.pinner,
+      ask: () async => _probed!,
+    );
     final pinned = await secure.pinnedFingerprint(guid);
-    final info = _probed;
-    if (info != null && pinned != null) {
-      await ServerTrust.pinIdentityIfMissing(
-        serverId: guid,
-        info: info,
-        presentedFingerprint: pinned,
-      );
-    }
     final identityKey = await secure.pinnedIdentityKey(guid);
     await secure.saveSessionToken(guid, session.token);
 

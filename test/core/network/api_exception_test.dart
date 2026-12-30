@@ -60,7 +60,7 @@ _Detail _retryInfo(Duration delay) {
 }
 
 void main() {
-  final channel = RaindropChannel.forServer(host: 'localhost', port: 1);
+  final channel = RaindropChannel.firstContact(host: 'localhost', port: 1);
   tearDownAll(channel.close);
 
   test('a rate-limited refusal carries how long the server asked to wait', () {

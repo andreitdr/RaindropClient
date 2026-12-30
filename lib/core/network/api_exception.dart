@@ -98,9 +98,10 @@ class ApiException implements Exception {
   factory ApiException.certificateMismatch() => const ApiException(
     0,
     'certificate_mismatch',
-    "This server's TLS certificate does not match the one pinned for it. "
-        'It may have changed legitimately (ask the owner), or this network '
-        'connection may not be trustworthy.',
+    "This server's TLS certificate is not the one this device knows it by, "
+        'and your system does not trust it either. It may have changed '
+        'legitimately (ask the owner), or this network connection may not be '
+        'trustworthy.',
   );
 
   factory ApiException.network(Object error) =>

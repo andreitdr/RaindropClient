@@ -67,8 +67,7 @@ class ServerTrust {
   static bool isConsistent(ServerInfo info, String presentedFingerprint) {
     final advertised = info.tlsFingerprint;
     if (advertised == null ||
-        CertificatePinner.normalize(advertised) !=
-            CertificatePinner.normalize(presentedFingerprint)) {
+        !CertificatePinner.matches(advertised, presentedFingerprint)) {
       return false;
     }
 
@@ -81,6 +80,19 @@ class ServerTrust {
       fingerprint: presentedFingerprint,
       signature: signature,
     );
+  }
+
+  /// Throws [ApiException.certificateMismatch] when what a server says about
+  /// itself does not fit the certificate [pinner]'s first connection to it was
+  /// presented. That certificate was taken on trust, so this is the least it
+  /// has to do. One the system trusts needs no such vouching, and may be that of
+  /// a proxy in front of the server.
+  static void checkFirstContact(ServerInfo info, CertificatePinner pinner) {
+    final presented = pinner.observedFingerprint;
+    if (presented == null ||
+        !(pinner.systemTrusts || isConsistent(info, presented))) {
+      throw ApiException.certificateMismatch();
+    }
   }
 
   /// Called after a pinned connection failed its certificate check. Asks the
@@ -102,20 +114,11 @@ class ServerTrust {
     // exists to refuse.
     if (pinnedKey == null) throw ApiException.certificateMismatch();
 
-    final probe = RaindropChannel.forServer(host: host, port: port);
+    final probe = RaindropChannel.firstContact(host: host, port: port);
     try {
       final info = await UsersApi(probe).serverInfo();
       final presented = probe.pinner.observedFingerprint;
-
-      // The platform accepted the certificate on its own (a CA-issued one), so
-      // the pinner never ran; there is nothing to re-pin.
-      if (presented == null) throw ApiException.certificateMismatch();
-
-      final key = info.identityKey;
-      if (key == null ||
-          !_equal(key, pinnedKey) ||
-          info.tlsBindingSignature == null ||
-          !isConsistent(info, presented)) {
+      if (presented == null || !_vouches(pinnedKey, info, presented)) {
         throw ApiException.certificateMismatch();
       }
 
@@ -126,24 +129,73 @@ class ServerTrust {
     }
   }
 
-  /// Pins [info]'s identity key for a server whose certificate is already
-  /// pinned, when nothing was pinned for it before — a client upgrading from a
-  /// version that did not know about identity keys, or a first connection.
-  /// [presentedFingerprint] is the certificate the (pinned) connection saw.
-  static Future<void> pinIdentityIfMissing({
+  /// Brings [serverId]'s pins up to what an accepted connection to it showed,
+  /// whether [pinner] or the system accepted the certificate:
+  ///
+  /// - with no certificate pinned, the one presented is. That is a first
+  ///   connection, or a server added by a build that did not pin certificates
+  ///   the system trusts;
+  /// - a certificate the system trusts that has taken the pinned one's place is
+  ///   pinned instead when the pinned identity key signed it. The old one is
+  ///   then no longer accepted for having been pinned;
+  /// - with no identity key pinned, the server's is, if it signed the
+  ///   certificate the server speaks of.
+  ///
+  /// [ask] fetches what the server says about itself, over that connection. It
+  /// is not called when there is nothing to do. Returns whether a pin was
+  /// missing and now is there.
+  static Future<bool> settlePins({
     required String serverId,
-    required ServerInfo info,
-    required String presentedFingerprint,
+    required CertificatePinner pinner,
+    required Future<ServerInfo> Function() ask,
     SecureStore store = const SecureStore(),
   }) async {
-    final key = info.identityKey;
-    if (key == null) return;
-    if (await store.pinnedIdentityKey(serverId) != null) return;
-    if (info.tlsBindingSignature == null ||
-        !isConsistent(info, presentedFingerprint)) {
-      return;
+    final pinned = await store.pinnedFingerprint(serverId);
+    final pinnedKey = await store.pinnedIdentityKey(serverId);
+    final before = pinner.observedFingerprint;
+    if (pinned != null &&
+        pinnedKey != null &&
+        (before == null || CertificatePinner.matches(pinned, before))) {
+      return false;
     }
-    await store.pinIdentityKey(serverId, key);
+
+    final info = await ask();
+    final presented = pinner.observedFingerprint;
+    if (presented == null) return false;
+
+    var added = false;
+    if (pinned == null) {
+      await store.pinFingerprint(serverId, presented);
+      added = true;
+    } else if (pinnedKey != null &&
+        !CertificatePinner.matches(pinned, presented) &&
+        _vouches(pinnedKey, info, presented)) {
+      await store.pinFingerprint(serverId, presented);
+      pinner.pin(presented);
+    }
+
+    final key = info.identityKey;
+    // The system vouches for the connection, so the key is the server's even
+    // when a proxy in front of it presents another certificate.
+    final signed = pinner.systemTrusts ? info.tlsFingerprint : presented;
+    if (pinnedKey == null &&
+        key != null &&
+        signed != null &&
+        _vouches(key, info, signed)) {
+      await store.pinIdentityKey(serverId, key);
+      added = true;
+    }
+    return added;
+  }
+
+  /// Whether the server [info] is of has the identity key [key], and signed
+  /// [fingerprint] with it as its own certificate's.
+  static bool _vouches(Uint8List key, ServerInfo info, String fingerprint) {
+    final own = info.identityKey;
+    return own != null &&
+        _equal(own, key) &&
+        info.tlsBindingSignature != null &&
+        isConsistent(info, fingerprint);
   }
 
   static BigInt _unsigned(Uint8List bytes) {

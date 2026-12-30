@@ -152,7 +152,9 @@ Android's `MainActivity` is a `FlutterFragmentActivity` for the biometric prompt
 
 1. If the server's crypto store has no device yet, `createIdentityFromRoot` makes this device's key and certifies it
    with the identity derived for this server.
-2. `UserService.BeginAuth` returns a nonce. The device signs it together with the server's identity key.
+2. `UserService.BeginAuth` returns a nonce. The device signs it together with the server's identity key, the one
+   [pinned](network-layer.md#servertrust-following-a-certificate-change) for it. A server that an older build left
+   without that pin gets it first, over a connection the system trusts.
 3. `UserService.CompleteAuth` sends the signature and the certificate, which is ignored once the device is registered.
    It carries a username when the account is being made, and an authenticator code when the device holds the secret or
    the person typed one.
@@ -178,7 +180,10 @@ sealed under the root.
 ### What it carries
 
 - **Servers**: address, pinned fingerprint and identity key, nickname, account id, and whether the person removed the
-  server from all their devices (`VaultServer.removed`).
+  server from all their devices (`VaultServer.removed`). A server is only in the vault once this device holds both pins
+  for it. That is so from the moment it is added, whether or not the system trusts its certificate. One added by an
+  older build, which did not pin a certificate the system trusted, is
+  [pinned](network-layer.md#servertrust-following-a-certificate-change) and goes in when its session next opens.
 - **Devices**: install id, name, platform, whether the person took the device off their accounts (`removed`), and its id
   on each server (`deviceIds`, by `host:port`, written once a session there has confirmed it). A server lists devices
   without names, so [I lost a device](#i-lost-a-device) goes by these ids. Device names are kept here and nowhere else:
@@ -298,6 +303,9 @@ sealed root opens with the seed.
 
 The device adopts the identity without the authenticator secret, which the words must not be able to reach. The recovery
 recipient is made from the words typed.
+
+The server's certificate and identity key are pinned as when [adding a server](connecting-to-a-server.md#saving-the-server),
+after the same check of what it says about itself (`ServerTrust.checkFirstContact`).
 
 `GetSealedRoot` returns the vault beside the sealed root. `RecoverScreen` opens it with the root and records the server
 recovered from with `addedHere`, so that server stays even if the vault calls it removed. `VaultController.adoptServers`
@@ -732,6 +740,8 @@ Device sync has [its own](device-sync.md#tests). In `test/features/identity/`:
 - `cloud_backup_test.dart`: what the backup holds, including a server kept here that another device removed, and its size
   limit; when it is written, refreshed and taken back; the restore offer.
 - `identity_screens_test.dart`: the sign-in pane's waiting and stopped states.
+- `recover_screen_test.dart`: recovering over a real connection, from a server with a certificate the system trusts and
+  one with its own; both end up pinned.
 
 In `test/integration/`, against a live server with the real Rust core (`RAINDROP_TEST_SERVER`; see
 [crypto](crypto.md#tests)):

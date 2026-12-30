@@ -95,14 +95,16 @@ The join response has `path: /api/channels/voice/signal` and no `url`, so `Voice
 builds `wss://<host>:<port>/api/channels/voice/signal` from the server profile. LiveKit's SDK opens
 `/rtc` under it, and the server relays that to LiveKit.
 
-LiveKit's own sockets have to trust the server's self-signed certificate, and `RaindropChannel`'s
-pinning does not reach them. Two classes in `core/network/pin_registry.dart` do:
+LiveKit's own sockets have to accept the certificates `RaindropChannel` does, and its pinning does not
+reach them. Two classes in `core/network/pin_registry.dart` do:
 
 - `PinRegistry` holds the pinned fingerprint of every server with a session. `ServerSessionController`
-  registers it on cold start, and on `adopt` after a first connection.
+  registers it as the session opens, and on `adopt` after a first connection. A server the system trusts
+  is in it like any other.
 - `PinnedHttpOverrides`, installed as `HttpOverrides.global` in `main.dart`, gives every `HttpClient` in
-  the process a `badCertificateCallback` that accepts exactly those fingerprints. Like
-  `CertificatePinner`, it runs only when the platform's own check fails.
+  the process a `badCertificateCallback` that accepts exactly those fingerprints, and refuses an address
+  that has none. It runs only when the platform's own check fails, so a certificate the system trusts is
+  accepted, as `CertificatePinner` does.
 
 LiveKit's own `CertificatePinningOptions` is not used. It checks the chain and the hostname before it
 looks at any pin, and a self-signed certificate reached by an address it does not name never passes.
