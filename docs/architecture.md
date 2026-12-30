@@ -1,0 +1,73 @@
+# Architecture
+
+How the Rust client is put together, and why. This page is about the parts that exist; the rest is in the
+[parity checklist](parity.md) until it is built.
+
+```
+crates/raindrop_proto       every call and message of ../RaindropProto, generated and committed
+crates/raindrop_core        everything that is not drawing
+crates/raindrop_media_api   what the app and the call engine say to each other
+crates/raindrop_media       the call engine: LiveKit and WebRTC
+crates/raindrop_ffi         the core for Swift and Kotlin (UniFFI)
+crates/raindrop_testing     throwaway servers for tests, never part of the app
+apps/apple                  SwiftUI, for macOS and iOS
+apps/android                Jetpack Compose
+apps/desktop                Slint, for Windows and Linux
+```
+
+RaindropCrypto is used directly, from `../RaindropCrypto`.
+
+## One core, four UIs
+
+Wording, sorting, permissions and state live in the core. A UI draws what the core hands it and passes on what the
+person does, so a rule is written and tested once.
+
+## Connections
+
+[`net`](../crates/raindrop_core/src/net) opens every connection to a server.
+
+- **One TLS check** ([`tls.rs`](../crates/raindrop_core/src/net/tls.rs)). The system's own trust comes first. Where it
+  fails, the certificate has to be the pinned one, or is recorded when nothing is pinned yet. `Pinner::refused` tells
+  a refused certificate from a server that cannot be reached.
+- **gRPC** ([`channel.rs`](../crates/raindrop_core/src/net/channel.rs)). `ServerChannel` connects when first used and
+  again after a drop. `call` puts a deadline on a call and turns any failure into an
+  [`ApiError`](../crates/raindrop_core/src/error.rs), whose `code` is the server's or this client's own
+  `certificate_mismatch` and `network_error`.
+- **A call's signalling** ([`socket.rs`](../crates/raindrop_core/src/net/socket.rs)) is a web socket, because the
+  protocol is LiveKit's own. It gets the same check, and is refused without TLS.
+
+Android has no checker that works without Java, so there the trusted certificates are read from the system's folders.
+
+## The call engine is a library of its own
+
+LiveKit brings BoringSSL. The encrypted store brings OpenSSL on Windows, Linux and Android. In one binary the two
+corrupt each other's memory ([livekit/rust-sdks#1187](https://github.com/livekit/rust-sdks/issues/1187)). So:
+
+| Platform | How the engine gets into the app |
+|---|---|
+| Windows, Linux, Android | `raindrop_media` is a shared library, loaded when the first call starts |
+| macOS, iOS | Linked in (`linked-media`): the store uses Apple's own cryptography there |
+
+Both go through the same small C interface ([`raindrop_media_api`](../crates/raindrop_media_api/src/lib.rs)):
+commands and events as JSON, with an optional run of bytes beside them. The engine opens no connection to a server
+itself. It asks the core for one, so the pin above holds for calls too.
+
+`crates/raindrop_core/tests/call_beside_the_store.rs` makes two calls while the store is busy in the same process.
+
+### What the engine has to do itself
+
+- **The key's slot.** LiveKit fills slot 0 and starts every new track on it. The engine puts a random key there and
+  moves each track to the right slot after publishing it, so a track that was missed is heard by nobody.
+- **The versions of a picture.** For some sizes LiveKit's default smaller version is as large as the whole, so the
+  versions are always stated.
+- **The size to receive.** Nothing picks it for us: the UI says how large a tile is.
+
+## Lists that keep their place
+
+A conversation is read from its newest end, and older messages arrive above it. Nothing on screen may move then.
+
+| UI | How |
+|---|---|
+| Apple | [`TimelineList`](../apps/apple/Raindrop/Timeline/TimelineList.swift), a list of our own that measures from the newest end. SwiftUI's own lists guess at row heights. |
+| Android | `LazyColumn` with `reverseLayout` |
+| Windows, Linux | Slint's `ListView`, which keeps its place when rows are added above it |
