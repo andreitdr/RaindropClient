@@ -11,25 +11,33 @@ use crate::{MainWindow, secrets::Secrets};
 /// What runs the app, and where it keeps its data.
 pub fn host() -> io::Result<Host> {
     let from = |name: &str| env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
-    let (system, folder, name) = if cfg!(windows) {
+    let (system, folder, cache, name) = if cfg!(windows) {
         let folder = from("LOCALAPPDATA").map(|data| data.join("Raindrop"));
-        (Kind::Windows, folder, env::var("COMPUTERNAME").ok())
+        let cache = folder.as_ref().map(|folder| folder.join("Cache"));
+        (Kind::Windows, folder, cache, env::var("COMPUTERNAME").ok())
     } else if cfg!(target_os = "linux") {
         let data = from("XDG_DATA_HOME").or_else(|| Some(from("HOME")?.join(".local/share")));
+        let cache = from("XDG_CACHE_HOME").or_else(|| Some(from("HOME")?.join(".cache")));
+        let own = |folder: Option<PathBuf>| folder.map(|folder| folder.join("raindrop"));
         let name = std::fs::read_to_string("/proc/sys/kernel/hostname").ok();
-        (Kind::Linux, data.map(|data| data.join("raindrop")), name)
+        (Kind::Linux, own(data), own(cache), name)
     } else {
         // Only to try the app: its key goes with the program, so what is kept is of no use afterwards.
         let folder = env::temp_dir().join(format!("raindrop-{}", std::process::id()));
-        (Kind::Linux, Some(folder), None)
+        let cache = folder.join("cache");
+        (Kind::Linux, Some(folder), Some(cache), None)
     };
-    let folder = folder.ok_or_else(|| io::Error::other("this account has no folder for the data of programs"))?;
-    std::fs::create_dir_all(&folder)?;
-    let folder = folder.into_os_string().into_string();
+    let made = |folder: Option<PathBuf>| {
+        let folder = folder.ok_or_else(|| io::Error::other("this account has no folder for the data of programs"))?;
+        std::fs::create_dir_all(&folder)?;
+        let text = folder.into_os_string().into_string();
+        text.map_err(|folder| io::Error::other(format!("{} is not text", folder.display())))
+    };
     Ok(Host {
         system,
         name: name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()),
-        folder: folder.map_err(|folder| io::Error::other(format!("{} is not text", folder.display())))?,
+        folder: made(folder)?,
+        cache: made(cache)?,
     })
 }
 

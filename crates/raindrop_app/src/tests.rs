@@ -284,6 +284,7 @@ fn start(folder: &TempDir, machine: &Arc<Machine>) -> Arc<App> {
         system: System::Macos,
         name: Some("Laptop".into()),
         folder: folder.path().to_str().unwrap().into(),
+        cache: folder.path().join("cache").to_str().unwrap().into(),
     };
     App::start_on(Handle::current(), machine.clone(), host)
 }

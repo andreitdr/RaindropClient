@@ -17,9 +17,9 @@ final class ApplePlatform: Platform {
         #if os(macOS)
         // Never the network's idea of it, which can take seconds to ask for.
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String?
-        return Host(system: .macos, name: name, folder: folder.path)
+        return Host(system: .macos, name: name, folder: folder.path, cache: cache.path)
         #else
-        return Host(system: .ios, name: UIDevice.current.name, folder: folder.path)
+        return Host(system: .ios, name: UIDevice.current.name, folder: folder.path, cache: cache.path)
         #endif
     }
 
@@ -32,6 +32,9 @@ final class ApplePlatform: Platform {
         try? folder.setResourceValues(values)
         return folder
     }
+
+    /// The core makes it.
+    private static var cache: URL { .cachesDirectory.appending(path: "Raindrop", directoryHint: .isDirectory) }
 
     // MARK: The keychain
 

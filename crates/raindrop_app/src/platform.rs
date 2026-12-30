@@ -1,9 +1,13 @@
 //! What only the system can do, which each UI implements in its own language.
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
+use futures_util::future::{BoxFuture, FutureExt, ready};
 use log::{Level, LevelFilter, Log, Metadata, Record};
-use raindrop_core::storage::{Keystore, KeystoreError};
+use raindrop_core::{
+    files::{Still, Stills},
+    storage::{Keystore, KeystoreError},
+};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum PlatformError {
@@ -88,6 +92,8 @@ pub struct Host {
     pub name: Option<String>,
     /// A folder that the system neither shows to the person nor copies elsewhere.
     pub folder: String,
+    /// One for what can be fetched again. The system may empty it.
+    pub cache: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -121,6 +127,15 @@ impl System {
             Self::Windows => "Windows PC",
             Self::Linux => "Linux PC",
         }
+    }
+}
+
+/// No system is asked for a frame of a video yet, so a video is sent without a picture.
+pub(crate) struct SystemStills;
+
+impl Stills for SystemStills {
+    fn take<'a>(&'a self, _: &'a Path) -> BoxFuture<'a, Option<Still>> {
+        ready(None).boxed()
     }
 }
 

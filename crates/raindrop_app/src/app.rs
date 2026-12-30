@@ -2,7 +2,6 @@
 
 use std::{
     fmt::Display,
-    path::Path,
     sync::{
         Arc, LazyLock, OnceLock,
         atomic::{AtomicU64, Ordering},
@@ -27,7 +26,7 @@ use crate::{
     observe::{Listener, Subscription},
     page::{Button, Page},
     paint::Paint,
-    platform::{self, Host, Platform, System, SystemKeystore},
+    platform::{self, Host, Platform, System, SystemKeystore, SystemStills},
     screen::{Screen, Ui},
     screens,
 };
@@ -133,6 +132,9 @@ impl App {
     pub fn quit(&self) {
         if let Some(running) = self.running.get() {
             running.abort();
+        }
+        if let Some(core) = self.core.get() {
+            core.shared.files.forget_opened();
         }
     }
 
@@ -254,7 +256,13 @@ impl App {
             System::Macos => Arc::new(SingleItem::new(secrets)),
             _ => Arc::new(secrets),
         };
-        let core = Raindrop::start(Path::new(&self.host.folder), keystore, device);
+        let core = Raindrop::start(raindrop_core::app::Host {
+            folder: self.host.folder.clone().into(),
+            cache: self.host.cache.clone().into(),
+            keystore,
+            device,
+            stills: Arc::new(SystemStills),
+        });
         let _ = self.core.set(core.map_err(|error| error.to_string())?);
         self.opened.notify_one();
         Ok(())

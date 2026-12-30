@@ -163,6 +163,7 @@ fn a_new_person_joins_a_server() {
         system: System::Linux,
         name: Some("Laptop".into()),
         folder: folder.path().to_str().unwrap().into(),
+        cache: folder.path().join("cache").to_str().unwrap().into(),
     };
     let window = Window::open(host, Arc::new(FakeSystem::default())).unwrap();
     let walk = Walk {

@@ -40,6 +40,7 @@ class AndroidPlatform(private val context: Context) : Platform {
         name = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL,
         // Kept out of backups: what is in it opens only with keys that never leave this device.
         folder = context.noBackupFilesDir.resolve("raindrop").apply { mkdirs() }.path,
+        cache = context.cacheDir.resolve("raindrop").path,
     )
 
     override fun readSecret(key: String) = secrets.read(key)

@@ -80,8 +80,12 @@ private final class Walk {
 
     init() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = folder
+        func host(_ system: HostSystem, _ name: String) -> Host {
+            Host(system: system, name: name, folder: folder.path, cache: folder.appending(path: "cache").path)
+        }
         #if os(macOS)
-        app = AppModel(platform: TestPlatform(), host: Host(system: .macos, name: "Laptop", folder: folder.path))
+        app = AppModel(platform: TestPlatform(), host: host(.macos, "Laptop"))
         let view = NSHostingView(rootView: WindowView().environment(app))
         window = NSWindow(
             contentRect: NSRect(x: -9000, y: -9000, width: 1100, height: 720),
@@ -92,7 +96,7 @@ private final class Walk {
         // Far beside every screen: sheets are only shown over a window that is.
         window.orderFrontRegardless()
         #else
-        app = AppModel(platform: TestPlatform(), host: Host(system: .ios, name: "Phone", folder: folder.path))
+        app = AppModel(platform: TestPlatform(), host: host(.ios, "Phone"))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window = UIWindow(windowScene: try XCTUnwrap(scene))
         window.rootViewController = UIHostingController(rootView: WindowView().environment(app))
