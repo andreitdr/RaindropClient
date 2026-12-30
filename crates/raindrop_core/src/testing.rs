@@ -1,10 +1,10 @@
 //! People on a throwaway server, for the tests of what goes on once they are signed in.
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc};
 
 use futures_util::future::BoxFuture;
 use raindrop_proto::v1::{CreateChannelRequest, DeviceRef};
-use raindrop_testing::RaindropServer;
+use raindrop_testing::{RaindropServer, SOON};
 use tempfile::TempDir;
 use tokio::{sync::watch, time::timeout};
 
@@ -151,7 +151,7 @@ pub async fn until<T, F>(mut watched: watch::Receiver<T>, mut found: impl FnMut(
         }
     };
     // Long enough for a busy computer. Nothing waits for it unless something is wrong.
-    timeout(Duration::from_secs(60), search).await.expect("it comes soon")
+    timeout(SOON, search).await.expect("it comes soon")
 }
 
 /// A system that cannot take a picture from a video.

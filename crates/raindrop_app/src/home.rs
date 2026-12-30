@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use futures_util::FutureExt;
 use raindrop_core::servers::{Connection, Server, ServerProfile, device::DeviceState};
 use tokio::sync::watch;
 use unicode_segmentation::UnicodeSegmentation;
@@ -16,6 +17,7 @@ use crate::{
         settings::{self, Place},
         signed_out,
     },
+    server::ServerView,
 };
 
 #[derive(Clone, Default, uniffi::Record)]
@@ -44,7 +46,9 @@ pub enum Content {
     Pane {
         screen: Arc<Screen>,
     },
-    Server,
+    Server {
+        view: Arc<ServerView>,
+    },
 }
 
 #[uniffi::export(name = "Client")]
@@ -236,7 +240,9 @@ async fn follow_standing(app: &Arc<App>, server: &Arc<Server>) {
                         let pane = |ui| set_up_again::run(ui, server.clone());
                         app.show(Layer::Pane, pane).await;
                     } else {
-                        app.show_content(Content::Server);
+                        let view = ServerView::new(app.clone(), open.clone());
+                        app.show_content(Content::Server { view: view.clone() });
+                        view.run().boxed().await;
                     }
                     std::future::pending().await
                 };
@@ -262,10 +268,7 @@ async fn follow_standing(app: &Arc<App>, server: &Arc<Server>) {
 impl App {
     pub(crate) fn show_content(&self, content: Content) {
         self.home_state().send_if_modified(|home| {
-            let same = matches!(
-                (&home.content, &content),
-                (Content::Waiting, Content::Waiting) | (Content::Server, Content::Server)
-            );
+            let same = matches!((&home.content, &content), (Content::Waiting, Content::Waiting));
             home.content = content;
             !same
         });

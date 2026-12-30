@@ -2,7 +2,7 @@
 
 use std::{path::Path, sync::Arc};
 
-use futures_util::future::{BoxFuture, FutureExt, ready};
+use futures_util::future::{BoxFuture, FutureExt};
 use log::{Level, LevelFilter, Log, Metadata, Record};
 use raindrop_core::{
     files::{Still, Stills},
@@ -43,8 +43,47 @@ pub trait Platform: Send + Sync {
 
     fn copy(&self, text: String);
 
+    /// Lets the person choose files to send. Those that are not on the disk are copied into `folder`, which exists.
+    async fn pick_files(&self, folder: String) -> Vec<PickedFile>;
+    /// Asks where a file with this name is to be saved. Phones only ask once there is something to save.
+    async fn choose_place(&self, name: String) -> SavePlace;
+    /// Phones: has the person say where a copy of the file at `path` goes. False when they give up.
+    async fn export_file(&self, path: String, name: String, mime_type: String) -> Result<bool, PlatformError>;
+    /// A frame from near the beginning of the video at `path`. `None` when the system cannot read it.
+    async fn video_still(&self, path: String) -> Option<VideoStill>;
+
     /// One line for the system's log. Never anything the person wrote, nor a secret.
     fn log(&self, level: LogLevel, line: String);
+}
+
+/// A file to send, wherever it came from.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct PickedFile {
+    /// What it is called for whoever receives it.
+    pub name: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SavePlace {
+    Path {
+        path: String,
+    },
+    /// Asked about by [`Platform::export_file`].
+    Later,
+    /// They gave up.
+    Nowhere,
+}
+
+/// One frame of a video.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct VideoStill {
+    /// A JPEG or a PNG.
+    pub image: Vec<u8>,
+    /// Of the video as it is shown, in pixels. The frame may be smaller.
+    pub width: u32,
+    pub height: u32,
+    pub duration_ms: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -130,12 +169,22 @@ impl System {
     }
 }
 
-/// No system is asked for a frame of a video yet, so a video is sent without a picture.
-pub(crate) struct SystemStills;
+/// Frames of videos, as the core knows them.
+pub(crate) struct SystemStills(pub Arc<dyn Platform>);
 
 impl Stills for SystemStills {
-    fn take<'a>(&'a self, _: &'a Path) -> BoxFuture<'a, Option<Still>> {
-        ready(None).boxed()
+    fn take<'a>(&'a self, video: &'a Path) -> BoxFuture<'a, Option<Still>> {
+        let path = video.to_string_lossy().into_owned();
+        async move {
+            let still = self.0.video_still(path).await?;
+            Some(Still {
+                image: still.image,
+                width: Some(still.width),
+                height: Some(still.height),
+                duration_ms: still.duration_ms,
+            })
+        }
+        .boxed()
     }
 }
 

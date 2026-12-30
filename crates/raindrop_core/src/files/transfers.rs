@@ -145,18 +145,36 @@ impl Files {
         self.policy.get_or_try_init(read).await.cloned()
     }
 
-    /// Encrypts a file and gives it to the server, for a message in `channel` that is sent afterwards.
-    pub async fn send(&self, channel: &str, file: &OutgoingFile, progress: Progress<'_>) -> Result<FileDescriptor> {
+    /// Whether a file on this device can go in a message, before it does. Says why not in words for the person. `None`
+    /// for what is no file, or is gone.
+    pub async fn check(&self, name: &str, path: &Path) -> Option<Result<OutgoingFile>> {
+        let there = path.to_owned();
+        let found = blocking(move || fs::metadata(there)).await.ok()?;
+        let file = OutgoingFile {
+            path: path.to_owned(),
+            name: name.to_owned(),
+            size: found.is_file().then_some(found.len())?,
+        };
+        Some(self.check_file(&file).await.map(|_| file))
+    }
+
+    async fn check_file(&self, file: &OutgoingFile) -> Result<(Policy, Content)> {
         let policy = self.policy().await?;
         let policy = policy.ok_or_else(|| FileError::Refused("This server does not accept files.".into()))?;
         if let Some(refusal) = policy.refusal(&file.name, file.size) {
             return Err(FileError::Refused(refusal));
         }
-        let extension = extension(&file.name);
-        let content = content_of(&extension, &file.path).await?;
-        if let Some(problem) = content.problem() {
-            return Err(FileError::Refused(format!("{}: {problem}", file.name)));
+        let content = content_of(&extension(&file.name), &file.path).await?;
+        match content.problem() {
+            Some(problem) => Err(FileError::Refused(format!("{}: {problem}", file.name))),
+            None => Ok((policy, content)),
         }
+    }
+
+    /// Encrypts a file and gives it to the server, for a message in `channel` that is sent afterwards.
+    pub async fn send(&self, channel: &str, file: &OutgoingFile, progress: Progress<'_>) -> Result<FileDescriptor> {
+        let (policy, content) = self.check_file(file).await?;
+        let extension = extension(&file.name);
         let (cache, plain) = (self.cache.clone(), file.path.clone());
         // Erased by the drop, however this ends.
         let (sealed, encrypted) = blocking(move || {

@@ -39,6 +39,9 @@ pub enum Look {
     Dialog,
     /// Like that, but only a few words and buttons, any of which ends it. Systems have their own way to ask.
     Question,
+    /// A long list, with what there is to write or choose above it staying in place: the whole of a narrow window, and
+    /// a tall dialog in a wide one. It has a button to close it.
+    Panel,
 }
 
 /// The list of pages that this one is chosen from.
@@ -120,6 +123,18 @@ pub enum Row {
     Words {
         words: Vec<String>,
     },
+    /// Digits to compare with somebody else's, in lines of four groups.
+    Number {
+        label: String,
+        digits: String,
+        detail: String,
+        /// The one that matters more.
+        strong: bool,
+    },
+    /// A message found somewhere else, to go to. Pressed like a button.
+    Found {
+        found: Found,
+    },
     /// To be scanned or copied by another device.
     Code {
         text: String,
@@ -150,6 +165,39 @@ pub struct Notice {
     pub icon: Icon,
     pub text: String,
     pub button: Button,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct Found {
+    pub id: String,
+    /// Who wrote it.
+    pub author: String,
+    /// Where and when.
+    pub place: String,
+    /// At most three lines of it.
+    pub text: Vec<Span>,
+    /// At its end.
+    pub button: Option<Button>,
+}
+
+/// Words within a text that are drawn in one way.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "TextSpan")]
+pub struct Span {
+    pub text: String,
+    pub look: SpanLook,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+#[uniffi(name = "TextSpanLook")]
+pub enum SpanLook {
+    Plain,
+    /// What was searched for.
+    Bold,
+    /// The name of another member.
+    Mention,
+    /// The person's own.
+    MentionOfYou,
 }
 
 /// A theme to choose, with a small picture of the main view in it. Pressed like a button.
@@ -206,6 +254,8 @@ pub enum FieldKind {
     Address,
     Number,
     Secret,
+    /// Words to look for. It has no label but its example, and stays above what is found.
+    Search,
     /// Several lines that nothing may correct.
     Lines,
 }
@@ -261,6 +311,8 @@ pub struct MenuItem {
     pub id: String,
     pub icon: Icon,
     pub label: String,
+    /// Smaller, below it.
+    pub detail: Option<String>,
     pub enabled: bool,
     pub danger: bool,
     /// Whether a line is drawn above it.
@@ -273,35 +325,79 @@ pub struct MenuItem {
 pub enum Icon {
     Account,
     Add,
+    Archive,
+    Attach,
     Back,
+    Block,
     Camera,
+    Channel,
     Check,
+    Close,
     Code,
     Computer,
     Copy,
+    Delete,
     Devices,
+    Direct,
+    Document,
+    Down,
+    Edit,
     Error,
+    File,
+    Flag,
+    Folder,
+    Image,
+    Info,
     Key,
     KeyOff,
     Layout,
     Leave,
     Lock,
     MarkRead,
+    Movie,
     Mute,
+    NewFolder,
+    Newest,
     Pair,
     Palette,
+    Pause,
+    Pdf,
     Phone,
+    Pin,
+    Pinned,
+    Play,
+    React,
     Remove,
+    Reply,
     Save,
     Scan,
+    Search,
+    Send,
     Server,
     Settings,
     Shield,
+    Slides,
+    Sound,
+    Speaker,
     Speech,
+    Table,
+    Timer,
+    Topic,
+    Unknown,
     Unlocked,
     Unmute,
+    Up,
     Voice,
     Warning,
+}
+
+impl Span {
+    pub(crate) fn new(text: impl Into<String>, look: SpanLook) -> Self {
+        Self {
+            text: text.into(),
+            look,
+        }
+    }
 }
 
 impl Page {
@@ -334,6 +430,10 @@ impl Page {
 
     pub(crate) fn dialog(title: impl Into<String>) -> Self {
         Self::new(Look::Dialog, title)
+    }
+
+    pub(crate) fn panel(title: impl Into<String>) -> Self {
+        Self::new(Look::Panel, title)
     }
 
     pub(crate) fn question(title: impl Into<String>) -> Self {
@@ -562,6 +662,7 @@ impl MenuItem {
             id: id.into(),
             icon,
             label: label.into(),
+            detail: None,
             enabled: true,
             danger: false,
             apart: false,
@@ -570,6 +671,16 @@ impl MenuItem {
 
     pub(crate) fn danger(mut self) -> Self {
         self.danger = true;
+        self
+    }
+
+    pub(crate) fn detail(mut self, detail: Option<String>) -> Self {
+        self.detail = detail;
+        self
+    }
+
+    pub(crate) fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
         self
     }
 }

@@ -169,11 +169,21 @@ impl Message {
         if let Some(edit) = self.edits().next_back() {
             return Some(edit.body());
         }
+        self.first_text()
+    }
+
+    /// What it said before any edit.
+    pub fn first_text(&self) -> Option<&str> {
         match &self.body {
             Body::Read { payload, .. } => Some(&payload.body),
             Body::Plain(text) => Some(text),
             _ => None,
         }
+    }
+
+    /// Whether it carries the signature that a report needs, whatever its edits do.
+    pub fn is_signed(&self) -> bool {
+        self.payload().is_some_and(|payload| payload.attestation.is_some())
     }
 
     /// Who is mentioned in what it says now.

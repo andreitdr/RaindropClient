@@ -6,16 +6,13 @@ use std::{cell::Cell, path::PathBuf, sync::Arc, time::Duration};
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery, TestingBackend, TestingBackendOptions};
 use raindrop_app::{Host, System};
-use raindrop_testing::RaindropServer;
+use raindrop_testing::{RaindropServer, SOON};
 use slint::{
     ComponentHandle, LogicalSize, SharedString,
     platform::{Key, WindowEvent},
 };
 
 use crate::{MainWindow, platform::FakeSystem, window::Window};
-
-/// Long enough for a busy computer. Nothing waits for it unless something is wrong.
-const SOON: Duration = Duration::from_secs(60);
 
 struct Walk {
     ui: MainWindow,

@@ -11,7 +11,8 @@ use crate::{
     app::App,
     page::{Button, Icon, Link, Row, Section},
     screen::{Act, Ui},
-    screens::remove,
+    screens::{identity_change, remove},
+    wording::fingerprint,
 };
 
 const REVOKE: &str = "revoke ";
@@ -71,6 +72,14 @@ fn encryption(app: &App, server: &ServerProfile, open: Option<&OpenServer>) -> V
             .detail(identity)
             .into(),
     ];
+    if let Some(groups) = &*open.groups().borrow() {
+        let changes = groups.identity_changes();
+        let changes = changes.borrow();
+        for change in &*changes {
+            let name = open.names().show(&change.user_id);
+            rows.push(identity_change::link(&name, change).into());
+        }
+    }
     match &*open.devices().borrow() {
         None => rows.push(Row::Waiting { label: None }),
         Some(Err(error)) => rows.push(Row::muted(format!("Could not list devices: {error}"))),
@@ -106,13 +115,6 @@ fn added(device: &Device) -> String {
     format!("Added {}", at.with_timezone(&Local).format("%Y-%m-%d"))
 }
 
-/// Short enough to be read out: the first sixteen bytes of an identity key.
-fn fingerprint(key: &[u8]) -> String {
-    let groups = key.chunks(2).take(8);
-    let groups = groups.map(|pair| pair.iter().map(|byte| format!("{byte:02X}")).collect::<String>());
-    groups.collect::<Vec<_>>().join(" ")
-}
-
 pub async fn act(ui: &mut Ui, server: &ServerProfile, act: &Act) {
     let Act::Pressed(id) = act else {
         return;
@@ -129,6 +131,8 @@ pub async fn act(ui: &mut Ui, server: &ServerProfile, act: &Act) {
         _ => {
             if let Some(device) = id.strip_prefix(REVOKE) {
                 revoke(ui, server, device).await;
+            } else if let Some((user, open)) = id.strip_prefix(identity_change::REVIEW).zip(open_one(&app, server)) {
+                identity_change::review(&app, &open, user).await;
             }
         }
     }

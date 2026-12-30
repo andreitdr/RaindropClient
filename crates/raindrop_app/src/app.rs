@@ -1,6 +1,7 @@
 //! The window: what stage the app is at, and the pages and dialogs that are open.
 
 use std::{
+    collections::HashMap,
     fmt::Display,
     sync::{
         Arc, LazyLock, OnceLock,
@@ -22,6 +23,7 @@ use tokio::{
 };
 
 use crate::{
+    chat::WatchedDraft,
     home::{Content, Home},
     observe::{Listener, Subscription},
     page::{Button, Page},
@@ -88,6 +90,12 @@ pub struct App {
     /// How each open page and dialog is told that the person put it away.
     closers: Mutex<Vec<(u64, oneshot::Sender<()>)>>,
     core: OnceLock<Raindrop>,
+    /// The channel each server was left at.
+    chosen: watch::Sender<HashMap<String, String>>,
+    /// A message to go to once its channel is on the screen.
+    jump: watch::Sender<Option<Jump>>,
+    /// What is being written, by server and channel.
+    drafts: Mutex<HashMap<(String, String), WatchedDraft>>,
     opened: Notify,
     running: OnceLock<AbortHandle>,
 }
@@ -150,6 +158,12 @@ impl App {
     }
 }
 
+pub(crate) struct Jump {
+    server: String,
+    channel: String,
+    message: String,
+}
+
 /// Where a screen is shown.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Layer {
@@ -175,6 +189,9 @@ impl App {
             room: watch::Sender::default(),
             closers: Mutex::default(),
             core: OnceLock::new(),
+            chosen: watch::Sender::default(),
+            jump: watch::Sender::default(),
+            drafts: Mutex::default(),
             opened: Notify::new(),
             running: OnceLock::new(),
         });
@@ -261,11 +278,56 @@ impl App {
             cache: self.host.cache.clone().into(),
             keystore,
             device,
-            stills: Arc::new(SystemStills),
+            stills: Arc::new(SystemStills(self.platform.clone())),
         });
         let _ = self.core.set(core.map_err(|error| error.to_string())?);
         self.opened.notify_one();
         Ok(())
+    }
+
+    pub(crate) fn chosen_channels(&self) -> watch::Receiver<HashMap<String, String>> {
+        self.chosen.subscribe()
+    }
+
+    /// The channel that the person last opened on a server, since the app started.
+    pub(crate) fn chosen_channel(&self, server: &str) -> Option<String> {
+        self.chosen.borrow().get(server).cloned()
+    }
+
+    pub(crate) fn choose_channel(&self, server: &str, channel: String) {
+        self.chosen.send_if_modified(|chosen| {
+            let before = chosen.insert(server.to_owned(), channel.clone());
+            before.as_ref() != Some(&channel)
+        });
+    }
+
+    /// Opens a channel of the server that is shown, at a message.
+    pub(crate) fn go_to(&self, server: &str, channel: &str, message: String) {
+        self.jump.send_replace(Some(Jump {
+            server: server.to_owned(),
+            channel: channel.to_owned(),
+            message,
+        }));
+        self.choose_channel(server, channel.to_owned());
+    }
+
+    pub(crate) fn jumps(&self) -> watch::Receiver<Option<Jump>> {
+        self.jump.subscribe()
+    }
+
+    /// The message to go to in this channel, once.
+    pub(crate) fn take_jump(&self, server: &str, channel: &str) -> Option<String> {
+        let mut taken = None;
+        self.jump.send_if_modified(|jump| {
+            taken = jump.take_if(|jump| jump.server == server && jump.channel == channel);
+            false
+        });
+        taken.map(|jump| jump.message)
+    }
+
+    pub(crate) fn draft(&self, server: &str, channel: &str) -> WatchedDraft {
+        let place = (server.to_owned(), channel.to_owned());
+        self.drafts.lock().entry(place).or_default().clone()
     }
 
     /// Keeps the colours those of the theme that is chosen.

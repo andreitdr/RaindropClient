@@ -1,7 +1,9 @@
 //! Every screen, each a function that runs for as long as it is open.
 
 mod address;
+pub(crate) mod channels;
 pub(crate) mod connect;
+pub(crate) mod identity_change;
 mod lock;
 mod pair;
 pub(crate) mod questions;

@@ -3,6 +3,7 @@
 use std::{future::pending, sync::Arc};
 
 use futures_util::future::{BoxFuture, FutureExt, select_all};
+use raindrop_core::servers::OpenServer;
 use tokio::{runtime::Handle, sync::watch, task::AbortHandle};
 
 use crate::app::App;
@@ -44,11 +45,15 @@ impl Drop for Subscription {
 pub(crate) struct Changes(Vec<BoxFuture<'static, ()>>);
 
 impl Changes {
+    pub fn new() -> Self {
+        Self(Vec::new())
+    }
+
     /// Everything this device holds for the person, and how things stand with each server.
     pub fn of(app: &App) -> Self {
         let core = app.core();
         let shared = &core.shared;
-        let mut changes = Self(Vec::new())
+        let mut changes = Self::new()
             .and(app.room())
             .and(shared.identity.watch())
             .and(shared.list.watch())
@@ -60,7 +65,12 @@ impl Changes {
         for server in core.servers().borrow().values() {
             changes = changes.and(server.standing());
             if let Some(open) = server.open() {
-                changes = changes.and(open.device()).and(open.recoveries()).and(open.username());
+                changes = changes
+                    .and(open.device())
+                    .and(open.recoveries())
+                    .and(open.username())
+                    .and(open.names().watch())
+                    .and_identities(&open);
             }
         }
         changes
@@ -75,6 +85,17 @@ impl Changes {
         };
         self.0.push(changed.boxed());
         self
+    }
+
+    /// The changed identity keys that wait for the person, now and once this device is set up.
+    pub fn and_identities(self, open: &OpenServer) -> Self {
+        let groups = open.groups();
+        let changes = groups.borrow().as_ref().map(|groups| groups.identity_changes());
+        let changed = self.and(groups);
+        match changes {
+            Some(changes) => changed.and(changes),
+            None => changed,
+        }
     }
 
     /// Waits for the first of them.

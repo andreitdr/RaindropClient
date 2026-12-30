@@ -1,6 +1,6 @@
 //! The whole app without a screen, one for each of a person's devices, against real servers.
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc};
 
 use futures_util::future::BoxFuture;
 use raindrop_core::{
@@ -17,12 +17,9 @@ use raindrop_core::{
     storage::{Keystore, MemoryKeystore},
 };
 use raindrop_proto::v1::{server_event::Event, *};
-use raindrop_testing::RaindropServer;
+use raindrop_testing::{RaindropServer, SOON};
 use tempfile::TempDir;
 use tokio::{sync::watch, time::timeout};
-
-/// Long enough for a busy computer. Nothing waits for it unless something is wrong.
-const SOON: Duration = Duration::from_secs(60);
 
 struct Device {
     folder: TempDir,

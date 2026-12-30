@@ -2,6 +2,7 @@
 
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{Arc, atomic::AtomicBool},
     time::Duration,
 };
@@ -11,22 +12,27 @@ use raindrop_core::{
     identity::authenticator,
     servers::{OpenServer, device},
 };
-use raindrop_testing::RaindropServer;
+use raindrop_testing::{RaindropServer, SOON};
 use tempfile::TempDir;
 use tokio::{runtime::Handle, time::timeout};
 
-use crate::{App, Button, Content, Host, LogLevel, Page, Platform, PlatformError, Row, Screen, Stage, System};
+use crate::{
+    App, Button, Content, Host, LogLevel, Page, PickedFile, Platform, PlatformError, Row, SavePlace, Screen, Span,
+    Stage, System, VideoStill,
+};
 
+mod chat;
 mod settings;
-
-/// Long enough for a busy computer. Nothing waits for it unless something is wrong.
-const SOON: Duration = Duration::from_secs(60);
 
 /// A device without a screen.
 #[derive(Default)]
 struct Machine {
     secrets: Mutex<HashMap<String, String>>,
     copied: Mutex<Option<String>>,
+    /// What the person chooses to send.
+    picks: Mutex<Vec<PickedFile>>,
+    /// Where they save what they get.
+    saves_to: Mutex<Option<PathBuf>>,
     /// Whether the system can check its owner, who then always says yes.
     has_owner_check: AtomicBool,
     /// Whether the keystore refuses to be read.
@@ -69,6 +75,27 @@ impl Platform for Machine {
 
     fn copy(&self, text: String) {
         *self.copied.lock() = Some(text);
+    }
+
+    async fn pick_files(&self, _: String) -> Vec<PickedFile> {
+        self.picks.lock().clone()
+    }
+
+    async fn choose_place(&self, name: String) -> SavePlace {
+        match &*self.saves_to.lock() {
+            Some(folder) => SavePlace::Path {
+                path: folder.join(name).to_str().unwrap().into(),
+            },
+            None => SavePlace::Nowhere,
+        }
+    }
+
+    async fn export_file(&self, _: String, _: String, _: String) -> Result<bool, PlatformError> {
+        Ok(false)
+    }
+
+    async fn video_still(&self, _: String) -> Option<VideoStill> {
+        None
     }
 
     fn log(&self, level: LogLevel, line: String) {
@@ -228,7 +255,7 @@ impl Device {
             loop {
                 let home = self.app.home();
                 let selected = home.rail.iter().any(|server| server.selected && server.name == name);
-                if selected && self.screen().is_none() && matches!(home.content, Content::Server) {
+                if selected && self.screen().is_none() && matches!(home.content, Content::Server { .. }) {
                     return;
                 }
                 pause().await;
@@ -309,6 +336,10 @@ fn pressable(page: &Page) -> Vec<(String, String)> {
                 found.extend(itself);
                 found.extend(link.button.as_ref().map(of_button));
             }
+            Row::Found { found: message } => {
+                found.push((message.id.clone(), words(&message.text)));
+                found.extend(message.button.as_ref().map(of_button));
+            }
             Row::Themes { themes } => {
                 found.extend(themes.iter().map(|theme| (theme.id.clone(), theme.name.clone())));
             }
@@ -326,6 +357,10 @@ fn pressable(page: &Page) -> Vec<(String, String)> {
 
 fn of_button(button: &Button) -> (String, String) {
     (button.id.clone(), button.label.clone())
+}
+
+fn words(text: &[Span]) -> String {
+    text.iter().map(|span| span.text.as_str()).collect()
 }
 
 /// Every word on the page.
@@ -346,6 +381,11 @@ fn said(page: &Page) -> Vec<String> {
                     said.extend(link.detail.clone());
                 }
                 Row::Notice { notice } => said.push(notice.text.clone()),
+                Row::Number { label, detail, .. } => said.extend([label.clone(), detail.clone()]),
+                Row::Found { found } => {
+                    said.push(format!("{} {}", found.author, found.place));
+                    said.push(words(&found.text));
+                }
                 Row::Scanner { without, .. } => said.push(without.clone()),
                 Row::Waiting { label } => said.extend(label.clone()),
                 Row::Mark { .. } | Row::Buttons { .. } | Row::Words { .. } | Row::Themes { .. } => {}
