@@ -3,10 +3,13 @@
 // A program of its own on Windows, not one in a console.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod chat;
 mod convert;
 mod miniature;
+mod pictures;
 mod platform;
 mod secrets;
+mod server;
 mod shown;
 #[cfg(test)]
 mod walk;

@@ -115,10 +115,16 @@ export component SymbolButton inherits Pressable {
     height: 36px;
     border-radius: Corner.control;
 
+    in property <length> size: 20px;
+
     SymbolView {
+        width: root.size;
+        height: root.size;
         symbol: root.symbol;
         colorize: root.ink;
     }
+
+    Tooltip { text: @markdown("\{root.name}"); }
 }
 
 /// Something to type into: its name inside a ring, above what is typed.

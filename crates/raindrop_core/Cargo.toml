@@ -21,7 +21,7 @@ futures-util.workspace = true
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+image.workspace = true
 libloading = "0.9"
 log.workspace = true
 mime_guess = { version = "2", default-features = false }

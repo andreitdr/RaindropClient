@@ -2,7 +2,7 @@
 
 use std::{env, io, path::PathBuf, sync::Arc};
 
-use raindrop_app::{Host, LogLevel, Platform, PlatformError, System as Kind};
+use raindrop_app::{Host, LogLevel, PickedFile, Platform, PlatformError, SavePlace, System as Kind, VideoStill};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, Weak};
 
@@ -42,6 +42,7 @@ pub fn host() -> io::Result<Host> {
 }
 
 /// What the tests stand something else in for.
+#[async_trait::async_trait]
 pub trait System: Send + Sync {
     /// `None` when there is none yet, which is not the same as one that the system does not hand over.
     fn read_key(&self) -> Result<Option<Vec<u8>>, String>;
@@ -49,11 +50,26 @@ pub trait System: Send + Sync {
     fn can_check_owner(&self) -> bool;
     /// Waits for the person's answer, over the window with this handle.
     fn is_owner(&self, window: isize, reason: &str) -> bool;
+    /// Lets the person choose files, over the window.
+    async fn pick_files(&self, window: &Weak<MainWindow>) -> Vec<PickedFile>;
+    /// Asks where a file with this name goes.
+    async fn choose_place(&self, window: &Weak<MainWindow>, name: String) -> Option<String>;
+}
+
+/// The system's own dialog for files, over the window.
+async fn file_dialog(window: &Weak<MainWindow>) -> Option<rfd::AsyncFileDialog> {
+    let (tell, told) = tokio::sync::oneshot::channel();
+    let asked = window.upgrade_in_event_loop(|ui| {
+        let _ = tell.send(rfd::AsyncFileDialog::new().set_parent(&ui.window().window_handle()));
+    });
+    asked.ok()?;
+    told.await.ok()
 }
 
 /// The computer this runs on.
 pub struct ThisSystem;
 
+#[async_trait::async_trait]
 impl System for ThisSystem {
     fn read_key(&self) -> Result<Option<Vec<u8>>, String> {
         raindrop_system::read_key()
@@ -70,6 +86,26 @@ impl System for ThisSystem {
     fn is_owner(&self, window: isize, reason: &str) -> bool {
         raindrop_system::is_owner(window, reason)
     }
+
+    async fn pick_files(&self, window: &Weak<MainWindow>) -> Vec<PickedFile> {
+        let Some(dialog) = file_dialog(window).await else {
+            return Vec::new();
+        };
+        let picked = dialog.pick_files().await.unwrap_or_default();
+        let file = |file: rfd::FileHandle| {
+            Some(PickedFile {
+                name: file.file_name(),
+                path: file.path().to_str()?.to_owned(),
+            })
+        };
+        picked.into_iter().filter_map(file).collect()
+    }
+
+    async fn choose_place(&self, window: &Weak<MainWindow>, name: String) -> Option<String> {
+        let dialog = file_dialog(window).await?.set_file_name(name);
+        let place = dialog.save_file().await?;
+        Some(place.path().to_str()?.to_owned())
+    }
 }
 
 /// Has a keyring, and no check of its owner.
@@ -78,6 +114,7 @@ impl System for ThisSystem {
 pub struct FakeSystem(parking_lot::Mutex<Option<Vec<u8>>>);
 
 #[cfg(test)]
+#[async_trait::async_trait]
 impl System for FakeSystem {
     fn read_key(&self) -> Result<Option<Vec<u8>>, String> {
         Ok(self.0.lock().clone())
@@ -94,6 +131,14 @@ impl System for FakeSystem {
 
     fn is_owner(&self, _: isize, _: &str) -> bool {
         false
+    }
+
+    async fn pick_files(&self, _: &Weak<MainWindow>) -> Vec<PickedFile> {
+        Vec::new()
+    }
+
+    async fn choose_place(&self, _: &Weak<MainWindow>, _: String) -> Option<String> {
+        None
     }
 }
 
@@ -163,6 +208,26 @@ impl Platform for Desktop {
 
     fn copy(&self, text: String) {
         let _ = self.ui.upgrade_in_event_loop(move |ui| ui.invoke_copy(text.into()));
+    }
+
+    async fn pick_files(&self, _: String) -> Vec<PickedFile> {
+        self.system.pick_files(&self.ui).await
+    }
+
+    async fn choose_place(&self, name: String) -> SavePlace {
+        match self.system.choose_place(&self.ui, name).await {
+            Some(path) => SavePlace::Path { path },
+            None => SavePlace::Nowhere,
+        }
+    }
+
+    /// Only phones are asked for this.
+    async fn export_file(&self, _: String, _: String, _: String) -> Result<bool, PlatformError> {
+        Ok(false)
+    }
+
+    async fn video_still(&self, _: String) -> Option<VideoStill> {
+        None
     }
 
     fn log(&self, level: LogLevel, line: String) {

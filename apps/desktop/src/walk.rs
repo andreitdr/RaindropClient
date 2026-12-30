@@ -6,10 +6,11 @@ use std::{cell::Cell, path::PathBuf, sync::Arc, time::Duration};
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery, TestingBackend, TestingBackendOptions};
 use raindrop_app::{Host, System};
-use raindrop_testing::{RaindropServer, SOON};
+use raindrop_company::{Company, LAST_WORDS};
+use raindrop_testing::SOON;
 use slint::{
-    ComponentHandle, LogicalSize, SharedString,
-    platform::{Key, WindowEvent},
+    ComponentHandle, LogicalPosition, LogicalSize, SharedString,
+    platform::{Key, PointerEventButton, WindowEvent},
 };
 
 use crate::{MainWindow, platform::FakeSystem, window::Window};
@@ -100,10 +101,36 @@ impl Walk {
                 && element.accessible_label().is_some_and(|it| it == label)
         };
         let field = self.finds(label, is_it).await;
-        field.mock_single_click(slint::platform::PointerEventButton::Left);
+        field.mock_single_click(PointerEventButton::Left);
         for letter in text.chars() {
             self.key(letter.into());
         }
+    }
+
+    /// Has the pointer over what says `text`, until it is in the bar of what can be done with it.
+    async fn hovers(&self, text: &str) {
+        let place = self.middle(&self.sees(text).await);
+        self.ui
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved { position: place });
+        pause().await;
+    }
+
+    fn middle(&self, element: &ElementHandle) -> LogicalPosition {
+        let (from, size) = (element.absolute_position(), element.size());
+        LogicalPosition::new(from.x + size.width / 2., from.y + size.height / 2.)
+    }
+
+    /// Scrolls the conversation, `distance` down.
+    async fn scrolls(&self, distance: f32) {
+        let position = LogicalPosition::new(700., 360.);
+        let event = WindowEvent::PointerScrolled {
+            position,
+            delta_x: 0.,
+            delta_y: -distance,
+        };
+        self.ui.window().dispatch_event(event);
+        pause().await;
     }
 
     /// Takes out what is in the field.
@@ -138,6 +165,13 @@ impl Walk {
         for _ in 0..if self.pictures.is_some() { 60 } else { 0 } {
             pause().await;
         }
+        if self.pictures.is_some() {
+            // What comes into view as it is drawn is there in the next frame, and pictures once they are read.
+            let _ = self.ui.window().take_snapshot();
+            for _ in 0..30 {
+                pause().await;
+            }
+        }
         self.picture(name);
     }
 }
@@ -145,7 +179,8 @@ impl Walk {
 /// One test, because there can be only one event loop.
 #[test]
 fn a_new_person_joins_a_server() {
-    let Some(server) = RaindropServer::start(&[]) else {
+    let company = tokio::runtime::Runtime::new().unwrap();
+    let Some(bob) = company.block_on(Company::start(&[])) else {
         return;
     };
     let options = TestingBackendOptions {
@@ -172,7 +207,7 @@ fn a_new_person_joins_a_server() {
     let done = std::rc::Rc::new(Cell::new(false));
     let finished = done.clone();
     slint::spawn_local(async move {
-        go(&walk, &server).await;
+        go(&walk, bob.address().port()).await;
         finished.set(true);
         slint::quit_event_loop().unwrap();
     })
@@ -181,7 +216,7 @@ fn a_new_person_joins_a_server() {
     assert!(done.get(), "the window closed before the end");
 }
 
-async fn go(walk: &Walk, server: &RaindropServer) {
+async fn go(walk: &Walk, port: u16) {
     walk.sees("Welcome to Raindrop").await;
     walk.shows("welcome").await;
     walk.presses("I'm new to Raindrop").await;
@@ -209,7 +244,7 @@ async fn go(walk: &Walk, server: &RaindropServer) {
     walk.sees("Required").await;
     walk.types("Host", "127.0.0.1").await;
     walk.clears("Port").await;
-    walk.types("Port", &server.address().port().to_string()).await;
+    walk.types("Port", &port.to_string()).await;
     walk.types("Nickname (optional)", "Home").await;
     walk.shows("address").await;
     // The return key goes on, as the main button does.
@@ -220,7 +255,7 @@ async fn go(walk: &Walk, server: &RaindropServer) {
     walk.key(Key::Return.into());
     walk.finds("Home", |element| element.accessible_item_selected() == Some(true))
         .await;
-    walk.shows("server").await;
+    talk(walk).await;
 
     walk.presses("User settings").await;
     walk.sees("Match system").await;
@@ -254,4 +289,83 @@ async fn go(walk: &Walk, server: &RaindropServer) {
     walk.sees("Connect to a Raindrop server").await;
     walk.shows("add").await;
     walk.key(Key::Escape.into());
+}
+
+/// Says hello to Bob, who has a lot to say.
+async fn talk(walk: &Walk) {
+    walk.sees("Encrypted before this device joined").await;
+    walk.shows("server").await;
+    let example = "Message #general";
+    walk.types(example, "Hello! Is @b").await;
+    walk.finds("an offer", |element| {
+        element.accessible_role() == Some(AccessibleRole::Button)
+            && element.accessible_label().is_some_and(|label| label == "bob")
+    })
+    .await;
+    walk.shows("mention").await;
+    walk.key(Key::Return.into());
+    walk.finds("the name", |element| {
+        element.accessible_value().is_some_and(|text| text == "Hello! Is @bob ")
+    })
+    .await;
+    walk.types(example, "there?").await;
+    walk.key(Key::Return.into());
+    walk.sees(LAST_WORDS).await;
+    walk.shows("conversation").await;
+
+    walk.hovers(LAST_WORDS).await;
+    walk.shows("over a message").await;
+    walk.presses("React").await;
+    walk.shows("emoji").await;
+    walk.presses("React with 😂").await;
+    walk.sees("😂, 1").await;
+    walk.shows("reaction").await;
+    walk.hovers(LAST_WORDS).await;
+    walk.presses("Reply").await;
+    walk.sees("Replying to bob").await;
+    walk.types(example, "Soon.").await;
+    walk.shows("reply").await;
+    walk.presses("Send").await;
+    walk.sees("Goes to the message this replies to").await;
+
+    let window = walk.ui.window();
+    let control = SharedString::from(Key::Control);
+    window.dispatch_event(WindowEvent::KeyPressed { text: control.clone() });
+    walk.key("f".into());
+    window.dispatch_event(WindowEvent::KeyReleased { text: control });
+    walk.sees("Search messages").await;
+    walk.types("Search messages", "kitch").await;
+    walk.shows("search").await;
+    walk.presses("Close").await;
+    walk.presses("Pinned messages").await;
+    walk.sees("Pinned in #general").await;
+    walk.shows("pins").await;
+    walk.presses("Close").await;
+
+    walk.scrolls(-5000.).await;
+    walk.sees("Hello! Is @bob there?").await;
+    walk.shows("the beginning").await;
+    walk.presses("(edited), shows what it said before").await;
+    walk.sees("Edit history").await;
+    walk.shows("edits").await;
+    walk.presses("Close").await;
+    walk.scrolls(400.).await;
+    walk.shows("further on").await;
+    walk.presses("evening.png").await;
+    walk.finds("the viewer", |element| {
+        element.accessible_role() == Some(AccessibleRole::Image)
+            && element.accessible_label().is_some_and(|label| label == "evening.png")
+    })
+    .await;
+    walk.shows("picture").await;
+    walk.key(Key::Escape.into());
+
+    walk.ui.window().set_size(LogicalSize::new(480., 720.));
+    walk.shows("narrow conversation").await;
+    walk.presses("Servers and channels").await;
+    walk.shows("drawer").await;
+    walk.presses("recipes").await;
+    walk.sees("Message #recipes").await;
+    walk.shows("recipes").await;
+    walk.ui.window().set_size(LogicalSize::new(1100., 720.));
 }

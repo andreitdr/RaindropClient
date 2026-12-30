@@ -11,14 +11,15 @@ use std::{
     time::Duration,
 };
 
-use raindrop_app::{App, Content, Host, Listener, RailServer, Screen, Stage as CoreStage, Subscription};
+use raindrop_app::{App, Content, Host, Listener, MainPane, RailServer, Screen, Stage as CoreStage, Subscription};
 use slint::{ComponentHandle, Model, SharedString, Timer, VecModel, Weak};
 
 use crate::{
-    Core, HomeContent, MainWindow, MenuData, PageData, RailData, Stage,
+    Core, HomeContent, MainWindow, MenuData, PageData, RailData, Stage, chat,
     convert::{list, option, paint},
-    miniature,
+    miniature, pictures,
     platform::{Desktop, System},
+    server::{self, OpenServer},
     shown::Shown,
 };
 
@@ -38,6 +39,7 @@ struct State {
     pages: Rc<VecModel<PageData>>,
     dialogs: Rc<VecModel<PageData>>,
     rail: Vec<RailServer>,
+    server: Option<OpenServer>,
     notice: u64,
     _subscriptions: [Arc<Subscription>; 2],
 }
@@ -79,6 +81,7 @@ impl Window {
             pages: Rc::default(),
             dialogs: Rc::default(),
             rail: Vec::new(),
+            server: None,
             notice: 0,
         };
         ui.set_pages(state.pages.clone().into());
@@ -144,6 +147,18 @@ fn listen(ui: &MainWindow, app: &Arc<App>) {
     core.on_add_server(move || it.clone().add_server());
     let it = app.clone();
     core.on_open_settings(move || it.clone().open_settings());
+    let it = app.clone();
+    let server = move || match it.home().content {
+        Content::Server { view } => Some(view),
+        _ => None,
+    };
+    server::listen(ui, server.clone());
+    let chat = move || match server()?.main() {
+        MainPane::Chat { chat } => Some(chat),
+        _ => None,
+    };
+    chat::listen(ui, chat.clone());
+    pictures::listen(ui, move |id| chat()?.thumbnail(id));
     core.on_miniature(|paints, ratio| miniature::draw(paints.iter(), ratio));
     app.set_width(ui.get_room());
     let it = app.clone();
@@ -204,8 +219,20 @@ impl State {
                 ui.set_pane(self.show(&screen, &mut seen));
                 HomeContent::Pane
             }
-            Content::Server => HomeContent::Server,
+            Content::Server { view } => {
+                if self.server.as_ref().is_none_or(|open| open.view.id() != view.id()) {
+                    self.server = Some(OpenServer::new(&ui, view, self.changes.clone()));
+                }
+                HomeContent::Server
+            }
         });
+        if ui.get_content() == HomeContent::Server {
+            if let Some(server) = &mut self.server {
+                server.refresh(&ui);
+            }
+        } else {
+            self.server = None;
+        }
         self.open.retain(|id, _| seen.contains(id));
 
         let notice = window.notice.as_ref().map_or(0, |notice| notice.id);

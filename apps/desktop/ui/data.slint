@@ -5,38 +5,77 @@ export enum Symbol {
     none,
     account,
     add,
+    archive,
+    attach,
     back,
+    block,
     camera,
+    channel,
     check,
+    close,
     code,
     computer,
     copy,
+    delete,
     devices,
+    direct,
+    document,
+    done,
+    down,
+    edit,
     error,
+    file,
+    flag,
+    folder,
+    image,
+    info,
     key,
     key-off,
     layout,
     leave,
     lock,
     mark-read,
+    movie,
     mute,
+    new-folder,
+    newest,
     pair,
     palette,
+    pause,
+    pdf,
     phone,
+    pin,
+    pinned,
+    play,
+    react,
     remove,
+    reply,
     save,
     scan,
+    search,
+    send,
     server,
     settings,
     shield,
+    slides,
+    sound,
+    speaker,
     speech,
+    table,
+    timer,
+    topic,
+    unknown,
     unlocked,
     unmute,
+    up,
     voice,
     warning,
-    done,
     forward,
+    menu,
     more,
+    more-across,
+    cloud-off,
+    play-circle,
 }
 
 export enum Tone { normal, muted, error }
@@ -59,7 +98,7 @@ export struct MenuData {
     apart: bool,
 }
 
-export enum FieldKind { plain, exact, number, secret, lines }
+export enum FieldKind { plain, exact, number, secret, search, lines }
 
 export enum RowKind {
     /// The name of the rows that follow.
@@ -75,6 +114,8 @@ export enum RowKind {
     buttons,
     words,
     code,
+    number,
+    found,
     waiting,
     notice,
     themes,
@@ -139,6 +180,8 @@ export struct RowData {
 
     buttons: [ButtonData],
     words: [string],
+    // Words that are not all drawn in one way, for what was found.
+    styled: styled-text,
     picture: image,
     themes: [ThemeData],
 }
@@ -154,7 +197,7 @@ export struct NavData {
     chosen: bool,
 }
 
-export enum PageLook { cover, card, pane, settings, dialog }
+export enum PageLook { cover, card, pane, settings, dialog, panel }
 
 export struct PageData {
     id: string,
@@ -166,6 +209,8 @@ export struct PageData {
     rows: [RowData],
     error: string,
     actions: [ButtonData],
+    /// Whether it begins with words to look for.
+    searches: bool,
     stays: bool,
     busy: bool,
 }
@@ -180,6 +225,219 @@ export struct RailData {
 export enum Stage { starting, cover, home }
 
 export enum HomeContent { waiting, pane, server }
+
+/// What stands for a member.
+export struct AvatarData {
+    initial: string,
+    tone: color,
+}
+
+export enum SidebarState { waiting, failed, empty, channels }
+
+export enum LineKind { section, channel }
+
+/// One line of the channel list.
+export struct LineData {
+    kind: LineKind,
+    id: string,
+    title: string,
+    symbol: Symbol,
+    selected: bool,
+    menu: [MenuData],
+    /// At the end of a heading. It has none when it is without a label.
+    button: ButtonData,
+    /// The section it is in, and whether a channel can be put there.
+    section: string,
+    takes-channels: bool,
+}
+
+export struct SidebarData {
+    title: string,
+    state: SidebarState,
+    /// In place of the channels.
+    text: string,
+    /// With that, or below the channels.
+    buttons: [ButtonData],
+    can-drag: bool,
+    person: string,
+    avatar: AvatarData,
+}
+
+export enum MainKind { waiting, nothing, chat }
+
+export struct NoticeData {
+    symbol: Symbol,
+    text: string,
+    button: ButtonData,
+}
+
+export enum BodyKind { waiting, failed, empty, rows }
+
+/// What is around the messages.
+export struct ChatData {
+    symbol: Symbol,
+    title: string,
+    topic: string,
+    timer: string,
+    timer-hint: string,
+    timer-changes: bool,
+    buttons: [ButtonData],
+    notices: [NoticeData],
+    body: BodyKind,
+    body-title: string,
+    body-text: string,
+    /// Without a label when there is none.
+    body-button: ButtonData,
+    to-present: ButtonData,
+    typing: string,
+    /// A picture over everything, if it has a path.
+    viewer: string,
+    viewer-name: string,
+}
+
+export enum FileLook { card, sending, image, video, sound }
+
+export enum FileState { waiting, loading, ready, failed }
+
+export struct FileData {
+    id: string,
+    symbol: Symbol,
+    name: string,
+    look: FileLook,
+    width: length,
+    height: length,
+    state: FileState,
+    /// From 0 to 1, or less than that when it is not known.
+    progress: float,
+    path: string,
+    problem: string,
+    detail: string,
+    warning: string,
+    thumbnail: string,
+    seconds: float,
+    can-save: bool,
+}
+
+export struct ReactionData {
+    emoji: string,
+    count: int,
+    names: string,
+    mine: bool,
+}
+
+export enum ChatRowKind { day, more, message }
+
+/// One row of a conversation.
+export struct ChatRowData {
+    kind: ChatRowKind,
+    id: string,
+    /// Of a day, or of a button that reads more.
+    text: string,
+    busy: bool,
+
+    goes-on: bool,
+    author: string,
+    avatar: AvatarData,
+    time: string,
+    sending: bool,
+    failure: string,
+    failure-buttons: [ButtonData],
+    mentions-you: bool,
+    highlighted: bool,
+    reply: string,
+    reply-author: string,
+    reply-text: string,
+    said: styled-text,
+    /// What is said, for a screen reader.
+    words: string,
+    note: string,
+    note-symbol: Symbol,
+    note-wrong: bool,
+    note-button: ButtonData,
+    not-encrypted: string,
+    pinned: bool,
+    edited: bool,
+    files: [FileData],
+    reactions: [ReactionData],
+    can-react: bool,
+    actions: [MenuData],
+}
+
+export struct DraftData {
+    id: int,
+    symbol: Symbol,
+    label: string,
+    picture: string,
+}
+
+export struct OfferData {
+    id: string,
+    name: string,
+    online: bool,
+}
+
+export struct ComposerData {
+    example: string,
+    can-write: bool,
+    can-send: bool,
+    about: string,
+    about-symbol: Symbol,
+    editing: bool,
+    files: [DraftData],
+    can-attach: bool,
+    offers: [OfferData],
+    chosen: int,
+}
+
+/// A key that may mean something else than to write.
+export enum WriteKey { up, down, enter, tab, escape }
+
+/// Everything that is done to the channels goes through here to the core.
+export global Channels {
+    callback open(id: string);
+    callback press(button: string);
+    callback pick(about: string, item: string);
+    /// A channel on its way to another place in the list.
+    pure callback payload(id: string) -> data-transfer;
+    pure callback is-channel(data: data-transfer) -> bool;
+    callback put(data: data-transfer, section: string, before: string);
+}
+
+/// And everything in a conversation through here.
+export global Chat {
+    callback press(button: string);
+    callback act(row: string, action: string);
+    callback react(row: string, emoji: string);
+    callback go-to(message: string);
+    callback scrolled(is-at-end: bool);
+    callback load(file: string);
+    callback show(file: string);
+    callback save(file: string);
+    callback close-viewer();
+    /// All that is written, and where the cursor is in it, in bytes.
+    callback write(text: string, cursor: int);
+    callback key(key: WriteKey) -> bool;
+    callback pick-offer(id: string);
+    callback cancel-about();
+    callback attach();
+    callback remove-file(id: int);
+    callback send();
+    pure callback has-files(data: data-transfer) -> bool;
+    callback drop(data: data-transfer);
+
+    /// Every reaction there is.
+    in property <[string]> emoji;
+}
+
+/// Pictures from the disk, which are read apart from the thread that draws.
+export global Pictures {
+    /// Changes whenever another is here.
+    in property <int> ready;
+    /// No longer than `edge`, in pixels. One that moves is the one of this moment.
+    pure callback read(path: string, edge: int, ready: int, now: duration) -> image;
+    pure callback moves(path: string, ready: int) -> bool;
+    pure callback thumbnail(id: string) -> image;
+}
 
 /// Everything the window does goes through here to the core.
 export global Core {

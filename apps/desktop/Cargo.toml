@@ -16,8 +16,10 @@ raindrop_core.workspace = true
 raindrop_system = { path = "../../crates/raindrop_system" }
 async-trait.workspace = true
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+image.workspace = true
 parking_lot.workspace = true
 raw-window-handle = "0.6"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 serde_json.workspace = true
 slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-skia", "accessibility", "raw-window-handle-06"] }
 thiserror.workspace = true
@@ -29,6 +31,7 @@ slint-build = "1.19"
 [dev-dependencies]
 i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-skia"] }
 png = "0.18"
+raindrop_company = { path = "../../crates/raindrop_company" }
 raindrop_testing.workspace = true
 tempfile = "3"
 

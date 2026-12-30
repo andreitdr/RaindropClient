@@ -1,0 +1,223 @@
+import { Chat, FileData, FileLook, FileState, Pictures, Symbol } from "data.slint";
+import { Pressable, SymbolButton } from "controls.slint";
+import { BodySmall, Colors, Corner, Gap, Label, SymbolView } from "look.slint";
+import { ProgressIndicator, Spinner } from "std-widgets.slint";
+
+/// A picture from the disk. One that moves does, while it can be seen.
+export component DiskPicture inherits Image {
+    in property <string> path;
+    in property <int> edge: 1080;
+    source: Pictures.moves(root.path, Pictures.ready)
+        ? Pictures.read(root.path, root.edge, Pictures.ready, animation-tick())
+        : Pictures.read(root.path, root.edge, Pictures.ready, 0ms);
+}
+
+/// How much is here, or that it is on its way.
+component Loading inherits Spinner {
+    in property <float> done;
+    width: 24px;
+    height: 24px;
+    indeterminate: root.done < 0;
+    progress: root.done;
+}
+
+component Card inherits Rectangle {
+    background: Colors.raised;
+    border-radius: Corner.card;
+    border-width: 1px;
+    border-color: Colors.hairline;
+}
+
+component FileCard inherits Card {
+    in property <FileData> data;
+    HorizontalLayout {
+        padding: Gap.s;
+        padding-left: Gap.m;
+        padding-right: Gap.xs;
+        spacing: Gap.m;
+        VerticalLayout {
+            alignment: center;
+            SymbolView {
+                symbol: root.data.symbol;
+                colorize: root.data.look == FileLook.sending ? Colors.muted : Colors.accent;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: root.data.look == FileLook.sending ? 6px : 0px;
+            min-height: 36px;
+            Label {
+                text: root.data.name;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+            if root.data.look == FileLook.sending: ProgressIndicator {
+                progress: root.data.progress;
+                indeterminate: root.data.progress < 0;
+            }
+            BodySmall {
+                font-size: 11.5px;
+                text: root.data.detail;
+                color: Colors.muted;
+            }
+            if root.data.warning != "": BodySmall {
+                font-size: 11.5px;
+                text: root.data.warning;
+                color: Colors.error;
+            }
+        }
+        if root.data.look != FileLook.sending && root.data.state == FileState.loading: VerticalLayout {
+            alignment: center;
+            padding: 6px;
+            Loading { done: root.data.progress; }
+        }
+        if root.data.can-save && root.data.state != FileState.loading: VerticalLayout {
+            alignment: center;
+            SymbolButton {
+                symbol: Symbol.save;
+                name: "Save";
+                pressed => { Chat.save(root.data.id); }
+            }
+        }
+    }
+}
+
+/// A picture or a video, in its frame. Until it is here, what its sender made of it, and how far it is.
+component PictureFile inherits Pressable {
+    in property <FileData> data;
+    property <bool> is-image: root.data.look == FileLook.image;
+    name: (root.is-image ? "" : "Play ") + root.data.name;
+    enabled: root.is-image || root.data.state != FileState.loading;
+    background: Colors.field;
+    border-radius: Corner.control;
+    clip: true;
+    pressed => {
+        if (root.is-image) { Chat.show(root.data.id); } else { Chat.load(root.data.id); }
+    }
+
+    if root.data.thumbnail != "" && (root.data.state != FileState.ready || !root.is-image): Image {
+        width: 100%;
+        height: 100%;
+        image-fit: cover;
+        source: Pictures.thumbnail(root.data.thumbnail);
+    }
+    if root.is-image && root.data.state == FileState.ready: DiskPicture {
+        width: 100%;
+        height: 100%;
+        image-fit: cover;
+        path: root.data.path;
+    }
+    if root.data.state == FileState.loading || root.data.state == FileState.failed || (root.is-image && root.data.state == FileState.waiting): Rectangle {
+        width: min(root.width - 2 * Gap.s, over.preferred-width);
+        height: over.preferred-height;
+        background: Colors.chat.with-alpha(0.75);
+        border-radius: Corner.card;
+        over := VerticalLayout {
+            padding: Gap.m;
+            spacing: Gap.xs;
+            if root.data.state == FileState.loading: HorizontalLayout {
+                alignment: center;
+                Loading { done: root.data.progress; }
+            }
+            if root.data.state != FileState.loading: HorizontalLayout {
+                alignment: center;
+                SymbolView {
+                    width: 32px;
+                    height: 32px;
+                    symbol: root.data.state == FileState.failed ? Symbol.error : root.data.symbol;
+                    colorize: root.data.state == FileState.failed ? Colors.error : Colors.ink;
+                }
+            }
+            if root.data.state != FileState.loading: BodySmall {
+                text: root.data.state == FileState.failed ? root.data.problem : root.data.detail;
+                horizontal-alignment: center;
+            }
+        }
+    }
+    if !root.is-image && (root.data.state == FileState.waiting || root.data.state == FileState.ready): SymbolView {
+        width: 56px;
+        height: 56px;
+        symbol: Symbol.play-circle;
+        colorize: white;
+    }
+    if !root.is-image: Rectangle {
+        x: Gap.s;
+        y: parent.height - self.height - 6px;
+        width: words.preferred-width + 8px;
+        height: words.preferred-height + 2px;
+        background: black.with-alpha(0.45);
+        border-radius: 4px;
+        words := BodySmall {
+            text: root.data.detail;
+            color: white;
+        }
+    }
+}
+
+component SoundFile inherits Card {
+    in property <FileData> data;
+    HorizontalLayout {
+        padding: Gap.xs;
+        padding-right: Gap.m;
+        spacing: Gap.xs;
+        VerticalLayout {
+            alignment: center;
+            if root.data.state == FileState.loading: Rectangle {
+                width: 44px;
+                height: 44px;
+                Loading { done: root.data.progress; }
+            }
+            if root.data.state != FileState.loading: SymbolButton {
+                width: 44px;
+                height: 44px;
+                size: 24px;
+                symbol: Symbol.play;
+                ink: Colors.accent;
+                name: "Play";
+                pressed => { Chat.load(root.data.id); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Label {
+                text: root.data.name;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+            if root.data.state == FileState.failed: BodySmall {
+                text: root.data.problem;
+                color: Colors.error;
+            }
+        }
+        BodySmall {
+            font-size: 11.5px;
+            text: root.data.detail;
+            color: Colors.muted;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// The files of a message, beside each other as far as there is room.
+export component FilesView inherits FlexboxLayout {
+    in property <[FileData]> files;
+    /// The room there is.
+    in property <length> room;
+    spacing: Gap.s;
+    alignment: start;
+    cross-axis-alignment: start;
+    for file in root.files: Rectangle {
+        property <bool> is-framed: file.look == FileLook.image || file.look == FileLook.video;
+        // As large as it is, or in the same proportions as large as there is room for.
+        property <float> scale: self.is-framed && file.width > root.room ? root.room / file.width : 1;
+        width: self.is-framed ? file.width * self.scale : min(380px, root.room);
+        height: self.is-framed ? file.height * self.scale : content.preferred-height;
+        content := VerticalLayout {
+            if parent.is-framed: PictureFile { data: file; }
+            if file.look == FileLook.card || file.look == FileLook.sending: FileCard { data: file; }
+            if file.look == FileLook.sound: SoundFile { data: file; }
+        }
+    }
+}

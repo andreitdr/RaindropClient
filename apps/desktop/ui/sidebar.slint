@@ -1,0 +1,247 @@
+import { Channels, Core, LineData, LineKind, SidebarData, SidebarState, Symbol } from "data.slint";
+import { ActionButton, MenuArea, Pressable, SymbolButton } from "controls.slint";
+import { AvatarView, BodySmall, Colors, Corner, Gap, Label, Place, Strong, SymbolView } from "look.slint";
+import { ScrollView, Spinner } from "std-widgets.slint";
+
+/// A line over what a channel would go before, and the channel on its way.
+component ChannelTarget inherits DropArea {
+    in property <LineData> data;
+    can-drop(event) => {
+        return Channels.is-channel(event.data) ? DragAction.move : DragAction.none;
+    }
+    dropped(event) => {
+        Channels.put(event.data, root.data.section, root.data.kind == LineKind.channel ? root.data.id : "");
+        return DragAction.move;
+    }
+    @children
+    if root.has-drag: Rectangle {
+        y: 0px;
+        height: 2px;
+        background: Colors.accent;
+    }
+}
+
+component SectionLine inherits HorizontalLayout {
+    in property <LineData> data;
+    padding-left: Gap.l;
+    padding-right: Gap.s;
+    padding-top: Gap.s;
+    Strong {
+        text: root.data.title;
+        color: Colors.muted;
+        font-size: 12.5px;
+        wrap: no-wrap;
+        overflow: elide;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        min-height: 28px;
+    }
+    if root.data.button.label != "": SymbolButton {
+        width: 28px;
+        height: 28px;
+        size: 18px;
+        symbol: root.data.button.symbol;
+        name: root.data.button.label;
+        pressed => { Channels.press(root.data.button.id); }
+    }
+    if root.data.menu.length > 0: area := MenuArea {
+        width: 28px;
+        items: root.data.menu;
+        picked(item) => { Channels.pick(root.data.id, item); }
+        SymbolButton {
+            width: 28px;
+            height: 28px;
+            size: 18px;
+            symbol: Symbol.more-across;
+            name: "Category options";
+            pressed => { area.show({ x: 0px, y: self.height }); }
+        }
+    }
+}
+
+component ChannelLine inherits HorizontalLayout {
+    in property <LineData> data;
+    /// Whether it can be dragged to another place.
+    in property <bool> moves;
+    callback opened();
+    padding-left: Gap.s;
+    padding-right: Gap.s;
+    padding-top: 1px;
+    padding-bottom: 1px;
+
+    area := MenuArea {
+        items: root.data.menu;
+        enabled: root.data.menu.length > 0;
+        picked(item) => { Channels.pick(root.data.id, item); }
+        min-height: 34px;
+
+        line := Pressable {
+            name: root.data.title;
+            border-radius: Corner.control;
+            background: root.data.selected ? Colors.chat : transparent;
+            accessible-item-selected: root.data.selected;
+            pressed => {
+                Channels.open(root.data.id);
+                root.opened();
+            }
+            DragArea {
+                enabled: root.moves;
+                allow-move: true;
+                data: Channels.payload(root.data.id);
+                HorizontalLayout {
+                    padding-left: Gap.s;
+                    padding-right: Gap.s;
+                    spacing: Gap.s;
+                    SymbolView {
+                        y: (parent.height - self.height) / 2;
+                        width: 18px;
+                        height: 18px;
+                        symbol: root.data.symbol;
+                        colorize: root.data.selected ? Colors.accent : Colors.muted;
+                    }
+                    Label {
+                        text: root.data.title;
+                        color: root.data.selected ? Colors.ink : Colors.muted;
+                        font-weight: root.data.selected ? 700 : 500;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        accessible-role: none;
+                    }
+                }
+            }
+            if root.data.menu.length > 0 && line.has-hover: SymbolButton {
+                x: parent.width - self.width - Gap.xs;
+                width: 28px;
+                height: 28px;
+                size: 18px;
+                symbol: Symbol.more-across;
+                name: "Channel options";
+                pressed => { area.show({ x: self.x, y: self.y + self.height }); }
+            }
+        }
+    }
+}
+
+/// A server's channels, under its name and above the person's own.
+export component SidebarView inherits Rectangle {
+    in property <SidebarData> data;
+    in property <[LineData]> lines;
+    /// Something was opened, so whatever this covers it with can go.
+    callback opened();
+    background: Colors.sidebar;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding: Gap.s;
+            padding-bottom: 0px;
+            Pressable {
+                name: root.data.title + ", server settings";
+                border-radius: Corner.control;
+                pressed => { Channels.press("settings"); }
+                HorizontalLayout {
+                    padding: Gap.s;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: Gap.s;
+                    Place {
+                        text: root.data.title;
+                        font-size: 19px;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        accessible-role: none;
+                    }
+                    SymbolView {
+                        y: (parent.height - self.height) / 2;
+                        width: 18px;
+                        height: 18px;
+                        symbol: Symbol.settings;
+                        colorize: Colors.muted;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if root.data.state == SidebarState.waiting: Spinner { indeterminate: true; }
+            if root.data.state == SidebarState.failed || root.data.state == SidebarState.empty: VerticalLayout {
+                alignment: root.data.state == SidebarState.failed ? center : start;
+                padding: Gap.l;
+                spacing: Gap.s;
+                BodySmall {
+                    text: root.data.text;
+                    color: root.data.state == SidebarState.failed ? Colors.error : Colors.muted;
+                }
+                for button in root.data.buttons: ActionButton {
+                    data: button;
+                    pressed => { Channels.press(button.id); }
+                }
+            }
+            if root.data.state == SidebarState.channels: ScrollView {
+                content-width: self.visible-width;
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    alignment: start;
+                    padding-bottom: Gap.m;
+                    for line in root.lines: ChannelTarget {
+                        data: line;
+                        enabled: root.data.can-drag && line.takes-channels;
+                        height: line.kind == LineKind.section ? 38px : 36px;
+                        if line.kind == LineKind.section: SectionLine { data: line; }
+                        if line.kind == LineKind.channel: ChannelLine {
+                            data: line;
+                            moves: root.data.can-drag && line.takes-channels;
+                            opened => { root.opened(); }
+                        }
+                    }
+                    for button in root.data.buttons: HorizontalLayout {
+                        alignment: start;
+                        padding: Gap.s;
+                        padding-bottom: 0px;
+                        ActionButton {
+                            data: button;
+                            pressed => { Channels.press(button.id); }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding: Gap.s;
+            padding-left: Gap.l;
+            spacing: Gap.s;
+            VerticalLayout {
+                alignment: center;
+                AvatarView {
+                    data: root.data.avatar;
+                    size: 32px;
+                    Rectangle {
+                        x: parent.width - self.width;
+                        y: parent.height - self.height;
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        background: Colors.online;
+                        border-width: 2px;
+                        border-color: Colors.sidebar;
+                    }
+                }
+            }
+            Strong {
+                text: root.data.person;
+                wrap: no-wrap;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            SymbolButton {
+                symbol: Symbol.settings;
+                name: "User settings";
+                pressed => { Core.open-settings(); }
+            }
+        }
+    }
+}

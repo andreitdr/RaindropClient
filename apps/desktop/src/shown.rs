@@ -3,7 +3,7 @@
 
 use std::{rc::Rc, sync::Arc};
 
-use raindrop_app::{Listener, Page, Row, Screen, Subscription};
+use raindrop_app::{FieldKind, Listener, Page, Row, Screen, Subscription};
 use slint::{Model, ModelRc, VecModel};
 
 use crate::{
@@ -91,6 +91,9 @@ impl Shown {
         self.data.look = page.look.into();
         self.data.title = page.title.clone().into();
         self.data.error = page.error.clone().unwrap_or_default().into();
+        self.data.searches = lines
+            .iter()
+            .any(|line| matches!(line, Line::Row { row: Row::Field { field }, .. } if field.kind == FieldKind::Search));
         self.data.stays = page.stays;
         self.data.busy = page.busy;
         self.lines = lines;

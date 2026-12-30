@@ -1,21 +1,21 @@
 //! From what the core describes to Slint's own types.
 
 use raindrop_app::{
-    Button, ButtonStyle, Choice, Field, FieldKind as CoreFieldKind, Icon, Link, Look, Mark, MenuItem, Nav, Page, Paint,
-    Qr, RailServer, Row, ThemeCard, Tone as CoreTone,
+    Avatar, Button, ButtonStyle, Choice, Field, FieldKind as CoreFieldKind, Icon, Link, Look, Mark, MenuItem, Nav,
+    Page, Paint, Qr, RailServer, Row, ThemeCard, Tone as CoreTone,
 };
 use slint::{Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 
 use crate::{
-    ButtonData, ButtonLook, Colors, FieldKind, MainWindow, MenuData, NavData, NavKind, PageLook, PaintData, RailData,
-    RowData, RowKind, Symbol, ThemeData, Tone,
+    AvatarData, ButtonData, ButtonLook, Colors, FieldKind, MainWindow, MenuData, NavData, NavKind, PageLook, PaintData,
+    RailData, RowData, RowKind, Symbol, ThemeData, Tone, chat::styled,
 };
 
 pub fn list<T: Clone + 'static>(items: impl IntoIterator<Item = T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from_iter(items))
 }
 
-fn text(text: Option<String>) -> SharedString {
+pub fn text(text: Option<String>) -> SharedString {
     text.unwrap_or_default().into()
 }
 
@@ -93,7 +93,7 @@ impl From<Icon> for Symbol {
     }
 }
 
-fn symbol(icon: Option<Icon>) -> Symbol {
+pub fn symbol(icon: Option<Icon>) -> Symbol {
     icon.map_or(Symbol::None, Symbol::from)
 }
 
@@ -119,7 +119,11 @@ impl From<MenuItem> for MenuData {
     fn from(item: MenuItem) -> Self {
         Self {
             id: item.id.into(),
-            label: item.label.into(),
+            // The systems' own menus have one line for each entry.
+            label: match item.detail {
+                Some(detail) => format!("{} ({detail})", item.label).into(),
+                None => item.label.into(),
+            },
             symbol: item.icon.into(),
             enabled: item.enabled,
             apart: item.apart,
@@ -146,6 +150,7 @@ impl From<Look> for PageLook {
             Look::Pane => Self::Pane,
             Look::Settings => Self::Settings,
             Look::Dialog | Look::Question => Self::Dialog,
+            Look::Panel => Self::Panel,
         }
     }
 }
@@ -163,6 +168,7 @@ impl From<Field> for RowData {
                 CoreFieldKind::Exact | CoreFieldKind::Capitals | CoreFieldKind::Address => FieldKind::Exact,
                 CoreFieldKind::Number => FieldKind::Number,
                 CoreFieldKind::Secret => FieldKind::Secret,
+                CoreFieldKind::Search => FieldKind::Search,
                 CoreFieldKind::Lines => FieldKind::Lines,
             },
             value: field.value.into(),
@@ -248,6 +254,31 @@ impl From<Row> for RowData {
                 picture: qr.as_ref().map(picture).unwrap_or_default(),
                 ..plain(RowKind::Code, text)
             },
+            Row::Number {
+                label,
+                digits,
+                detail,
+                strong,
+            } => Self {
+                value: in_groups(&digits).into(),
+                detail: detail.into(),
+                on: strong,
+                ..plain(RowKind::Number, label)
+            },
+            Row::Found { found } => Self {
+                id: found.id.into(),
+                detail: found.place.into(),
+                value: found
+                    .text
+                    .iter()
+                    .map(|span| span.text.as_str())
+                    .collect::<String>()
+                    .into(),
+                // Nobody is mentioned in what was found.
+                styled: styled(&found.text, Default::default()),
+                buttons: list(found.button.map(ButtonData::from)),
+                ..plain(RowKind::Found, found.author)
+            },
             Row::Notice { notice } => Self {
                 symbol: notice.icon.into(),
                 buttons: list([notice.button.into()]),
@@ -315,6 +346,23 @@ pub fn nav(nav: Nav) -> Vec<NavData> {
         }));
     }
     lines
+}
+
+/// Four groups of five digits to a line.
+fn in_groups(digits: &str) -> String {
+    let digits: Vec<_> = digits.chars().collect();
+    let groups: Vec<String> = digits.chunks(5).map(|group| group.iter().collect()).collect();
+    let lines: Vec<_> = groups.chunks(4).map(|line| line.join(" ")).collect();
+    lines.join("\n")
+}
+
+impl From<Avatar> for AvatarData {
+    fn from(avatar: Avatar) -> Self {
+        Self {
+            initial: avatar.initial.into(),
+            tone: Color::from_argb_encoded(avatar.tone),
+        }
+    }
 }
 
 fn place_of(options: &[Choice], chosen: &str) -> i32 {
@@ -416,4 +464,6 @@ pub fn paint(window: &MainWindow, paint: &Paint) {
     colors.set_on_ink(color(paint.on_ink));
     colors.set_attention(color(paint.attention));
     colors.set_attention_tint(color(paint.attention_tint));
+    colors.set_error_tint(color(paint.error_tint));
+    colors.set_between(color(paint.between));
 }
