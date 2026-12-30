@@ -4,7 +4,7 @@ use std::{fs, io, path::PathBuf};
 
 use raindrop_crypto::{Session, error::CryptoError};
 
-use super::{KeystoreError, ServerSecrets};
+use super::{CryptoStore, KeystoreError, ServerSecrets};
 use crate::random;
 
 #[derive(Debug, thiserror::Error)]
@@ -39,7 +39,11 @@ impl CryptoStores {
     ///
     /// One its key does not open is lost, as the key is nowhere else, so it is replaced by a new one: the keystore was
     /// reset, or the file came back from a backup without its key. The device then sets itself up again.
-    pub fn open(&self, server: &str) -> Result<Session> {
+    pub fn open(&self, server: &str) -> Result<CryptoStore> {
+        self.open_session(server).map(CryptoStore::new)
+    }
+
+    fn open_session(&self, server: &str) -> Result<Session> {
         let path = self.path(server)?;
         fs::create_dir_all(&self.folder)?;
         let key = match self.secrets.store_key(server) {
@@ -110,25 +114,25 @@ mod tests {
         let stores = CryptoStores::new(folder.path().join("crypto"), secrets.clone());
         let remembers = |session: &Session| session.store().get_meta("mark").unwrap().is_some();
 
-        let session = stores.open(SERVER).unwrap();
+        let session = stores.open_session(SERVER).unwrap();
         session.store().put_meta("mark", b"1").unwrap();
         drop(session);
-        assert!(remembers(&stores.open(SERVER).unwrap()));
+        assert!(remembers(&stores.open_session(SERVER).unwrap()));
 
         secrets.save_store_key(SERVER, &[9; 32]).unwrap();
-        let session = stores.open(SERVER).unwrap();
+        let session = stores.open_session(SERVER).unwrap();
         assert!(!remembers(&session), "another key's store is replaced");
         session.store().put_meta("mark", b"1").unwrap();
         drop(session);
         secrets.delete_store_key(SERVER).unwrap();
         assert!(
-            !remembers(&stores.open(SERVER).unwrap()),
+            !remembers(&stores.open_session(SERVER).unwrap()),
             "and so is one whose key is gone"
         );
 
         stores.delete(SERVER).unwrap();
         assert_eq!(fs::read_dir(folder.path().join("crypto")).unwrap().count(), 0);
         assert!(secrets.store_key(SERVER).unwrap().is_none());
-        assert!(stores.open("../elsewhere").is_err());
+        assert!(stores.open_session("../elsewhere").is_err());
     }
 }

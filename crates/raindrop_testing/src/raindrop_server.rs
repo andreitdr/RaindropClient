@@ -1,0 +1,156 @@
+//! A throwaway RaindropServer with an empty database.
+
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    net::{SocketAddr, TcpListener},
+    path::{Path, PathBuf},
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
+};
+
+const STARTING: Duration = Duration::from_secs(30);
+
+pub struct RaindropServer {
+    process: Child,
+    console: ChildStdin,
+    log: Arc<Mutex<Vec<String>>>,
+    port: u16,
+    folder: PathBuf,
+}
+
+impl RaindropServer {
+    /// Starts the server `tool/test-server.sh` built, or returns `None` when there is none. `settings` replace those of
+    /// its `raindrop.json`, such as `("recoveryWaitDays", "0.0002")`.
+    pub fn start(settings: &[(&str, &str)]) -> Option<Self> {
+        let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-server");
+        if !built.is_dir() {
+            eprintln!("skipped: run tool/test-server.sh first");
+            return None;
+        }
+        let port = TcpListener::bind("127.0.0.1:0").ok()?.local_addr().ok()?.port();
+        // The server keeps its settings beside itself, so each gets a copy of its own.
+        let folder = built.with_file_name(format!("test-server-{port}"));
+        fs::create_dir_all(folder.join("data")).expect("a folder for the server");
+        for file in fs::read_dir(&built).expect("the built server").flatten() {
+            if file.path().is_file() && file.file_name() != "raindrop.json" {
+                fs::hard_link(file.path(), folder.join(file.file_name())).expect("a link to the server's file");
+            }
+        }
+        let mut config = fs::read_to_string(built.join("raindrop.json")).expect("the server's settings");
+        // Many people sign up from this one address.
+        for (name, value) in [("anonymousRequestsPerMinute", "0")].iter().chain(settings) {
+            config = with_setting(&config, name, value);
+        }
+        fs::write(folder.join("raindrop.json"), config).expect("the server's settings");
+
+        Some(Self::run(folder, port))
+    }
+
+    fn run(folder: PathBuf, port: u16) -> Self {
+        let data = |name: &str| folder.join("data").join(name);
+        let mut process = Command::new(folder.join(format!("ServerCli{}", std::env::consts::EXE_SUFFIX)))
+            .env("RAINDROP_URLS", format!("https://127.0.0.1:{port}"))
+            .env("RAINDROP_TLS_CERTIFICATE_PATH", data("raindrop.pfx"))
+            .env("RAINDROP_TLS_IDENTITY_KEY_PATH", data("server-identity.key"))
+            .env("RAINDROP_DB_PROVIDER", "sqlite")
+            .env(
+                "RAINDROP_DB_CONNECTION_STRING",
+                format!("Data Source={}", data("raindrop.db").display()),
+            )
+            .env("RAINDROP_ATTACHMENTS_PATH", data("attachments"))
+            .env("RAINDROP_DASHBOARD_ENABLED", "false")
+            .env("RAINDROP_RATE_LIMITS_ENABLED", "false")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("the server starts");
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let lines = BufReader::new(process.stdout.take().expect("its output")).lines();
+        let kept = log.clone();
+        thread::spawn(move || {
+            for line in lines.map_while(Result::ok) {
+                kept.lock().expect("the log").push(line);
+            }
+        });
+        let mut server = Self {
+            console: process.stdin.take().expect("its console"),
+            process,
+            log,
+            port,
+            folder,
+        };
+        assert!(
+            server.wait_for("Raindrop server is running", STARTING).is_some(),
+            "the server did not start: {:#?}",
+            server.log.lock().expect("the log")
+        );
+        server
+    }
+
+    /// Stops it and starts it again with what it had, but a new certificate, as an owner who renews it does.
+    pub fn renew_certificate(&mut self) {
+        self.stop();
+        fs::remove_file(self.folder.join("data/raindrop.pfx")).expect("the old certificate goes");
+        let folder = std::mem::take(&mut self.folder);
+        *self = Self::run(folder, self.port);
+    }
+
+    fn stop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+
+    pub fn address(&self) -> SocketAddr {
+        ([127, 0, 0, 1], self.port).into()
+    }
+
+    /// Types `line` into the server's console and returns the first new line of its output with `answer` in it.
+    pub fn type_line(&mut self, line: &str, answer: &str) -> Option<String> {
+        self.log.lock().expect("the log").clear();
+        writeln!(self.console, "{line}").expect("the console takes it");
+        self.wait_for(answer, Duration::from_secs(10))
+    }
+
+    fn wait_for(&mut self, text: &str, limit: Duration) -> Option<String> {
+        let start = Instant::now();
+        while start.elapsed() < limit && matches!(self.process.try_wait(), Ok(None)) {
+            let line = self
+                .log
+                .lock()
+                .expect("the log")
+                .iter()
+                .find(|line| line.contains(text))
+                .cloned();
+            if line.is_some() {
+                return line;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        None
+    }
+}
+
+impl Drop for RaindropServer {
+    fn drop(&mut self) {
+        self.stop();
+        // Empty once another server has taken the folder over.
+        if !self.folder.as_os_str().is_empty() {
+            let _ = fs::remove_dir_all(&self.folder);
+        }
+    }
+}
+
+/// `config` (JSON with comments, so not parsed) with another value for the setting called `name`.
+fn with_setting(config: &str, name: &str, value: &str) -> String {
+    let start = config
+        .find(&format!("\"{name}\":"))
+        .expect("the server has this setting")
+        + name.len()
+        + 3;
+    let end = start + config[start..].find([',', '\n']).expect("the end of the setting");
+    format!("{} {value}{}", &config[..start], &config[end..])
+}

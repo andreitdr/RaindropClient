@@ -6,11 +6,11 @@
 //! stays a `certificate_mismatch`.
 
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
-use raindrop_proto::v1::{GetServerInfoRequest, GetServerInfoResponse, server_service_client::ServerServiceClient};
+use raindrop_proto::v1::{GetServerInfoRequest, GetServerInfoResponse};
 
 use crate::{
     error::{ApiError, ApiResult},
-    net::{Fingerprint, ServerChannel},
+    net::{Api, Fingerprint, ServerChannel},
     storage::{KeystoreError, ServerSecrets},
 };
 
@@ -41,13 +41,6 @@ pub fn is_consistent(info: &GetServerInfoResponse, presented: &Fingerprint) -> b
     }
 }
 
-/// The one call made before anything is pinned or signed in.
-pub async fn server_info(channel: &ServerChannel) -> ApiResult<GetServerInfoResponse> {
-    let mut client = ServerServiceClient::new(channel.transport());
-    let request = channel.request(GetServerInfoRequest::default(), None);
-    channel.call(client.get_server_info(request)).await
-}
-
 /// For a pinned server whose certificate was refused. Asks it who it is over a connection that takes any certificate
 /// and carries nothing else, and pins the new certificate only if the key pinned for `server` signed it.
 pub async fn follow_certificate_change(
@@ -61,7 +54,9 @@ pub async fn follow_certificate_change(
     let pinned = pinned.ok_or_else(ApiError::certificate_mismatch)?;
 
     let probe = ServerChannel::new(host, port, None);
-    let info = server_info(&probe).await?;
+    let info = Api::anonymous(probe.clone())
+        .get_server_info(GetServerInfoRequest {})
+        .await?;
     let presented = probe.pinner().observed();
     let vouched = presented.filter(|presented| {
         info.identity_key.as_ref() == Some(&pinned)

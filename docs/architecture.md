@@ -38,6 +38,36 @@ person does, so a rule is written and tested once.
 
 Android has no checker that works without Java, so there the trusted certificates are read from the system's folders.
 
+Every call a server answers with one message is a method of [`Api`](../crates/raindrop_core/src/net/api.rs), named as
+in RaindropProto. A new call there is one line in its list.
+
+## What is kept, and where
+
+[`storage`](../crates/raindrop_core/src/storage) has three places:
+
+| Place | What |
+|---|---|
+| The system's keystore (`Keystore`, implemented per platform) | The identity (`client.*`), and each server's pins, session and store key (`server.<id>.*`) |
+| One SQLCipher file per server (`CryptoStores`) | Private keys, groups and decrypted messages. Its key is only in the keystore. |
+| `preferences.json` (`Preferences`) | Settings and lists that are no secret |
+
+A Mac app signed without a team is refused the keychain that secrets normally go to. `SingleItem` keeps them all in
+one item of the login keychain instead, so an update asks for the person's password once and not a dozen times.
+
+## The person
+
+[`identity`](../crates/raindrop_core/src/identity) holds the one identity: a root secret from which every server
+account is derived. [`IdentityKeeper`](../crates/raindrop_core/src/identity/keeper.rs) is the only way to change it, one
+change at a time. [`sign_in`](../crates/raindrop_core/src/servers/sign_in.rs) signs this device in to a server with its
+own key. The [vault](../crates/raindrop_core/src/identity/vault.rs) carries servers, devices and settings between the
+person's devices. Two devices compare it byte for byte, so the order of its fields is part of the format:
+`crates/raindrop_core/tests/samples/vaults.jsonl` was written by the Flutter client and must stay reproducible.
+
+## Tests against real servers
+
+`tool/test-server.sh` builds `../RaindropServer` into `target/test-server`. Tests that need one start their own, with an
+empty database, and skip themselves when it is not built. The call tests need `livekit-server` on the PATH.
+
 ## The call engine is a library of its own
 
 LiveKit brings BoringSSL. The encrypted store brings OpenSSL on Windows, Linux and Android. In one binary the two
