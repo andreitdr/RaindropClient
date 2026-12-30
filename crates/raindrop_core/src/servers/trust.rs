@@ -1,0 +1,159 @@
+//! A server's long-lived key, and following a certificate its owner changed on purpose.
+//!
+//! A pinned certificate alone leaves an owner no way to renew it without every client refusing to connect. So the
+//! server also keeps a P-256 key and signs the fingerprint of whatever certificate it presents. Once that key is
+//! pinned, a new certificate is accepted only when the key vouches for the very one the connection saw. Anything else
+//! stays a `certificate_mismatch`.
+
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
+use raindrop_proto::v1::{GetServerInfoRequest, GetServerInfoResponse, server_service_client::ServerServiceClient};
+
+use crate::{
+    error::{ApiError, ApiResult},
+    net::{Fingerprint, ServerChannel},
+    storage::{KeystoreError, ServerSecrets},
+};
+
+/// Before what the server signs; its `ServerIdentityKey.TlsBindingContext`.
+const BINDING_CONTEXT: &str = "raindrop/tls-binding/v1\n";
+
+/// Whether `public_key` (an uncompressed P-256 point) signed `fingerprint` with `signature` (`r‖s`).
+pub fn signed_certificate(public_key: &[u8], fingerprint: &Fingerprint, signature: &[u8]) -> bool {
+    if public_key.len() != 65 {
+        return false;
+    }
+    let message = format!("{BINDING_CONTEXT}{}", fingerprint.as_str());
+    UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, public_key)
+        .verify(message.as_bytes(), signature)
+        .is_ok()
+}
+
+/// Whether what a server says about itself fits the certificate it `presented`: the fingerprint is that certificate's
+/// and its own key signed it. A server without such a key passes on the fingerprint alone.
+pub fn is_consistent(info: &GetServerInfoResponse, presented: &Fingerprint) -> bool {
+    let advertised = info.tls_fingerprint.as_deref().map(Fingerprint::parse);
+    if advertised.as_ref() != Some(presented) {
+        return false;
+    }
+    match (&info.identity_key, &info.tls_binding_signature) {
+        (Some(key), Some(signature)) => signed_certificate(key, presented, signature),
+        _ => true,
+    }
+}
+
+/// The one call made before anything is pinned or signed in.
+pub async fn server_info(channel: &ServerChannel) -> ApiResult<GetServerInfoResponse> {
+    let mut client = ServerServiceClient::new(channel.transport());
+    let request = channel.request(GetServerInfoRequest::default(), None);
+    channel.call(client.get_server_info(request)).await
+}
+
+/// For a pinned server whose certificate was refused. Asks it who it is over a connection that takes any certificate
+/// and carries nothing else, and pins the new certificate only if the key pinned for `server` signed it.
+pub async fn follow_certificate_change(
+    server: &str,
+    host: &str,
+    port: u16,
+    secrets: &ServerSecrets,
+) -> ApiResult<Fingerprint> {
+    // Without a key nothing can vouch for the new certificate: the case pinning is there to refuse.
+    let pinned = secrets.identity_key(server).map_err(keystore_failed)?;
+    let pinned = pinned.ok_or_else(ApiError::certificate_mismatch)?;
+
+    let probe = ServerChannel::new(host, port, None);
+    let info = server_info(&probe).await?;
+    let presented = probe.pinner().observed();
+    let vouched = presented.filter(|presented| {
+        info.identity_key.as_ref() == Some(&pinned)
+            && info.tls_binding_signature.is_some()
+            && is_consistent(&info, presented)
+    });
+    let presented = vouched.ok_or_else(ApiError::certificate_mismatch)?;
+    secrets.pin_fingerprint(server, &presented).map_err(keystore_failed)?;
+    Ok(presented)
+}
+
+/// Pins the key of a server whose certificate is already trusted, when none is pinned yet.
+pub fn pin_identity_if_missing(
+    server: &str,
+    info: &GetServerInfoResponse,
+    presented: &Fingerprint,
+    secrets: &ServerSecrets,
+) -> Result<(), KeystoreError> {
+    let Some(key) = &info.identity_key else {
+        return Ok(());
+    };
+    if secrets.identity_key(server)?.is_some()
+        || info.tls_binding_signature.is_none()
+        || !is_consistent(info, presented)
+    {
+        return Ok(());
+    }
+    secrets.pin_identity_key(server, key)
+}
+
+fn keystore_failed(error: KeystoreError) -> ApiError {
+    ApiError::new("keystore_failed", error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use base64::{Engine, prelude::BASE64_STANDARD};
+
+    use super::*;
+
+    // What a running RaindropServer said, so this is checked against what .NET really signs.
+    const PRESENTED: &str = "b5f1c984e9bb012c0f7372a3501977145c5a3dcd224b1a7b984efad09f807975";
+
+    fn info() -> GetServerInfoResponse {
+        let decode = |text| BASE64_STANDARD.decode(text).unwrap();
+        GetServerInfoResponse {
+            protocol_version: "2".into(),
+            tls_fingerprint: Some(
+                "B5:F1:C9:84:E9:BB:01:2C:0F:73:72:A3:50:19:77:14:5C:5A:3D:CD:22:4B:1A:7B:98:4E:FA:D0:9F:80:79:75"
+                    .into(),
+            ),
+            identity_key: Some(decode(
+                "BB+JzxqycAN/b7ie4UUbXzC1ctO1eB6KKbgkrs2X+yMrAx2XZvPTPShYsOIIFXi13tmOmkl9v2y6bYze6V1RnDg=",
+            )),
+            tls_binding_signature: Some(decode(
+                "TVg9ue1EUkZxRsBtpESjjERgZON3aIfoiPHNtI96qBkcYzzNH4r3An1fBchu0vcH9Y+rwj+Y9yu7KjByX8YxkA==",
+            )),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_servers_own_signature_is_accepted_and_nothing_else() {
+        let presented = Fingerprint::parse(PRESENTED);
+        assert!(is_consistent(&info(), &presented));
+
+        let other = Fingerprint::parse(&PRESENTED.replacen("b5", "b6", 1));
+        let mut lying = info();
+        lying.tls_fingerprint = Some(other.as_str().into());
+        assert!(!is_consistent(&info(), &other), "not the certificate it speaks of");
+        assert!(!is_consistent(&lying, &other), "not the one it signed");
+
+        let mut tampered = info();
+        tampered.tls_binding_signature.as_mut().unwrap()[10] ^= 1;
+        assert!(!is_consistent(&tampered, &presented));
+
+        let mut off_the_curve = vec![0; 65];
+        off_the_curve[0] = 4;
+        for key in [off_the_curve, vec![0, 0, 0]] {
+            let mut malformed = info();
+            malformed.identity_key = Some(key);
+            assert!(!is_consistent(&malformed, &presented));
+        }
+    }
+
+    #[test]
+    fn a_server_without_a_key_passes_on_its_fingerprint() {
+        let mut old = info();
+        old.identity_key = None;
+        old.tls_binding_signature = None;
+        assert!(is_consistent(&old, &Fingerprint::parse(PRESENTED)));
+        old.tls_fingerprint = None;
+        assert!(!is_consistent(&old, &Fingerprint::parse(PRESENTED)));
+    }
+}
