@@ -27,7 +27,7 @@ use raindrop_media_api::{
 };
 use tokio::{
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
-    time::{Interval, MissedTickBehavior, interval, timeout},
+    time::{Interval, MissedTickBehavior, interval, sleep, timeout},
 };
 
 use crate::{
@@ -45,6 +45,9 @@ const KEY_RING: i32 = 16;
 
 /// How long hanging up may take: everything of this device's has stopped before it begins.
 const CLOSING: Duration = Duration::from_secs(2);
+
+/// How much later than its refusal the media server may say that a right is gone.
+const TO_BE_TOLD: Duration = Duration::from_millis(500);
 
 const MEASURED_EVERY: Duration = Duration::from_secs(2);
 
@@ -768,15 +771,10 @@ impl Call {
             return Err(Stopped::NotAllowed);
         }
         let published = self.room.local_participant().publish_track(track, options).await;
-        let publication = published.map_err(|error| {
-            // It may have been taken away in the middle of this.
-            if is_allowed(rights_in(&self.room)) {
-                let reason = error.to_string();
-                Stopped::Failed { reason }
-            } else {
-                Stopped::NotAllowed
-            }
-        })?;
+        let publication = match published {
+            Ok(publication) => publication,
+            Err(error) => return Err(self.why_not(&error.to_string(), is_allowed).await),
+        };
         if !self
             .trust
             .allows(publication.encryption_type(), &publication.mime_type())
@@ -786,6 +784,23 @@ impl Call {
         }
         self.use_slot();
         Ok(publication)
+    }
+
+    /// The right to send may be taken away in the middle of it, and then the refusal can be quicker than the news of that.
+    async fn why_not(&self, reason: &str, is_allowed: impl Fn(Rights) -> bool) -> Stopped {
+        // The reason's name in LiveKit's protocol, which it puts into its error.
+        if reason.contains("NOT_ALLOWED") {
+            return Stopped::NotAllowed;
+        }
+        let told = async {
+            while is_allowed(rights_in(&self.room)) {
+                sleep(Duration::from_millis(20)).await;
+            }
+        };
+        match timeout(TO_BE_TOLD, told).await {
+            Ok(()) => Stopped::NotAllowed,
+            Err(_) => Stopped::Failed { reason: reason.into() },
+        }
     }
 
     async fn unpublish(&self, publication: &LocalTrackPublication) {

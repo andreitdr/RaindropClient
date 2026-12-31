@@ -84,6 +84,9 @@ behind the person. **Nothing is sent while it is open.** It can be tried without
 The media server takes no camera before the server allows it. So the server is told first, then its permission is waited
 for, then the camera is sent. Turning it off goes the other way round. The server counts how many a call may have.
 
+Whoever turns it off and on again at once, as choosing another camera does, waits a moment longer: until the permission for
+the first has been taken back. That would end the second otherwise. A share does the same.
+
 **Effects** blur the background or put a picture in its place, on macOS, iOS and Android. They are
 [RaindropCrypto's](../../RaindropCrypto/docs/video-effects.md), and run on each picture before it is encoded. When one
 cannot be applied the camera goes on without it, and the person is told.

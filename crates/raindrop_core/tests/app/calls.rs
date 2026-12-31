@@ -418,6 +418,40 @@ async fn a_camera_and_a_share_reach_whoever_looks() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn what_is_turned_off_and_on_again_at_once_stays_on() {
+    let Some((server, _media)) = servers(&[]) else {
+        return;
+    };
+    let (ana, bob) = (Caller::new(&server, "ana").await, Caller::new(&server, "bob").await);
+    let lounge = ana.makes_a_channel("lounge").await;
+    ana.joins(&lounge).await;
+    bob.joins(&lounge).await;
+    let calls = &ana.device.app.calls;
+    let window = || ShareWanted {
+        id: Some(WITH_SOUND.into()),
+        name: "Film".into(),
+        is_window: true,
+        with_sound: true,
+    };
+    calls.start_camera().await;
+    calls.share(window()).await;
+    // The media server lets nobody announce much more than this in a moment.
+    for _ in 0..4 {
+        calls.stop_camera().await;
+        calls.start_camera().await;
+        calls.stop_sharing().await;
+        calls.share(window()).await;
+    }
+    // Whatever was still on its way has come by then.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let call = ana.has(|_| true).await;
+    assert!(call.camera.is_on && call.share.is_on && call.shared.is_some_and(|shared| shared.has_sound));
+    assert_eq!(call.warning, None);
+    bob.has(|call| call.feed(Some(ana.id()), Lens::Camera).is_some() && call.feeds.shares.contains(ana.id()))
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_windows_sound_ends_when_nobody_may_hear_the_sharer() {
     let Some((server, _media)) = servers(&[]) else {
         return;

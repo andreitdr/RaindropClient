@@ -46,6 +46,8 @@ static JOINS: AtomicU64 = AtomicU64::new(1);
 /// How long the media server has to let this device in, and to take its camera once the server has said so.
 const TO_CONNECT: Duration = Duration::from_secs(20);
 const TO_BE_ALLOWED: Duration = Duration::from_secs(5);
+/// How long it has to take that back.
+const TO_SETTLE: Duration = Duration::from_secs(2);
 
 /// How much later than its media server the server may say why a call is over.
 const TO_BE_TOLD: Duration = Duration::from_secs(1);
@@ -74,8 +76,41 @@ pub(super) enum End {
     Over(Ended),
 }
 
-/// Who waits to hear what came of turning something on.
-type Waiting = Mutex<Option<oneshot::Sender<Result<(), Option<Stopped>>>>>;
+/// What came of turning something on, and why it did not go, where the engine knows.
+type Outcome = Result<(), Option<Stopped>>;
+
+/// The camera, or a share, as it is turned on and off.
+#[derive(Default)]
+struct Switch {
+    /// Only one of them at a time is.
+    turn: tokio::sync::Mutex<()>,
+    /// Who waits to hear what came of turning it on.
+    waiting: Mutex<Option<oneshot::Sender<Outcome>>>,
+    /// As the engine last said. It may end again before the rest of turning it on is done.
+    is_sent: AtomicBool,
+}
+
+impl Switch {
+    /// What the engine will say.
+    fn wait(&self) -> oneshot::Receiver<Outcome> {
+        let (answer, told) = oneshot::channel();
+        *self.waiting.lock() = Some(answer);
+        told
+    }
+
+    /// Returns whether somebody waited for it.
+    fn answer(&self, is_on: bool, why: &Option<Stopped>) -> bool {
+        self.is_sent.store(is_on, Relaxed);
+        let Some(answer) = self.waiting.lock().take() else {
+            return false;
+        };
+        answer.send(if is_on { Ok(()) } else { Err(why.clone()) }).is_ok()
+    }
+
+    fn is_sent(&self) -> bool {
+        self.is_sent.load(Relaxed)
+    }
+}
 
 pub(super) struct Leg {
     calls: Arc<Inner>,
@@ -85,9 +120,8 @@ pub(super) struct Leg {
     groups: Option<Arc<ChannelGroups>>,
     claims: tokio::sync::Mutex<Claims>,
     rights: watch::Sender<Rights>,
-    /// Only one of them at a time is turned on or off.
-    camera: (tokio::sync::Mutex<()>, Waiting),
-    share: (tokio::sync::Mutex<()>, Waiting),
+    camera: Switch,
+    share: Switch,
     /// What is captured for it, and whether it is a window.
     screen: Mutex<Option<(ScreenWanted, bool)>>,
     /// Whether the person lets the app have the microphone.
@@ -344,12 +378,12 @@ impl Leg {
             Said::Speaking { members } => self.change(|call| call.speaking = members),
             Said::Feeds(feeds) => self.take_feeds(feeds),
             Said::Camera { is_on, why } => {
-                if !answer(&self.camera.1, is_on, &why) && !is_on {
+                if !self.camera.answer(is_on, &why) && !is_on {
                     self.camera_stopped(why.and_then(Warning::of_camera)).await;
                 }
             }
             Said::Share { is_on, why } => {
-                if !answer(&self.share.1, is_on, &why) && !is_on {
+                if !self.share.answer(is_on, &why) && !is_on {
                     self.share_stopped(why.and_then(Warning::of_share)).await;
                 }
             }
@@ -531,7 +565,7 @@ impl Leg {
     /// server take a camera from this device, and only then one is opened: nobody's light comes on for a picture that
     /// goes nowhere.
     pub async fn start_camera(self: &Arc<Self>) {
-        let Ok(_turn) = self.camera.0.try_lock() else {
+        let Ok(_turn) = self.camera.turn.try_lock() else {
             return;
         };
         self.change(|call| (call.camera.is_busy, call.warning) = (true, None));
@@ -546,19 +580,19 @@ impl Leg {
             self.claim_quietly(|claims| claims.camera = false).await;
         }
         self.change(|call| {
-            (call.camera.is_busy, call.camera.is_on) = (false, started.is_ok());
-            call.warning = started.err();
+            (call.camera.is_busy, call.camera.is_on) = (false, started.is_ok() && self.camera.is_sent());
+            call.warning = started.err().or(call.warning.take());
         });
     }
 
     async fn open_camera(self: &Arc<Self>) -> Result<(), Warning> {
+        self.settles(|rights| !rights.camera).await;
         self.claim(|claims| claims.camera = true).await?;
         if !self.is_allowed(|rights| rights.camera).await {
             return Err(Warning::CameraNotStarted);
         }
         let wanted = self.calls.voice.get().camera;
-        let (answer, told) = oneshot::channel();
-        *self.camera.1.lock() = Some(answer);
+        let told = self.camera.wait();
         let camera = Camera {
             height: wanted.quality.height(),
             effect: wanted.effect(),
@@ -582,7 +616,7 @@ impl Leg {
     /// The other way round: nothing is sent any more when the server hears of it, so it takes nothing from under a
     /// picture.
     pub async fn stop_camera(&self) {
-        let Ok(_turn) = self.camera.0.try_lock() else {
+        let Ok(_turn) = self.camera.turn.try_lock() else {
             return;
         };
         self.change(|call| call.camera.is_busy = true);
@@ -622,7 +656,7 @@ impl Leg {
     /// Like the camera, with one step before it on a phone: the system's own question. Whoever says no there was never
     /// announced as sharing.
     pub async fn start_share(self: &Arc<Self>, wanted: ShareWanted) {
-        let Ok(_turn) = self.share.0.try_lock() else {
+        let Ok(_turn) = self.share.turn.try_lock() else {
             return;
         };
         self.change(|call| (call.share.is_busy, call.warning) = (true, None));
@@ -645,6 +679,7 @@ impl Leg {
             }
             Err(warning) => (None, Some(warning)),
         };
+        let shared = shared.filter(|_| self.share.is_sent());
         if shared.is_none() {
             self.engine.say(&Command::StopShare, &[]);
             self.calls.capture.stop_screen().await;
@@ -654,9 +689,14 @@ impl Leg {
             self.claim_quietly(|claims| claims.share = claimed).await;
         }
         self.change(|call| {
-            (call.share.is_busy, call.share.is_on) = (false, shared.is_some());
-            (call.shared, call.warning) = (shared, warning);
+            // Whatever ended it has said why.
+            call.shared = shared.filter(|_| self.share.is_sent());
+            (call.share.is_busy, call.share.is_on) = (false, call.shared.is_some());
+            call.warning = warning.or(call.warning.take());
         });
+        if claimed.is_some() && !self.share.is_sent() {
+            self.claim_quietly(|claims| claims.share = None).await;
+        }
     }
 
     /// `None` when the person said no to the system.
@@ -665,6 +705,12 @@ impl Leg {
             return Ok(None);
         }
         let with_sound = wanted.with_sound && wanted.is_window;
+        let (has_share, has_sound) = {
+            let share = self.claims.lock().await.share;
+            (share.is_some(), share.is_some_and(|(_, has_sound)| has_sound))
+        };
+        self.settles(|rights| (has_share || !rights.screen) && (has_sound || !rights.screen_sound))
+            .await;
         self.claim(|claims| claims.share = Some((wanted.is_window, with_sound)))
             .await?;
         if !self
@@ -675,8 +721,7 @@ impl Leg {
         }
         self.know_the_ceiling().await;
         let quality = self.calls.share_quality(&self.open);
-        let (answer, told) = oneshot::channel();
-        *self.share.1.lock() = Some(answer);
+        let told = self.share.wait();
         self.engine.say(&Command::StartShare { quality }, &[]);
         match told.await {
             Ok(Ok(())) => {}
@@ -724,7 +769,7 @@ impl Leg {
     }
 
     pub async fn end_share(&self, warning: Option<Warning>) {
-        let Ok(_turn) = self.share.0.try_lock() else {
+        let Ok(_turn) = self.share.turn.try_lock() else {
             return;
         };
         self.change(|call| call.share.is_busy = true);
@@ -735,6 +780,7 @@ impl Leg {
 
     /// The picture goes on.
     async fn share_sound_stopped(&self, why: Stopped) {
+        log::warn!("the sound of the share stopped: {why:?}");
         self.change(|call| {
             if let Some(shared) = &mut call.shared {
                 shared.has_sound = false;
@@ -800,6 +846,15 @@ impl Leg {
         allowed.is_ok_and(|allowed| allowed.is_ok())
     }
 
+    /// Whoever turns something off and on again is quicker than the media server, which takes back what the first was
+    /// allowed. That would end the second, so it comes first.
+    async fn settles(&self, is_taken_back: impl Fn(&Rights) -> bool) {
+        let mut rights = self.rights.subscribe();
+        if timeout(TO_SETTLE, rights.wait_for(is_taken_back)).await.is_err() {
+            log::warn!("the media server still allows what was turned off");
+        }
+    }
+
     /// Tells the server, for good.
     pub async fn leave(&self) {
         leave(&self.open, &self.call.place.channel).await;
@@ -814,14 +869,6 @@ pub struct ShareWanted {
     pub name: String,
     pub is_window: bool,
     pub with_sound: bool,
-}
-
-/// Returns whether somebody waited for it.
-fn answer(waiting: &Waiting, is_on: bool, why: &Option<Stopped>) -> bool {
-    let Some(answer) = waiting.lock().take() else {
-        return false;
-    };
-    answer.send(if is_on { Ok(()) } else { Err(why.clone()) }).is_ok()
 }
 
 async fn groups_of(open: &OpenServer) -> Result<Arc<ChannelGroups>, JoinError> {
