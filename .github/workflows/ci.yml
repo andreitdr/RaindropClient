@@ -10,7 +10,7 @@ name: CI/CD
 
 on:
   push:
-    branches: [main, internal, feature/rust-client] # the last one only until the Rust client is merged
+    branches: [main, internal]
   workflow_call: # by release.yml
     inputs:
       version:

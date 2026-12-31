@@ -106,15 +106,15 @@ Specified by [messages-chat](messages-chat.md), [crypto](crypto.md), [wire-forma
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Timeline: day headings, grouping, tombstones, security marks | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| History paging by cursor, load newer, jump to present | ✓ | ✓ | ✓ | ✓ | ? | ✓ |
+| History paging by cursor, load newer, jump to present | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Jump to a message and highlight it for 2 s | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Optimistic sending, retry, discard | ✓ | ✓ | ✓ | ✓ | ? | ✓ |
+| Optimistic sending, retry, discard | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | MLS groups: join, catch up, welcomes, key packages, reconcile, generations | ✓ | — | — | — | — | — |
 | Decrypt oldest first; other devices' history | ✓ | — | — | — | — | — |
 | Payload version 2, reading version 1 | ✓ | — | — | — | — | — |
 | Rotate this device's keys (7 days or 500 messages) | ✓ | — | — | — | — | — |
 | Attestations; hide what could not be reported or names the wrong author | ✓ | — | — | — | — | — |
-| Changed identity key: banner, dialog, safety number, held messages | ✓ | ✓ | ✓ | ✓ | ? | ✓ |
+| Changed identity key: banner, dialog, safety number, held messages | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Encryption setup pane | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Edit, reply, react (emoji picker) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Delete: own always, others' with permission | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -266,7 +266,6 @@ The reasons for a `?` above, for as long as there are any:
 
 | What | What it takes |
 |---|---|
-| Conversations: older pages, messages that did not get there, changed identity keys | The pictures of the long walk from there |
 | Dragging a channel, dropping a file, the dialogs for files of the Mac, Windows and Linux | A person, or a system that lets a test move the pointer |
 | Videos on the Mac, and sending one from Apple and Android | A person who tries it |
 | The copy in iCloud Keychain and in Block Store | A person's own account on two phones. An iPhone's simulator keeps and deletes the copy, and Android's emulator keeps none, as Google encrypts it only for somebody who is signed in |

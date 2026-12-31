@@ -24,6 +24,16 @@ impl Device {
         self.press("Save").await;
         self.sees(name).await;
     }
+
+    /// The other may have heard of this one by its first name already, and a new one is read with its next look at the
+    /// vault.
+    async fn is_now(&self, name: &str, other: &Self) {
+        self.renames(name).await;
+        for device in [self, other] {
+            assert!(device.app.core().sync_all().await.is_empty());
+        }
+        other.sees(name).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -63,8 +73,7 @@ async fn a_paired_device_gets_the_history_and_stays_in_step() {
     laptop.sees("Connected. Both hold the same").await;
     // The other does not hear it from anybody but the vault.
     phone.opens_identity().await;
-    phone.renames("Phone").await;
-    laptop.sees("Phone").await;
+    phone.is_now("Phone", &laptop).await;
     laptop.app.core().shared.sync.set_in_front(false);
     laptop.sees("Last the same as this device just now").await;
 }
@@ -87,8 +96,7 @@ async fn a_device_with_the_words_is_let_in_by_the_number_on_both() {
     phone.press("Recover").await;
     phone.is_in("Home").await;
     phone.opens_identity().await;
-    phone.renames("Phone").await;
-    laptop.sees("Phone").await;
+    phone.is_now("Phone", &laptop).await;
     phone.sees("Laptop A").await;
     for device in [&laptop, &phone] {
         device

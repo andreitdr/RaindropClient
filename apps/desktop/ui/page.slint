@@ -776,10 +776,15 @@ export component DialogView inherits Rectangle {
 
             content := VerticalLayout {
                 padding: Gap.xl;
+                // Each keeps its own distance there, so that the scroll bar is beside the text and not over it.
+                padding-right: 0px;
                 spacing: Gap.l;
-                if root.page.title != "": Strong {
-                    text: root.page.title;
-                    font-size: 19px;
+                if root.page.title != "": HorizontalLayout {
+                    padding-right: Gap.xl;
+                    Strong {
+                        text: root.page.title;
+                        font-size: 19px;
+                    }
                 }
                 ScrollView {
                     preferred-height: rows.preferred-height;
@@ -787,6 +792,7 @@ export component DialogView inherits Rectangle {
                     content-height: rows.preferred-height;
                     VerticalLayout {
                         alignment: start;
+                        padding-right: Gap.xl;
                         rows := PageRows {
                             page: root.page;
                             room: root.is-wide ? min(720px, root.width - 2 * Gap.l) - 2 * Gap.xl : 360px;
@@ -796,6 +802,7 @@ export component DialogView inherits Rectangle {
                 }
                 HorizontalLayout {
                     alignment: end;
+                    padding-right: Gap.xl;
                     spacing: Gap.s;
                     // What most people came for is at the end.
                     for place in root.page.actions.length: ActionButton {
