@@ -1,6 +1,14 @@
 //! Compiles the UI. Debug builds keep the names of its elements, which the tests find them by.
 
+/// The compiler goes as deep as the UI is nested, and Windows gives a program's first thread very little for that.
+const STACK: usize = 256 << 20;
+
 fn main() {
+    let compiling = std::thread::Builder::new().stack_size(STACK).spawn(compile);
+    compiling.expect("a thread").join().expect("the UI compiles");
+}
+
+fn compile() {
     let debug = std::env::var("PROFILE").is_ok_and(|profile| profile == "debug");
     let config = slint_build::CompilerConfiguration::new()
         .with_style("fluent".into())

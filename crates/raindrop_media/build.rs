@@ -29,6 +29,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     volume.try_compile("raindrop_webrtc")?;
 
+    if system == "linux" {
+        // WebRTC asks the system for the screens with it, and leaves it to us to bring it.
+        for library in ["glib-2.0", "gobject-2.0", "gio-2.0"] {
+            println!("cargo:rustc-link-lib=dylib={library}");
+        }
+        // Otherwise whatever is missing would only be missed when a call starts.
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-z,defs");
+    }
     if system == "android" {
         webrtc_sys_build::configure_jni_symbols()?;
     }
