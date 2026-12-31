@@ -14,10 +14,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         .cpp(true)
         .std("c++20")
         .file("src/volume.cc")
-        .include(&include)
-        .include(include.join("third_party/abseil-cpp"))
-        // Those are not ours to put right.
-        .warnings(false);
+        .warnings(true)
+        .extra_warnings(true)
+        .warnings_into_errors(true);
+    // WebRTC's own warnings are not ours to put right, so its headers count as the system's.
+    let is_msvc = volume.get_compiler().is_like_msvc();
+    if is_msvc {
+        volume.flag("/external:W0");
+    }
+    for folder in [include.clone(), include.join("third_party/abseil-cpp")] {
+        volume
+            .flag(if is_msvc { "/external:I" } else { "-isystem" })
+            .flag(folder);
+    }
     for (name, value) in webrtc_sys_build::webrtc_defines() {
         volume.define(&name, value.as_deref());
     }
