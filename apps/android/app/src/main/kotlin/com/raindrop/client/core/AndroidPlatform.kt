@@ -75,6 +75,16 @@ class AndroidPlatform(private val context: Context) : Platform {
 
     override fun deleteSecret(key: String) = secrets.delete(key)
 
+    private val backup by lazy { GoogleBackup(context) }
+
+    override suspend fun isCloudEncrypted() = backup.isEncrypted()
+
+    override suspend fun readCloud() = backup.read()
+
+    override suspend fun writeCloud(bytes: ByteArray) = backup.write(bytes)
+
+    override suspend fun deleteCloud() = backup.delete()
+
     override fun canCheckOwner() =
         BiometricManager.from(context).canAuthenticate(OWNER) == BiometricManager.BIOMETRIC_SUCCESS
 

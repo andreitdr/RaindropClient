@@ -1,14 +1,17 @@
 //! The whole app without a screen, one for each of a person's devices, against real servers.
 
-use std::{path::Path, sync::Arc};
+use std::{path::Path, sync::Arc, time::Duration};
 
+use async_trait::async_trait;
 use futures_util::future::BoxFuture;
+use parking_lot::Mutex;
 use raindrop_core::{
     app::{Host, Raindrop, Removal, Removed},
     device_sync::finding::NoDiscovery,
     files::{Still, Stills},
     identity::pairing::PairingPayload,
     net::{StreamStatus, Update},
+    person::cloud::CloudStore,
     servers::{
         Connecting, Connection, OpenServer, Question, ThisDevice,
         device::DeviceState,
@@ -21,19 +24,109 @@ use raindrop_proto::v1::{server_event::Event, *};
 use raindrop_testing::{RaindropServer, SOON};
 use tempfile::TempDir;
 use tokio::{sync::watch, time::timeout};
+use zeroize::Zeroizing;
+
+mod replacing;
 
 struct Device {
     folder: TempDir,
-    keystore: Arc<dyn Keystore>,
+    keystore: Arc<MemoryKeystore>,
+    /// What their system keeps for the person, whichever phone they have.
+    cloud: Arc<Cloud>,
     app: Raindrop,
+}
+
+#[derive(Default)]
+struct Cloud(Mutex<Option<Zeroizing<Vec<u8>>>>);
+
+#[async_trait]
+impl CloudStore for Cloud {
+    async fn is_encrypted(&self) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    async fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+        Ok(self.0.lock().clone())
+    }
+
+    async fn write(&self, bytes: Zeroizing<Vec<u8>>) -> Result<(), String> {
+        *self.0.lock() = Some(bytes);
+        Ok(())
+    }
+
+    async fn delete(&self) -> Result<(), String> {
+        *self.0.lock() = None;
+        Ok(())
+    }
+}
+
+/// What is left of a device while its app is not running.
+struct Closed {
+    folder: TempDir,
+    keystore: Arc<MemoryKeystore>,
+    cloud: Arc<Cloud>,
+}
+
+impl Closed {
+    fn start(self) -> Device {
+        let Self {
+            folder,
+            keystore,
+            cloud,
+        } = self;
+        Device {
+            app: start(&folder, &keystore, &cloud),
+            folder,
+            keystore,
+            cloud,
+        }
+    }
+
+    /// The same device at this moment, to go back to.
+    fn copy(&self) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        copy_files(self.folder.path(), folder.path());
+        let keystore = MemoryKeystore::default();
+        for key in self.keystore.keys() {
+            keystore
+                .write(&key, &self.keystore.read(&key).unwrap().unwrap())
+                .unwrap();
+        }
+        Self {
+            folder,
+            keystore: Arc::new(keystore),
+            cloud: self.cloud.clone(),
+        }
+    }
+}
+
+fn copy_files(from: &Path, to: &Path) {
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let copy = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            std::fs::create_dir_all(&copy).unwrap();
+            copy_files(&entry.path(), &copy);
+        } else {
+            std::fs::copy(entry.path(), &copy).unwrap();
+        }
+    }
 }
 
 impl Device {
     fn new() -> Self {
+        Self::with(Arc::default())
+    }
+
+    fn with(cloud: Arc<Cloud>) -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let keystore: Arc<dyn Keystore> = Arc::new(MemoryKeystore::default());
-        let app = start(&folder, &keystore);
-        Self { folder, keystore, app }
+        let keystore = Arc::default();
+        Self {
+            app: start(&folder, &keystore, &cloud),
+            folder,
+            keystore,
+            cloud,
+        }
     }
 
     /// Somebody new.
@@ -58,11 +151,33 @@ impl Device {
     }
 
     /// Closes the app and starts it again.
-    fn restart(self) -> Self {
-        let Self { folder, keystore, app } = self;
+    async fn restart(self) -> Self {
+        self.close().await.start()
+    }
+
+    async fn close(self) -> Closed {
+        let Self {
+            folder,
+            keystore,
+            cloud,
+            app,
+        } = self;
+        // What the one before was writing is written, as when a program ends. The test may still hold a server of it, so
+        // there is a limit to waiting.
+        let before = Arc::downgrade(&app.shared.preferences);
+        app.quit();
         drop(app);
-        let app = start(&folder, &keystore);
-        Self { folder, keystore, app }
+        let gone = async {
+            while before.strong_count() > 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let _ = timeout(Duration::from_millis(300), gone).await;
+        Closed {
+            folder,
+            keystore,
+            cloud,
+        }
     }
 
     async fn add(&self, server: &RaindropServer, name: &str, username: &str) -> String {
@@ -100,7 +215,7 @@ impl Device {
     }
 }
 
-fn start(folder: &TempDir, keystore: &Arc<dyn Keystore>) -> Raindrop {
+fn start(folder: &TempDir, keystore: &Arc<MemoryKeystore>, cloud: &Arc<Cloud>) -> Raindrop {
     let device = ThisDevice {
         platform: "linux".into(),
         name: "Laptop".into(),
@@ -112,6 +227,7 @@ fn start(folder: &TempDir, keystore: &Arc<dyn Keystore>) -> Raindrop {
         device,
         stills: Arc::new(NoStills),
         discovery: Arc::new(NoDiscovery),
+        cloud: Some(cloud.clone()),
     };
     Raindrop::start(host).unwrap()
 }
@@ -242,7 +358,7 @@ async fn a_session_that_ends_is_followed_by_a_new_one() {
     // A start while the server is away offers to try again, and says nothing about the account.
     let port = server.address().port();
     drop(server);
-    let device = device.restart();
+    let device = device.restart().await;
     let failed = until(standing(&device), |standing| match &standing.connection {
         Connection::Failed(error) => Some(error.clone()),
         _ => None,
@@ -312,7 +428,7 @@ async fn servers_and_settings_follow_the_person_and_nothing_is_erased_unasked() 
 
     // Off this device only: the other keeps it, and it does not come back by itself.
     assert_eq!(phone.app.remove(&home_id, Removal::Here).await.unwrap(), Removed::Done);
-    let phone = phone.restart();
+    let phone = phone.restart().await;
     assert!(phone.app.server(&home_id).is_none());
     assert_eq!(laptop.asks().await, []);
     laptop.ready(&home_id).await;

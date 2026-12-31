@@ -129,14 +129,10 @@ async fn old_words_and_codes_stop_working() {
         .sees("Off. Anyone who learns your recovery words could add a device.")
         .await;
     laptop.press("Authenticator").await;
-    laptop.press("Copy key").await;
     laptop.write("Code", "12345").await;
     laptop.press("Turn on").await;
-    let screen = laptop.sees("That code does not match.").await;
-    let secret = secret_of(&laptop.machine.copied.lock().clone().unwrap());
-    let code = authenticator::code(&secret, std::time::SystemTime::now());
-    screen.write("code", format!(" {} {}", &code[..3], &code[3..]));
-    laptop.press("Turn on").await;
+    laptop.sees("That code does not match.").await;
+    laptop.turns_on_the_authenticator().await;
     laptop.sees("Save your backup codes").await;
     laptop.press("Copy").await;
     laptop.press("I saved them").await;
@@ -179,16 +175,14 @@ async fn old_words_and_codes_stop_working() {
     tablet.finds("an error", |page| page.error.is_some()).await;
 }
 
-fn secret_of(base32: &str) -> Vec<u8> {
-    let letters = base32.chars().filter(|letter| !letter.is_whitespace());
-    let values = letters.map(|letter| match letter {
-        'A'..='Z' => letter as u32 - 'A' as u32,
-        _ => letter as u32 - '2' as u32 + 26,
-    });
-    let bits: Vec<_> = values
-        .flat_map(|value| (0..5).rev().map(move |bit| value >> bit & 1))
-        .collect();
-    let (bytes, _) = bits.as_chunks::<8>();
-    let whole = |bits: &[u32; 8]| bits.iter().fold(0, |byte, bit| byte << 1 | *bit as u8);
-    bytes.iter().map(whole).collect()
+impl Device {
+    /// With the app that shows the codes beside this one.
+    pub(super) async fn turns_on_the_authenticator(&self) {
+        self.press("Copy key").await;
+        let screen = self.sees("Set up an authenticator").await;
+        let secret = raindrop_testing::secret_of(&self.machine.copied.lock().clone().unwrap());
+        let code = authenticator::code(&secret, std::time::SystemTime::now());
+        screen.write("code", format!(" {} {}", &code[..3], &code[3..]));
+        self.press("Turn on").await;
+    }
 }

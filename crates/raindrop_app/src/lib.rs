@@ -4,6 +4,7 @@ mod app;
 mod chat;
 mod discovery;
 mod home;
+mod kit;
 mod notifications;
 mod observe;
 mod page;

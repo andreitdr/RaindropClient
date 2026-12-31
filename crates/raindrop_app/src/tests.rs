@@ -25,6 +25,7 @@ mod chat;
 mod devices;
 mod members;
 mod settings;
+mod stolen;
 
 /// A device without a screen.
 #[derive(Default)]
@@ -39,8 +40,11 @@ struct Machine {
     saves_to: Mutex<Option<PathBuf>>,
     /// Whether the system can check its owner, who then always says yes.
     has_owner_check: AtomicBool,
+    is_phone: bool,
     /// Whether the keystore refuses to be read.
     is_locked: AtomicBool,
+    /// What the person's account with the system keeps, on a phone.
+    cloud: Arc<Mutex<Option<Vec<u8>>>>,
     /// While it looks for the person's other devices.
     network: Mutex<Option<(NetworkService, Arc<HeardServices>)>>,
 }
@@ -127,6 +131,24 @@ impl Platform for Machine {
 
     async fn video_still(&self, _: String) -> Option<VideoStill> {
         None
+    }
+
+    async fn is_cloud_encrypted(&self) -> Result<bool, PlatformError> {
+        Ok(true)
+    }
+
+    async fn read_cloud(&self) -> Result<Option<Vec<u8>>, PlatformError> {
+        Ok(self.cloud.lock().clone())
+    }
+
+    async fn write_cloud(&self, bytes: Vec<u8>) -> Result<(), PlatformError> {
+        *self.cloud.lock() = Some(bytes);
+        Ok(())
+    }
+
+    async fn delete_cloud(&self) -> Result<(), PlatformError> {
+        *self.cloud.lock() = None;
+        Ok(())
     }
 
     async fn start_discovery(
@@ -320,6 +342,12 @@ impl Device {
     }
 
     /// The one server there is.
+    /// Waits until the server holds what the recovery words open, which it does once the vault was written there.
+    async fn is_kept_for_the_words(&self) {
+        let vault = &self.app.core().shared.vault;
+        vault.sync(&self.open().session, false).await.unwrap();
+    }
+
     fn open(&self) -> Arc<OpenServer> {
         self.app.open_servers().pop().expect("an open server")
     }
@@ -380,7 +408,7 @@ async fn pause() {
 
 fn start(folder: &TempDir, machine: &Arc<Machine>) -> Arc<App> {
     let host = Host {
-        system: System::Macos,
+        system: if machine.is_phone { System::Ios } else { System::Macos },
         name: Some("Laptop".into()),
         folder: folder.path().to_str().unwrap().into(),
         cache: folder.path().join("cache").to_str().unwrap().into(),
@@ -701,9 +729,7 @@ async fn a_second_device_is_paired_or_comes_back_with_the_words() {
     laptop.pairs(&phone, &server).await;
     phone.is_in("Home").await;
 
-    // The server holds the root under the words once the vault was written there.
-    let core = &laptop.app.core().shared;
-    core.vault.sync(&laptop.open().session, false).await.unwrap();
+    laptop.is_kept_for_the_words().await;
     let tablet = Device::new();
     tablet.press("Use my recovery words").await;
     tablet.write_address(&server).await;
@@ -722,8 +748,8 @@ async fn a_second_device_is_paired_or_comes_back_with_the_words() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lost_authenticator_is_waited_out() {
-    // About nine seconds, where a week is usual.
-    let Some(server) = RaindropServer::start(&[("recoveryWaitDays", "0.0001")]) else {
+    // About four seconds, where a week is usual. The device adds five of its own.
+    let Some(server) = RaindropServer::start(&[("recoveryWaitDays", "0.00005")]) else {
         return;
     };
     let laptop = Device::new();

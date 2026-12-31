@@ -6,11 +6,13 @@ use std::time::Duration;
 /// wrong.
 pub const SOON: Duration = Duration::from_secs(if option_env!("CI").is_some() { 60 } else { 15 });
 
+mod base32;
 mod log;
 mod media_server;
 mod raindrop_server;
 mod tls;
 
+pub use base32::secret_of;
 pub use log::print_log;
 pub use media_server::MediaServer;
 pub use raindrop_server::RaindropServer;

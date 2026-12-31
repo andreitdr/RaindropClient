@@ -6,24 +6,32 @@ use raindrop_core::identity::recovery_check::{normalize_word, positions_to_confi
 
 use crate::{
     app::App,
+    kit::{self, Kit},
     page::{Button, Field, FieldKind, Icon, Page, Row},
     screen::Ui,
 };
 
 /// Shows the 24 `words`, the only way back in when every device is lost. The dialog cannot be put away until the person
 /// has typed a few of them back, which shows that they were written down and not just looked at.
-pub async fn save(app: &Arc<App>, words: &str) {
-    let words: Vec<String> = words.split(' ').map(str::to_owned).collect();
-    app.dialog(|ui| run(ui, words)).await;
+///
+/// `servers` are those of the emergency kit, which can be saved meanwhile.
+pub async fn save(app: &Arc<App>, words: &str, servers: Vec<String>) {
+    let kit = Kit {
+        words: words.split(' ').map(str::to_owned).collect(),
+        servers,
+        ..Kit::default()
+    };
+    app.dialog(|ui| run(ui, kit)).await;
 }
 
-async fn run(mut ui: Ui, words: Vec<String>) {
-    let app = ui.app();
+async fn run(mut ui: Ui, kit: Kit) {
+    let (app, words) = (ui.app(), &kit.words);
     let positions = positions_to_confirm(words.len());
     let fields: Vec<_> = positions
         .iter()
         .map(|position| format!("word {}", position + 1))
         .collect();
+    let mut outcome = None;
     loop {
         let page = Page::dialog("Save your recovery words")
             .text(
@@ -34,13 +42,20 @@ async fn run(mut ui: Ui, words: Vec<String>) {
             )
             .row(Row::Words { words: words.clone() })
             .row(Row::Buttons {
-                buttons: vec![Button::quiet("copy", "Copy").icon(Icon::Copy)],
+                buttons: vec![Button::quiet("copy", "Copy").icon(Icon::Copy), kit::button()],
             })
             .stays()
             .action(Button::main("written", "I wrote them down"));
-        if ui.ask(page).await == "copy" {
-            app.platform().copy(words.join(" "));
-            continue;
+        match ui.ask(kit::told(page, &outcome)).await.as_str() {
+            "copy" => {
+                app.platform().copy(words.join(" "));
+                continue;
+            }
+            kit::SAVE => {
+                outcome = ui.work(kit::save(&app, &kit)).await;
+                continue;
+            }
+            _ => {}
         }
 
         let mut error = None;

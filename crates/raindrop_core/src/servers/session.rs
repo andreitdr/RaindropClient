@@ -2,6 +2,7 @@
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration, time::SystemTime};
 
+use futures_util::future::FutureExt;
 use raindrop_crypto::DeviceIdentity;
 use raindrop_proto::v1::{
     GetMeRequest, GetServerInfoRequest, GetServerInfoResponse, LeaveServerRequest, LeaveServerResponse, LogoutRequest,
@@ -9,13 +10,17 @@ use raindrop_proto::v1::{
 };
 
 use super::{
-    ServerList, ServerProfile, device,
+    LostDevice, ServerList, ServerProfile, device,
+    replacer::Replacer,
     sign_in::{Account, Answers, SignInError},
     trust,
 };
 use crate::{
     error::ApiError,
-    identity::{ClientIdentity, IdentityKeeper},
+    identity::{
+        ClientIdentity, IdentityKeeper,
+        replacement::{ReplacementKeeper, Status},
+    },
     net::{Api, ServerChannel},
     storage::{CryptoStore, Key, Preferences, ServerSecrets, StoreError, blocking},
     time::{from_ms, to_ms},
@@ -54,6 +59,8 @@ pub struct Sessions {
     list: Arc<ServerList>,
     secrets: ServerSecrets,
     identity: Arc<IdentityKeeper>,
+    replacing: Arc<ReplacementKeeper>,
+    lost: Arc<LostDevice>,
     preferences: Arc<Preferences>,
 }
 
@@ -62,12 +69,16 @@ impl Sessions {
         list: Arc<ServerList>,
         secrets: ServerSecrets,
         identity: Arc<IdentityKeeper>,
+        replacing: Arc<ReplacementKeeper>,
+        lost: Arc<LostDevice>,
         preferences: Arc<Preferences>,
     ) -> Self {
         Self {
             list,
             secrets,
             identity,
+            replacing,
+            lost,
             preferences,
         }
     }
@@ -99,7 +110,9 @@ impl Sessions {
     async fn open_pinned(&self, server: &ServerProfile) -> Result<ServerSession> {
         let (secrets, id) = (self.secrets.clone(), server.id.clone());
         let token = blocking(move || secrets.session_token(&id)).await?;
-        if let Some(token) = token {
+        // While the account is still to be given the person's new identity, a stored session is the old one's.
+        let is_replaced = self.replacing.pending_on(&server.id).is_some();
+        if let Some(token) = token.filter(|_| !is_replaced) {
             let (api, server_key) = self.reach(server).await?;
             let api = api.signed_in(&token);
             let info = api.get_server_info(GetServerInfoRequest {});
@@ -124,10 +137,42 @@ impl Sessions {
 
     async fn sign_in(&self, server: &ServerProfile, answers: Answers<'_>) -> Result<ServerSession> {
         let (api, server_key) = self.reach(server).await?;
-        let identity = self.person()?;
+        let mut identity = self.person()?;
         let store = self.list.open_store(&server.id).await?;
-        let account = account(&api, &store, &identity, &server_key, &server.id);
-        let session = account.sign_in(answers).await?;
+        let mut session = None;
+        // Not when the account is gone and the person is joining again: there is nothing left to replace then.
+        if let Some(replacement) = self
+            .replacing
+            .pending_on(&server.id)
+            .filter(|_| answers.username.is_none())
+        {
+            let known_code = self.replacing.take_code(&server.id);
+            let replacer = Replacer {
+                api: &api,
+                store: &store,
+                server_key: &server_key,
+                id: &server.id,
+                replacement: &replacement,
+                typed_code: answers.authenticator_code.or(known_code.as_deref()),
+            };
+            // Boxed, as what is waited for in there is nested deeper than the compiler goes.
+            let outcome = replacer.run().boxed().await?;
+            self.record_replaced(&server.id, outcome.status, outcome.is_enrolled)
+                .await?;
+            session = outcome.session;
+            // A server that stays with the old identity is signed in to with it.
+            identity = replacement.previous().into();
+        }
+        let session = match session {
+            Some(session) => session,
+            None => {
+                let account = account(&api, &store, &identity, &server_key, &server.id);
+                account.sign_in(answers).await?
+            }
+        };
+        if answers.username.is_some() {
+            self.record_replaced(&server.id, Status::Done, true).await?;
+        }
         self.keep_token(&server.id, Some(&session.token)).await?;
         // In: any wait to get in without a code is over.
         self.set_recovery_wait(&server.id, None)?;
@@ -140,6 +185,18 @@ impl Sessions {
             &server_key,
             info,
         )
+        .await
+    }
+
+    async fn record_replaced(&self, id: &str, status: Status, is_enrolled: bool) -> Result<()> {
+        let (replacing, lost, id) = (self.replacing.clone(), self.lost.clone(), id.to_owned());
+        blocking(move || {
+            replacing.record(&id, status, is_enrolled)?;
+            if status == Status::Done {
+                lost.shut_out(&id).map_err(StoreError::from)?;
+            }
+            Ok::<_, SignInError>(())
+        })
         .await
     }
 

@@ -7,6 +7,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     app::App,
+    kit::{self, Kit},
     page::{Button, Field, FieldKind, Icon, Page, Row},
     qr::Qr,
     screen::Ui,
@@ -33,7 +34,7 @@ pub async fn set_up(ui: &mut Ui) {
 }
 
 /// Returns the secret once the person's authenticator has it, which a code from there shows.
-async fn enter(mut ui: Ui) -> Option<Zeroizing<Vec<u8>>> {
+pub(in crate::screens) async fn enter(mut ui: Ui) -> Option<Zeroizing<Vec<u8>>> {
     let app = ui.app();
     let secret = new_secret();
     let key = base32(&secret);
@@ -92,8 +93,19 @@ pub async fn renew_codes(ui: &mut Ui) {
     }
 }
 
-async fn show_codes(app: &Arc<App>, codes: Vec<String>) {
+/// Shows them once, with the servers this device knows on the emergency kit.
+pub async fn show_codes(app: &Arc<App>, codes: Vec<String>) {
+    let servers = kit::servers(app).await;
+    show_codes_for(app, codes, servers).await;
+}
+
+pub(in crate::screens) async fn show_codes_for(app: &Arc<App>, codes: Vec<String>, servers: Vec<String>) {
     let text = codes.join("\n");
+    let kit = Kit {
+        backup_codes: codes,
+        servers,
+        ..Kit::default()
+    };
     let page = Page::dialog("Save your backup codes")
         .text(
             "Each works once in place of an authenticator code, if you lose the authenticator and every device. They \
@@ -104,13 +116,18 @@ async fn show_codes(app: &Arc<App>, codes: Vec<String>) {
             qr: None,
         })
         .row(Row::Buttons {
-            buttons: vec![Button::quiet("copy", "Copy").icon(Icon::Copy)],
+            buttons: vec![Button::quiet("copy", "Copy").icon(Icon::Copy), kit::button()],
         })
         .stays()
         .action(Button::main("saved", "I saved them"));
     app.dialog(|mut ui| async move {
-        while ui.ask(page.clone()).await == "copy" {
-            ui.platform().copy(text.clone());
+        let (app, mut outcome) = (ui.app(), None);
+        loop {
+            match ui.ask(kit::told(page.clone(), &outcome)).await.as_str() {
+                "copy" => app.platform().copy(text.clone()),
+                kit::SAVE => outcome = ui.work(kit::save(&app, &kit)).await,
+                _ => return,
+            }
         }
     })
     .await;

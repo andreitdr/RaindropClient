@@ -7,12 +7,12 @@ use raindrop_core::{
     servers::OpenServer,
 };
 
-use super::{authenticator, pair_another, recovery, text};
+use super::{authenticator, cloud, lost_device, pair_another, recovery, text};
 use crate::{
     app::App,
     page::{Button, Icon, Link, Notice, Row, Section},
     screen::{Act, Ui},
-    screens::{lock, sync},
+    screens::{lock, replace_identity, sync},
 };
 
 /// Before the install id of the device that a button is about.
@@ -70,6 +70,8 @@ fn notices(app: &App, identity: &ClientIdentity, kept: &Kept) -> Vec<Row> {
         notices.push(Row::Notice { notice });
     };
     let waiting = core.waiting_recoveries();
+    let lost = core.shared.lost.pending();
+    let replacement = core.shared.replacing.current();
     if !waiting.is_empty() {
         let servers: BTreeSet<_> = waiting.into_iter().map(|waiting| waiting.server.name).collect();
         let servers = Vec::from_iter(servers).join(", ");
@@ -78,6 +80,29 @@ fn notices(app: &App, identity: &ClientIdentity, kept: &Kept) -> Vec<Row> {
              then replace your identity."
         );
         add(Icon::Warning, text, Button::quiet("stop recoveries", "Stop"));
+    }
+    if let Some(lost) = lost {
+        let (text, action) = if lost.has_new_authenticator {
+            let left = lost.servers.len();
+            let text = format!(
+                "Your lost device is still to be cut off on {left} server(s). That is finished when this device next \
+                 reaches them."
+            );
+            (text, "Try now")
+        } else {
+            let text = "Your lost device can still add itself back. Set up a new authenticator to finish cutting it \
+                        off.";
+            (text.to_owned(), "Finish")
+        };
+        add(Icon::LostDevice, text, Button::quiet("finish lost", action));
+    }
+    if let Some(replacement) = replacement {
+        let text = if replacement.is_finished() {
+            "Your identity was replaced. See how it went on each server."
+        } else {
+            "Your identity is still to be replaced on some servers. That is finished when this device next reaches them."
+        };
+        add(Icon::Renew, text.into(), Button::quiet("replace", "Show"));
     }
     if identity.recovery_recipient.is_none() {
         let text = "Type your current recovery words once, so that they can win your accounts back if a device is \
@@ -132,7 +157,15 @@ fn devices(app: &App, kept: &Kept) -> Section {
             .button(stop)
     });
     let pair = Link::to("pair", Icon::Pair, "Pair a device").detail("Enter or scan the code the new device shows");
-    let links = [this].into_iter().chain(others).chain(unlisted).chain([pair]);
+    let lost = Link::to("lost", Icon::LostDevice, "I lost a device")
+        .detail("Sign a lost or stolen device out everywhere and stop it from coming back.");
+    let replace = Link::to("replace", Icon::Renew, "Replace my identity")
+        .detail("For a device stolen while it was unlocked. Needs your recovery words.");
+    let links = [this]
+        .into_iter()
+        .chain(others)
+        .chain(unlisted)
+        .chain([pair, lost, replace]);
     Section::of(links.map(Row::from)).headed("Your devices")
 }
 
@@ -175,7 +208,8 @@ fn ways_back(app: &App, identity: &ClientIdentity) -> Section {
                  ones.",
         ));
     }
-    Section::of(links.into_iter().map(Row::from)).headed("Getting back in")
+    let links = links.into_iter().map(Row::from).chain([cloud::row(app)]);
+    Section::of(links).headed("Getting back in")
 }
 
 fn lock_section(kept: &Kept) -> Section {
@@ -191,10 +225,12 @@ fn lock_section(kept: &Kept) -> Section {
 }
 
 pub async fn act(ui: &mut Ui, act: &Act) {
-    let Act::Pressed(id) = act else {
-        return;
-    };
     let app = ui.app();
+    let id = match act {
+        Act::Pressed(id) => id,
+        Act::Switched(id, on) if id == cloud::SWITCH => return cloud::switch(&app, *on).await,
+        _ => return,
+    };
     if let Some(device) = id.strip_prefix(SYNC) {
         let others = kept(&app).await.others;
         if let Some(device) = others.into_iter().find(|other| other.install_id == device) {
@@ -208,6 +244,9 @@ pub async fn act(ui: &mut Ui, act: &Act) {
     match id.as_str() {
         "rename device" => rename(ui).await,
         "pair" => pair_another::run(ui).await,
+        "lost" => lost_device::start(&app).await,
+        "finish lost" => lost_device::finish(&app).await,
+        "replace" => replace_identity::open(&app).await,
         "stop recoveries" => recovery::stop(ui).await,
         "check words" => recovery::check(&app).await,
         "new words" => recovery::renew(ui).await,

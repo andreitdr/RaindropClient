@@ -330,6 +330,23 @@ impl Platform for Desktop {
         tokio::task::spawn_blocking(take).await.ok()?
     }
 
+    /// There is no such place on these systems, so nobody asks.
+    async fn is_cloud_encrypted(&self) -> Result<bool, PlatformError> {
+        Ok(false)
+    }
+
+    async fn read_cloud(&self) -> Result<Option<Vec<u8>>, PlatformError> {
+        Ok(None)
+    }
+
+    async fn write_cloud(&self, _: Vec<u8>) -> Result<(), PlatformError> {
+        Err(failed("there is no place for it"))
+    }
+
+    async fn delete_cloud(&self) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
     async fn start_discovery(
         &self,
         kind: String,

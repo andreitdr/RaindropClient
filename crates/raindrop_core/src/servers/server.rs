@@ -45,6 +45,8 @@ pub enum Connection {
 
 enum Order {
     TryAgain,
+    /// Like that, and also when another try is under way: it began before what this is because of.
+    Reopen,
     /// The person helped, and this came of it.
     Signed(Result<Box<ServerSession>, ApiError>),
 }
@@ -120,6 +122,11 @@ impl Server {
         self.order(Order::TryAgain);
     }
 
+    /// Opens another session in the place of the one there is, or is being opened now.
+    pub(crate) fn reopen(&self) {
+        self.order(Order::Reopen);
+    }
+
     /// Signs in with what only the person can supply. What is wanted next may be something else than before.
     pub async fn sign_in(&self, answers: Answers<'_>) -> Result<(), SignInError> {
         let signed = self.shared.sessions.sign_in_with(&self.id, answers).await;
@@ -174,15 +181,22 @@ impl Server {
         loop {
             let opened = match next {
                 Order::Signed(signed) => signed.map_err(SignInError::from),
-                Order::TryAgain => {
+                Order::TryAgain | Order::Reopen => {
                     self.standing.send_modify(|standing| standing.trying = true);
                     let opened = self.shared.sessions.open(&self.id).await;
                     // What was asked for meanwhile is this, unless the person got in themselves.
                     let mut signed = None;
+                    let mut is_outdated = false;
                     while let Ok(order) = orders.try_recv() {
-                        if let Order::Signed(Ok(session)) = order {
-                            signed = Some(session);
+                        match order {
+                            Order::Signed(Ok(session)) => signed = Some(session),
+                            Order::Reopen => is_outdated = true,
+                            Order::Signed(Err(_)) | Order::TryAgain => {}
                         }
+                    }
+                    if is_outdated {
+                        next = Order::Reopen;
+                        continue;
                     }
                     signed.map_or_else(|| opened.map(Box::new), Ok)
                 }

@@ -31,7 +31,7 @@ use crate::{
     observe::{Listener, Subscription},
     page::{Button, Icon, Page},
     paint::{Avatar, Paint},
-    platform::{self, Host, Platform, System, SystemDiscovery, SystemKeystore, SystemStills},
+    platform::{self, Host, Platform, System, SystemCloud, SystemDiscovery, SystemKeystore, SystemStills},
     screen::{Screen, Ui},
     screens,
     shelf::Viewer,
@@ -488,6 +488,11 @@ impl App {
             device,
             stills: Arc::new(SystemStills(self.platform.clone())),
             discovery: Arc::new(SystemDiscovery(self.platform.clone())),
+            // A Mac app that nobody at Apple signed has only the login keychain, which iCloud does not carry.
+            cloud: match system {
+                System::Ios | System::Android => Some(Arc::new(SystemCloud(self.platform.clone()))),
+                System::Macos | System::Windows | System::Linux => None,
+            },
         });
         let _ = self.core.set(core.map_err(|error| error.to_string())?);
         self.opened.notify_one();
@@ -613,6 +618,24 @@ impl App {
             .action(Button::cancel());
         let answer = self.dialog(|mut ui| async move { ui.ask(page).await });
         answer.await.is_some_and(|pressed| pressed == yes.id)
+    }
+
+    /// Shows that something is under way, over everything, until `work` is done.
+    pub(crate) async fn wait<T>(self: &Arc<Self>, text: &str, work: impl Future<Output = T>) -> T {
+        let page = Page::dialog("").waiting(text).stays();
+        let showing = self.dialog(|ui| async move {
+            ui.show(page);
+            std::future::pending::<()>().await;
+        });
+        let showing = async {
+            showing.await;
+            // Whatever closed it, the work goes on.
+            std::future::pending().await
+        };
+        tokio::select! {
+            done = work => done,
+            never = showing => never,
+        }
     }
 
     /// Says something that takes more than a glance, until the person has seen it.

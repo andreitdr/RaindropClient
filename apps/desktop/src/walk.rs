@@ -2,12 +2,18 @@
 //!
 //! With `RAINDROP_PICTURES` set to a folder, each step leaves a picture of the window there.
 
-use std::{cell::Cell, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery, TestingBackend, TestingBackendOptions};
 use raindrop_app::{Host, System};
 use raindrop_company::{Company, LAST_WORDS, OtherDevice};
-use raindrop_testing::SOON;
+use raindrop_core::identity::authenticator;
+use raindrop_testing::{SOON, secret_of};
 use slint::{
     ComponentHandle, LogicalPosition, LogicalSize, SharedString,
     platform::{Key, PointerEventButton, WindowEvent},
@@ -19,6 +25,8 @@ struct Walk {
     ui: MainWindow,
     pictures: Option<PathBuf>,
     step: Cell<usize>,
+    /// What the pointer is kept over.
+    pointer_on: RefCell<Option<String>>,
 }
 
 /// A turn of the event loop.
@@ -42,6 +50,7 @@ impl Walk {
             if let Some(found) = self.all().into_iter().rfind(&is_it) {
                 return found;
             }
+            self.follows();
             if started.elapsed() > SOON {
                 self.picture("lost");
                 let labels: Vec<_> = self
@@ -107,13 +116,25 @@ impl Walk {
         }
     }
 
-    /// Has the pointer over what says `text`, until it is in the bar of what can be done with it.
+    /// Has the pointer over what says `text`. While something is waited for it stays there, wherever that moves: what is
+    /// above it may still be read, and grow.
     async fn hovers(&self, text: &str) {
-        let place = self.middle(&self.sees(text).await);
-        self.ui
-            .window()
-            .dispatch_event(WindowEvent::PointerMoved { position: place });
+        self.sees(text).await;
+        self.pointer_on.replace(Some(text.to_owned()));
+        self.follows();
         pause().await;
+    }
+
+    fn follows(&self) {
+        let pointer_on = self.pointer_on.borrow();
+        let Some(text) = pointer_on.as_deref() else {
+            return;
+        };
+        let says = |element: &ElementHandle| element.accessible_label().is_some_and(|label| label.contains(text));
+        if let Some(element) = self.all().into_iter().rfind(says) {
+            let position = self.middle(&element);
+            self.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        }
     }
 
     fn middle(&self, element: &ElementHandle) -> LogicalPosition {
@@ -122,6 +143,7 @@ impl Walk {
     }
 
     fn click(&self, x: f32, y: f32) {
+        self.pointer_on.take();
         let (position, button) = (LogicalPosition::new(x, y), PointerEventButton::Left);
         let window = self.ui.window();
         window.dispatch_event(WindowEvent::PointerPressed { position, button });
@@ -130,6 +152,7 @@ impl Walk {
 
     /// Scrolls the conversation, `distance` down.
     async fn scrolls(&self, distance: f32) {
+        self.pointer_on.take();
         let position = LogicalPosition::new(700., 360.);
         let event = WindowEvent::PointerScrolled {
             position,
@@ -215,6 +238,7 @@ fn a_new_person_joins_a_server() {
         ui: window.ui().clone_strong(),
         pictures: std::env::var_os("RAINDROP_PICTURES").map(PathBuf::from),
         step: Cell::new(0),
+        pointer_on: RefCell::default(),
     };
     walk.ui.window().set_size(LogicalSize::new(1100., 720.));
     let done = std::rc::Rc::new(Cell::new(false));
@@ -233,17 +257,7 @@ async fn go(walk: &Walk, port: u16, code: &str) {
     walk.sees("Welcome to Raindrop").await;
     walk.shows("welcome").await;
     walk.presses("I'm new to Raindrop").await;
-    walk.sees("Save your recovery words").await;
-    walk.shows("words").await;
-    let words = walk.words();
-    walk.presses("I wrote them down").await;
-    walk.sees("Check you saved them").await;
-    for label in walk.labels(AccessibleRole::TextInput) {
-        let number: usize = label.strip_prefix("Word ").unwrap().parse().unwrap();
-        walk.types(&label, &words[number - 1]).await;
-    }
-    walk.shows("check").await;
-    walk.presses("Done").await;
+    let words = saves_words(walk).await;
 
     walk.sees("Choose a PIN").await;
     walk.types("PIN", "246810").await;
@@ -328,6 +342,72 @@ async fn go(walk: &Walk, port: u16, code: &str) {
     walk.sees("Connect to a Raindrop server").await;
     walk.shows("add").await;
     walk.key(Key::Escape.into());
+
+    walk.presses("User settings").await;
+    walk.presses("Identity & devices").await;
+    is_robbed(walk, &words).await;
+}
+
+async fn saves_words(walk: &Walk) -> Vec<String> {
+    walk.sees("Save your recovery words").await;
+    walk.shows("words").await;
+    let words = walk.words();
+    walk.presses("I wrote them down").await;
+    walk.sees("Check you saved them").await;
+    for label in walk.labels(AccessibleRole::TextInput) {
+        // There may be a field on the page behind it.
+        if let Some(number) = label.strip_prefix("Word ") {
+            let number: usize = number.parse().unwrap();
+            walk.types(&label, &words[number - 1]).await;
+        }
+    }
+    walk.shows("check").await;
+    walk.presses("Done").await;
+    words
+}
+
+/// The phone is gone, and was unlocked: first it is signed out, then the identity it holds is replaced.
+async fn is_robbed(walk: &Walk, words: &[String]) {
+    walk.presses("I lost a device").await;
+    walk.sees("Which device did you lose?").await;
+    walk.shows("lost").await;
+    walk.presses("Phone").await;
+    walk.types("PIN", "246810").await;
+    walk.presses("Confirm").await;
+    walk.sees("Signed out.").await;
+    walk.shows("signed out").await;
+    walk.presses("Later").await;
+    walk.sees("Your lost device can still add itself back.").await;
+    walk.shows("still lost").await;
+
+    walk.presses("Replace my identity").await;
+    walk.types("Current recovery words", &words.join(" ")).await;
+    walk.shows("replace").await;
+    walk.presses("Continue").await;
+    walk.types("PIN", "246810").await;
+    walk.presses("Confirm").await;
+    saves_words(walk).await;
+    walk.sees("Set up an authenticator").await;
+    let key = walk
+        .finds("the key", |element| {
+            element.accessible_label().is_some_and(|label| label == "Key")
+        })
+        .await
+        .accessible_value()
+        .expect("the key");
+    let code = authenticator::code(&secret_of(&key), SystemTime::now());
+    walk.types("Code", &code).await;
+    walk.presses("Turn on").await;
+    walk.sees("Save your backup codes").await;
+    walk.shows("codes").await;
+    walk.presses("I saved them").await;
+    walk.sees("Replace your identity now?").await;
+    walk.shows("last question").await;
+    walk.presses("Replace").await;
+    walk.sees("Replaced. Your old identity is shut out.").await;
+    walk.shows("replaced").await;
+    walk.presses("Done").await;
+    walk.sees("This is your only device.").await;
 }
 
 /// Says hello to Bob, who has a lot to say.

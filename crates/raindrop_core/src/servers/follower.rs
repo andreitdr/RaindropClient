@@ -437,6 +437,17 @@ impl Follower {
         Ok(())
     }
 
+    /// The person's identity is a new one. What the vault said until now may have been a thief's, so they go by what is
+    /// on this device, and so do the devices they pair after this.
+    pub(crate) fn start_anew(&self) -> Result<()> {
+        self.preferences.remove(&DECLINED_REMOVALS).map_err(StoreError::from)?;
+        self.preferences.remove(&DECLINED_KEEP_DAYS).map_err(StoreError::from)?;
+        if self.shorter_time().is_some() {
+            self.choose_keep_days(self.settings.keep_days())?;
+        }
+        Ok(())
+    }
+
     /// The server was removed here, or added again: there is nothing to have said no to any more.
     pub fn forget_answer(&self, server: &str) -> Result<()> {
         let done = self.preferences.update(&DECLINED_REMOVALS, |declined| {

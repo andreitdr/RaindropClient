@@ -9,7 +9,7 @@ use crate::{
     app::App,
     observe::Changes,
     page::{Button, Page},
-    screens::sync,
+    screens::{replace_identity, sync},
     wording::{day_and_time, keep_label},
 };
 
@@ -76,13 +76,19 @@ async fn about_recoveries(app: &Arc<App>, waiting: Vec<Waiting>) {
     }
     let stopping = app.clone();
     let stopped = app.through(async move { stopping.core().cancel_recoveries().await });
-    app.say(match stopped.await {
-        0 => "Stopped. Your recovery words are known to someone else: replace your identity now.".to_owned(),
+    let text = match stopped.await {
+        0 => "Your recovery words are known to someone else: replace your identity now.".to_owned(),
         failed => format!(
-            "Stopped, except on {failed} server(s) that could not be reached; try again from Identity & devices. \
+            "It is not stopped on {failed} server(s) that could not be reached; try again from Identity & devices. \
              Replace your identity now."
         ),
-    });
+    };
+    if app
+        .confirm("Stopped", &text, Button::main("replace", "Replace my identity"))
+        .await
+    {
+        replace_identity::open(app).await;
+    }
 }
 
 async fn about_vault(app: &Arc<App>, question: Question) {

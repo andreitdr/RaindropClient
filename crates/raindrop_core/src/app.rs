@@ -14,13 +14,17 @@ use tokio::{sync::watch, time::timeout};
 use crate::{
     device_sync::{DeviceSync, finding::Discovery},
     files::{FileCache, Stills},
-    identity::{AppLock, IdentityKeeper, IdentityStore, pairing::PairingPayload, vault::Vault},
+    identity::{
+        AppLock, ClientIdentity, IdentityKeeper, IdentityStore, pairing::PairingPayload,
+        replacement::ReplacementKeeper, vault::Vault,
+    },
     layout::Layouts,
     look::Themes,
     notifications::Pushes,
+    person::cloud::{Backup, CloudBackup, CloudStore},
     servers::{
-        Connecting, Follower, OpenServer, Question, Server, ServerList, ServerProfile, ServerSession, Sessions, Shared,
-        ThisDevice, VaultKeeper, recover::Recovered, sign_in::SignInError,
+        Connecting, Follower, LostDevice, OpenServer, Question, Server, ServerList, ServerProfile, ServerSession,
+        Sessions, Shared, ThisDevice, VaultKeeper, recover::Recovered, sign_in::SignInError,
     },
     settings::Settings,
     storage::{CryptoStores, Keystore, Preferences, ServerSecrets, StoreError, blocking},
@@ -65,6 +69,8 @@ pub struct Host {
     pub stills: Arc<dyn Stills>,
     /// Finds the person's other devices on the network.
     pub discovery: Arc<dyn Discovery>,
+    /// Where the system brings a small secret to the person's next phone. `None` where it has no such place.
+    pub cloud: Option<Arc<dyn CloudStore>>,
 }
 
 /// Everything goes on until this is dropped.
@@ -98,6 +104,7 @@ impl Raindrop {
             device,
             stills,
             discovery,
+            cloud,
         } = host;
         let folder = folder.as_path();
         std::fs::create_dir_all(folder).map_err(StoreError::from)?;
@@ -125,6 +132,16 @@ impl Raindrop {
             themes.clone(),
             layouts.clone(),
         );
+        let replacing = Arc::new(ReplacementKeeper::open(store.clone())?);
+        let lost = Arc::new(LostDevice::new(preferences.clone(), identity.clone(), vault.clone()));
+        let sessions = Sessions::new(
+            list.clone(),
+            secrets.clone(),
+            identity.clone(),
+            replacing.clone(),
+            lost.clone(),
+            preferences.clone(),
+        );
         let lock = AppLock::new(store);
         let sync = DeviceSync::new(
             identity.clone(),
@@ -134,14 +151,17 @@ impl Raindrop {
             discovery,
         );
         let shared = Arc::new(Shared {
-            pushes: Pushes::new(secrets.clone()),
-            sessions: Sessions::new(list.clone(), secrets, identity.clone(), preferences.clone()),
+            pushes: Pushes::new(secrets),
+            sessions,
             settings: Settings::new(preferences.clone()),
             members: Members::new(preferences.clone()),
             files: FileCache::open(&cache),
             stills,
             follower: Arc::new(follower),
             sync,
+            cloud: CloudBackup::new(cloud, identity.clone(), vault.clone()),
+            replacing,
+            lost,
             older_words: watch::Sender::default(),
             preferences,
             identity,
@@ -233,8 +253,7 @@ impl Raindrop {
     /// Makes this device the person's, from what a device of theirs sent it. Its messages stay, and the servers it
     /// has are signed in to again. The history comes straight from the other device, once this one is unlocked.
     pub async fn take_pairing(&self, payload: PairingPayload) -> Result<()> {
-        let identity = self.shared.identity.clone();
-        blocking(move || identity.adopt(payload.identity)).await?;
+        self.adopt(payload.identity).await?;
         self.take_vault(payload.vault).await?;
         for server in self.servers.running.borrow().values() {
             server.try_again();
@@ -254,8 +273,8 @@ impl Raindrop {
             known,
             vault,
         } = recovered;
-        let (keeper, server_key) = (self.shared.identity.clone(), known.identity_key.clone());
-        blocking(move || keeper.adopt(identity)).await?;
+        let server_key = known.identity_key.clone();
+        self.adopt(identity).await?;
         self.shared.list.add(server.clone(), known).await?;
         // Before the vault is taken on: the server the person recovers from stays, even where the vault says that it
         // was removed.
@@ -266,6 +285,23 @@ impl Raindrop {
         }
         self.servers.follow_list(None);
         Ok(())
+    }
+
+    /// Makes this device the person's, from the copy that their system kept for them. Like recovering with the words, it
+    /// brings no authenticator. The servers' vaults bring the rest.
+    pub async fn restore(&self, backup: Backup) -> Result<()> {
+        self.adopt(backup.identity()).await?;
+        self.take_vault(backup.vault()).await
+    }
+
+    /// Takes on an identity in the place of whatever was here, also of one that was being replaced.
+    async fn adopt(&self, identity: ClientIdentity) -> Result<()> {
+        let shared = self.shared.clone();
+        blocking(move || {
+            shared.replacing.clear()?;
+            Ok(shared.identity.adopt(identity)?)
+        })
+        .await
     }
 
     /// The settings are followed at once: how long messages are kept has to be known before any arrive.
@@ -348,6 +384,8 @@ impl Raindrop {
         let shared = self.shared.clone();
         blocking(move || {
             shared.record_words(&id, false);
+            shared.replacing.forget(&id)?;
+            shared.lost.shut_out(&id).map_err(StoreError::from)?;
             shared.follower.forget_answer(&id)
         })
         .await

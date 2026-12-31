@@ -27,6 +27,11 @@ final class WalkTests: XCTestCase {
             asked.write(id: field.id, text: words[number - 1])
         }
         try await walk.press("Done")
+        #if os(iOS)
+        try await walk.sees("Also back up to iCloud Keychain?")
+        try await walk.picture("cloud")
+        try await walk.press("Cancel")
+        #endif
         try await walk.write("PIN", "246810")
         try await walk.write("PIN again", "246810")
         try await walk.press("Set PIN")
@@ -54,6 +59,11 @@ final class WalkTests: XCTestCase {
         try await walk.sees("Scan this with an authenticator app")
         try await walk.picture("authenticator")
         try await walk.press("Cancel")
+        if ProcessInfo.processInfo.environment["RAINDROP_TEST_PAIRING"] != nil { try await lose(walk) }
+        try await walk.press("Replace my identity")
+        try await walk.sees("What the stolen device has already read stays on it.")
+        try await walk.picture("replace")
+        try await walk.goBack()
         if walk.app.pages.last?.page.nav == nil { try await walk.goBack() }
         try await walk.press("Home")
         try await walk.sees("End-to-end encrypted on Home")
@@ -102,6 +112,22 @@ private func pair(_ walk: Walk, _ code: String) async throws {
     try await walk.press("Confirm")
     try await walk.sees("Connected. Both hold the same")
     #endif
+}
+
+/// Cuts off the device that was paired, but for the new authenticator that ends it.
+@MainActor
+private func lose(_ walk: Walk) async throws {
+    try await walk.press("I lost a device")
+    try await walk.sees("Which device did you lose?")
+    try await walk.picture("lost")
+    try await walk.press("Phone")
+    try await walk.write("PIN", "246810")
+    try await walk.press("Confirm")
+    try await walk.sees("Signed out.")
+    try await walk.picture("signed out")
+    try await walk.press("Later")
+    try await walk.sees("Your lost device can still add itself back.")
+    try await walk.picture("still lost")
 }
 
 /// Says hello to Bob, who has a lot to say.
@@ -384,6 +410,10 @@ private final class TestPlatform: Platform {
     func readSecret(key: String) throws -> String? { secrets.with { $0[key] } }
     func writeSecret(key: String, value: String) throws { secrets.with { $0[key] = value } }
     func deleteSecret(key: String) throws { secrets.with { $0[key] = nil } }
+    func isCloudEncrypted() async throws -> Bool { true }
+    func readCloud() async throws -> Data? { nil }
+    func writeCloud(bytes: Data) async throws {}
+    func deleteCloud() async throws {}
     func canCheckOwner() -> Bool { false }
     func isOwner(reason: String) async -> Bool { false }
     func allowReaching(host: String) async -> Bool { false }

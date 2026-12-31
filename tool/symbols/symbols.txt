@@ -10,6 +10,7 @@ camera f48c videocam_outlined
 channel e640 tag
 check f045 fact_check_outlined
 close e16a close
+cloud ef62 cloud_outlined
 cloud_off ef61 cloud_off_outlined
 code e47a password
 computer e185 computer
@@ -35,7 +36,7 @@ key_off f0623 key_off_outlined
 layout efa0 dashboard_customize_outlined
 leave e3b3 logout
 lock e3b1 lock_outline
-lost e4af phonelink_erase
+lost_device e4af phonelink_erase
 mark_read f1b3 mark_chat_read_outlined
 members e488 people_outline
 menu e3dc menu

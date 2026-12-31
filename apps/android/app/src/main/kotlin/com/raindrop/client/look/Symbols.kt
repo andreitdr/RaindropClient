@@ -29,6 +29,7 @@ val PageIcon.symbol: Int
         PageIcon.CHANNEL -> R.drawable.symbol_channel
         PageIcon.CHECK -> R.drawable.symbol_check
         PageIcon.CLOSE -> R.drawable.symbol_close
+        PageIcon.CLOUD -> R.drawable.symbol_cloud
         PageIcon.CODE -> R.drawable.symbol_code
         PageIcon.COMPUTER -> R.drawable.symbol_computer
         PageIcon.COPY -> R.drawable.symbol_copy
@@ -51,6 +52,7 @@ val PageIcon.symbol: Int
         PageIcon.LAYOUT -> R.drawable.symbol_layout
         PageIcon.LEAVE -> R.drawable.symbol_leave
         PageIcon.LOCK -> R.drawable.symbol_lock
+        PageIcon.LOST_DEVICE -> R.drawable.symbol_lost_device
         PageIcon.MARK_READ -> R.drawable.symbol_mark_read
         PageIcon.MEMBERS -> R.drawable.symbol_members
         PageIcon.MOVIE -> R.drawable.symbol_movie
@@ -68,6 +70,7 @@ val PageIcon.symbol: Int
         PageIcon.PLAY -> R.drawable.symbol_play
         PageIcon.REACT -> R.drawable.symbol_react
         PageIcon.REMOVE -> R.drawable.symbol_remove
+        PageIcon.RENEW -> R.drawable.symbol_renew
         PageIcon.REPLY -> R.drawable.symbol_reply
         PageIcon.SAVE -> R.drawable.symbol_save
         PageIcon.SCAN -> R.drawable.symbol_scan

@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.raindrop.client.R
 import com.raindrop.client.chat.FilesView
 import com.raindrop.client.core.ScreenModel
@@ -309,18 +311,22 @@ private fun LinkView(link: PageLink, screen: ScreenModel, modifier: Modifier, in
     }
 }
 
-/** Numbered, in columns, and made to be selected. */
+/** Numbered, in columns that have room for the longest word, and made to be selected. */
 @Composable
-private fun WordsView(words: List<String>) {
+private fun WordsView(words: List<String>) = BoxWithConstraints(
+    Modifier.fillMaxWidth()
+        .background(MaterialTheme.colorScheme.surfaceContainerHighest, Corner.card)
+        .padding(Gap.m),
+) {
     val type = MaterialTheme.typography
+    // Letters grow with the size that the person has chosen for them.
+    val column = with(LocalDensity.current) { 96.sp.toDp() }
     SelectionContainer {
         FlowRow(
-            Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, Corner.card)
-                .padding(Gap.m),
+            Modifier.fillMaxWidth(),
             Arrangement.SpaceBetween,
             Arrangement.spacedBy(Gap.s),
-            maxItemsInEachRow = 3,
+            maxItemsInEachRow = (maxWidth / column).toInt().coerceIn(1, 3),
         ) {
             words.forEachIndexed { index, word ->
                 Row(Modifier.weight(1f), Arrangement.spacedBy(Gap.xs), Alignment.CenterVertically) {

@@ -23,6 +23,7 @@ use super::{
 use crate::{
     error::ApiError,
     identity::{ClientIdentity, authenticator, recovery_check::normalize_words},
+    net::Api,
     storage::CryptoStore,
 };
 
@@ -83,12 +84,16 @@ pub async fn enrol_authenticator(
 
 /// Makes `secret` the account's authenticator on this server, in the place of any other.
 pub(crate) async fn enrol(session: &ServerSession, secret: &[u8], backup_codes: Vec<String>) -> Result<()> {
+    enrol_with(&session.api, secret, backup_codes).await
+}
+
+pub(super) async fn enrol_with(api: &Api, secret: &[u8], backup_codes: Vec<String>) -> Result<()> {
     let request = EnrollAuthenticatorRequest {
         code: authenticator::code(secret, SystemTime::now()),
         secret: secret.to_vec(),
         backup_codes,
     };
-    session.api.enroll_authenticator(request).await?;
+    api.enroll_authenticator(request).await?;
     Ok(())
 }
 
@@ -215,7 +220,7 @@ pub(super) async fn keys(store: &CryptoStore) -> std::result::Result<Option<Devi
     store.run(|store| Ok(store.device().cloned())).await
 }
 
-fn written(authority: &authority::RecoveryAuthority) -> RecoveryAuthority {
+pub(super) fn written(authority: &authority::RecoveryAuthority) -> RecoveryAuthority {
     RecoveryAuthority {
         lookup_id: authority.lookup_id.clone(),
         public_key: authority.public_key.to_vec(),

@@ -14,6 +14,7 @@ use super::{
     own_devices::OwnDevices,
     permissions,
     shared::Shared,
+    sign_in::SignInError,
     username,
 };
 use crate::{
@@ -28,6 +29,7 @@ use crate::{
     },
     net::{EventStream, Update, Updates},
     notifications::Notifications,
+    storage::blocking,
     tasks::Tasks,
 };
 
@@ -301,9 +303,9 @@ async fn keep_house(shared: &Shared, session: &ServerSession) {
     // The vault first: it may say that the authenticator held here was replaced, and enrolling would put it back.
     match shared.vault.sync(session, true).await {
         Ok(_) => {
-            if let Some(identity) = shared.identity.current()
-                && let Err(error) = device::enrol_authenticator(session, &identity, Vec::new()).await
-            {
+            // It lists a server that was joined since.
+            shared.cloud.refresh().await;
+            if let Err(error) = enrol(shared, session).await {
                 log::warn!("{host}: could not enrol the authenticator: {error}");
             }
         }
@@ -317,6 +319,32 @@ async fn keep_house(shared: &Shared, session: &ServerSession) {
         Ok(authority) => shared.record_words(&session.server.id, authority == Authority::Other),
         Err(error) => log::warn!("{host}: could not set up the recovery authority: {error}"),
     }
+    // From when this server could not be reached.
+    shared.lost.resume(session).await;
+}
+
+/// Gives the server the authenticator that this device holds, if it lacks one: with the backup codes that were written
+/// down for it where replacing the identity could not enrol it, as long as this is still the authenticator they were
+/// made for.
+async fn enrol(shared: &Shared, session: &ServerSession) -> Result<(), SignInError> {
+    let Some(identity) = shared.identity.current() else {
+        return Ok(());
+    };
+    let id = session.server.id.clone();
+    let journal = shared
+        .replacing
+        .current()
+        .filter(|journal| journal.unenrolled.contains(&id));
+    let codes = journal
+        .as_ref()
+        .filter(|journal| journal.next.authenticator == identity.authenticator)
+        .map(|journal| journal.backup_codes.clone());
+    device::enrol_authenticator(session, &identity, codes.unwrap_or_default()).await?;
+    if journal.is_some() {
+        let replacing = shared.replacing.clone();
+        blocking(move || replacing.enrolled(&id)).await?;
+    }
+    Ok(())
 }
 
 async fn follow_recoveries(

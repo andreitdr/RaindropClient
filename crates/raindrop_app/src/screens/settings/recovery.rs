@@ -12,6 +12,7 @@ use zeroize::Zeroizing;
 use super::Prompt;
 use crate::{
     app::App,
+    kit,
     page::{Button, Field, FieldKind, Page},
     screen::Ui,
     screens::{lock, words},
@@ -121,7 +122,8 @@ pub async fn renew(ui: &mut Ui) {
     // Words another device made meanwhile are followed first, so that these are newer.
     ui.work(app.core().sync_all()).await;
     let recovery = RecoveryKey::generate();
-    words::save(&app, &Zeroizing::new(recovery.to_words())).await;
+    let servers = kit::servers(&app).await;
+    words::save(&app, &Zeroizing::new(recovery.to_words()), servers).await;
     let changing = app.clone();
     let changed = app.through(async move { changing.core().change_recovery_key(recovery).await });
     let Some(changed) = app.report(ui.work(changed).await) else {

@@ -7,10 +7,11 @@ use raindrop_core::{
     identity::{
         ClientIdentity, IdentityKeeper, IdentityStore, authenticator,
         pairing::{PairingCode, PairingPayload},
+        replacement::ReplacementKeeper,
     },
     net::{Api, ServerChannel},
     servers::{
-        ClaimCode, Connecting, ServerList, ServerSession, Sessions, ThisDevice, VaultKeeper,
+        ClaimCode, Connecting, LostDevice, ServerList, ServerSession, Sessions, ThisDevice, VaultKeeper,
         device::{Authority, DeviceState, confirm, enrol_authenticator, ensure_authority, rotate_authority},
         pairing::{Approving, Asking, PairingError},
         sign_in::{Answers, SignInError},
@@ -107,20 +108,29 @@ impl App {
         let secrets = ServerSecrets::new(keystore.clone());
         let stores = CryptoStores::new(folder.path().join("crypto"), secrets.clone());
         let list = Arc::new(ServerList::new(preferences.clone(), secrets.clone(), stores));
-        let identity = Arc::new(IdentityKeeper::open(IdentityStore::new(keystore)).unwrap());
+        let store = IdentityStore::new(keystore);
+        let identity = Arc::new(IdentityKeeper::open(store.clone()).unwrap());
         let device = ThisDevice {
             platform: "linux".into(),
             name: name.into(),
         };
+        let vault = Arc::new(VaultKeeper::open(
+            preferences.clone(),
+            secrets.clone(),
+            identity.clone(),
+            list.clone(),
+            device,
+        ));
         Self {
-            sessions: Sessions::new(list.clone(), secrets.clone(), identity.clone(), preferences.clone()),
-            vault: Arc::new(VaultKeeper::open(
-                preferences,
+            sessions: Sessions::new(
+                list.clone(),
                 secrets,
                 identity.clone(),
-                list.clone(),
-                device,
-            )),
+                Arc::new(ReplacementKeeper::open(store).unwrap()),
+                Arc::new(LostDevice::new(preferences.clone(), identity.clone(), vault.clone())),
+                preferences,
+            ),
+            vault,
             identity,
             list,
         }

@@ -1,9 +1,11 @@
 //! Settings: this device's, the person's own, and each server's. Where the window has room, all of them are beside one
 //! list of entries. Otherwise each of the three is a page.
 
-mod authenticator;
+pub(super) mod authenticator;
+pub(super) mod cloud;
 mod device;
 mod identity;
+mod lost_device;
 mod pair_another;
 mod recovery;
 mod server;
@@ -149,7 +151,7 @@ async fn run(mut ui: Ui, place: Place) {
             continue;
         }
         device::act(&mut ui, &act).await;
-        identity::act(&mut ui, &act).await;
+        identity::act(&mut ui, &act).boxed().await;
         let server = match (&entry, &place) {
             (Entry::Server(id), _) if app.has_room_beside() => listed(&app, id),
             (_, Place::Server(id)) => listed(&app, id),

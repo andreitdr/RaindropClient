@@ -51,30 +51,55 @@ final class ApplePlatform: Platform {
     }
 
     func readSecret(key: String) throws -> String? {
-        var query = item(key)
-        query[kSecReturnData] = true
-        var found: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &found)
-        if status == errSecItemNotFound { return nil }
-        try check(status)
-        guard let data = found as? Data, let text = String(data: data, encoding: .utf8) else {
+        guard let data = try read(item(key)) else { return nil }
+        guard let text = String(data: data, encoding: .utf8) else {
             throw PlatformError.Failed(reason: "What the keychain returned for \(key) cannot be read.")
         }
         return text
     }
 
     func writeSecret(key: String, value: String) throws {
-        let new = [kSecValueData: Data(value.utf8)]
-        let status = SecItemUpdate(item(key) as CFDictionary, new as CFDictionary)
-        guard status == errSecItemNotFound else { return try check(status) }
-        var added = item(key).merging(new) { $1 }
         // Messages arrive while the phone is locked, and nothing is of use on another device.
-        added[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        try write(item(key), Data(value.utf8), kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+    }
+
+    func deleteSecret(key: String) throws { try delete(item(key)) }
+
+    /// What iCloud Keychain carries to the person's other phones, and to a new one, encrypted end to end. The keychain
+    /// keeps such items apart from those that stay on the device.
+    private var identityBackup: [CFString: Any] {
+        item("raindrop.identity_backup").merging([kSecAttrSynchronizable: true]) { $1 }
+    }
+
+    func isCloudEncrypted() async throws -> Bool { true }
+
+    func readCloud() async throws -> Data? { try read(identityBackup) }
+
+    func writeCloud(bytes: Data) async throws {
+        try write(identityBackup, bytes, kSecAttrAccessibleWhenUnlocked)
+    }
+
+    func deleteCloud() async throws { try delete(identityBackup) }
+
+    private func read(_ item: [CFString: Any]) throws -> Data? {
+        let query = item.merging([kSecReturnData: true]) { $1 }
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        if status == errSecItemNotFound { return nil }
+        try check(status)
+        return found as? Data
+    }
+
+    private func write(_ item: [CFString: Any], _ data: Data, _ accessible: CFString) throws {
+        let new = [kSecValueData: data]
+        let status = SecItemUpdate(item as CFDictionary, new as CFDictionary)
+        guard status == errSecItemNotFound else { return try check(status) }
+        let added = item.merging([kSecValueData: data, kSecAttrAccessible: accessible]) { $1 }
         try check(SecItemAdd(added as CFDictionary, nil))
     }
 
-    func deleteSecret(key: String) throws {
-        let status = SecItemDelete(item(key) as CFDictionary)
+    private func delete(_ item: [CFString: Any]) throws {
+        let status = SecItemDelete(item as CFDictionary)
         if status != errSecItemNotFound { try check(status) }
     }
 

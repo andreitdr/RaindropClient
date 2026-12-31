@@ -2,6 +2,10 @@
 //! authenticator, and the name of this device. A server that cannot be reached is told when it next is, or named, so
 //! that they know.
 
+pub mod cloud;
+mod lost;
+mod replacing;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     io,
@@ -14,6 +18,9 @@ use raindrop_crypto::recovery::RecoveryKey;
 use raindrop_proto::v1::{DisableAuthenticatorRequest, PendingRecovery};
 use tokio::time::timeout;
 use zeroize::Zeroizing;
+
+pub use lost::LostResult;
+pub use replacing::{Beginning, NoServer, ReplaceError};
 
 use crate::{
     app::Raindrop,

@@ -14,6 +14,7 @@ pub(crate) mod questions;
 mod recover;
 mod removal;
 pub(crate) mod remove;
+pub(crate) mod replace_identity;
 pub(crate) mod reports;
 pub(crate) mod roles;
 mod scan;
@@ -27,6 +28,8 @@ mod words;
 
 use std::sync::Arc;
 
+use futures_util::future::FutureExt;
+
 use crate::{
     app::{App, Layer},
     home,
@@ -37,12 +40,13 @@ use crate::{
 pub(crate) async fn run(app: Arc<App>) {
     start::open(&app).await;
     if app.core().shared.identity.current().is_none() {
-        app.show(Layer::Cover, welcome::run).await;
+        // Boxed, as it is many screens deep.
+        app.show(Layer::Cover, |ui| welcome::run(ui).boxed()).await;
     }
     if !app.core().lock.is_unlocked() {
         app.show(Layer::Cover, lock::run).await;
     }
-    home::run(app).await;
+    home::run(app).boxed().await;
 }
 
 /// Has the person choose one of `options`, each an id and what it is called. `nothing` is said when there are none.

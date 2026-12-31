@@ -199,6 +199,7 @@ fn start(folder: &TempDir, platform: &str, name: &str, discovery: Arc<dyn Discov
         },
         stills: Arc::new(OwnStills),
         discovery,
+        cloud: None,
     };
     Raindrop::start(host).expect("the app starts")
 }

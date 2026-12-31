@@ -5,14 +5,15 @@ use std::{collections::BTreeSet, sync::Arc};
 use raindrop_crypto::root::RootSecret;
 use tokio::sync::watch;
 
-use super::{Follower, ServerList, ServerSession, Sessions, VaultKeeper};
+use super::{Follower, LostDevice, ServerList, ServerSession, Sessions, VaultKeeper};
 use crate::{
     device_sync::DeviceSync,
     files::{FileCache, Stills},
-    identity::IdentityKeeper,
+    identity::{IdentityKeeper, replacement::ReplacementKeeper},
     layout::Layouts,
     look::Themes,
     notifications::Pushes,
+    person::cloud::CloudBackup,
     settings::Settings,
     storage::Preferences,
     voice::members::Members,
@@ -26,6 +27,9 @@ pub struct Shared {
     pub vault: Arc<VaultKeeper>,
     pub follower: Arc<Follower>,
     pub sync: Arc<DeviceSync>,
+    pub replacing: Arc<ReplacementKeeper>,
+    pub lost: Arc<LostDevice>,
+    pub cloud: CloudBackup,
     pub themes: Arc<Themes>,
     pub settings: Settings,
     pub layouts: Arc<Layouts>,

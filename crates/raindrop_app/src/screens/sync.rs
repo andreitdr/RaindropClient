@@ -403,7 +403,13 @@ async fn compare(mut ui: Ui, mut status: watch::Receiver<SyncStatus>, device: &V
                 let sync = app.core().shared.sync.clone();
                 let approving = app.through(async move { sync.approve(&found).await });
                 match app.report(ui.work(approving).await) {
-                    Some(true) => return,
+                    Some(true) => {
+                        // The person has it, and let it in again: it is not lost.
+                        if let Err(error) = app.core().shared.lost.found(id) {
+                            log::warn!("devices: could not note that one was found: {error}");
+                        }
+                        return;
+                    }
                     Some(false) => was_banned = true,
                     None => {}
                 }

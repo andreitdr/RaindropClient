@@ -79,6 +79,7 @@ async fn a_device_with_the_words_is_let_in_by_the_number_on_both() {
     laptop.joins(&server, "Home", "alice").await;
     laptop.opens_identity().await;
     laptop.renames("Laptop A").await;
+    laptop.is_kept_for_the_words().await;
     let phone = Device::new();
     phone.press("Use my recovery words").await;
     phone.write_address(&server).await;
@@ -87,6 +88,8 @@ async fn a_device_with_the_words_is_let_in_by_the_number_on_both() {
     phone.is_in("Home").await;
     phone.opens_identity().await;
     phone.renames("Phone").await;
+    laptop.sees("Phone").await;
+    phone.sees("Laptop A").await;
     for device in [&laptop, &phone] {
         device
             .sees("Paired. Does not share its messages with this device")

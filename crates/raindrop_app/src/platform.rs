@@ -7,8 +7,10 @@ use log::{Level, LevelFilter, Log, Metadata, Record};
 use raindrop_core::{
     device_sync::finding::{Announcement, Discovery, Heard, SERVICE, Service},
     files::{Still, Stills},
+    person::cloud::CloudStore,
     storage::{Keystore, KeystoreError},
 };
+use zeroize::Zeroizing;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum PlatformError {
@@ -69,6 +71,15 @@ pub trait Platform: Send + Sync {
     /// What a server's pushes are encrypted with, for whatever shows them while the app does not run. `None` once the
     /// server is gone.
     fn keep_push_key(&self, server: String, key: Option<PushKey>);
+
+    // Phones: where the system brings a small secret to the person's next one, encrypted end to end. One entry, written
+    // whole. No other system is asked.
+    /// Whether what is written now would be encrypted end to end.
+    async fn is_cloud_encrypted(&self) -> Result<bool, PlatformError>;
+    async fn read_cloud(&self) -> Result<Option<Vec<u8>>, PlatformError>;
+    async fn write_cloud(&self, bytes: Vec<u8>) -> Result<(), PlatformError>;
+    /// Takes it out of the cloud too.
+    async fn delete_cloud(&self) -> Result<(), PlatformError>;
 
     /// Announces `own` on the local network as a service of the type `kind`, such as `_name._tcp`, and tells `heard` of
     /// all there are of that type, this one included or not, until [`stop_discovery`](Self::stop_discovery). Fails when
@@ -298,6 +309,33 @@ impl Discovery for SystemDiscovery {
 
     async fn stop(&self) {
         self.0.stop_discovery().await;
+    }
+}
+
+/// The place for a copy of the identity, as the core knows it.
+pub(crate) struct SystemCloud(pub Arc<dyn Platform>);
+
+#[async_trait::async_trait]
+impl CloudStore for SystemCloud {
+    async fn is_encrypted(&self) -> Result<bool, String> {
+        self.0.is_cloud_encrypted().await.map_err(|error| error.to_string())
+    }
+
+    async fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+        let read = self.0.read_cloud().await;
+        read.map(|bytes| bytes.map(Zeroizing::new))
+            .map_err(|error| error.to_string())
+    }
+
+    async fn write(&self, bytes: Zeroizing<Vec<u8>>) -> Result<(), String> {
+        self.0
+            .write_cloud(bytes.to_vec())
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    async fn delete(&self) -> Result<(), String> {
+        self.0.delete_cloud().await.map_err(|error| error.to_string())
     }
 }
 

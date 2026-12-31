@@ -68,7 +68,11 @@ pub async fn run(mut ui: Ui, server: Arc<Server>) {
             Connection::SignedOut(refusal) => {
                 let need = need(refusal, code_instead);
                 let waits_until = app.core().shared.sessions.recovery_wait(server.id()).map(day_and_time);
-                (signed_out(&profile.name, refusal, need, waits_until), need)
+                let is_replacing = app.core().shared.replacing.pending_on(server.id()).is_some();
+                (
+                    signed_out(&profile.name, refusal, need, waits_until, is_replacing),
+                    need,
+                )
             }
         };
         let page = page
@@ -161,11 +165,16 @@ fn unreachable(server: &ServerProfile, why: &SignInError) -> Page {
     page.action(Button::main("go", "Try again"))
 }
 
-fn signed_out(name: &str, refusal: &ApiError, need: Need, waits_until: Option<String>) -> Page {
+fn signed_out(name: &str, refusal: &ApiError, need: Need, waits_until: Option<String>, is_replacing: bool) -> Page {
     let was_stopped = refusal.is("recovery_cancelled");
     let (text, field, action) = match need {
         Need::Code => (
-            if was_stopped {
+            if is_replacing {
+                format!(
+                    "Replacing your identity on {name} needs a code from your old authenticator, or one of your old \
+                     backup codes."
+                )
+            } else if was_stopped {
                 format!(
                     "One of your devices stopped this device from being added to your account on {name} without a \
                      code. Enter a code from your authenticator app, or a backup code — or add this device from one \
@@ -225,7 +234,7 @@ fn signed_out(name: &str, refusal: &ApiError, need: Need, waits_until: Option<St
         None => page,
     };
     page.action(Button::main("go", action))
-        .when(need == Need::Code && !was_stopped, |page| {
+        .when(need == Need::Code && !was_stopped && !is_replacing, |page| {
             page.action(Button::quiet("lost", "I lost my authenticator and codes"))
         })
         .when(need == Need::Waiting, |page| {
@@ -257,4 +266,21 @@ async fn confirm_wait(ui: &Ui, name: &str) -> bool {
     );
     let yes = Button::main("start", "Start the wait");
     ui.confirm("Lost your authenticator?", &text, yes).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_identity_being_replaced_needs_a_code_of_the_old_authenticator() {
+        let refusal = ApiError::new("authenticator_required", "A code is needed.");
+        let need = need(&refusal, false);
+        let page = |is_replacing| format!("{:?}", signed_out("Home", &refusal, need, None, is_replacing));
+        assert!(page(false).contains("I lost my authenticator and codes"));
+        let replacing = page(true);
+        assert!(replacing.contains("Replacing your identity on Home needs a code from your old authenticator"));
+        // Waiting to be let in is for a device of the identity that the account has.
+        assert!(!replacing.contains("I lost my authenticator"));
+    }
 }

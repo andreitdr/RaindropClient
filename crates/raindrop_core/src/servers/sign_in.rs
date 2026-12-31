@@ -87,7 +87,7 @@ impl Account<'_> {
             .run(move |store| store.stage_identity_from_root_for(&root, &server_key, &user_id, &new_id()))
             .await?;
         let session = with_authenticator_code(self.identity, answers.authenticator_code, async |code| {
-            self.sign_in_staged(&staged, code, async |_| Ok(None)).await
+            self.sign_in_staged(&staged, code, |_| Ok(None)).await
         })
         .await?;
         self.store.run(Store::commit_staged_identity).await?;
@@ -96,23 +96,33 @@ impl Account<'_> {
 
     async fn attempt(&self, device: &DeviceIdentity, answers: Answers<'_>) -> Result<Session> {
         with_authenticator_code(self.identity, answers.authenticator_code, async |code| {
-            let nonce = self.nonce(&device.user_id).await?;
-            let text = |answer: Option<&str>| answer.map(str::to_owned);
-            let request = CompleteAuthRequest {
-                user_id: device.user_id.clone(),
-                device_id: device.device_id.clone(),
-                signature: self.sign(&nonce).await?,
-                nonce,
-                certificate: Some(device.certificate.clone()),
-                username: text(answers.username),
-                authenticator_code: code,
-                claim_code: text(answers.claim_code),
-                invite_code: text(answers.invite_code),
-                identity_replacement: None,
-            };
-            self.complete(request).await
+            self.sign_in_as(device, code, answers).await
         })
         .await
+    }
+
+    /// One sign-in as `device`, the one in the store, with this `code`.
+    pub(super) async fn sign_in_as(
+        &self,
+        device: &DeviceIdentity,
+        code: Option<String>,
+        answers: Answers<'_>,
+    ) -> Result<Session> {
+        let nonce = self.nonce(&device.user_id).await?;
+        let text = |answer: Option<&str>| answer.map(str::to_owned);
+        let request = CompleteAuthRequest {
+            user_id: device.user_id.clone(),
+            device_id: device.device_id.clone(),
+            signature: self.sign(&nonce).await?,
+            nonce,
+            certificate: Some(device.certificate.clone()),
+            username: text(answers.username),
+            authenticator_code: code,
+            claim_code: text(answers.claim_code),
+            invite_code: text(answers.invite_code),
+            identity_replacement: None,
+        };
+        self.complete(request).await
     }
 
     /// One sign-in as `device`, the identity staged in the store, which the caller commits once this returns.
@@ -121,7 +131,7 @@ impl Account<'_> {
         &self,
         device: &DeviceIdentity,
         code: Option<String>,
-        approve: impl AsyncFnOnce(&[u8]) -> Result<Option<IdentityReplacement>>,
+        approve: impl FnOnce(&[u8]) -> Result<Option<IdentityReplacement>>,
     ) -> Result<Session> {
         let nonce = self.nonce(&device.user_id).await?;
         let (server_key, signed) = (self.server_key.to_vec(), nonce.clone());
@@ -135,7 +145,7 @@ impl Account<'_> {
             signature,
             certificate: Some(device.certificate.clone()),
             authenticator_code: code,
-            identity_replacement: approve(&nonce).await?,
+            identity_replacement: approve(&nonce)?,
             nonce,
             ..Default::default()
         };
@@ -203,7 +213,7 @@ fn root_secret(root: &Secret) -> std::result::Result<RootSecret, CryptoError> {
     RootSecret::from_bytes(root.as_slice())
 }
 
-fn new_id() -> String {
+pub(super) fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 

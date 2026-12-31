@@ -61,6 +61,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.11.2")
     implementation("androidx.navigation3:navigation3-ui:1.2.2")
     implementation("androidx.compose.material3:material3")
+    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
     // The last whose phones have tokens, which is how the push gateway names them. After it they have installation ids.
     implementation("com.google.firebase:firebase-messaging:25.0.2")
     implementation("net.java.dev.jna:jna:5.19.1@aar")

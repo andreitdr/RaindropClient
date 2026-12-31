@@ -269,6 +269,26 @@ anything is saved.
 versions and Linux needs a service that may not run. The service type is in the Apple app's `Info.plist` too, as those
 systems answer only for types that an app lists there.
 
+### A device that is lost, or stolen
+
+| Where | What it does |
+|---|---|
+| [`servers/lost_device.rs`](../crates/raindrop_core/src/servers/lost_device.rs) | *I lost a device*: signs it out of each server, then gives each the new authenticator. What could not be reached is kept in the preferences and done when the server next opens |
+| [`identity/replacement.rs`](../crates/raindrop_core/src/identity/replacement.rs) | The journal of a replacement, in the keystore. It is written before this device takes the new identity on, and its old secrets go once no server is waiting |
+| [`servers/replacer.rs`](../crates/raindrop_core/src/servers/replacer.rs) | Replaces the identity on one server. `Sessions` runs it in the place of signing in, as long as the journal says that the server is pending |
+| [`person/`](../crates/raindrop_core/src/person) | What the screens start: `lost.rs`, `replacing.rs`, and the copy in the person's cloud (`cloud.rs`) |
+
+An answer may get lost: the server has the new identity and this device does not know. That is why the next device key is
+staged beside the old one, and each try signs in with it first.
+
+**The copy in the cloud** is one entry that `Platform::write_cloud` keeps: a synchronizable keychain item on an iPhone,
+Block Store on Android. A Mac has none, because an app without a signature from Apple only gets the login keychain, which
+iCloud does not carry. What is in it, and when it is written again, is in [identity](identity.md#cloud-backup).
+
+**The emergency kit** is a PDF that [`kit.rs`](../crates/raindrop_app/src/kit.rs) writes by hand: one page, in the
+typeface every reader of PDFs has. The words are only ever in memory, and on a phone in a file until the system has its
+copy. That file is where opened attachments are, which is emptied whenever the app starts.
+
 ## Tests against real servers
 
 `tool/test-server.sh` builds `../RaindropServer` into `target/test-server`. Tests that need one start their own, with an

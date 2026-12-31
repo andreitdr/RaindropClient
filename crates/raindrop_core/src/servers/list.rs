@@ -185,6 +185,11 @@ impl ServerList {
         })
     }
 
+    /// Every address that was taken off this device alone.
+    pub fn hidden(&self) -> BTreeSet<String> {
+        self.preferences.get(&HIDDEN).unwrap_or_default()
+    }
+
     pub fn is_hidden(&self, address: &str) -> bool {
         self.preferences.get(&HIDDEN).unwrap_or_default().contains(address)
     }

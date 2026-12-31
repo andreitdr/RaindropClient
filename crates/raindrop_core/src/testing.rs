@@ -105,6 +105,7 @@ impl Resident {
             },
             stills: Arc::new(NoStills),
             discovery: Arc::new(NoDiscovery),
+            cloud: None,
         };
         let app = Raindrop::start(host).unwrap();
         let shared = &app.shared;

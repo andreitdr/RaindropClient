@@ -48,7 +48,7 @@ Specified by [identity](identity.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Welcome: new, pair, recovery words, restore a cloud copy | · | · | · | · | · | · |
+| Welcome: new, pair, recovery words, restore a cloud copy | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 24 recovery words shown once and typed back | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Unlock once per launch: system biometrics or passcode | ✓ | ? | ✓ | ? | ? | — |
 | App PIN where the system cannot unlock (6 characters, not one digit repeated) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -61,16 +61,16 @@ Specified by [identity](identity.md).
 | Pair a device: code `RDP2-…`, QR, five minutes, relay checks | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Scan a pairing code with the camera | — | ? | ? | ? | — | — |
 | Copy message history while pairing, with progress | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Recover with words, also after a theft | · | · | · | · | · | · |
+| Recover with words, also after a theft | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | New recovery words, older words list, retiring them | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Reminders to check the words | · | · | · | · | · | · |
-| Emergency kit (PDF) | · | · | · | · | · | · |
+| Reminders to check the words | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Emergency kit (PDF) | ✓ | ? | ✓ | ✓ | ? | ? |
 | Authenticator: set up, remove, backup codes | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Waiting out a lost authenticator; other devices can stop it | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Cloud backup: iCloud Keychain, Block Store | · | — | · | · | — | — |
-| I lost a device | · | · | · | · | · | · |
-| Replace my identity, with journal and offline servers finished later | · | · | · | · | · | · |
-| Reclaim an account | · | · | · | · | · | · |
+| Cloud backup: iCloud Keychain, Block Store | ✓ | — | ? | ? | — | — |
+| I lost a device | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Replace my identity, with journal and offline servers finished later | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Reclaim an account (a claim code from the owner) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Rename this device | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Device sync
@@ -260,8 +260,9 @@ The reasons for a `?` above, for as long as there are any:
 | What | What it takes |
 |---|---|
 | Conversations: older pages, messages that did not get there, changed identity keys | The three UIs draw them, but no walk brings them about yet. Their logic is tested in the core |
-| Dragging a channel, dropping a file, the system's dialogs for files | A person, or a system that lets a test move the pointer |
+| Dragging a channel, dropping a file, the dialogs for files of the Mac, Windows and Linux | A person, or a system that lets a test move the pointer |
 | Videos on the Mac, and sending one from Apple and Android | A person who tries it |
+| The copy in iCloud Keychain and in Block Store | A person's own account on two phones. An iPhone's simulator keeps and deletes the copy, and Android's emulator keeps none, as Google encrypts it only for somebody who is signed in |
 | Finding the person's devices on the network | Two devices on one Wi-Fi, as neither an emulator nor the machines that build this pass such packets on. A Mac asks first. The code for Windows, Linux and Android found an iPhone's simulator from a Mac |
 | The mark on a server that is not open | A second server with something unread |
 | Notifications on the Mac, Windows and Linux | A person who allows them and opens one. On a Mac the system asks first |

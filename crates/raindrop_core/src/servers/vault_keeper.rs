@@ -4,7 +4,7 @@
 //! with its own, takes on any server it had not heard of, and writes the merged vault back if the copy was behind. So
 //! a server joined on the phone shows up on the laptop the next time the laptop reaches any server the two share.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use raindrop_crypto::{
     DeviceIdentity,
@@ -272,6 +272,84 @@ impl VaultKeeper {
         })
     }
 
+    /// Every server the person is on as far as this device knows: those of the vault, and those in its list even where
+    /// another device removed them, with the pins held here.
+    pub fn active_and_listed(&self) -> Result<Vec<VaultServer>> {
+        let vault = self.current();
+        let mut servers: BTreeMap<_, _> = vault
+            .active_servers()
+            .map(|server| (server.key(), server.clone()))
+            .collect();
+        for listed in self.list.all() {
+            if let Some(server) = self.first_hand(&listed)? {
+                let address = listed.address();
+                // As it is there, so that whatever is written with it does not change by itself.
+                let updated_at = vault.servers.get(&address).map_or(0, |known| known.updated_at);
+                servers.insert(address, VaultServer { updated_at, ..server });
+            }
+        }
+        Ok(servers.into_values().collect())
+    }
+
+    /// Whether this device lists a server, or would once it has taken on those in `vault`.
+    pub fn has_servers_with(&self, vault: &Vault) -> bool {
+        let merged = self.current().merge(vault.clone());
+        let is_wanted = |server: &VaultServer| !self.list.is_hidden(&server.key());
+        !self.list.all().is_empty() || merged.active_servers().any(is_wanted)
+    }
+
+    /// Records that the person took the device with this install id off their accounts, or every device but this one.
+    /// `approved_at` says when each was approved to sync, as far as this device knows: the removal is later than that
+    /// too, whichever clock it was told by.
+    pub fn mark_devices_removed(&self, install_id: Option<&str>, approved_at: &BTreeMap<String, i64>) -> Result<()> {
+        let own = self.identity.store().install_id()?;
+        self.change(|mut vault| {
+            for device in vault.devices.values_mut() {
+                let is_meant = install_id.is_none_or(|id| device.install_id == id);
+                if !device.removed && device.install_id != own && is_meant {
+                    let approved_at = approved_at.get(&device.install_id).copied().unwrap_or(0);
+                    device.updated_at = time_after(device.updated_at.max(approved_at), now_ms());
+                    device.removed = true;
+                }
+            }
+            vault
+        })
+    }
+
+    /// Takes on `vault`'s servers for an identity that is not this device's yet, with each account written down: none
+    /// follows from the root any more once the identity is replaced. `old_root` is what an account that an older
+    /// version did not write down follows from.
+    pub(crate) async fn take_for_next(self: &Arc<Self>, vault: Vault, old_root: Option<&Secret>) -> Result<()> {
+        let (keeper, old_root) = (self.clone(), old_root.cloned());
+        let merged = blocking(move || {
+            let mut known = keeper.up_to_date()?.merge(vault).with_recovery(None);
+            for server in known.servers.values_mut().filter(|server| server.account_id.is_none()) {
+                if let Some(old_root) = &old_root {
+                    server.account_id = Some(account_id(old_root, &server.identity_key)?);
+                    server.updated_at = time_after(server.updated_at, now_ms());
+                }
+            }
+            keeper.change(|vault| vault.merge(known))?;
+            Ok::<_, SignInError>(keeper.current())
+        });
+        let mut merged = merged.await?;
+        // Nothing says which account any other has.
+        merged.servers.retain(|_, server| server.account_id.is_some());
+        let account = |server: &VaultServer| Ok(server.account_id.clone().unwrap_or_default());
+        self.adopt_all(&merged, account, || true).await
+    }
+
+    /// Records every server listed here as added here, whatever the vault says of it: once the identity is replaced, a
+    /// removal in there may be the thief's, and would keep the server from each device that is paired afterwards.
+    pub(crate) fn add_listed_again(&self) -> Result<()> {
+        for server in self.list.all() {
+            if let Some(identity_key) = self.secrets.identity_key(&server.id)? {
+                self.added_here(&server, &identity_key)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Takes on the vault that came with an identity from another device, or was opened with the recovery words.
     pub async fn take(self: &Arc<Self>, vault: Vault) -> Result<()> {
         let Some(identity) = self.identity.current() else {
@@ -394,11 +472,23 @@ impl VaultKeeper {
     /// Lists every server in `vault` that this device does not have yet, unless it was taken off this device on
     /// purpose. Each arrives with the pins the person's first device made.
     async fn adopt_servers(&self, vault: &Vault, root: &Secret) -> Result<()> {
+        let account = |server: &VaultServer| match &server.account_id {
+            Some(id) => Ok(id.clone()),
+            None => Ok(account_id(root, &server.identity_key)?),
+        };
+        self.adopt_all(vault, account, || self.person_with(root).is_some())
+            .await
+    }
+
+    /// The same, with the `account` each server is for, for as long as `still` says so.
+    async fn adopt_all(
+        &self,
+        vault: &Vault,
+        account: impl Fn(&VaultServer) -> Result<String>,
+        still: impl Fn() -> bool,
+    ) -> Result<()> {
         for server in vault.active_servers() {
-            let id = match &server.account_id {
-                Some(id) => id.clone(),
-                None => account_id(root, &server.identity_key)?,
-            };
+            let id = account(server)?;
             // As it is when the server is listed: another device's word, or the person's here, may have come since.
             let wanted = || {
                 let now = self.vault.borrow();
@@ -406,7 +496,7 @@ impl VaultKeeper {
                     Some(account) => *account == id,
                     None => now.identity_key == server.identity_key,
                 };
-                self.person_with(root).is_some()
+                still()
                     && now
                         .servers
                         .get(&server.key())

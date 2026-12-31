@@ -244,7 +244,7 @@ pub(crate) async fn run(app: Arc<App>) {
     tokio::join!(
         show(app.clone()),
         keep_marks(app.clone()),
-        questions::run(app.clone()),
+        questions::run(app.clone()).boxed(),
         notifications::run(app),
     );
 }
@@ -362,7 +362,8 @@ async fn follow_standing(app: &Arc<App>, server: &Arc<Server>) {
                 continue;
             }
             Connection::Failed(_) | Connection::SignedOut(_) => {
-                app.show(Layer::Pane, |ui| signed_out::run(ui, server.clone())).await;
+                app.show(Layer::Pane, |ui| signed_out::run(ui, server.clone()).boxed())
+                    .await;
                 // It also ends when the server is taken off this device, and how it stands does not change by that.
                 if app.core().shared.list.get(server.id()).is_none() {
                     return;

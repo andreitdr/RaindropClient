@@ -161,6 +161,16 @@ impl IdentityStore {
         self.0.set_bytes(PIN_LOCK, sealed)
     }
 
+    /// What is in progress of replacing the identity, as
+    /// [`Replacement`](crate::identity::replacement::Replacement) wrote it.
+    pub fn replacement(&self) -> Result<Option<Zeroizing<String>>> {
+        Ok(self.0.read(REPLACEMENT)?.map(Zeroizing::new))
+    }
+
+    pub fn save_replacement(&self, replacement: Option<&str>) -> Result<()> {
+        self.0.set(REPLACEMENT, replacement)
+    }
+
     /// Which of the person's devices this one syncs with, as [`SyncPeers`](crate::device_sync::peers::SyncPeers) wrote
     /// it.
     pub fn sync_peers(&self) -> Result<Option<Zeroizing<String>>> {
