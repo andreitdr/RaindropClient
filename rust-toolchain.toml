@@ -1,5 +1,4 @@
-# The same release as RaindropCrypto's crates/raindrop_crypto_ffi/rust-toolchain.toml: an exact version, so
-# that a new Rust cannot fail a build nobody changed.
+# An exact version, so that a new Rust cannot fail a build nobody changed.
 [toolchain]
 channel = "1.99.1"
 components = ["clippy", "rustfmt"]

@@ -8,6 +8,8 @@ pub use none::Effects;
 
 #[cfg(any(target_vendor = "apple", target_os = "android"))]
 mod real {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
     use livekit::webrtc::prelude::{I420Buffer, VideoBuffer};
     use raindrop_media_api::{Effect, EffectState};
     use raindrop_video::{Config, EffectKind, Error, frame::I420FrameMut, replace::Background};
@@ -34,7 +36,7 @@ mod real {
             let state = match self.start() {
                 Ok(true) => EffectState::Starting,
                 Ok(false) => return None,
-                Err(error) => self.fail(&error),
+                Err(error) => self.fail(error.to_string()),
             };
             self.tell(state)
         }
@@ -74,11 +76,16 @@ mod real {
             let (stride_y, stride_u, stride_v) = picture.strides();
             let (y, u, v) = picture.data_mut();
             let (stride_y, stride_u, stride_v) = (stride_y as usize, stride_u as usize, stride_v as usize);
-            let applied = I420FrameMut::from_slices(y, stride_y, u, stride_u, v, stride_v, width, height)
-                .and_then(|mut frame| effects.process(&mut frame));
+            let apply = || {
+                I420FrameMut::from_slices(y, stride_y, u, stride_u, v, stride_v, width, height)
+                    .and_then(|mut frame| effects.process(&mut frame))
+            };
+            // Whatever breaks in there ends the effect, which is let go of, and not the camera.
+            let applied = catch_unwind(AssertUnwindSafe(apply));
             let state = match applied {
-                Err(error) => self.fail(&error),
-                Ok(()) => match effects.stats() {
+                Err(_) => self.fail("it broke down".into()),
+                Ok(Err(error)) => self.fail(error.to_string()),
+                Ok(Ok(())) => match effects.stats() {
                     stats if stats.degraded => EffectState::Reduced,
                     stats if stats.masks > 0 => EffectState::Running,
                     _ => EffectState::Starting,
@@ -87,11 +94,9 @@ mod real {
             self.tell(state)
         }
 
-        fn fail(&mut self, error: &Error) -> EffectState {
+        fn fail(&mut self, reason: String) -> EffectState {
             self.running = None;
-            EffectState::Failed {
-                reason: error.to_string(),
-            }
+            EffectState::Failed { reason }
         }
 
         fn tell(&mut self, state: EffectState) -> Option<EffectState> {

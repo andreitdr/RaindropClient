@@ -58,7 +58,7 @@ Fix the cause. Never silence one, or take a setting away, to get something built
 ours to fix.
 
 Rust is pinned to one version ([`rust-toolchain.toml`](../rust-toolchain.toml)), so that a new one cannot fail a build that
-nobody changed. To move on, change it there and in RaindropCrypto, and fix what it finds.
+nobody changed. To move on, change it there and fix what it finds.
 
 ## Making a release
 
