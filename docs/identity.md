@@ -86,7 +86,7 @@ a copy, and every server holds one sealed under the root.
 added, with the pins from the vault. Merging keeps the newer of two entries and drops none.
 
 **Two devices compare it byte for byte**, so the order of its fields belongs to the format.
-`crates/raindrop_core/tests/samples/vaults.jsonl` was written by the Flutter client and must stay reproducible.
+`crates/raindrop_core/tests/samples/vaults.jsonl` was written by the client before this one and must stay reproducible.
 
 **Times.** A thief could write one far in the future, which would win every merge for good. So a time more than 24 hours
 ahead of this clock counts as 0: such an entry is the oldest there is, a removal on it does not count, and a setting with

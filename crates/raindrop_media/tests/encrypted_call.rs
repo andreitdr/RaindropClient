@@ -33,7 +33,7 @@ use tokio::{sync::mpsc::UnboundedReceiver, time::timeout};
 const PATIENCE: Duration = Duration::from_secs(15);
 const RATE: u32 = 48_000;
 
-/// The settings the Flutter client uses: sixteen slots, and never deriving a key from an old one. LiveKit always
+/// The settings every Raindrop client uses: sixteen slots, and never deriving a key from an old one. LiveKit always
 /// fills slot 0 and sends new tracks with it, so that slot gets a key nobody knows: a track left on it is heard by
 /// nobody.
 fn keys(owner: &str, key: &[u8], slot: i32) -> KeyProvider {
