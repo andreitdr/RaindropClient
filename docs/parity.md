@@ -1,8 +1,9 @@
-# Parity with the Flutter client
+# What was seen working where
 
-Every feature of the Flutter client, and how far the Rust client has it. This list is how the rewrite knows it is
-done: nothing merges into `internal` while a row still has a `·`. Where the old docs and the Dart code disagree, the
-code decides.
+Every feature, and the systems it was seen working on. Whoever adds a feature adds its row, and whoever sees one working on
+a system for the first time marks it.
+
+It began as the list of what the client before this one had, written in Flutter, all of which is here.
 
 | Mark | Meaning |
 |---|---|
@@ -236,20 +237,16 @@ Specified by [theming](theming.md), [layout](layout.md), [settings](settings.md)
 | App icon | — | ✓ | ✓ | ✓ | ? | ? |
 | Screen reader labels and keyboard use | — | ? | ? | ✓ | ✓ | ✓ |
 
-## Left out on purpose
+What does not exist anywhere yet is in the [roadmap](roadmap.md#not-implemented-yet).
 
-Missing in the Flutter client too, and not part of the rewrite: push-to-talk, camera effects on Windows and Linux,
-a window's sound on macOS and Linux, microphone volume, a hardware codec for shares, threads. See
-[Roadmap](roadmap.md#not-implemented-yet).
+## Different from the client before this one
 
-## Differences
-
-- What is written and not sent is kept for each channel while the app runs. The Flutter client took it along to the next
+- What is written and not sent is kept for each channel while the app runs. It used to go along to the next
   channel.
 - A sound or a video goes on when it is scrolled out of sight on Windows and Linux, until another channel is opened.
 - Linux has no volume in the video player. The system's mixer has one for the app.
-- A member's card is a dialog everywhere. The Flutter client showed it beside the member's row on a computer.
-- After a report is acted on, a question offers to close it. The Flutter client had a button in a message at the foot of
+- A member's card is a dialog everywhere. On a computer it used to be beside the member's row.
+- After a report is acted on, a question offers to close it. It used to be a button in a message at the foot of
   the window.
 - A member's menu in a call is a dialog everywhere, too.
 - The camera that a call sends and the one that is tried in the camera's dialog are one: choosing another there shows

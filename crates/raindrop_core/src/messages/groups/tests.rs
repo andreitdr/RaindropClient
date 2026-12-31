@@ -208,6 +208,35 @@ async fn whoever_is_ahead_of_the_stream_loses_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_channel_that_cannot_be_read_is_not_tried_for_every_message() {
+    let Some((_server, ana, bob, channel)) = two(&[]).await else {
+        return;
+    };
+    let mut texts = vec!["first".to_owned()];
+    for i in 0..5 {
+        texts.push(format!("line {i}"));
+        ana.send(&channel, &texts[i + 1]).await;
+    }
+    let history = bob.history(&channel).await;
+    let mut turn = bob.groups.groups.turn().await;
+    turn.forget_heard();
+    bob.lose("get_history", Lost::Request);
+    bob.lose("get_history", Lost::Request);
+    let mut put_off = HashSet::new();
+    for message in &history[1..] {
+        turn.hear_next(&Event::MessageCreated(message.clone()), &mut put_off)
+            .await;
+    }
+    drop(turn);
+    assert_eq!(bob.api().faults.left(), 1, "it was tried once");
+
+    // Nor is any passed over later.
+    let last = Sealed::message(&history[5]).unwrap();
+    assert!(bob.groups.open(vec![last]).await.is_err());
+    assert_eq!(bob.read(&channel).await, texts);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_commit_whose_answer_is_lost_is_neither_made_twice_nor_forgotten() {
     let Some((_server, ana, bob, channel)) = two(&[]).await else {
         return;

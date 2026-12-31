@@ -386,15 +386,34 @@ impl Groups {
 
 impl Turn<'_> {
     async fn hear_all(&mut self) {
+        let mut put_off = HashSet::new();
         while let Some(update) = self.state.updates.as_mut().and_then(Updates::next_now) {
-            let Update::Event(event) = update else {
-                self.forget_heard();
-                self.state.is_reopened = true;
-                continue;
-            };
-            if let Err(error) = self.hear(&event).await {
-                log::warn!("groups: {error}");
+            match update {
+                Update::Event(event) => self.hear_next(&event, &mut put_off).await,
+                Update::Resync => {
+                    self.forget_heard();
+                    self.state.is_reopened = true;
+                }
             }
+        }
+    }
+
+    /// `put_off` are the channels that cannot be read just now. Whoever reads there next reads up on it first, so that is
+    /// not tried again for every message: a phone that wakes up may have hundreds, and a connection that is dead.
+    async fn hear_next(&mut self, event: &Event, put_off: &mut HashSet<String>) {
+        let sealed = match event {
+            Event::MessageCreated(message) => Sealed::message(message),
+            Event::MessageUpdated(update) => Some(Sealed::update(update)),
+            _ => None,
+        };
+        let heard = match &sealed {
+            Some(sealed) if put_off.contains(&sealed.channel) => Ok(()),
+            Some(sealed) => self.open_next(sealed).await,
+            None => self.hear(event).await,
+        };
+        if let Err(error) = heard {
+            log::warn!("groups: {error}");
+            put_off.extend(sealed.map(|sealed| sealed.channel));
         }
     }
 
@@ -407,12 +426,6 @@ impl Turn<'_> {
 
     async fn hear(&mut self, event: &Event) -> Result<()> {
         match event {
-            Event::MessageCreated(message) => {
-                if let Some(sealed) = Sealed::message(message) {
-                    self.open_next(&sealed).await?;
-                }
-            }
-            Event::MessageUpdated(update) => self.open_next(&Sealed::update(update)).await?,
             Event::MessageDeleted(message) => {
                 let deleted = (message.message_id.clone(), read::sent_at(message.sent_at.as_ref()));
                 self.forget(&message.channel_id, vec![deleted]).await?;
