@@ -54,6 +54,7 @@ async fn two_calls_while_messages_are_stored() {
         let path = folder.path().join(format!("{call}.db"));
         let store = tokio::task::spawn_blocking(move || keep_busy(&path, Duration::from_secs(4)));
         let join = Command::Join(Join {
+            id: 1,
             url: format!("wss://{address}"),
             token: media.token("call", "alice"),
             key: Some(MediaKey {

@@ -129,11 +129,7 @@ impl Call {
             devices: Devices::open(&join.sound),
             hearing: join.hearing,
             seeing: join.seeing,
-            rights: rights_of(
-                room.local_participant()
-                    .permission()
-                    .map(|permission| (permission.can_publish, permission.can_publish_sources)),
-            ),
+            rights: rights_in(&room),
             wants_microphone: join.microphone,
             room,
             events,
@@ -717,9 +713,6 @@ impl Call {
     }
 
     async fn publish_share_sound(&mut self) -> Result<(), Stopped> {
-        if !self.rights.screen_sound {
-            return Err(Stopped::NotAllowed);
-        }
         let (source, sound) = sound::of_window();
         let track = LocalAudioTrack::create_audio_track("screen sound", RtcAudioSource::Native(source));
         let options = TrackPublishOptions {
@@ -729,19 +722,8 @@ impl Call {
             dtx: false,
             ..Default::default()
         };
-        let participant = self.room.local_participant();
-        let published = participant.publish_track(LocalTrack::Audio(track), options);
-        let publication = published.await.map_err(|error| Stopped::Failed {
-            reason: error.to_string(),
-        })?;
-        if !self
-            .trust
-            .allows(publication.encryption_type(), &publication.mime_type())
-        {
-            self.unpublish(&publication).await;
-            return Err(Stopped::NotEncrypted);
-        }
-        self.use_slot();
+        let track = LocalTrack::Audio(track);
+        let publication = self.send(track, options, |rights| rights.screen_sound).await?;
         self.lanes.set_window_sound(Some(sound));
         self.share_sound = Some(publication);
         Ok(())
@@ -769,20 +751,31 @@ impl Call {
         name: &str,
         is_screen: bool,
     ) -> Result<(LocalTrackPublication, NativeVideoSource), Stopped> {
-        let is_allowed = if is_screen {
-            self.rights.screen
-        } else {
-            self.rights.camera
-        };
-        if !is_allowed {
-            return Err(Stopped::NotAllowed);
-        }
         let source = NativeVideoSource::new(plan.resolution(), is_screen);
         let track = LocalVideoTrack::create_video_track(name, RtcVideoSource::Native(source.clone()));
-        let participant = self.room.local_participant();
-        let published = participant.publish_track(LocalTrack::Video(track), plan.options);
-        let publication = published.await.map_err(|error| Stopped::Failed {
-            reason: error.to_string(),
+        let is_allowed = |rights: Rights| if is_screen { rights.screen } else { rights.camera };
+        let publication = self.send(LocalTrack::Video(track), plan.options, is_allowed).await?;
+        Ok((publication, source))
+    }
+
+    async fn send(
+        &self,
+        track: LocalTrack,
+        options: TrackPublishOptions,
+        is_allowed: impl Fn(Rights) -> bool,
+    ) -> Result<LocalTrackPublication, Stopped> {
+        if !is_allowed(self.rights) {
+            return Err(Stopped::NotAllowed);
+        }
+        let published = self.room.local_participant().publish_track(track, options).await;
+        let publication = published.map_err(|error| {
+            // It may have been taken away in the middle of this.
+            if is_allowed(rights_in(&self.room)) {
+                let reason = error.to_string();
+                Stopped::Failed { reason }
+            } else {
+                Stopped::NotAllowed
+            }
         })?;
         if !self
             .trust
@@ -792,7 +785,7 @@ impl Call {
             return Err(Stopped::NotEncrypted);
         }
         self.use_slot();
-        Ok((publication, source))
+        Ok(publication)
     }
 
     async fn unpublish(&self, publication: &LocalTrackPublication) {
@@ -904,6 +897,11 @@ fn left(reason: DisconnectReason) -> Left {
         DisconnectReason::RoomDeleted | DisconnectReason::ServerShutdown | DisconnectReason::RoomClosed => Left::Ended,
         _ => Left::Lost,
     }
+}
+
+fn rights_in(room: &Room) -> Rights {
+    let permission = room.local_participant().permission();
+    rights_of(permission.map(|permission| (permission.can_publish, permission.can_publish_sources)))
 }
 
 /// `permission` is whether anything may be sent at all, and which sources may.

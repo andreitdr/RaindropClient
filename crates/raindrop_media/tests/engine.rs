@@ -215,6 +215,7 @@ impl Drop for Device {
 
 fn join(server: &MediaServer, name: &str) -> Join {
     Join {
+        id: 1,
         url: server.url(),
         token: server.token("call", name),
         key: Some(MediaKey {
@@ -542,6 +543,15 @@ async fn shares_are_offered_and_only_sent_when_watched() {
     });
     let sending = sending.await;
     assert!(sending.bits_per_second < 3_000_000, "{sending:?}");
+    // A screen stands still most of the time, and goes out all the same.
+    for _ in 0..4 {
+        let next = device.hears("what goes out", |event, _| match event {
+            Event::Sending(sending) => Some(*sending),
+            _ => None,
+        });
+        let next = next.await;
+        assert!(next.size.is_some() && next.frame_rate > 0, "{next:?}");
+    }
 
     // With the sound of the window, which is not cut like speech.
     device.say(&Command::SetShareSound { on: true });

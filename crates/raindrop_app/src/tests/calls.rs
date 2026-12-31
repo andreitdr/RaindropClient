@@ -263,6 +263,15 @@ async fn people_join_a_call_hear_each_other_and_are_kept_in_order() {
         .await;
     assert_eq!((glance.title.as_str(), glance.place.as_str()), ("In Lounge", "Home"));
     assert!(glance.since_ms.is_some() && !glance.is_heard && glance.is_encrypted && !glance.is_concealed);
+    // Whoever has not unlocked the app sees that there is a call, and not where.
+    let lock = &ana.app.core().lock;
+    lock.lock();
+    let hidden = ana.waits("the call without its name", || {
+        ana.app.outside().call.filter(|call| call.is_concealed)
+    });
+    let hidden = hidden.await;
+    assert_eq!((hidden.title.as_str(), hidden.place.as_str()), ("In a voice call", ""));
+    lock.unlock();
     let state = view.state();
     assert!(state.counters[0].text.starts_with("1 / "), "{:?}", state.counters);
     assert_eq!(state.tiles[0].name, "ana (you)");

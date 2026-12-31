@@ -308,6 +308,7 @@ impl Calls {
 
     async fn join(&mut self, join: Join) {
         self.call.take().map(Call::end).unwrap_or_default();
+        self.report.report(Event::Joining { id: join.id }, &[]);
         match Call::join(join, self.report.clone(), self.lanes.clone()).await {
             Ok(mut call) => {
                 for (feed, drawn) in &self.drawn {

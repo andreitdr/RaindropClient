@@ -381,6 +381,7 @@ impl Raindrop {
     pub async fn leave(&self, session: &ServerSession, erase: bool) -> Result<()> {
         self.shared.sessions.leave(session, !erase).await?;
         let id = session.server.id.clone();
+        self.calls.leave_on(&id).await;
         self.servers.stop(&id);
         self.shared.list.remove(&id, true).await.map_err(StoreError::from)?;
         self.forget(id).await

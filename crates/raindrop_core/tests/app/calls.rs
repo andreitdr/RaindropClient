@@ -241,6 +241,12 @@ async fn two_people_talk() {
     assert!(bob.device.app.calls.watch().borrow().is_none());
     ana.sees(bob.id(), |bob| bob.is_none()).await;
 
+    // So does whoever leaves the server for good.
+    bob.joins(&office).await;
+    bob.device.app.leave(&bob.open.session, false).await.unwrap();
+    assert!(bob.device.app.calls.watch().borrow().is_none());
+    ana.sees(bob.id(), |bob| bob.is_none()).await;
+
     // Whoever is in a call on a server that is taken off this device hangs up.
     let mut ended = ana.device.app.calls.ended();
     ana.device.app.remove(&ana.server, Removal::Here).await.unwrap();

@@ -27,9 +27,13 @@ uuid = { version = "1", features = ["v4"] }
 zeroize = "1"
 
 [dev-dependencies]
-raindrop_media.workspace = true
 raindrop_testing.workspace = true
 tempfile = "3"
+
+# So that the call engine is there to be loaded. On Windows it has to be built by itself, with settings of its own
+# (crates/raindrop_media/windows.toml).
+[target.'cfg(not(windows))'.dev-dependencies]
+raindrop_media.workspace = true
 
 [lints]
 workspace = true

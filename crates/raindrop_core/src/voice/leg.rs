@@ -4,7 +4,7 @@
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
     time::Duration,
 };
@@ -39,6 +39,9 @@ use crate::{
 
 /// The one way of carrying calls that this app knows.
 const TRANSPORT: &str = "livekit";
+
+/// Tells one call from the next to the engine.
+static JOINS: AtomicU64 = AtomicU64::new(1);
 
 /// How long the media server has to let this device in, and to take its camera once the server has said so.
 const TO_CONNECT: Duration = Duration::from_secs(20);
@@ -179,8 +182,10 @@ impl Leg {
         });
         let mut sound = settings.sound();
         sound.is_tone = calls.is_silent;
+        let id = JOINS.fetch_add(1, Relaxed);
         engine.say(
             &Command::Join(Join {
+                id,
                 url,
                 token: joined.token,
                 key,
@@ -199,7 +204,7 @@ impl Leg {
             settings: calls.preferences.watch(),
             before: (settings, hearing, seeing),
         };
-        let connecting = timeout(TO_CONNECT, leg.until_connected(&mut followed));
+        let connecting = timeout(TO_CONNECT, leg.until_connected(id, &mut followed));
         let connected = tokio::select! {
             connected = connecting => connected.unwrap_or(false),
             () = call.is_over() => return Err(JoinError::GivenUp),
@@ -215,7 +220,15 @@ impl Leg {
         Ok((leg, followed))
     }
 
-    async fn until_connected(&self, followed: &mut Followed) -> bool {
+    async fn until_connected(&self, id: u64, followed: &mut Followed) -> bool {
+        // Whoever hangs up and joins again at once would hear that the last call has ended, and take it for this one.
+        let mut begins = false;
+        while !begins {
+            let Some(said) = followed.said.recv().await else {
+                return false;
+            };
+            begins = matches!(said, Said::Joining { id: begun } if begun == id);
+        }
         while let Some(said) = followed.said.recv().await {
             match said {
                 Said::Joined => return true,

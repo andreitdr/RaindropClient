@@ -2,6 +2,7 @@
 //! connection carries. LiveKit's defaults are never relied on, as for some sizes its smaller version is as large as
 //! the whole.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use livekit::{
@@ -147,6 +148,8 @@ struct Going {
 pub struct Meter {
     since: Option<Instant>,
     before: Option<(u64, Instant)>,
+    /// How many pictures each version had made.
+    made: HashMap<String, u32>,
 }
 
 impl Meter {
@@ -154,6 +157,7 @@ impl Meter {
         Self {
             since: None,
             before: None,
+            made: HashMap::new(),
         }
     }
 
@@ -170,14 +174,17 @@ impl Meter {
                 continue;
             };
             bytes += stats.sent.bytes_sent;
-            // One that is not sent keeps the size it had, but no picture comes.
-            if stats.outbound.frames_per_second > 0. && stats.outbound.frame_width > 0 {
+            let made = stats.outbound.frames_encoded;
+            let before = self.made.insert(stats.outbound.rid.clone(), made).unwrap_or_default();
+            // One that is not sent keeps the size it had, but no picture comes. WebRTC's own rate looks back for less than
+            // a second, so it often misses the one that a still screen gives in that time.
+            if made != before && stats.outbound.frame_width > 0 {
                 going.push(Going {
                     size: Size {
                         width: stats.outbound.frame_width,
                         height: stats.outbound.frame_height,
                     },
-                    frame_rate: stats.outbound.frames_per_second,
+                    frame_rate: stats.outbound.frames_per_second.max(1.),
                     is_top: stats.outbound.rid == "f",
                     reason: stats.outbound.quality_limitation_reason,
                 });

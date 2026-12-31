@@ -12,7 +12,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 /// Raised with every change to what crosses the interface. The app refuses an engine of another version.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// The name of the engine's one entry point, a function of type [`Entry`].
 pub const ENTRY: &str = "raindrop_media";
@@ -150,6 +150,10 @@ pub enum Event {
         url: String,
         headers: Headers,
     },
+    /// Says that the engine begins to join: what comes before it belongs to a call that is over.
+    Joining {
+        id: u64,
+    },
     Joined,
     /// The call is over, or never began.
     Left {
@@ -254,6 +258,8 @@ pub enum LogLevel {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Join {
+    /// Another one each time, to tell what is said of this call from what is still said of the last one.
+    pub id: u64,
     pub url: String,
     pub token: String,
     pub key: Option<MediaKey>,
