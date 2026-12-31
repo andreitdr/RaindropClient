@@ -58,19 +58,9 @@ async fn nothing_is_lost_in_a_burst() {
     let created = here.session.api.create_channel(request).await.unwrap();
     let channel = created.channel.unwrap().channel_id;
     let chat = here.chat(&channel);
-    // Before that nobody can bring this device into a channel's encryption.
-    until(there.groups(), Clone::clone).await;
-    let packages = async || {
-        there
-            .session
-            .api
-            .get_key_package_count(GetKeyPackageCountRequest {})
-            .await
-            .unwrap()
-    };
-    while packages().await.one_time == 0 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    // What was written before bob is in the channel's encryption is not for him.
+    let groups = until(there.groups(), Clone::clone).await;
+    groups.ensure_joined(&channel).await.unwrap();
     says(&chat, "first".into()).await;
     until(there.chat(&channel).timeline(), |timeline| {
         let timeline = timeline.ready()?;
@@ -92,7 +82,6 @@ async fn nothing_is_lost_in_a_burst() {
     };
     let page = there.session.api.get_history(request).await.unwrap().messages;
     let page: Vec<_> = page.iter().filter_map(Sealed::message).collect();
-    let groups = until(there.groups(), Clone::clone).await;
     // As slow as a phone: there is always somebody before the one whose turn it would be.
     let keeping_busy = join_all((0..12).map(|_| async {
         loop {
