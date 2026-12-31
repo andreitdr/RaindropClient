@@ -6812,12 +6812,15 @@ dependencies = [
  "parking_lot",
  "png",
  "raindrop_core",
+ "raindrop_crypto",
  "raindrop_discovery",
  "raindrop_media",
  "raindrop_media_api",
+ "raindrop_proto",
  "raindrop_testing",
  "tempfile",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

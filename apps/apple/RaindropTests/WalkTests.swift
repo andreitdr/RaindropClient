@@ -70,6 +70,95 @@ extension WalkTests {
         try await begin(walk, at: address)
         try await call(walk)
     }
+
+    /// `RAINDROP_TEST_STORY` names a server with Dora on it, which ends when she is told good night:
+    /// `cargo run -p raindrop_company story`.
+    func testAPersonStaysForLong() async throws {
+        guard let address = ProcessInfo.processInfo.environment["RAINDROP_TEST_STORY"] else {
+            throw XCTSkip("RAINDROP_TEST_STORY names no server")
+        }
+        let walk = try Walk(pictures: "RAINDROP_STORY_PICTURES")
+        try await begin(walk, at: address)
+        try await stay(walk)
+    }
+}
+
+/// What is seldom seen: a conversation of many pages, a contact whose key has changed, and a server that is gone.
+@MainActor
+private func stay(_ walk: Walk) async throws {
+    let last = 240
+    let line = { (number: Int) in "Line \(number) of a long story." }
+    let open = { (name: String) in
+        guard case let .server(server) = walk.app.home.value.content,
+              case let .channels(sections, _, _) = server.sidebar().list,
+              let channel = sections.flatMap(\.channels).first(where: { $0.title == name })
+        else { return }
+        server.openChannel(id: channel.id)
+    }
+    try await walk.says("Hello!")
+    try await walk.hears("Say something back whenever you like.")
+    try await walk.says("Tell me a story.")
+    try await walk.hears(line(last))
+    try await walk.picture("a long story")
+    // Opened again it has one page, of 50, and what is pinned is on none that is read back for it.
+    open("recipes")
+    try await walk.waits("the other channel") { walk.chat?.state().title == "recipes" }
+    open("general")
+    try await walk.hears(line(last))
+    let welcome = { walk.rows.first { $0.message.isPinned } }
+    walk.app.client.pressTool(id: "messages.pins")
+    let pins = try await walk.page { $0.rows.contains { if case .found = $0 { true } else { false } } }
+    let found = pins.page().rows.compactMap { if case let .found(found) = $0 { found.id } else { nil } }
+    pins.press(id: found[0])
+    try await walk.waits("the welcome") { welcome()?.message.isHighlighted == true }
+    try await walk.picture("long ago")
+    try walk.chat?.press(button: XCTUnwrap(walk.chat?.state().toPresent?.id))
+    try await walk.hears(line(last))
+
+    // Nothing on the screen moves when an older page comes.
+    for first in [last - 49, last - 99] {
+        let list = try XCTUnwrap(walk.list)
+        try await Task.sleep(for: .seconds(1))
+        list.move(to: list.length - list.visible.height)
+        try await Task.sleep(for: .milliseconds(300))
+        let (before, length) = (list.visible.minY, list.length)
+        let chat = try XCTUnwrap(walk.chat)
+        chat.act(row: chat.rows().rows[0].id, action: "older")
+        try await walk.waits("an older page") { walk.message(line(first - 1)) != nil && list.length > length + 100 }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(list.visible.minY, before, accuracy: 60, "the list moved")
+        try await walk.picture("an older page")
+    }
+
+    try await walk.says("Show me another key.")
+    try await walk.waits("the changed key") { walk.chat?.state().notices.isEmpty == false }
+    walk.list?.move(to: 0)
+    try await walk.picture("another key")
+    let notice = try XCTUnwrap(walk.chat?.state().notices.first)
+    XCTAssert(notice.text.hasPrefix("dora's security key changed."), notice.text)
+    walk.chat?.press(button: notice.button.id)
+    try await walk.sees("they replaced their identity with their recovery words")
+    try await walk.picture("review")
+    try await walk.press("Accept new key")
+    try await walk.waits("it is accepted") { walk.chat?.state().notices.isEmpty == true }
+    try await walk.picture("trusted")
+
+    // Until it was accepted this device was out of the channel's encryption. From now on it reads her again.
+    try await walk.says("Good night.")
+    try await walk.hears("Sleep well.")
+    // The server is gone a moment later.
+    try await Task.sleep(for: .seconds(2))
+    try await walk.says("Is anybody there?")
+    let unsent = { walk.message("Is anybody there?")?.message.failure }
+    try await walk.waits("it is not sent") { unsent() != nil }
+    try await walk.picture("not sent")
+    let row = try XCTUnwrap(walk.message("Is anybody there?")).id
+    walk.chat?.act(row: row, action: "retry")
+    try await Task.sleep(for: .seconds(1))
+    try await walk.waits("it is still not sent") { unsent() != nil }
+    walk.chat?.act(row: row, action: "discard")
+    try await walk.waits("it is discarded") { walk.message("Is anybody there?") == nil }
+    try await walk.picture("discarded")
 }
 
 /// Another theme, and on a window with room for it another layout.
@@ -476,6 +565,34 @@ private final class Walk {
         return chat.rows().rows.compactMap {
             if case let .message(message) = chat.row(id: $0.id) { ($0.id, message) } else { nil }
         }
+    }
+
+    /// The list of messages.
+    var list: NewestFirstScrollView? {
+        #if os(macOS)
+        func find(_ view: NSView?) -> NewestFirstScrollView? {
+            view as? NewestFirstScrollView ?? view?.subviews.lazy.compactMap(find).first
+        }
+        return find(window.contentView)
+        #else
+        func find(_ view: UIView?) -> NewestFirstScrollView? {
+            view as? NewestFirstScrollView ?? view?.subviews.lazy.compactMap(find).first
+        }
+        return find(window)
+        #endif
+    }
+
+    /// Writes a message, once the last one is on its way.
+    func says(_ text: String) async throws {
+        try await waits("a place to write") { chat?.composer().canWrite == true }
+        guard let chat else { return }
+        chat.write(version: chat.composer().version, before: text, after: "")
+        try await waits("a way to send") { chat.composer().canSend }
+        chat.send()
+    }
+
+    func hears(_ text: String) async throws {
+        try await waits(text) { message(text) != nil }
     }
 
     func message(_ text: String) -> (id: String, message: MessageRow)? {

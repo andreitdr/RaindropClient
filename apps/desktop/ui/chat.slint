@@ -385,7 +385,7 @@ component RowView inherits VerticalLayout {
         if !root.data.busy: VerticalLayout {
             alignment: center;
             ActionButton {
-                data: { id: root.data.id, label: root.data.text, look: quiet, enabled: true };
+                data: { id: root.data.id, label: root.data.text, symbol: Symbol.none, look: quiet, enabled: true };
                 pressed => { Chat.act(root.data.id, root.data.id); }
             }
         }
@@ -620,6 +620,16 @@ export component ChatView inherits Rectangle {
                     function reach() {
                         self.at-end = root.aim < 0;
                         self.ensure-row-visible(root.aim < 0 ? root.rows.length - 1 : root.aim, ScrollBehavior.instant);
+                    }
+
+                    // The list keeps its place by itself, but for what comes in above the first row there is.
+                    property <int> kept-turn: Chat.kept-turn;
+                    changed kept-turn => {
+                        if (self.content-y > -120px) {
+                            // A row goes to the top edge only from above it.
+                            self.content-y = -1000000px;
+                            self.ensure-row-visible(Chat.kept, ScrollBehavior.instant);
+                        }
                     }
 
                     // Only what the person does moves it away from there.

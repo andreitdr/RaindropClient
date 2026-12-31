@@ -8,8 +8,10 @@ publish.workspace = true
 
 [dependencies]
 raindrop_core.workspace = true
+raindrop_crypto.workspace = true
 raindrop_discovery.workspace = true
 raindrop_media_api.workspace = true
+raindrop_proto.workspace = true
 raindrop_testing.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
@@ -17,6 +19,7 @@ parking_lot.workspace = true
 png = "0.18"
 tempfile = "3"
 tokio = { workspace = true, features = ["io-std", "io-util", "signal"] }
+zeroize = "1"
 
 # So that the call engine is there to be loaded. On Windows it has to be built by itself, with settings of its own
 # (crates/raindrop_media/windows.toml).

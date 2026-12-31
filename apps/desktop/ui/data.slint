@@ -712,6 +712,9 @@ export global Channels {
 
 /// And everything in a conversation through here.
 export global Chat {
+    /// The row to go on from when an older page has come in above it, once for each turn.
+    in property <int> kept;
+    in property <int> kept-turn;
     callback press(button: string);
     callback act(row: string, action: string);
     callback react(row: string, emoji: string);

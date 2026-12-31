@@ -105,15 +105,15 @@ Specified by [messages-chat](messages-chat.md), [crypto](crypto.md), [wire-forma
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Timeline: day headings, grouping, tombstones, security marks | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| History paging by cursor, load newer, jump to present | ✓ | ? | ? | ? | ? | ? |
+| History paging by cursor, load newer, jump to present | ✓ | ✓ | ? | ✓ | ? | ? |
 | Jump to a message and highlight it for 2 s | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Optimistic sending, retry, discard | ✓ | ? | ? | ? | ? | ? |
+| Optimistic sending, retry, discard | ✓ | ✓ | ? | ✓ | ? | ? |
 | MLS groups: join, catch up, welcomes, key packages, reconcile, generations | ✓ | — | — | — | — | — |
 | Decrypt oldest first; other devices' history | ✓ | — | — | — | — | — |
 | Payload version 2, reading version 1 | ✓ | — | — | — | — | — |
 | Rotate this device's keys (7 days or 500 messages) | ✓ | — | — | — | — | — |
 | Attestations; hide what could not be reported or names the wrong author | ✓ | — | — | — | — | — |
-| Changed identity key: banner, dialog, safety number, held messages | ✓ | ? | ? | ? | ? | ? |
+| Changed identity key: banner, dialog, safety number, held messages | ✓ | ✓ | ? | ✓ | ? | ? |
 | Encryption setup pane | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Edit, reply, react (emoji picker) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Delete: own always, others' with permission | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -223,16 +223,16 @@ Specified by [theming](theming.md), [layout](layout.md), [settings](settings.md)
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Light and dark themes, match the system | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Theme editor, custom themes, contrast correction | ✓ | ✓ | ✓ | ✓ | ? | ? |
+| Theme editor, custom themes, contrast correction | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Drops, ripples, ground and sheet, Commissioner font | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Wide layout with four panes; one pane and drawers under 680 | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Layout file, normalising, unknown ids kept | ✓ | — | — | — | — | — |
-| Layout editor: panes, widths, buttons, reset, import, export | ✓ | ✓ | ? | ✓ | ? | ? |
+| Layout editor: panes, widths, buttons, reset, import, export | ✓ | ✓ | ? | ✓ | ✓ | ✓ |
 | Device settings, identity settings, server settings | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Navigation pane beside settings from 840 | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 720 column on wide windows | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Sheets on phones, popovers and dialogs elsewhere | — | ✓ | ✓ | ✓ | ✓ | ✓ |
-| About Slint, on Windows and Linux | — | — | — | — | ? | ? |
+| About Slint, on Windows and Linux | — | — | — | — | ✓ | ✓ |
 | App icon | — | ✓ | ✓ | ✓ | ? | ? |
 | Screen reader labels and keyboard use | — | ? | ? | ✓ | ✓ | ✓ |
 
@@ -269,7 +269,7 @@ The reasons for a `?` above, for as long as there are any:
 
 | What | What it takes |
 |---|---|
-| Conversations: older pages, messages that did not get there, changed identity keys | The three UIs draw them, but no walk brings them about yet. Their logic is tested in the core |
+| Conversations: older pages, messages that did not get there, changed identity keys | The pictures of the long walk from there |
 | Dragging a channel, dropping a file, the dialogs for files of the Mac, Windows and Linux | A person, or a system that lets a test move the pointer |
 | Videos on the Mac, and sending one from Apple and Android | A person who tries it |
 | The copy in iCloud Keychain and in Block Store | A person's own account on two phones. An iPhone's simulator keeps and deletes the copy, and Android's emulator keeps none, as Google encrypts it only for somebody who is signed in |
@@ -284,6 +284,6 @@ The reasons for a `?` above, for as long as there are any:
 | The call at a Mac's notch, and as a Live Activity on macOS 27.3 | A Mac with a notch. For the Live Activity also an app signed by a team. Without either, the menu bar shows the call, which was seen |
 | What a hidden Mac app is allowed to do | A person who leaves it closed for an hour, and is still shown online |
 | The tray, closing to it, and one Raindrop at a time, on Windows and Linux | A person there. The machines that build this have neither a taskbar nor a tray |
-| Themes, the layout editor, the icon and About on Windows and Linux | They were seen on a Mac, which draws the same UI, and wait for the pictures from there |
+| The icon on Windows and Linux | A person who installs a package there |
 | The layout editor on an iPad | A person who tries it. It is the Mac's own |
 | VoiceOver on a Mac and an iPhone | A person who listens. Every button has a name, which the Mac's and the iPhone's tests do not read back |

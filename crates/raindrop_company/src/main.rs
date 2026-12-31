@@ -2,6 +2,9 @@
 //! this is ended, and settings are given as `name=value`. With `call` instead of those, Bob and somebody else sit in a
 //! call, which needs `livekit-server`; for an Android emulator `RAINDROP_MEDIA_ADDRESS` has to be 10.0.2.2.
 //!
+//! With `story` there is Dora too, for what is seldom seen. In #general "Tell me a story." gets 240 lines out of her,
+//! "Show me another key." has her replace her identity, and after "Good night." the server is gone.
+//!
 //! `cargo run -p raindrop_company phone 127.0.0.1:5001` is another device for whoever tries an app on that server. It
 //! prints the code to pair it with, and says what it hears of the others over the network. A line with `yes` has it let
 //! in whoever shows it a number, `search` looks for devices until the next `search`, and `again` has it start over. With
@@ -13,7 +16,7 @@
 use std::{collections::BTreeMap, net::SocketAddr, sync::Arc, time::Duration};
 
 use parking_lot::Mutex;
-use raindrop_company::{Company, OtherDevice};
+use raindrop_company::{Company, OtherDevice, Teller};
 use raindrop_core::{
     app::Raindrop,
     device_sync::{
@@ -152,7 +155,14 @@ async fn main() {
         Company::start(&settings).await
     };
     if let Some(company) = company {
+        let teller = match given.as_slice() {
+            [what] if what == "story" => Some(Teller::come(company.address()).await),
+            _ => None,
+        };
         println!("{}", company.address());
+        if let Some(teller) = teller {
+            return teller.listen().await;
+        }
         // The server ends with this, but not if this is killed.
         #[cfg(unix)]
         {

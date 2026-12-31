@@ -64,7 +64,13 @@ impl OpenChat {
             self.state = Some(state);
         }
         let rows = self.view.rows();
+        let kept = first_kept(&self.rows.marks.borrow(), &rows.rows);
         self.rows.take_over(rows.rows, mention_colors(ui));
+        if let Some(kept) = kept.and_then(|kept| kept.try_into().ok()) {
+            let chat = ui.global::<Chat<'_>>();
+            chat.set_kept(kept);
+            chat.set_kept_turn(chat.get_kept_turn().wrapping_add(1));
+        }
         ui.set_is_behind(self.rows.marks.borrow().last().is_some_and(|mark| mark.id == "newer"));
         if rows.aim.turn != self.turn {
             self.turn = rows.aim.turn;
@@ -174,6 +180,16 @@ enum Step {
     Remove(usize),
     Insert(usize, Vec<RowMark>),
     Change(usize, RowMark),
+}
+
+/// Where to go on from once an older page has come in: the row above the message that was the first one, in the place of the
+/// button and the day that were there. Not more of them, as they may be tall.
+fn first_kept(before: &[RowMark], after: &[RowMark]) -> Option<usize> {
+    let is_message = |mark: &&RowMark| mark.id != "older" && !mark.id.starts_with("day ");
+    let first = before.iter().find(is_message)?;
+    let place = after.iter().position(|mark| mark.id == first.id)?;
+    let was_first = after.iter().find(is_message).is_some_and(|mark| mark.id == first.id);
+    (!was_first).then(|| place.saturating_sub(1))
 }
 
 /// What makes `before` into `after`, each step from where the one before it left off. A row that went elsewhere is
@@ -549,6 +565,17 @@ mod tests {
         }
         let more = steps(&lists[1], &lists[2]);
         assert_eq!(more.len(), 3, "those that stay are left alone: {more:?}");
+    }
+
+    #[test]
+    fn the_first_message_is_kept_when_older_ones_come() {
+        let before = marks(&[("older", 1), ("day c", 1), ("c", 1), ("d", 1)]);
+        let older = marks(&[("older", 1), ("day a", 1), ("a", 1), ("b", 1), ("c", 1), ("d", 1)]);
+        assert_eq!(first_kept(&before, &older), Some(3));
+        let busy = marks(&[("older", 2), ("day c", 1), ("c", 1), ("d", 1), ("e", 1)]);
+        assert_eq!(first_kept(&before, &busy), None);
+        assert_eq!(first_kept(&[], &before), None);
+        assert_eq!(first_kept(&before, &marks(&[("x", 1)])), None, "another conversation");
     }
 
     #[test]

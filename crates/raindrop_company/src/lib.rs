@@ -3,6 +3,7 @@
 
 mod call;
 mod files;
+mod teller;
 
 use std::{collections::HashSet, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
@@ -37,6 +38,7 @@ use tokio::{
 };
 
 pub use call::{Scene, WINDOW, paint};
+pub use teller::{ANOTHER_KEY, GOOD_NIGHT, LINES, STORY, Teller};
 
 /// What Bob ends with, so that whoever waits for him knows that he is done.
 pub const LAST_WORDS: &str = "Say something back whenever you like.";
@@ -150,12 +152,7 @@ pub async fn settle(server: SocketAddr, username: &str, discovery: Arc<dyn Disco
     let app = start(&folder, "macos", "Desk", discovery, CallHost::silent());
     let open = join(&app, server, username).await;
     app.lock.unlock();
-    let general = until(open.channels().list().watch(), |list| {
-        let mut channels = list.ready()?.channels.iter();
-        let general = channels.find(|channel| channel.name == "general");
-        general.map(|channel| channel.id.clone())
-    });
-    let chat = open.chat(&general.await);
+    let chat = open.chat(&general(&open).await);
     for number in 1..=120 {
         say(
             &chat,
@@ -235,8 +232,12 @@ fn start(folder: &TempDir, platform: &str, name: &str, discovery: Arc<dyn Discov
 
 /// Somebody new joins a server.
 async fn join(app: &Raindrop, server: SocketAddr, username: &str) -> Arc<OpenServer> {
+    app.shared.identity.create().expect("an identity");
+    sign_up(app, server, username).await
+}
+
+async fn sign_up(app: &Raindrop, server: SocketAddr, username: &str) -> Arc<OpenServer> {
     let shared = &app.shared;
-    shared.identity.create().expect("an identity");
     let person = shared.identity.current().expect("the identity");
     let (vault, port) = (Vault::default(), server.port());
     let connecting = Connecting::reach(shared.list.clone(), person, &vault, "127.0.0.1", port);
@@ -247,15 +248,31 @@ async fn join(app: &Raindrop, server: SocketAddr, username: &str) -> Arc<OpenSer
     };
     let session = connecting.sign_in(answers).await.expect("they sign up");
     let id = app.add(connecting, session, "Home").await.expect("they join");
-    let standing = app.server(&id).expect("the server").standing();
+    let open = is_open(app, &id).await;
+    app.show(&id).expect("it is noted");
+    open
+}
+
+/// Waits until this device is in the server's encryption.
+async fn is_open(app: &Raindrop, id: &str) -> Arc<OpenServer> {
+    let standing = app.server(id).expect("the server").standing();
     let open = until(standing, |standing| match &standing.connection {
         Connection::Open(open) if !standing.trying => Some(open.clone()),
         _ => None,
     });
     let open = open.await;
     until(open.groups(), |groups| groups.as_ref().map(|_| ())).await;
-    app.show(&id).expect("it is noted");
     open
+}
+
+/// The id of the channel that Bob made to talk in.
+async fn general(open: &OpenServer) -> String {
+    until(open.channels().list().watch(), |list| {
+        let mut channels = list.ready()?.channels.iter();
+        let general = channels.find(|channel| channel.name == "general");
+        general.map(|channel| channel.id.clone())
+    })
+    .await
 }
 
 /// Makes a few channels, and returns the id of the one to talk in.

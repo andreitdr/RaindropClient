@@ -18,7 +18,7 @@ use raindrop_app::{
     CallFilm, CallSystem, CameraWish, Host, PictureFormat, PicturePlane, PlatformError, ScreenWish, System,
     SystemCamera, SystemScreen,
 };
-use raindrop_company::{Company, LAST_WORDS, OtherDevice, Scene};
+use raindrop_company::{ANOTHER_KEY, Company, GOOD_NIGHT, LAST_WORDS, LINES, OtherDevice, STORY, Scene, Teller};
 use raindrop_core::identity::authenticator;
 use raindrop_media_api::Size;
 use raindrop_testing::{SOON, secret_of};
@@ -85,6 +85,22 @@ impl Walk {
             element.accessible_label().is_some_and(|label| label.contains(text))
         })
         .await
+    }
+
+    fn is_there(&self, text: &str) -> bool {
+        let says = |element: &ElementHandle| element.accessible_label().is_some_and(|label| label == text);
+        self.all().iter().any(says)
+    }
+
+    /// Writes a message, once the last one is on its way.
+    async fn says(&self, field: &str, text: &str) {
+        self.types(field, text).await;
+        self.finds("a way to send", |element| {
+            element.accessible_label().is_some_and(|label| label == "Send")
+                && element.accessible_enabled() == Some(true)
+        })
+        .await;
+        self.key(Key::Return.into());
     }
 
     /// The names of everything with this role, from top to bottom.
@@ -391,6 +407,23 @@ fn a_person_joins_a_call() {
     });
 }
 
+#[test]
+fn a_person_stays_for_long() {
+    apart("a_person_stays_for_long", || {
+        let company = tokio::runtime::Runtime::new().unwrap();
+        let Some(bob) = company.block_on(Company::start(&[])) else {
+            return;
+        };
+        let port = bob.address().port();
+        let dora = company.block_on(Teller::come(bob.address()));
+        company.spawn(async move {
+            dora.listen().await;
+            drop(bob);
+        });
+        walk("long", |walk| async move { stay(&walk, port).await });
+    });
+}
+
 /// The person's own camera and screen, painted.
 #[derive(Default)]
 struct Painted {
@@ -561,6 +594,88 @@ async fn call(walk: &Walk, port: u16) {
     walk.presses("Disconnect").await;
     walk.presses("Lounge").await;
     walk.sees("Join voice").await;
+}
+
+/// What is seldom seen: a conversation of many pages, a contact whose key has changed, and a server that is gone.
+async fn stay(walk: &Walk, port: u16) {
+    walk.presses("I'm new to Raindrop").await;
+    saves_words(walk).await;
+    walk.types("PIN", "246810").await;
+    walk.types("PIN again", "246810").await;
+    walk.presses("Set PIN").await;
+    joins(walk, port).await;
+    let example = "Message #general";
+    walk.sees("Encrypted before this device joined").await;
+    walk.says(example, "Hello!").await;
+    walk.sees(LAST_WORDS).await;
+
+    let line = |number: usize| format!("Line {number} of a long story.");
+    walk.says(example, STORY).await;
+    walk.sees(&line(LINES)).await;
+    walk.shows("a long story").await;
+    // Opened again it has one page, of 50, and what is pinned is on none that is read back for it.
+    walk.presses("recipes").await;
+    walk.sees("Message #recipes").await;
+    walk.presses("general").await;
+    walk.sees(&line(LINES)).await;
+    walk.presses("Pinned messages").await;
+    walk.presses_last("Welcome, @ada! Make yourself at home.").await;
+    walk.sees("Jump to present").await;
+    walk.shows("long ago").await;
+    walk.presses("Jump to present").await;
+    walk.sees(&line(LINES)).await;
+
+    // Whoever reads on is where they were when an older page comes, but for the button and the day above it.
+    for first in [LINES - 49, LINES - 99] {
+        // The list only guesses how tall the rows are that it has not drawn, so the last bit takes another turn.
+        walk.scrolls(-50_000.).await;
+        walk.scrolls(-120.).await;
+        let place = async || walk.sees(&line(first)).await.absolute_position().y;
+        let before = place().await;
+        walk.presses("Load earlier messages").await;
+        walk.sees(&line(first - 1)).await;
+        for _ in 0..30 {
+            pause().await;
+        }
+        let after = place().await;
+        assert!(
+            (before - after).abs() < 100.,
+            "line {first} went from {before} to {after}"
+        );
+        walk.shows("an older page").await;
+    }
+    walk.scrolls(50_000.).await;
+    walk.sees(&line(LINES)).await;
+
+    walk.says(example, ANOTHER_KEY).await;
+    walk.sees("dora's security key changed.").await;
+    walk.shows("another key").await;
+    walk.presses("Review").await;
+    walk.sees("Safety number with the new key").await;
+    walk.sees("they replaced their identity with their recovery words")
+        .await;
+    walk.shows("review").await;
+    walk.presses("Accept new key").await;
+    walk.sees("You now trust dora's new key.").await;
+    walk.shows("trusted").await;
+
+    // Until it was accepted this device was out of the channel's encryption. From now on it reads her again.
+    walk.says(example, GOOD_NIGHT).await;
+    walk.sees("Sleep well.").await;
+    // The server is gone a moment later.
+    pause_for(Duration::from_secs(2)).await;
+    walk.says(example, "Is anybody there?").await;
+    walk.sees("Not sent").await;
+    walk.shows("not sent").await;
+    walk.presses("Retry").await;
+    walk.sees("Not sent").await;
+    walk.presses("Discard").await;
+    let started = std::time::Instant::now();
+    while walk.is_there("Is anybody there?") {
+        assert!(started.elapsed() < SOON, "it is not discarded");
+        pause().await;
+    }
+    walk.shows("discarded").await;
 }
 
 async fn go(walk: &Walk, port: u16, code: &str) {

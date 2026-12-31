@@ -224,4 +224,4 @@ A conversation is read from its newest end, and older messages arrive above it. 
 |---|---|
 | Apple | [`TimelineList`](../apps/apple/Raindrop/Timeline/TimelineList.swift), a list of our own that measures from the newest end. SwiftUI's own lists guess at row heights. |
 | Android | `LazyColumn` with `reverseLayout` |
-| Windows, Linux | Slint's `ListView`, which keeps its place when rows are added above it |
+| Windows, Linux | Slint's `ListView`, which keeps its place when rows are added above it, but not at its very top. There [`chat.slint`](../apps/desktop/ui/chat.slint) puts the message that was read back into its place |
