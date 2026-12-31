@@ -105,15 +105,15 @@ Specified by [messages-chat](messages-chat.md), [crypto](crypto.md), [wire-forma
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Timeline: day headings, grouping, tombstones, security marks | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| History paging by cursor, load newer, jump to present | ✓ | ✓ | ? | ✓ | ? | ? |
+| History paging by cursor, load newer, jump to present | ✓ | ✓ | ✓ | ✓ | ? | ? |
 | Jump to a message and highlight it for 2 s | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Optimistic sending, retry, discard | ✓ | ✓ | ? | ✓ | ? | ? |
+| Optimistic sending, retry, discard | ✓ | ✓ | ✓ | ✓ | ? | ? |
 | MLS groups: join, catch up, welcomes, key packages, reconcile, generations | ✓ | — | — | — | — | — |
 | Decrypt oldest first; other devices' history | ✓ | — | — | — | — | — |
 | Payload version 2, reading version 1 | ✓ | — | — | — | — | — |
 | Rotate this device's keys (7 days or 500 messages) | ✓ | — | — | — | — | — |
 | Attestations; hide what could not be reported or names the wrong author | ✓ | — | — | — | — | — |
-| Changed identity key: banner, dialog, safety number, held messages | ✓ | ✓ | ? | ✓ | ? | ? |
+| Changed identity key: banner, dialog, safety number, held messages | ✓ | ✓ | ✓ | ✓ | ? | ? |
 | Encryption setup pane | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Edit, reply, react (emoji picker) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Delete: own always, others' with permission | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
