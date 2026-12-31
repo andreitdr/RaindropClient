@@ -1,0 +1,36 @@
+name: Try
+# Temporary: one test on Linux, without the rest. Removed before the merge.
+on:
+  push:
+    branches: [feature/rust-client]
+    paths: [.github/workflows/try.yml]
+permissions:
+  contents: read
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: RaindropClient
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: RaindropClient }
+      - uses: actions/checkout@v4
+        with: { repository: andreitdr/RaindropCrypto, ref: internal, path: RaindropCrypto }
+      - run: rustup toolchain install
+      - run: ./tool/ci/linux-dependencies.sh && sudo apt-get install -y gdb
+      - run: cargo test --locked -p raindrop_media --test errors --no-run
+      - name: Which C++ library
+        run: |
+          test="$(ls -t target/debug/deps/errors-* | grep -v '\.d$' | head -1)"
+          echo "TEST=$test" >> "$GITHUB_ENV"
+          ldd "$test" | grep -iE "c\+\+|gcc|unwind" || true
+          nm "$test" | grep -E " __cxa_throw| __gxx_personality_v0| __cxa_begin_catch| _ZTISt9exception| __cxa_allocate_exception| _ZSt9terminatev| _Unwind_RaiseException" || true
+      - name: Run
+        run: |
+          set +e
+          "$TEST" --nocapture; echo "ended with $?"
+          gdb -batch -ex run -ex bt -ex 'info sharedlibrary' --args "$TEST" --nocapture 2>&1 | tail -60
