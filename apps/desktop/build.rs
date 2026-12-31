@@ -4,6 +4,15 @@
 const STACK: usize = 256 << 20;
 
 fn main() {
+    // What Windows shows of a program: in its folder, in the task manager, and above its notifications.
+    #[cfg(windows)]
+    winresource::WindowsResource::new()
+        .set_icon("raindrop.ico")
+        .set("ProductName", "Raindrop")
+        .set("FileDescription", "Raindrop")
+        .compile()
+        .expect("the program's icon and name");
+
     let compiling = std::thread::Builder::new().stack_size(STACK).spawn(compile);
     compiling.expect("a thread").join().expect("the UI compiles");
 }

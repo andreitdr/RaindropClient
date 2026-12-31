@@ -38,7 +38,7 @@ Specified by [connecting-to-a-server](connecting-to-a-server.md), [servers-and-s
 | Several servers at once; last one restored | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Server rail with drops, unread and mention marks | ✓ | ? | ? | ? | ? | ? |
 | Server menu: mark as read, mute, settings, leave, remove | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Leave server: keep or erase the account, unlock first, hang up | · | · | · | · | · | · |
+| Leave server: keep or erase the account, unlock first, hang up | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Remove server: only this device, or all my devices | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Finish erasing a removed server's data after a crash | ✓ | — | — | — | — | — |
 
@@ -56,7 +56,7 @@ Specified by [identity](identity.md).
 | Identity unreadable screen instead of Welcome | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Login keychain, one item, on ad hoc signed Macs | — | ? | — | — | — | — |
 | Vault: merge, seal, sync with each server, times and ties | ✓ | — | — | — | — | — |
-| Settings follow between devices: theme, layout, member media, typing, keep days | · | — | — | — | — | — |
+| Settings follow between devices: theme, layout, member media, typing, keep days | ✓ | — | — | — | — | — |
 | Questions before anything the vault says erases messages | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Pair a device: code `RDP2-…`, QR, five minutes, relay checks | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Scan a pairing code with the camera | — | ? | ? | ? | — | — |
@@ -109,7 +109,7 @@ Specified by [messages-chat](messages-chat.md), [crypto](crypto.md), [wire-forma
 | Jump to a message and highlight it for 2 s | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Optimistic sending, retry, discard | ✓ | ? | ? | ? | ? | ? |
 | MLS groups: join, catch up, welcomes, key packages, reconcile, generations | ✓ | — | — | — | — | — |
-| Decrypt oldest first; other devices' history | · | — | — | — | — | — |
+| Decrypt oldest first; other devices' history | ✓ | — | — | — | — | — |
 | Payload version 2, reading version 1 | ✓ | — | — | — | — | — |
 | Rotate this device's keys (7 days or 500 messages) | ✓ | — | — | — | — | — |
 | Attestations; hide what could not be reported or names the wrong author | ✓ | — | — | — | — | — |
@@ -207,14 +207,14 @@ Specified by [background-and-live-calls](background-and-live-calls.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Keep running with the window closed, setting | — | · | — | — | · | · |
-| Menu bar item, tray or notification-area icon with call controls | — | · | — | — | · | · |
-| Notch island or menu bar pill | — | · | — | — | — | — |
-| Live Activity (macOS 27.3+, iOS) | — | · | · | — | — | — |
-| Call notification, chip, Live Update, foreground service | — | — | — | · | — | — |
-| Hide call details while locked | · | · | · | · | · | · |
-| One Raindrop at a time | — | — | — | — | · | — |
-| No App Nap while hidden or in a call | — | · | — | — | — | — |
+| Keep running with the window closed, setting | — | ✓ | — | — | ? | ? |
+| Menu bar item, tray or notification-area icon with call controls | — | ✓ | — | — | ? | ? |
+| Notch island or menu bar pill | — | ? | — | — | — | — |
+| Live Activity (macOS 27.3+, iOS) | — | ? | ✓ | — | — | — |
+| Call notification, chip, Live Update, foreground service | — | — | — | ✓ | — | — |
+| Hide call details while locked | ✓ | — | — | — | — | — |
+| One Raindrop at a time | — | — | — | — | ? | ? |
+| No App Nap while hidden or in a call | — | ? | — | — | — | — |
 
 ## Look, layout and settings
 
@@ -223,18 +223,18 @@ Specified by [theming](theming.md), [layout](layout.md), [settings](settings.md)
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Light and dark themes, match the system | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Theme editor, custom themes, contrast correction | · | · | · | · | · | · |
+| Theme editor, custom themes, contrast correction | ✓ | ✓ | ✓ | ✓ | ? | ? |
 | Drops, ripples, ground and sheet, Commissioner font | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Wide layout with four panes; one pane and drawers under 680 | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Layout file, normalising, unknown ids kept | ✓ | — | — | — | — | — |
-| Layout editor: panes, widths, buttons, reset, import, export | · | · | · | · | · | · |
-| Device settings, identity settings, server settings | · | · | · | · | · | · |
-| Navigation pane beside settings from 840 | — | ✓ | ✓ | ? | ✓ | ✓ |
-| 720 column on wide windows | — | ✓ | ✓ | ? | ✓ | ✓ |
-| Sheets on phones, popovers and dialogs elsewhere | — | · | · | · | · | · |
-| Licences page; About Slint on Windows and Linux | — | · | · | · | · | · |
-| App icon | — | ✓ | ✓ | ✓ | · | · |
-| Screen reader labels and keyboard use | — | · | · | · | · | · |
+| Layout editor: panes, widths, buttons, reset, import, export | ✓ | ✓ | ? | ✓ | ? | ? |
+| Device settings, identity settings, server settings | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Navigation pane beside settings from 840 | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 720 column on wide windows | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Sheets on phones, popovers and dialogs elsewhere | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| About Slint, on Windows and Linux | — | — | — | — | ? | ? |
+| App icon | — | ✓ | ✓ | ✓ | ? | ? |
+| Screen reader labels and keyboard use | — | ? | ? | ✓ | ✓ | ✓ |
 
 ## Left out on purpose
 
@@ -256,6 +256,11 @@ a window's sound on macOS and Linux, microphone volume, a hardware codec for sha
   the call that one too, once the dialog is confirmed.
 - A share's picture stops for a moment when a computer has to take more pictures a second for a better quality.
 - The button to share says so when as many people share as the server allows.
+- The layout editor is a page of its own over the whole window, with its buttons in a bar above. A computer's layouts are
+  drawn smaller in it where they would not fit.
+- Closing the layout editor asks before it throws away what was changed, whichever way it is closed.
+- Linux names a call and its time in the tray item's title, as many desktops show no text beside an icon.
+- Windows and Linux have "About Raindrop" at the end of the settings, which Slint asks for.
 - A picture of any kind that the system can read becomes a profile picture, those of an iPhone's camera included.
 
 ## Not verified
@@ -276,3 +281,9 @@ The reasons for a `?` above, for as long as there are any:
 | Cameras, screens and windows of the Mac, Windows and Linux, and a window's sound on Windows 11 | Real ones, and the person's leave for them. The tests paint the pictures. On Linux with Wayland the system shows its own list |
 | The camera of an iPhone, sharing its screen, and the camera going off in the background | An iPhone, as its simulator has neither a camera nor broadcasts |
 | Leaving the call when the app is quit, but for Android | Another person in the call who sees it |
+| The call at a Mac's notch, and as a Live Activity on macOS 27.3 | A Mac with a notch. For the Live Activity also an app signed by a team. Without either, the menu bar shows the call, which was seen |
+| What a hidden Mac app is allowed to do | A person who leaves it closed for an hour, and is still shown online |
+| The tray, closing to it, and one Raindrop at a time, on Windows and Linux | A person there. The machines that build this have neither a taskbar nor a tray |
+| Themes, the layout editor, the icon and About on Windows and Linux | They were seen on a Mac, which draws the same UI, and wait for the pictures from there |
+| The layout editor on an iPad | A person who tries it. It is the Mac's own |
+| VoiceOver on a Mac and an iPhone | A person who listens. Every button has a name, which the Mac's and the iPhone's tests do not read back |

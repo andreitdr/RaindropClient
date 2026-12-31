@@ -613,6 +613,10 @@ async fn go(walk: &Walk, port: u16, code: &str) {
     walk.presses("Home").await;
     walk.sees("End-to-end encrypted on Home").await;
     walk.shows("server settings").await;
+    walk.presses("About Raindrop").await;
+    walk.sees("Version").await;
+    walk.shows("about").await;
+    walk.presses("Close").await;
     walk.presses("Roles").await;
     walk.sees("Every member").await;
     walk.shows("roles").await;

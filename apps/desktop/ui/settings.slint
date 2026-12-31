@@ -1,8 +1,9 @@
-import { Core, NavData, NavKind, PageData, RowData, RowKind, Symbol, ThemeData } from "data.slint";
+import { ButtonLook, Core, NavData, NavKind, PageData, RowData, RowKind, Symbol, ThemeData } from "data.slint";
 import { ActionButton, Pressable, SymbolButton } from "controls.slint";
 import { BodySmall, Colors, Corner, Gap, Label, Place, Strong, SymbolView } from "look.slint";
+import { DropMark } from "drop.slint";
 import { RowView } from "page.slint";
-import { ScrollView } from "std-widgets.slint";
+import { AboutSlint, ScrollView } from "std-widgets.slint";
 
 component NavLine inherits VerticalLayout {
     in property <NavData> data;
@@ -213,12 +214,87 @@ component SettingsRow inherits VerticalLayout {
     }
 }
 
+/// What this is, and what it is drawn with, which Slint asks for in return.
+component AboutView inherits Rectangle {
+    callback done();
+
+    background: black.with-alpha(0.45);
+    accessible-role: groupbox;
+    accessible-label: "About Raindrop";
+
+    // A press beside it puts it away.
+    TouchArea {
+        clicked => { root.done(); }
+        scroll-event(event) => { accept }
+    }
+
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape || event.text == Key.Return) {
+                root.done();
+                return accept;
+            }
+            return reject;
+        }
+
+        Rectangle {
+            width: min(360px, root.width - 2 * Gap.l);
+            height: content.preferred-height;
+            background: Colors.raised;
+            border-radius: Corner.sheet;
+            drop-shadow-blur: 32px;
+            drop-shadow-color: black.with-alpha(0.3);
+
+            TouchArea { }
+
+            content := VerticalLayout {
+                padding: Gap.xl;
+                spacing: Gap.m;
+                HorizontalLayout {
+                    alignment: center;
+                    DropMark { }
+                }
+                Place {
+                    text: "Raindrop";
+                    horizontal-alignment: center;
+                }
+                BodySmall {
+                    text: "Version " + Core.version;
+                    color: Colors.muted;
+                    horizontal-alignment: center;
+                }
+                AboutSlint { }
+                HorizontalLayout {
+                    alignment: end;
+                    ActionButton {
+                        data: { label: "Close", symbol: Symbol.none, look: ButtonLook.quiet, enabled: true };
+                        pressed => { root.done(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component AboutButton inherits HorizontalLayout {
+    callback pressed();
+    alignment: center;
+    padding-top: Gap.l;
+
+    ActionButton {
+        data: { label: "About Raindrop", symbol: Symbol.none, look: ButtonLook.quiet, enabled: true };
+        pressed => { root.pressed(); }
+    }
+}
+
 /// Sections to scroll through, each a card, and beside them the list they are chosen from where there is room.
 export component SettingsView inherits Rectangle {
     in property <PageData> page;
     callback done();
     property <bool> has-nav: root.page.nav.length > 0;
     property <length> beside: root.has-nav ? 240px : 0px;
+    property <bool> is-about;
 
     if root.has-nav: ScrollView {
         x: 0px;
@@ -234,6 +310,9 @@ export component SettingsView inherits Rectangle {
             for line in root.page.nav: NavLine {
                 data: line;
                 pressed => { Core.press(root.page.id, line.id); }
+            }
+            AboutButton {
+                pressed => { root.is-about = true; }
             }
         }
     }
@@ -274,8 +353,17 @@ export component SettingsView inherits Rectangle {
                         room: sheet.room;
                         done => { root.done(); }
                     }
+                    if !root.has-nav: AboutButton {
+                        pressed => { root.is-about = true; }
+                    }
                 }
             }
         }
+    }
+
+    if root.is-about: AboutView {
+        width: root.width;
+        height: root.height;
+        done => { root.is-about = false; }
     }
 }

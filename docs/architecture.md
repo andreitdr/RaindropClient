@@ -61,6 +61,31 @@ A UI subscribes with one `Listener` that hears only *that* something changed, an
 Settings are beside the list of them from 840 px, and one page after another below that. A UI says how wide its window
 is (`set_width`), and Rust decides.
 
+### The main view and its toolbars
+
+Panes and toolbars are the person's own to arrange ([layout](layout.md)). Rust reads their layout and hands out
+`Bars`: the buttons for the rail's foot, the person's own panel, the head of a conversation, and the call's bar in a
+narrow window. A UI draws those lists and passes on which was pressed (`press_tool`). So a new toolbar button is an entry
+in [`tools.rs`](../crates/raindrop_app/src/voice/tools.rs) and [`layout`](../crates/raindrop_core/src/layout),
+and nothing in a UI.
+
+The layout editor is a page with a row of its own: a draft of the panes, and `LayoutRules`, which say while something is
+dragged whether it may go there. The UI draws the real panes with handles over them.
+
+### Outside the window
+
+`App::outside()` says what there is to show without a window: the call as a glance shows it, whether the app goes on when
+the window is closed, and whether it is unlocked. A locked app's call has no name.
+
+| | The call | Closing the window |
+|---|---|---|
+| macOS | A Live Activity from 27.3 on, else an island at the notch, else the menu bar ([`Outside`](../apps/apple/Raindrop/Outside)) | [`MacShell`](../apps/apple/Raindrop/Outside/MacShell.swift) keeps the app in the menu bar, and awake |
+| iOS | The same Live Activity, drawn by an [extension](../apps/apple/RaindropLiveActivity) | — |
+| Android | The notification of [`CallService`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/CallService.kt), as a call that Android 16 shows in the status bar | Swiping the app away ends the call |
+| Windows, Linux | The [tray](../apps/desktop/src/tray.rs) | It goes on in the tray, where there is one |
+
+A Live Activity's buttons run in the app, whichever process drew them, and press the same tools as the window's.
+
 ### Names and platforms
 
 Some types have other names in Swift and Kotlin (`#[uniffi(name = "PageButton")]`), where a `Button` already is

@@ -822,6 +822,8 @@ export global Layouts {
 }
 
 export global Core {
+    /// The app's own, as `26.12.1`.
+    in property <string> version;
     callback press(page: string, id: string);
     callback write(page: string, id: string, text: string);
     callback switch(page: string, id: string, on: bool);
