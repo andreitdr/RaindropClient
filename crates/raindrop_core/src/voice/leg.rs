@@ -47,7 +47,7 @@ static JOINS: AtomicU64 = AtomicU64::new(1);
 const TO_CONNECT: Duration = Duration::from_secs(20);
 const TO_BE_ALLOWED: Duration = Duration::from_secs(5);
 /// How long it has to take that back.
-const TO_SETTLE: Duration = Duration::from_secs(2);
+const TO_SETTLE: Duration = Duration::from_secs(5);
 
 /// How much later than its media server the server may say why a call is over.
 const TO_BE_TOLD: Duration = Duration::from_secs(1);

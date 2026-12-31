@@ -28,6 +28,14 @@ is in the call, the button says *Move the call to this device*.
 with a new key. It stays on the screen as *Reconnecting…*, and so does what the system shows of it: a phone lets no app
 start that again from the background.
 
+LiveKit first tries that by itself, and may begin anew without the app joining again. It then names what the others send
+before its new connection is in use, and loses whatever is asked for at once. So the engine asks again when the connection
+is there. Otherwise whoever comes back would neither hear nor see those who stayed.
+
+**Sending and receiving have a connection each** (`single_peer_connection` is off). With one for both, LiveKit 0.15 now and
+then stops negotiating for good right after somebody has joined, and from then on they get and send nothing new
+([livekit/rust-sdks#1748](https://github.com/livekit/rust-sdks/issues/1748)).
+
 **When somebody decided it**, it is not joined again, as they would decide the same: another device of theirs took it over,
 they were removed, the channel is gone, it is full. The person is told once. The media server only says that it is over, so
 the call waits up to a second for the server to say why.

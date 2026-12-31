@@ -397,10 +397,11 @@ async fn a_camera_and_a_share_reach_whoever_looks() {
         },
         canvas.clone(),
     );
-    until(canvas.last.subscribe(), |seen| {
-        seen.filter(|(size, _)| size.height == 720)
-    })
-    .await;
+    // A computer that is busy with other tests sends the smaller versions first.
+    let mut seen = canvas.last.subscribe();
+    let is_full = |seen: &Option<(Size, [u8; 4])>| seen.is_some_and(|(size, _)| size.height == 720);
+    let in_time = timeout(4 * SOON, seen.wait_for(is_full)).await;
+    in_time.expect("the largest version comes").expect("it is drawn");
     assert_eq!(
         canvas.highest.load(Ordering::Relaxed),
         720,
@@ -433,12 +434,20 @@ async fn what_is_turned_off_and_on_again_at_once_stays_on() {
         is_window: true,
         with_sound: true,
     };
+    // One after the other: the media server mixes the two up when both change before the first picture is there.
+    let camera = |call: &Call| call.feed(Some(ana.id()), Lens::Camera).map(|feed| feed.id);
+    let mut before = None;
     calls.start_camera().await;
-    calls.share(window()).await;
-    // The media server lets nobody announce much more than this in a moment.
-    for _ in 0..4 {
+    for _ in 0..5 {
+        let is_new = |call: &Call| camera(call).is_some_and(|feed| Some(feed) != before);
+        before = camera(&bob.has(is_new).await);
         calls.stop_camera().await;
         calls.start_camera().await;
+    }
+    calls.share(window()).await;
+    for _ in 0..5 {
+        // Nobody is quicker than this, and its sound follows the share only then.
+        tokio::time::sleep(Duration::from_millis(400)).await;
         calls.stop_sharing().await;
         calls.share(window()).await;
     }
@@ -447,7 +456,7 @@ async fn what_is_turned_off_and_on_again_at_once_stays_on() {
     let call = ana.has(|_| true).await;
     assert!(call.camera.is_on && call.share.is_on && call.shared.is_some_and(|shared| shared.has_sound));
     assert_eq!(call.warning, None);
-    bob.has(|call| call.feed(Some(ana.id()), Lens::Camera).is_some() && call.feeds.shares.contains(ana.id()))
+    bob.has(|call| camera(call).is_some() && call.feeds.shares.contains(ana.id()))
         .await;
 }
 

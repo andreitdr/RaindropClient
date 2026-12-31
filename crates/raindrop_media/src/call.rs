@@ -120,6 +120,9 @@ impl Call {
         options.auto_subscribe = false;
         options.dynacast = true;
         options.flex_fec = false;
+        // With one connection for both ways LiveKit now and then stops negotiating for good, right after joining, and then
+        // nothing new is sent or received (livekit/rust-sdks#1748).
+        options.single_peer_connection = false;
         options.encryption = keys.clone().map(|key_provider| E2eeOptions {
             encryption_type: EncryptionType::Gcm,
             key_provider,
@@ -210,7 +213,10 @@ impl Call {
     async fn follow(&mut self, event: RoomEvent) -> Option<(Left, String)> {
         match event {
             RoomEvent::Reconnecting => self.report.report(Event::Connection { is_up: false }, &[]),
-            RoomEvent::Reconnected => self.report.report(Event::Connection { is_up: true }, &[]),
+            RoomEvent::Reconnected => {
+                self.ask_anew();
+                self.report.report(Event::Connection { is_up: true }, &[]);
+            }
             RoomEvent::Disconnected { reason } => return Some((left(reason), format!("{reason:?}"))),
             RoomEvent::ActiveSpeakersChanged { .. } => self.tell_speaking(),
             RoomEvent::ParticipantPermissionChanged {
@@ -303,6 +309,18 @@ impl Call {
             self.apply_seeing();
         }
         self.settle(&member, publication);
+    }
+
+    /// Where LiveKit has to begin anew, it names what the others send before the new connection is in use, and whatever is
+    /// asked for then goes out on the old one, to nobody.
+    fn ask_anew(&self) {
+        for participant in self.room.remote_participants().into_values() {
+            for publication in participant.track_publications().into_values() {
+                if publication.is_desired() && publication.track().is_none() {
+                    publication.set_subscribed(true);
+                }
+            }
+        }
     }
 
     /// Has a track sent to this device, or not. One that was wanted once stays subscribed and is only paused: LiveKit

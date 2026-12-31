@@ -6,7 +6,10 @@ mod support;
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::c_void,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
     time::Duration,
 };
 
@@ -27,7 +30,11 @@ use livekit::{
         video_stream::native::NativeVideoStream,
     },
 };
-use raindrop_media::{library::raindrop_media, network::NetworkHost};
+use parking_lot::Mutex;
+use raindrop_media::{
+    library::raindrop_media,
+    network::{Headers, Network, NetworkHost},
+};
 use raindrop_media_api::*;
 use raindrop_testing::{MediaServer, SOON};
 use support::PlainSockets;
@@ -42,6 +49,20 @@ const KEY: &[u8] = b"the key that both of them have!!";
 struct Listener {
     events: UnboundedSender<(Event, Vec<u8>)>,
     sockets: Arc<PlainSockets>,
+    open: Mutex<Vec<u64>>,
+    /// How many more sockets are not opened.
+    refused: AtomicUsize,
+}
+
+impl Listener {
+    fn opens(&self, id: u64, url: String, headers: Headers) {
+        let one_less = |left: usize| left.checked_sub(1);
+        if self.refused.try_update(Relaxed, Relaxed, one_less).is_ok() {
+            return Network::shared().socket_closed(id, "refused in a test".into());
+        }
+        self.open.lock().push(id);
+        self.sockets.open_socket(id, url, headers);
+    }
 }
 
 /// The engine, and what it says.
@@ -68,7 +89,7 @@ unsafe extern "C" fn receive(
         )
     };
     match serde_json::from_slice(text).expect("an event") {
-        Event::OpenSocket { id, url, headers } => listener.sockets.open_socket(id, url, headers),
+        Event::OpenSocket { id, url, headers } => listener.opens(id, url, headers),
         Event::SendFrame { id } => listener.sockets.send(id, data.to_vec()),
         Event::CloseSocket { id } => listener.sockets.close_socket(id),
         Event::Request { id, post, url, headers } => listener.sockets.request(id, post, url, headers, None),
@@ -85,6 +106,8 @@ impl Device {
         let host = Box::into_raw(Box::new(Listener {
             events: tell,
             sockets: PlainSockets::install(),
+            open: Mutex::default(),
+            refused: AtomicUsize::default(),
         }));
         // SAFETY: the context is freed only once the engine has stopped.
         let engine = unsafe {
@@ -103,6 +126,16 @@ impl Device {
 
     fn say(&self, command: &Command) {
         self.give(command, &[]);
+    }
+
+    /// For so long that LiveKit has to begin anew: it goes on with the old connection first.
+    fn is_cut_off(&self) {
+        // SAFETY: it is there until this is dropped.
+        let host = unsafe { &*self.host };
+        host.refused.store(2, Relaxed);
+        for id in host.open.lock().drain(..) {
+            host.sockets.close_socket(id);
+        }
     }
 
     fn give(&self, command: &Command, data: &[u8]) {
@@ -458,6 +491,36 @@ async fn a_call_from_one_end_to_the_other() {
     );
     let gone = async { while !matches!(bob.events.recv().await, Some(RoomEvent::ParticipantDisconnected(_))) {} };
     timeout(SOON, gone).await.expect("bob sees that they left");
+}
+
+/// Bob's connection holds, so nothing of his is new. LiveKit names what he sends before the new connection is there to ask
+/// for it on.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_comes_back_sees_those_who_stayed() {
+    let Some(server) = MediaServer::start() else {
+        eprintln!("skipped: livekit-server is not installed");
+        return;
+    };
+    let mut device = Device::start();
+    let bob = Other::join(&server, "bob", Some(5)).await;
+    let camera = bob.sends(TrackSource::Camera, 200).await;
+    device.say(&Command::Join(join(&server, "alice")));
+    let feeds = device.feeds("bob's camera", |feeds| !feeds.feeds.is_empty()).await;
+    device.draws(feeds.feeds[0].id, Some((160, 90)));
+    device.sees(feeds.feeds[0].id, |_| true).await;
+
+    device.is_cut_off();
+    device
+        .hears("that it is gone", |event, _| {
+            matches!(event, Event::Connection { is_up: false }).then_some(())
+        })
+        .await;
+    let feeds = device
+        .feeds("bob's camera again", |feeds| !feeds.feeds.is_empty())
+        .await;
+    device.draws(feeds.feeds[0].id, Some((160, 90)));
+    device.sees(feeds.feeds[0].id, |_| true).await;
+    camera.abort();
 }
 
 #[tokio::test(flavor = "multi_thread")]
