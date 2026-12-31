@@ -23,6 +23,7 @@ use crate::{
     observe::{Changes, Listener, Subscription},
     page::Button,
     screens::{channels as dialogs, member, mute, profile, settings, settings::Place},
+    voice::{VoiceView, member as caller},
 };
 
 /// What is beside the channel list.
@@ -39,6 +40,9 @@ pub enum MainPane {
     Chat {
         chat: Arc<ChatView>,
     },
+    Voice {
+        voice: Arc<VoiceView>,
+    },
 }
 
 /// Which of these it is, before it is opened.
@@ -47,6 +51,7 @@ enum Target {
     Waiting,
     Nothing(&'static str),
     Chat(String),
+    Voice(String),
 }
 
 #[derive(uniffi::Object)]
@@ -96,6 +101,14 @@ impl ServerView {
         self.app
             .runtime()
             .spawn(async move { member::open(&view.app, &view.open, id).await });
+    }
+
+    /// Shows how the person hears and sees somebody who is in a call here.
+    pub fn open_caller(self: Arc<Self>, id: String) {
+        let view = self.clone();
+        self.app
+            .runtime()
+            .spawn(async move { caller::open(&view.app, &view.open, id).await });
     }
 
     pub fn open_channel(&self, id: String) {
@@ -201,7 +214,10 @@ impl ServerView {
                 .and(self.open.channels().list().watch())
                 .and(self.open.roles().roles().watch())
                 .and(self.open.names().watch())
-                .and(self.open.username());
+                .and(self.open.username())
+                .and(self.open.calls().watch())
+                // How the person has each member in calls.
+                .and(self.app.core().shared.preferences.watch());
             if let Some(kept) = self.open.notifications() {
                 changes = changes.and(kept.state());
             }
@@ -233,6 +249,11 @@ impl ServerView {
                 let pane = match &target {
                     Target::Waiting => MainPane::Waiting,
                     Target::Nothing(text) => return self.show_nothing(text).await,
+                    Target::Voice(channel) => {
+                        let voice = VoiceView::new(self.app.clone(), self.open.clone(), channel);
+                        self.main.send_replace(MainPane::Voice { voice: voice.clone() });
+                        return voice.run().boxed().await;
+                    }
                     Target::Chat(channel) => {
                         let chat = ChatView::new(self.app.clone(), self.open.clone(), channel);
                         self.main.send_replace(MainPane::Chat { chat: chat.clone() });
@@ -280,7 +301,8 @@ impl ServerView {
         let chosen = self.app.chosen_channel(self.server());
         match list.to_open(chosen.as_deref()) {
             Some(channel) if channel.kind == ChannelKind::Text => Target::Chat(channel.id.clone()),
-            Some(_) => Target::Nothing("Only text channels can be opened in this version."),
+            Some(channel) if channel.kind == ChannelKind::Voice => Target::Voice(channel.id.clone()),
+            Some(_) => Target::Nothing("This version of Raindrop cannot open this kind of channel."),
             None if list.channels.is_empty() => Target::Nothing("There are no channels on this server yet."),
             None => Target::Nothing("There are no channels on this server yet. Your direct messages are in the list."),
         }

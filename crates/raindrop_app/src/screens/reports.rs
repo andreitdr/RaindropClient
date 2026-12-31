@@ -233,10 +233,7 @@ async fn ask_note(app: &Arc<App>, status: Status) -> Option<String> {
 }
 
 fn page(open: &OpenServer, reports: &Reports, looking: &Looking) -> Page {
-    let tab = |id: &str, label: &str| Choice {
-        id: id.into(),
-        label: label.into(),
-    };
+    let tab = |id: &str, label: &str| Choice::new(id, label);
     let (chosen, heading, nothing) = match looking.are_open {
         true => (
             "open",

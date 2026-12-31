@@ -248,6 +248,9 @@ pub struct Host {
     pub folder: String,
     /// One for what can be fetched again. The system may empty it.
     pub cache: String,
+    /// For tests: a call opens no microphone and no speaker, and others hear a tone.
+    #[uniffi(default)]
+    pub is_silent: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]

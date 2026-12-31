@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use raindrop_core::voice::members::MAXIMUM_VOLUME;
+
 use crate::{
     paint::{Avatar, Paint},
     qr::Qr,
@@ -45,6 +47,8 @@ pub enum Look {
     Dialog,
     /// Like that, but only a few words and buttons, any of which ends it. Systems have their own way to ask.
     Question,
+    /// A dialog with room for pictures beside each other.
+    Picker,
     /// A long list, with what there is to write or choose above it staying in place: the whole of a narrow window, and
     /// a tall dialog in a wide one. It has a button to close it.
     Panel,
@@ -119,9 +123,31 @@ pub enum Row {
         options: Vec<Choice>,
         chosen: String,
     },
+    /// Like that, all of them in sight beside each other.
+    Segments {
+        id: String,
+        /// What it is that is chosen, for those who hear the page.
+        label: String,
+        options: Vec<Segment>,
+        chosen: String,
+        enabled: bool,
+    },
+    /// Anything between nothing and the most.
+    Slider {
+        slider: Slider,
+    },
     /// Leads somewhere, or stands for something with a menu.
     Link {
         link: Link,
+    },
+    /// What the person's camera sees, as wide as there is room, with sides like 16 to 9.
+    Preview {
+        view: Preview,
+    },
+    /// Screens or windows to choose one of, as many beside each other as there is room for. Pressed like buttons. A
+    /// second press at once presses the main button too.
+    Sources {
+        sources: Vec<Source>,
     },
     /// Who this is about.
     Person {
@@ -298,6 +324,60 @@ pub enum FieldKind {
 pub struct Choice {
     pub id: String,
     pub label: String,
+    /// Otherwise it is only there to be seen.
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageSegment")]
+pub struct Segment {
+    pub id: String,
+    pub icon: Icon,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageSlider")]
+pub struct Slider {
+    pub id: String,
+    pub icon: Option<Icon>,
+    pub label: String,
+    pub value: f64,
+    /// It begins at 0.
+    pub most: f64,
+    /// It only stops at multiples of this.
+    pub step: f64,
+    /// The value in words, for where it stands now.
+    pub shown: String,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+#[uniffi(name = "PagePreview")]
+pub enum Preview {
+    Waiting,
+    Failed {
+        text: String,
+        /// In the system's words.
+        detail: String,
+    },
+    Live {
+        /// For [`App::draw_feed`](crate::App::draw_feed).
+        feed: u64,
+        is_mirrored: bool,
+    },
+}
+
+/// A screen or a window that could be shared.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[uniffi(name = "PageSource")]
+pub struct Source {
+    pub id: String,
+    pub name: String,
+    /// In the place of its picture, while there is none.
+    pub icon: Icon,
+    /// A JPEG or a PNG.
+    pub picture: Option<Vec<u8>>,
+    pub chosen: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -350,6 +430,8 @@ pub struct MenuItem {
     pub danger: bool,
     /// Whether a line is drawn above it.
     pub apart: bool,
+    /// Whether it is the one of several that counts now.
+    pub chosen: bool,
 }
 
 /// Each UI has its own drawing for every one.
@@ -363,6 +445,8 @@ pub enum Icon {
     Attach,
     Back,
     Block,
+    Blur,
+    Call,
     Camera,
     Channel,
     Check,
@@ -371,17 +455,24 @@ pub enum Icon {
     Code,
     Computer,
     Copy,
+    DataSaver,
     Delete,
     Devices,
     Direct,
     Document,
     Done,
     Down,
+    Earpiece,
     Edit,
     Error,
     File,
     Flag,
+    Fold,
     Folder,
+    FullView,
+    HangUp,
+    Headset,
+    HeadsetOff,
     Hidden,
     Image,
     Info,
@@ -390,6 +481,7 @@ pub enum Icon {
     Layout,
     Leave,
     Lock,
+    LockWaiting,
     LostDevice,
     MarkRead,
     Members,
@@ -406,6 +498,7 @@ pub enum Icon {
     Pin,
     Pinned,
     Play,
+    Quality,
     React,
     Remove,
     Renew,
@@ -416,21 +509,32 @@ pub enum Icon {
     Send,
     Server,
     Settings,
+    ShareScreen,
     Shield,
     Shown,
+    Silenced,
     Slides,
     Sound,
+    SoundOff,
     Speaker,
     Speech,
+    StopSharing,
     Table,
     Timer,
     Topic,
+    Tune,
+    Unfold,
     Unknown,
     Unlocked,
     Unmute,
+    Untrusted,
     Up,
+    Video,
+    VideoOff,
     Voice,
+    VoiceOff,
     Warning,
+    Window,
 }
 
 impl Span {
@@ -472,6 +576,10 @@ impl Page {
 
     pub(crate) fn dialog(title: impl Into<String>) -> Self {
         Self::new(Look::Dialog, title)
+    }
+
+    pub(crate) fn picker(title: impl Into<String>) -> Self {
+        Self::new(Look::Picker, title)
     }
 
     pub(crate) fn panel(title: impl Into<String>) -> Self {
@@ -722,7 +830,41 @@ impl Button {
     }
 }
 
+impl Choice {
+    pub(crate) fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            enabled: true,
+        }
+    }
+}
+
+impl Slider {
+    /// Of how loud something is, where 1 is as it was sent.
+    pub(crate) fn volume(id: &str, label: &str, volume: f64) -> Self {
+        Self {
+            id: id.into(),
+            icon: None,
+            label: label.into(),
+            value: volume,
+            most: MAXIMUM_VOLUME,
+            step: 0.05,
+            shown: percent(volume),
+        }
+    }
+}
+
+pub(crate) fn percent(part: f64) -> String {
+    format!("{}%", (part * 100.).round())
+}
+
 impl MenuItem {
+    pub(crate) fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
     pub(crate) fn new(id: &str, icon: Icon, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
@@ -732,6 +874,7 @@ impl MenuItem {
             enabled: true,
             danger: false,
             apart: false,
+            chosen: false,
         }
     }
 

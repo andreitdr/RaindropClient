@@ -11,6 +11,7 @@ mod recovery;
 mod server;
 mod text;
 pub(super) mod username;
+mod voice;
 
 use std::sync::Arc;
 
@@ -41,6 +42,7 @@ pub(crate) enum Place {
 enum Entry {
     Appearance,
     Chat,
+    Voice,
     Identity,
     Server(String),
 }
@@ -48,12 +50,13 @@ enum Entry {
 const SERVER: &str = "server ";
 
 impl Entry {
-    const DEVICE: [Self; 2] = [Self::Appearance, Self::Chat];
+    const DEVICE: [Self; 3] = [Self::Appearance, Self::Chat, Self::Voice];
 
     fn id(&self) -> String {
         match self {
             Self::Appearance => "appearance".into(),
             Self::Chat => "chat".into(),
+            Self::Voice => "voice".into(),
             Self::Identity => "identity".into(),
             Self::Server(id) => format!("{SERVER}{id}"),
         }
@@ -71,6 +74,7 @@ impl Entry {
         match self {
             Self::Appearance => "Appearance",
             Self::Chat => "Chat",
+            Self::Voice => "Voice & video",
             Self::Identity => "Identity & devices",
             Self::Server(_) => "",
         }
@@ -80,6 +84,7 @@ impl Entry {
         match self {
             Self::Appearance => Icon::Palette,
             Self::Chat => Icon::Speech,
+            Self::Voice => Icon::Headset,
             Self::Identity => Icon::Devices,
             Self::Server(_) => Icon::Server,
         }
@@ -105,6 +110,8 @@ pub(crate) fn open(app: &Arc<App>, place: Place) -> BoxFuture<'_, ()> {
 async fn run(mut ui: Ui, place: Place) {
     let app = ui.app();
     let mut entry = Entry::from(&place);
+    // Asked for once, where they are shown.
+    let mut devices = voice::Devices::None;
     loop {
         // Before anything is read, so that nothing falls between the two.
         let mut changes = Changes::of(&app);
@@ -124,17 +131,36 @@ async fn run(mut ui: Ui, place: Place) {
             {
                 entry = Entry::Appearance;
             }
-            beside(&app, &entry, &kept)
+            beside(&app, &entry, &kept, &devices)
         } else {
-            match alone(&app, &place, &kept) {
+            match alone(&app, &place, &kept, &devices) {
                 Some(page) => page,
                 None => return,
             }
         };
         ui.show(page);
+        let shows_devices = if app.has_room_beside() {
+            entry == Entry::Voice
+        } else {
+            place == Place::Device
+        };
+        let listing = async {
+            if devices.is_none() && shows_devices && voice::has_devices(&app) {
+                app.core().calls.sound_devices().await
+            } else {
+                std::future::pending().await
+            }
+        };
         let act = tokio::select! {
             act = ui.act() => act,
             () = changes.any() => continue,
+            found = listing => {
+                devices = Some(found.unwrap_or_else(|error| {
+                    log::warn!("the sound devices are not known: {error}");
+                    Default::default()
+                }));
+                continue;
+            }
         };
         if let Act::Pressed(id) = &act
             && let Some(pressed) = Entry::from_id(id)
@@ -151,6 +177,7 @@ async fn run(mut ui: Ui, place: Place) {
             continue;
         }
         device::act(&mut ui, &act).await;
+        voice::act(&app, &act).await;
         identity::act(&mut ui, &act).boxed().await;
         let server = match (&entry, &place) {
             (Entry::Server(id), _) if app.has_room_beside() => listed(&app, id),
@@ -168,7 +195,7 @@ fn listed(app: &App, id: &str) -> Option<ServerProfile> {
 }
 
 /// One entry, beside the list of all of them.
-fn beside(app: &App, chosen: &Entry, kept: &Kept) -> Page {
+fn beside(app: &App, chosen: &Entry, kept: &Kept, devices: &voice::Devices) -> Page {
     let entry = |entry: Entry, label: String| NavEntry {
         chosen: entry == *chosen,
         icon: entry.icon(),
@@ -197,6 +224,7 @@ fn beside(app: &App, chosen: &Entry, kept: &Kept) -> Page {
     let sections = match chosen {
         Entry::Appearance => vec![device::themes(app)],
         Entry::Chat => vec![device::chat(app)],
+        Entry::Voice => vec![voice::section(app, devices)],
         Entry::Identity => identity::sections(app, kept),
         Entry::Server(id) => match listed(app, id) {
             Some(server) => {
@@ -213,7 +241,7 @@ fn beside(app: &App, chosen: &Entry, kept: &Kept) -> Page {
 }
 
 /// The page without a list beside it. `None` when it is about a server that is gone.
-fn alone(app: &App, place: &Place, kept: &Kept) -> Option<Page> {
+fn alone(app: &App, place: &Place, kept: &Kept, devices: &voice::Devices) -> Option<Page> {
     Some(match place {
         Place::Device => {
             let identity = Entry::Identity;
@@ -223,6 +251,7 @@ fn alone(app: &App, place: &Place, kept: &Kept) -> Option<Page> {
                 vec![
                     device::themes(app).headed("Theme"),
                     device::chat(app).headed("Chat"),
+                    voice::section(app, devices).headed(Entry::Voice.title()),
                     Section::of([link.into()]).headed("Identity & devices"),
                     device::servers(app).headed("Servers on this device"),
                 ],

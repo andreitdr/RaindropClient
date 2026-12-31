@@ -40,11 +40,12 @@ struct Typed {
 }
 
 /// What the person did.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
     Pressed(String),
     Wrote(String),
     Switched(String, bool),
+    Slid(String, f64),
     Chose(String, String),
 }
 
@@ -81,6 +82,11 @@ impl Screen {
 
     pub fn switch(&self, id: &str, on: bool) {
         self.act(Act::Switched(id.into(), on));
+    }
+
+    /// Where a slider is now, also while it is being moved.
+    pub fn slide(&self, id: &str, value: f64) {
+        self.act(Act::Slid(id.into(), value));
     }
 
     pub fn choose(&self, id: &str, option: &str) {

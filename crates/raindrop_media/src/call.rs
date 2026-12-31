@@ -17,7 +17,8 @@ use livekit::{
     prelude::*,
     track::VideoQuality,
     webrtc::{
-        native::frame_cryptor::EncryptionState, prelude::RtcVideoSource, video_source::native::NativeVideoSource,
+        audio_source::RtcAudioSource, native::frame_cryptor::EncryptionState, prelude::RtcVideoSource,
+        video_source::native::NativeVideoSource,
     },
 };
 use raindrop_media_api::{
@@ -32,7 +33,7 @@ use tokio::{
 use crate::{
     engine::{Lanes, Report},
     lane::Drawn,
-    sound::Devices,
+    sound::{self, Devices},
     trust::Trust,
     versions::{self, Meter, Plan},
     viewer::Viewer,
@@ -75,6 +76,8 @@ pub struct Call {
     microphone: Option<LocalTrackPublication>,
     camera: Option<LocalTrackPublication>,
     share: Option<Share>,
+    /// That of the window which is shared.
+    share_sound: Option<LocalTrackPublication>,
     /// The feeds of others, and those that are drawn.
     feeds: HashMap<FeedId, TheirFeed>,
     ids: HashMap<String, FeedId>,
@@ -140,6 +143,7 @@ impl Call {
             microphone: None,
             camera: None,
             share: None,
+            share_sound: None,
             feeds: HashMap::new(),
             ids: HashMap::new(),
             drawn: HashMap::new(),
@@ -256,6 +260,7 @@ impl Call {
                     TrackSource::Microphone => self.microphone.as_mut(),
                     TrackSource::Camera => self.camera.as_mut(),
                     TrackSource::Screenshare => self.share.as_mut().map(|share| &mut share.publication),
+                    TrackSource::ScreenshareAudio => self.share_sound.as_mut(),
                     _ => None,
                 };
                 if let Some(kept) = kept {
@@ -558,6 +563,9 @@ impl Call {
         if before.screen && !rights.screen && self.share.is_some() {
             self.end_share(Some(Stopped::NotAllowed)).await;
         }
+        if before.screen_sound && !rights.screen_sound {
+            self.end_share_sound(Some(Stopped::NotAllowed)).await;
+        }
         self.tell_rights();
         if rights.microphone != before.microphone {
             // The media server drops the track without a word, so there is another once it is allowed again.
@@ -695,9 +703,60 @@ impl Call {
         self.lanes.set(Lens::Screen, |course| course.to = None);
         self.unpublish(&share.publication).await;
         if why.is_some() {
+            self.end_share_sound(None).await;
             self.report.report(Event::Share { is_on: false, why }, &[]);
         }
         self.tell_feeds();
+    }
+
+    pub async fn start_share_sound(&mut self) {
+        self.end_share_sound(None).await;
+        if let Err(why) = self.publish_share_sound().await {
+            self.report.report(Event::ShareSoundStopped { why }, &[]);
+        }
+    }
+
+    async fn publish_share_sound(&mut self) -> Result<(), Stopped> {
+        if !self.rights.screen_sound {
+            return Err(Stopped::NotAllowed);
+        }
+        let (source, sound) = sound::of_window();
+        let track = LocalAudioTrack::create_audio_track("screen sound", RtcAudioSource::Native(source));
+        let options = TrackPublishOptions {
+            source: TrackSource::ScreenshareAudio,
+            // As music: what is right for speech would cut a film's quiet passages to nothing.
+            audio_encoding: Some(AudioEncoding { max_bitrate: 48_000 }),
+            dtx: false,
+            ..Default::default()
+        };
+        let participant = self.room.local_participant();
+        let published = participant.publish_track(LocalTrack::Audio(track), options);
+        let publication = published.await.map_err(|error| Stopped::Failed {
+            reason: error.to_string(),
+        })?;
+        if !self
+            .trust
+            .allows(publication.encryption_type(), &publication.mime_type())
+        {
+            self.unpublish(&publication).await;
+            return Err(Stopped::NotEncrypted);
+        }
+        self.use_slot();
+        self.lanes.set_window_sound(Some(sound));
+        self.share_sound = Some(publication);
+        Ok(())
+    }
+
+    /// Without `why` the app said so, or knows that the share is over.
+    pub async fn end_share_sound(&mut self, why: Option<Stopped>) {
+        let Some(publication) = self.share_sound.take() else {
+            return;
+        };
+        self.lanes.set_window_sound(None);
+        self.unpublish(&publication).await;
+        if let Some(why) = why {
+            self.report.report(Event::ShareSoundStopped { why }, &[]);
+        }
     }
 
     pub fn is_sharing(&self) -> bool {
@@ -759,6 +818,8 @@ impl Call {
             self.end_camera(Some(Stopped::NotEncrypted)).await;
         } else if is(self.share.as_ref().map(|share| &share.publication)) {
             self.end_share(Some(Stopped::NotEncrypted)).await;
+        } else if is(self.share_sound.as_ref()) {
+            self.end_share_sound(Some(Stopped::NotEncrypted)).await;
         } else if is(self.microphone.as_ref()) {
             self.microphone = None;
             self.unpublish(publication).await;
@@ -778,6 +839,11 @@ impl Call {
             self.share = None;
             self.lanes.set(Lens::Screen, |course| course.to = None);
             self.report.report(Event::Share { is_on: false, why }, &[]);
+        } else if is(self.share_sound.as_ref()) {
+            self.share_sound = None;
+            self.lanes.set_window_sound(None);
+            let why = Stopped::NotAllowed;
+            self.report.report(Event::ShareSoundStopped { why }, &[]);
         } else if is(self.microphone.as_ref()) {
             self.microphone = None;
         }
@@ -812,6 +878,7 @@ impl Call {
     pub fn end(self) {
         self.lanes.set(Lens::Camera, |course| course.to = None);
         self.lanes.set(Lens::Screen, |course| course.to = None);
+        self.lanes.set_window_sound(None);
         if self.microphone.is_some() {
             let _ = self.devices.record(false);
         }

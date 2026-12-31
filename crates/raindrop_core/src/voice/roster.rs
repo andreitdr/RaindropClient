@@ -21,6 +21,8 @@ const POLL: Duration = Duration::from_secs(15);
 pub struct Participant {
     pub user: String,
     pub channel: String,
+    /// Whether they are heard already, or still on their way in.
+    pub is_connected: bool,
     pub is_muted: bool,
     pub is_deafened: bool,
     /// By a moderator, for everybody.
@@ -46,6 +48,7 @@ impl From<&VoiceParticipant> for Participant {
         Self {
             user: participant.user_id.clone(),
             channel: participant.channel_id.clone(),
+            is_connected: participant.connected,
             is_muted: participant.self_mute,
             is_deafened: participant.self_deaf,
             is_server_muted: participant.server_mute,

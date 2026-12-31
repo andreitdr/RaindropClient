@@ -158,7 +158,7 @@ mod tests {
     use super::*;
     use crate::{
         net::Pinner,
-        voice::capture::{CameraDevice, ScreenStarted, ScreenWanted},
+        voice::capture::{CameraDevice, ScreenSource, ScreenStarted, ScreenWanted, ScreensError},
     };
 
     #[derive(Default)]
@@ -204,6 +204,10 @@ mod tests {
 
         async fn stop_camera(&self) {
             *self.film.lock() = None;
+        }
+
+        async fn screens(&self) -> Result<Vec<ScreenSource>, ScreensError> {
+            Err(ScreensError::NotAllowed)
         }
 
         async fn prepare_screen(&self) -> bool {

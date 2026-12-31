@@ -25,6 +25,8 @@ val PageIcon.symbol: Int
         PageIcon.ATTACH -> R.drawable.symbol_attach
         PageIcon.BACK -> R.drawable.symbol_back
         PageIcon.BLOCK -> R.drawable.symbol_block
+        PageIcon.BLUR -> R.drawable.symbol_blur
+        PageIcon.CALL -> R.drawable.symbol_call
         PageIcon.CAMERA -> R.drawable.symbol_camera
         PageIcon.CHANNEL -> R.drawable.symbol_channel
         PageIcon.CHECK -> R.drawable.symbol_check
@@ -33,17 +35,24 @@ val PageIcon.symbol: Int
         PageIcon.CODE -> R.drawable.symbol_code
         PageIcon.COMPUTER -> R.drawable.symbol_computer
         PageIcon.COPY -> R.drawable.symbol_copy
+        PageIcon.DATA_SAVER -> R.drawable.symbol_data_saver
         PageIcon.DELETE -> R.drawable.symbol_delete
         PageIcon.DEVICES -> R.drawable.symbol_devices
         PageIcon.DIRECT -> R.drawable.symbol_direct
         PageIcon.DOCUMENT -> R.drawable.symbol_document
         PageIcon.DONE -> R.drawable.symbol_done
         PageIcon.DOWN -> R.drawable.symbol_down
+        PageIcon.EARPIECE -> R.drawable.symbol_earpiece
         PageIcon.EDIT -> R.drawable.symbol_edit
         PageIcon.ERROR -> R.drawable.symbol_error
         PageIcon.FILE -> R.drawable.symbol_file
         PageIcon.FLAG -> R.drawable.symbol_flag
+        PageIcon.FOLD -> R.drawable.symbol_fold
         PageIcon.FOLDER -> R.drawable.symbol_folder
+        PageIcon.FULL_VIEW -> R.drawable.symbol_full_view
+        PageIcon.HANG_UP -> R.drawable.symbol_hang_up
+        PageIcon.HEADSET -> R.drawable.symbol_headset
+        PageIcon.HEADSET_OFF -> R.drawable.symbol_headset_off
         PageIcon.HIDDEN -> R.drawable.symbol_hidden
         PageIcon.IMAGE -> R.drawable.symbol_image
         PageIcon.INFO -> R.drawable.symbol_info
@@ -52,6 +61,7 @@ val PageIcon.symbol: Int
         PageIcon.LAYOUT -> R.drawable.symbol_layout
         PageIcon.LEAVE -> R.drawable.symbol_leave
         PageIcon.LOCK -> R.drawable.symbol_lock
+        PageIcon.LOCK_WAITING -> R.drawable.symbol_lock_waiting
         PageIcon.LOST_DEVICE -> R.drawable.symbol_lost_device
         PageIcon.MARK_READ -> R.drawable.symbol_mark_read
         PageIcon.MEMBERS -> R.drawable.symbol_members
@@ -68,6 +78,7 @@ val PageIcon.symbol: Int
         PageIcon.PIN -> R.drawable.symbol_pin
         PageIcon.PINNED -> R.drawable.symbol_pinned
         PageIcon.PLAY -> R.drawable.symbol_play
+        PageIcon.QUALITY -> R.drawable.symbol_quality
         PageIcon.REACT -> R.drawable.symbol_react
         PageIcon.REMOVE -> R.drawable.symbol_remove
         PageIcon.RENEW -> R.drawable.symbol_renew
@@ -78,21 +89,32 @@ val PageIcon.symbol: Int
         PageIcon.SEND -> R.drawable.symbol_send
         PageIcon.SERVER -> R.drawable.symbol_server
         PageIcon.SETTINGS -> R.drawable.symbol_settings
+        PageIcon.SHARE_SCREEN -> R.drawable.symbol_share_screen
         PageIcon.SHIELD -> R.drawable.symbol_shield
         PageIcon.SHOWN -> R.drawable.symbol_shown
+        PageIcon.SILENCED -> R.drawable.symbol_silenced
         PageIcon.SLIDES -> R.drawable.symbol_slides
         PageIcon.SOUND -> R.drawable.symbol_sound
+        PageIcon.SOUND_OFF -> R.drawable.symbol_sound_off
         PageIcon.SPEAKER -> R.drawable.symbol_speaker
         PageIcon.SPEECH -> R.drawable.symbol_speech
+        PageIcon.STOP_SHARING -> R.drawable.symbol_stop_sharing
         PageIcon.TABLE -> R.drawable.symbol_table
         PageIcon.TIMER -> R.drawable.symbol_timer
         PageIcon.TOPIC -> R.drawable.symbol_topic
+        PageIcon.TUNE -> R.drawable.symbol_tune
+        PageIcon.UNFOLD -> R.drawable.symbol_unfold
         PageIcon.UNKNOWN -> R.drawable.symbol_unknown
         PageIcon.UNLOCKED -> R.drawable.symbol_unlocked
         PageIcon.UNMUTE -> R.drawable.symbol_unmute
+        PageIcon.UNTRUSTED -> R.drawable.symbol_untrusted
         PageIcon.UP -> R.drawable.symbol_up
+        PageIcon.VIDEO -> R.drawable.symbol_video
+        PageIcon.VIDEO_OFF -> R.drawable.symbol_video_off
         PageIcon.VOICE -> R.drawable.symbol_voice
+        PageIcon.VOICE_OFF -> R.drawable.symbol_voice_off
         PageIcon.WARNING -> R.drawable.symbol_warning
+        PageIcon.WINDOW -> R.drawable.symbol_window
     }
 
 /** A menu of the core's, where it is placed in the layout. */

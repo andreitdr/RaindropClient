@@ -23,6 +23,7 @@ use crate::{
         signed_out,
     },
     server::ServerView,
+    voice,
 };
 
 #[derive(Clone, Default, uniffi::Record)]
@@ -245,7 +246,8 @@ pub(crate) async fn run(app: Arc<App>) {
         show(app.clone()),
         keep_marks(app.clone()),
         questions::run(app.clone()).boxed(),
-        notifications::run(app),
+        notifications::run(app.clone()),
+        voice::run(app),
     );
 }
 

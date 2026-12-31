@@ -7,8 +7,8 @@ use raindrop_core::{
     channels::ChannelKind,
     error::ApiError,
     voice::{
-        Call, Canvas, Ended, JoinError, ShareWanted, Status,
-        capture::{CameraDevice, CameraWanted, Capture, Film, ScreenStarted, ScreenWanted},
+        Call, Canvas, Ended, JoinError, ShareWanted, Status, Warning,
+        capture::{CameraDevice, CameraWanted, Capture, Film, ScreenSource, ScreenStarted, ScreenWanted, ScreensError},
         members::MemberMedia,
         roster::Participant,
     },
@@ -34,7 +34,10 @@ fn servers(settings: &[(&str, &str)]) -> Option<(RaindropServer, MediaServer)> {
     Some((RaindropServer::start(&all)?, media))
 }
 
-/// Cameras and screens that are blue all over, on a system that lets nobody have a window's sound.
+/// The one window whose sound can be had.
+const WITH_SOUND: &str = "8";
+
+/// Cameras and screens that are blue all over.
 #[derive(Default)]
 pub struct Painted {
     camera: Mutex<Option<JoinHandle<()>>>,
@@ -73,6 +76,10 @@ impl Capture for Painted {
         stop(&self.camera);
     }
 
+    async fn screens(&self) -> Result<Vec<ScreenSource>, ScreensError> {
+        Ok(Vec::new())
+    }
+
     async fn prepare_screen(&self) -> bool {
         true
     }
@@ -83,7 +90,8 @@ impl Capture for Painted {
             height: 1440,
         };
         *self.screen.lock() = paint(screen, wanted.frame_rate, film);
-        Ok(ScreenStarted { has_sound: false })
+        let has_sound = wanted.with_sound && wanted.id.as_deref() == Some(WITH_SOUND);
+        Ok(ScreenStarted { has_sound })
     }
 
     async fn stop_screen(&self) {
@@ -337,6 +345,41 @@ async fn a_camera_and_a_share_reach_whoever_looks() {
     calls.leave().await;
     bob.has(|call| call.watching.is_empty() && call.feeds.shares.is_empty())
         .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_windows_sound_ends_when_nobody_may_hear_the_sharer() {
+    let Some((server, _media)) = servers(&[]) else {
+        return;
+    };
+    let (ana, bob) = (Caller::new(&server, "ana").await, Caller::new(&server, "bob").await);
+    let lounge = ana.makes_a_channel("lounge").await;
+    ana.joins(&lounge).await;
+    bob.joins(&lounge).await;
+    let window = ShareWanted {
+        id: Some(WITH_SOUND.into()),
+        name: "Film".into(),
+        is_window: true,
+        with_sound: true,
+    };
+    bob.device.app.calls.share(window).await;
+    let has_sound = |call: &Call, wanted: bool| call.shared.as_ref().is_some_and(|shared| shared.has_sound == wanted);
+    let call = bob.has(|call| has_sound(call, true) && !call.share.is_busy).await;
+    assert_eq!(call.warning, None);
+    let shares = |wanted: bool| {
+        move |bob: Option<&Participant>| bob.is_some_and(|bob| bob.share.is_some_and(|share| share.has_sound == wanted))
+    };
+    ana.sees(bob.id(), shares(true)).await;
+
+    raindrop_core::voice::mute_for_everyone(&ana.open, bob.id(), true)
+        .await
+        .unwrap();
+    let call = bob.has(|call| has_sound(call, false)).await;
+    assert!(call.share.is_on, "the picture goes on");
+    assert_eq!(call.warning, Some(Warning::SoundNotAllowed));
+    ana.sees(bob.id(), shares(false)).await;
+    bob.device.app.calls.dismiss_warning();
+    assert_eq!(bob.has(|_| true).await.warning, None);
 }
 
 #[tokio::test(flavor = "multi_thread")]

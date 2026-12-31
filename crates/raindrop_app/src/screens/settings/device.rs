@@ -51,14 +51,8 @@ pub fn themes(app: &App) -> Section {
 
 pub fn chat(app: &App) -> Section {
     let settings = &app.core().shared.settings;
-    let option = |days: KeepDays| Choice {
-        id: days.get().to_string(),
-        label: keep_label(days),
-    };
-    let forever = Choice {
-        id: FOREVER.into(),
-        label: "Forever".into(),
-    };
+    let option = |days: KeepDays| Choice::new(days.get().to_string(), keep_label(days));
+    let forever = Choice::new(FOREVER, "Forever");
     let kept = settings.keep_days();
     // Another device may have chosen a number that is not offered here.
     let odd = kept.filter(|days| !KeepDays::CHOICES.contains(days));

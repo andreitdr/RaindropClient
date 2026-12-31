@@ -215,6 +215,14 @@ impl Warning {
         }
     }
 
+    /// Of a shared window's sound, while its picture goes on.
+    pub(super) fn of_sound(why: &Stopped) -> Self {
+        match why {
+            Stopped::NotAllowed => Self::SoundNotAllowed,
+            Stopped::NotEncrypted | Stopped::Failed { .. } => Self::SoundNotCaptured,
+        }
+    }
+
     pub(super) fn of_share(why: Stopped) -> Option<Self> {
         match why {
             Stopped::NotAllowed => None,

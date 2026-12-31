@@ -15,6 +15,7 @@ raindrop_crypto = { path = "../RaindropCrypto/crates/raindrop_crypto" }
 raindrop_media = { path = "crates/raindrop_media" }
 raindrop_discovery = { path = "crates/raindrop_discovery" }
 raindrop_media_api = { path = "crates/raindrop_media_api" }
+raindrop_window_sound = { path = "crates/raindrop_window_sound" }
 raindrop_proto = { path = "crates/raindrop_proto" }
 raindrop_testing = { path = "crates/raindrop_testing" }
 raindrop_video = { path = "../RaindropCrypto/crates/raindrop_video" }

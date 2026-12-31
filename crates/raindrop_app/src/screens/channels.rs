@@ -226,9 +226,9 @@ pub async fn set_disappearing(app: &Arc<App>, open: &Arc<OpenServer>, channel: &
 async fn choose_disappearing(mut ui: Ui, before: Option<u32>) -> Option<Option<u32>> {
     let mut chosen = before;
     loop {
-        let choice = |after: Option<u32>| Choice {
-            id: after.unwrap_or_default().to_string(),
-            label: after.map_or_else(|| "Off".into(), disappearing_label),
+        let choice = |after: Option<u32>| {
+            let label = after.map_or_else(|| "Off".into(), disappearing_label);
+            Choice::new(after.unwrap_or_default().to_string(), label)
         };
         let mut lengths = DISAPPEARING.to_vec();
         // Another app may have set one that is not offered here.

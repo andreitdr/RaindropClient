@@ -12,6 +12,7 @@ use crate::{
     paint::Avatar,
     platform::System,
     screens::reports,
+    voice::CallPerson,
     wording::disappearing_label,
 };
 
@@ -84,6 +85,8 @@ pub struct SidebarChannel {
     pub unread: bool,
     pub muted: bool,
     pub menu: Vec<MenuItem>,
+    /// Who is in its call.
+    pub callers: Vec<CallPerson>,
 }
 
 pub(super) fn section_id(title: SectionTitle<'_>) -> String {
@@ -238,7 +241,10 @@ impl ServerView {
             }
             menu.splice(0..0, notifications::menu(has_news, mute, "channel"));
         }
+        let calls = self.open.calls().get().filter(|_| channel.kind == ChannelKind::Voice);
+        let callers = calls.iter().flat_map(|roster| roster.in_channel(&channel.id));
         SidebarChannel {
+            callers: callers.map(|caller| self.app.caller(&self.open, caller)).collect(),
             unread,
             muted: mute.is_some(),
             id: channel.id.clone(),

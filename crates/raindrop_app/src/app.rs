@@ -7,6 +7,7 @@ use std::{
         Arc, LazyLock, OnceLock,
         atomic::{AtomicU64, Ordering},
     },
+    time::Duration,
 };
 
 use parking_lot::Mutex;
@@ -17,7 +18,7 @@ use raindrop_core::{
     members::Picture,
     servers::{OpenServer, ThisDevice},
     storage::{Keystore, SingleItem},
-    voice::{CallHost, capture::NoCapture, engine::MediaEngines, quality::Ceiling},
+    voice::{CallHost, capture::Capture, engine::MediaEngines, quality::Ceiling},
 };
 use raindrop_media_api::Pixels;
 use tokio::{
@@ -37,6 +38,7 @@ use crate::{
     screen::{Screen, Ui},
     screens,
     shelf::Viewer,
+    voice::{CallSystem, CallView, FullShare, Speaking, SystemCapture},
 };
 
 /// Everything but the drawing goes on here.
@@ -44,6 +46,8 @@ static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| Runtime::new().expect("thre
 
 /// From this width on, settings are beside the list of them.
 const SETTINGS_BESIDE: f32 = 840.;
+
+const TO_HANG_UP: Duration = Duration::from_millis(1500);
 
 /// Tells screens and notices apart.
 pub(crate) fn next_id() -> u64 {
@@ -64,6 +68,8 @@ pub struct Window {
     pub notice: Option<Notice>,
     /// A picture as large as the window, over everything.
     pub viewer: Option<Viewer>,
+    /// Somebody's screen in the same way: [`App::close_full_share`].
+    pub full_share: Option<FullShare>,
     pub paint: Paint,
 }
 
@@ -89,8 +95,10 @@ pub struct Notice {
 pub struct App {
     runtime: Handle,
     platform: Arc<dyn Platform>,
+    /// `None` where the call engine does all of it.
+    call_system: Option<Arc<dyn CallSystem>>,
     host: Host,
-    window: watch::Sender<Window>,
+    pub(crate) window: watch::Sender<Window>,
     pub(crate) home: watch::Sender<Home>,
     system_dark: watch::Sender<bool>,
     /// Whether settings fit beside the list of them.
@@ -120,16 +128,20 @@ pub struct App {
     jump: watch::Sender<Option<Jump>>,
     /// What is being written, by server and channel.
     drafts: Mutex<HashMap<(String, String), WatchedDraft>>,
+    /// The call, as it is shown everywhere.
+    pub(crate) call_view: watch::Sender<CallView>,
+    pub(crate) speaking: watch::Sender<Speaking>,
     opened: Notify,
     running: OnceLock<AbortHandle>,
 }
 
 #[uniffi::export(name = "Client")]
 impl App {
+    /// Windows and Linux have no `calls`.
     #[uniffi::constructor]
-    pub fn start(platform: Arc<dyn Platform>, host: Host) -> Arc<Self> {
+    pub fn start(platform: Arc<dyn Platform>, calls: Option<Arc<dyn CallSystem>>, host: Host) -> Arc<Self> {
         platform::log_to(platform.clone());
-        Self::start_on(RUNTIME.handle().clone(), platform, host)
+        Self::start_on(RUNTIME.handle().clone(), platform, calls, host)
     }
 
     pub fn window(&self) -> Window {
@@ -193,6 +205,13 @@ impl App {
         self.look_at(None);
     }
 
+    /// Hangs up, for when the program ends. A server that cannot be reached holds that up for a moment at most.
+    pub fn leave_call(&self) {
+        if let Some(core) = self.core.get() {
+            self.runtime.block_on(core.calls.leave_within(TO_HANG_UP));
+        }
+    }
+
     /// Ends everything, for when the program does.
     pub fn quit(&self) {
         if let Some(running) = self.running.get() {
@@ -232,10 +251,16 @@ pub(crate) enum Layer {
 }
 
 impl App {
-    pub(crate) fn start_on(runtime: Handle, platform: Arc<dyn Platform>, host: Host) -> Arc<Self> {
+    pub(crate) fn start_on(
+        runtime: Handle,
+        platform: Arc<dyn Platform>,
+        call_system: Option<Arc<dyn CallSystem>>,
+        host: Host,
+    ) -> Arc<Self> {
         let app = Arc::new(Self {
             runtime,
             platform,
+            call_system,
             host,
             window: watch::Sender::new(Window {
                 paint: Paint::from(&look::shipped(false)),
@@ -258,6 +283,8 @@ impl App {
             chosen: watch::Sender::default(),
             jump: watch::Sender::default(),
             drafts: Mutex::default(),
+            call_view: watch::Sender::default(),
+            speaking: watch::Sender::default(),
             opened: Notify::new(),
             running: OnceLock::new(),
         });
@@ -346,7 +373,20 @@ impl App {
         self.arrangement.subscribe()
     }
 
-    fn layout(&self) -> Layout {
+    pub(crate) fn background(&self) -> watch::Receiver<bool> {
+        self.background.subscribe()
+    }
+
+    /// The most that this device can share at.
+    pub(crate) fn ceiling(&self) -> Ceiling {
+        match self.host.system {
+            // What its screen gives.
+            System::Ios => Ceiling::of(0, 30),
+            _ => Ceiling::NONE,
+        }
+    }
+
+    pub(crate) fn layout(&self) -> Layout {
         self.core
             .get()
             .map(|core| core.shared.layouts.current())
@@ -497,17 +537,16 @@ impl App {
             },
             calls: CallHost {
                 engines: Arc::new(MediaEngines),
-                capture: Arc::new(NoCapture),
+                capture: self
+                    .call_system
+                    .clone()
+                    .map(|system| Arc::new(SystemCapture(system)) as Arc<dyn Capture>),
                 pixels: match system {
                     System::Ios | System::Macos => Pixels::Nv12,
                     System::Android | System::Windows | System::Linux => Pixels::Rgba,
                 },
-                ceiling: match system {
-                    // What its screen gives.
-                    System::Ios => Ceiling::of(0, 30),
-                    _ => Ceiling::NONE,
-                },
-                is_silent: false,
+                ceiling: self.ceiling(),
+                is_silent: self.host.is_silent,
             },
         });
         let _ = self.core.set(core.map_err(|error| error.to_string())?);

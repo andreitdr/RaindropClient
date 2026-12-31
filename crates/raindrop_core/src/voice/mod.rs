@@ -4,6 +4,7 @@ mod calls;
 mod cameras;
 pub mod capture;
 pub mod engine;
+mod engine_capture;
 mod leg;
 mod library;
 pub mod members;

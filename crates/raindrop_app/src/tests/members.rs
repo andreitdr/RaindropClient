@@ -34,7 +34,7 @@ impl Device {
     }
 
     /// Turns the switch with this label on the screen that is open.
-    async fn turns(&self, label: &str, to: bool) {
+    pub(super) async fn turns(&self, label: &str, to: bool) {
         let screen = self
             .finds(label, |page| {
                 switches(page).any(|(_, it, _, enabled)| it == label && enabled)

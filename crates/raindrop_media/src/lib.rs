@@ -6,6 +6,8 @@
 #[cfg(target_os = "android")]
 mod android;
 mod call;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+mod capture;
 mod effects;
 mod engine;
 mod journal;

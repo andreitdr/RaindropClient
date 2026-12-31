@@ -21,9 +21,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (name, value) in webrtc_sys_build::webrtc_defines() {
         volume.define(&name, value.as_deref());
     }
-    volume.try_compile("raindrop_volume")?;
+    let system = env::var("CARGO_CFG_TARGET_OS")?;
+    // Elsewhere the app has its own.
+    if matches!(system.as_str(), "windows" | "linux") {
+        println!("cargo:rerun-if-changed=src/capture/camera.cc");
+        volume.file("src/capture/camera.cc");
+    }
+    volume.try_compile("raindrop_webrtc")?;
 
-    if env::var("CARGO_CFG_TARGET_OS")? == "android" {
+    if system == "android" {
         webrtc_sys_build::configure_jni_symbols()?;
     }
     Ok(())

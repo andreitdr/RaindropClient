@@ -9,6 +9,9 @@ use std::{
 const KEY: &str = "devkey";
 const SECRET: &str = "a-secret-only-this-throwaway-test-server-knows";
 
+/// A port that was free may be another program's by the time the server asks for it.
+const TRIES: usize = 3;
+
 pub struct MediaServer {
     process: Child,
     port: u16,
@@ -17,6 +20,16 @@ pub struct MediaServer {
 impl MediaServer {
     /// Starts one, or `None` where `livekit-server` is not installed (the test then skips).
     pub fn start() -> Option<Self> {
+        for _ in 0..TRIES {
+            match Self::start_on_some_ports()? {
+                Ok(server) => return Some(server),
+                Err(why) => eprintln!("livekit-server did not start, and is started again: {why}"),
+            }
+        }
+        panic!("livekit-server did not start");
+    }
+
+    fn start_on_some_ports() -> Option<Result<Self, &'static str>> {
         let [port, tcp, udp] = free_ports();
         let config = format!(
             "port: {port}\nbind_addresses: [127.0.0.1]\nrtc:\n  tcp_port: {tcp}\n  udp_port: {udp}\n  use_external_ip: false\n  \
@@ -28,13 +41,18 @@ impl MediaServer {
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
-        let server = Self { process, port };
+        let mut server = Self { process, port };
         let deadline = Instant::now() + Duration::from_secs(10);
         while TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(Instant::now() < deadline, "livekit-server did not start listening");
+            if !matches!(server.process.try_wait(), Ok(None)) {
+                return Some(Err("it ended"));
+            }
+            if Instant::now() > deadline {
+                return Some(Err("it does not listen"));
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
-        Some(server)
+        Some(Ok(server))
     }
 
     pub fn address(&self) -> SocketAddr {

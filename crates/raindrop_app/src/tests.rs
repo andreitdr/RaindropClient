@@ -21,6 +21,7 @@ use crate::{
     PlatformError, PushKey, PushToken, Row, SavePlace, Screen, Span, Stage, System, VideoStill,
 };
 
+mod calls;
 mod chat;
 mod devices;
 mod members;
@@ -173,6 +174,7 @@ impl Platform for Machine {
 struct Device {
     folder: TempDir,
     machine: Arc<Machine>,
+    calls: Arc<calls::Painted>,
     app: Arc<App>,
 }
 
@@ -191,14 +193,20 @@ impl Device {
 
     fn with(machine: Machine) -> Self {
         let (folder, machine) = (tempfile::tempdir().unwrap(), Arc::new(machine));
-        let app = start(&folder, &machine);
-        Self { folder, machine, app }
+        let calls = Arc::<calls::Painted>::default();
+        let app = start(&folder, &machine, &calls);
+        Self {
+            folder,
+            machine,
+            calls,
+            app,
+        }
     }
 
     /// Closes the app and starts it again.
     fn restart(&mut self) {
         self.app.quit();
-        self.app = start(&self.folder, &self.machine);
+        self.app = start(&self.folder, &self.machine, &self.calls);
     }
 
     /// What is on top now.
@@ -406,14 +414,15 @@ async fn pause() {
     tokio::time::sleep(Duration::from_millis(5)).await;
 }
 
-fn start(folder: &TempDir, machine: &Arc<Machine>) -> Arc<App> {
+fn start(folder: &TempDir, machine: &Arc<Machine>, calls: &Arc<calls::Painted>) -> Arc<App> {
     let host = Host {
         system: if machine.is_phone { System::Ios } else { System::Macos },
         name: Some("Laptop".into()),
         folder: folder.path().to_str().unwrap().into(),
         cache: folder.path().join("cache").to_str().unwrap().into(),
+        is_silent: true,
     };
-    App::start_on(Handle::current(), machine.clone(), host)
+    App::start_on(Handle::current(), machine.clone(), Some(calls.clone()), host)
 }
 
 fn fields(page: &Page) -> impl Iterator<Item = &crate::Field> {
@@ -440,6 +449,9 @@ fn pressable(page: &Page) -> Vec<(String, String)> {
             Row::Found { found: message } => {
                 found.push((message.id.clone(), words(&message.text)));
                 found.extend(message.button.as_ref().map(of_button));
+            }
+            Row::Sources { sources } => {
+                found.extend(sources.iter().map(|source| (source.id.clone(), source.name.clone())));
             }
             Row::Themes { themes } => {
                 found.extend(themes.iter().map(|theme| (theme.id.clone(), theme.name.clone())));
@@ -476,7 +488,12 @@ fn said(page: &Page) -> Vec<String> {
                     said.push(field.label.clone());
                     said.extend(field.problem.clone().or(field.detail.clone()));
                 }
-                Row::Switch { label, .. } | Row::Choice { label, .. } => said.push(label.clone()),
+                Row::Switch { label, detail, .. } | Row::Choice { label, detail, .. } => {
+                    said.push(label.clone());
+                    said.extend(detail.clone());
+                }
+                Row::Segments { label, .. } => said.push(label.clone()),
+                Row::Slider { slider } => said.push(slider.label.clone()),
                 Row::Person { name, about, .. } => {
                     said.push(name.clone());
                     said.extend(about.clone());
@@ -499,6 +516,8 @@ fn said(page: &Page) -> Vec<String> {
                 | Row::Picture { .. }
                 | Row::Buttons { .. }
                 | Row::Words { .. }
+                | Row::Preview { .. }
+                | Row::Sources { .. }
                 | Row::Themes { .. } => {}
             }
         }

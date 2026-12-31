@@ -31,6 +31,11 @@ webrtc-sys = "=0.4.2"
 [target.'cfg(any(target_vendor = "apple", target_os = "android"))'.dependencies]
 raindrop_video.workspace = true
 
+# What the engine takes pictures and sound of by itself. A phone's app does all of that.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+image.workspace = true
+raindrop_window_sound.workspace = true
+
 [target.'cfg(target_os = "android")'.dependencies]
 # The version libwebrtc's own functions take.
 jni = "0.21"

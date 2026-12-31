@@ -161,6 +161,26 @@ impl Device {
         });
     }
 
+    /// A tone, as the app would give the sound of a window, until the test is over.
+    fn plays(&self) -> tokio::task::JoinHandle<()> {
+        let (library, engine) = (self.library, self.engine as usize);
+        tokio::spawn(async move {
+            let text = serde_json::to_vec(&Command::Heard).unwrap();
+            let mut ticks = tokio::time::interval(Duration::from_millis(10));
+            for start in (0u32..).step_by(480) {
+                ticks.tick().await;
+                let piece: Vec<u8> = (start..start + 480)
+                    .map(|at| ((at as f32 * 440. * std::f32::consts::TAU / SOUND_RATE as f32).sin() * 12_000.) as i16)
+                    .flat_map(|sample| [sample, sample])
+                    .flat_map(i16::to_ne_bytes)
+                    .collect();
+                let engine = engine as *mut c_void;
+                // SAFETY: the test aborts this before the engine stops.
+                unsafe { (library.command)(engine, text.as_ptr(), text.len(), piece.as_ptr(), piece.len()) }
+            }
+        })
+    }
+
     /// One colour, as the app's camera or screen would give it, until the test is over.
     fn films(&self, from: Lens, size: Size, colour: [u8; 4]) -> tokio::task::JoinHandle<()> {
         let (library, engine) = (self.library, self.engine as usize);
@@ -522,9 +542,25 @@ async fn shares_are_offered_and_only_sent_when_watched() {
     });
     let sending = sending.await;
     assert!(sending.bits_per_second < 3_000_000, "{sending:?}");
+
+    // With the sound of the window, which is not cut like speech.
+    device.say(&Command::SetShareSound { on: true });
+    let playing = device.plays();
+    let (sound, _) = bob.track(TrackSource::ScreenshareAudio).await;
+    let heard = async { while loudness(&sound).await < 5_000 {} };
+    timeout(SOON, heard).await.expect("bob hears the window");
+    playing.abort();
+
     device.say(&Command::StopShare);
-    let gone = async { while !matches!(bob.events.recv().await, Some(RoomEvent::TrackUnpublished { .. })) {} };
-    timeout(SOON, gone).await.expect("bob sees that it ended");
+    let mut gone = BTreeSet::new();
+    let ending = async {
+        while gone.len() < 2 {
+            if let Some(RoomEvent::TrackUnpublished { publication, .. }) = bob.events.recv().await {
+                gone.insert(format!("{:?}", publication.source()));
+            }
+        }
+    };
+    timeout(SOON, ending).await.expect("bob sees that both ended");
 }
 
 #[tokio::test(flavor = "multi_thread")]

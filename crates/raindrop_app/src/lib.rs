@@ -17,6 +17,7 @@ mod server;
 mod shelf;
 #[cfg(test)]
 mod tests;
+mod voice;
 mod wording;
 
 pub use app::{App, Notice, Stage, Window};
@@ -40,5 +41,11 @@ pub use server::{
     SidebarSection,
 };
 pub use shelf::{FileLook, FileRow, FileShelf, FileState, Viewer};
+pub use voice::{
+    CallBar, CallFilm, CallMark, CallPerson, CallSystem, CallTone, CallView, CameraWish, FeedCanvas, FeedDrawing,
+    FeedPicture, FullShare, OwnShare, PictureFormat, PicturePlane, ScreenWish, ShareCard, ShareVolume, SmallShare,
+    Speaking, StageShare, SystemCamera, SystemScreen, TileLook, Tool, VoiceBanner, VoiceCounter, VoiceFoot, VoiceState,
+    VoiceTile, VoiceView,
+};
 
 uniffi::setup_scaffolding!();

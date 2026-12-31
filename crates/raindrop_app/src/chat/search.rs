@@ -66,7 +66,7 @@ async fn run(mut ui: Ui, view: Arc<ChatView>) -> Option<(String, String)> {
                     let hits = search.hits.into_iter().flatten();
                     return hits.into_iter().find(|hit| hit.message == id).map(|hit| (hit.channel, hit.message));
                 }
-                Act::Switched(..) => {}
+                Act::Switched(..) | Act::Slid(..) => {}
             },
             found = async {
                 match &mut searching {
@@ -127,7 +127,7 @@ fn page(view: &ChatView, search: &Search, is_searching: bool) -> Page {
     query.example = Some("Search messages".into());
     let mut page = Page::panel("Search messages").field(query);
     if let Some(channel) = view.channel() {
-        let place = |id: &str, label: String| Choice { id: id.into(), label };
+        let place = |id: &str, label: String| Choice::new(id, label);
         page = page.row(Row::Choice {
             id: "place".into(),
             label: "Where".into(),

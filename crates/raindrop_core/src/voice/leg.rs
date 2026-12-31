@@ -76,6 +76,8 @@ pub(super) struct Leg {
     /// Only one of them at a time is turned on or off.
     camera: (tokio::sync::Mutex<()>, Waiting),
     share: (tokio::sync::Mutex<()>, Waiting),
+    /// What is captured for it, and whether it is a window.
+    screen: Mutex<Option<(ScreenWanted, bool)>>,
 }
 
 /// What a stretch follows.
@@ -151,6 +153,7 @@ impl Leg {
             rights: watch::Sender::default(),
             camera: Default::default(),
             share: Default::default(),
+            screen: Mutex::default(),
             open: open.clone(),
         });
         leg.take_own(&joined.you.unwrap_or_default());
@@ -299,6 +302,7 @@ impl Leg {
                     self.share_stopped(why.and_then(Warning::of_share)).await;
                 }
             }
+            Said::ShareSoundStopped { why } => self.share_sound_stopped(why).await,
             Said::Sending(sending) => {
                 self.calls.sending.send_replace(Some(sending));
             }
@@ -622,8 +626,29 @@ impl Leg {
             Ok(Err(why)) => return Err(why.and_then(Warning::of_share).unwrap_or(Warning::ShareNotStarted)),
             Err(_) => return Err(Warning::ShareNotStarted),
         }
-        let (engine, leg, is_window) = (self.engine.clone(), Arc::downgrade(self), wanted.is_window);
-        let film = Film::new(
+        let screen = ScreenWanted {
+            id: wanted.id.clone(),
+            size: quality.room(),
+            frame_rate: quality.frame_rate,
+            with_sound,
+        };
+        let film = self.film_of_screen(wanted.is_window);
+        let started = self.calls.capture.start_screen(screen.clone(), film).await;
+        let started = started.map_err(Warning::ShareNotCaptured)?;
+        *self.screen.lock() = Some((screen, wanted.is_window));
+        if started.has_sound {
+            self.engine.say(&Command::SetShareSound { on: true }, &[]);
+        }
+        Ok(Some(Shared {
+            name: wanted.name.clone(),
+            is_window: wanted.is_window,
+            has_sound: started.has_sound,
+        }))
+    }
+
+    fn film_of_screen(self: &Arc<Self>, is_window: bool) -> Film {
+        let (engine, hearing, leg) = (self.engine.clone(), self.engine.clone(), Arc::downgrade(self));
+        Film::new(
             move |size, pixels, bytes| {
                 let from = Lens::Screen;
                 engine.say(&Command::Frame { from, size, pixels }, bytes);
@@ -637,20 +662,8 @@ impl Leg {
                         .spawn(async move { leg.end_share(closed).await });
                 }
             },
-        );
-        let screen = ScreenWanted {
-            id: wanted.id.clone(),
-            size: quality.room(),
-            frame_rate: quality.frame_rate,
-            with_sound,
-        };
-        let started = self.calls.capture.start_screen(screen, film).await;
-        let started = started.map_err(Warning::ShareNotCaptured)?;
-        Ok(Some(Shared {
-            name: wanted.name.clone(),
-            is_window: wanted.is_window,
-            has_sound: started.has_sound,
-        }))
+        )
+        .hearing(move |sound| hearing.say(&Command::Heard, sound))
     }
 
     pub async fn end_share(&self, warning: Option<Warning>) {
@@ -663,7 +676,22 @@ impl Leg {
         self.change(|call| call.share.is_busy = false);
     }
 
+    /// The picture goes on.
+    async fn share_sound_stopped(&self, why: Stopped) {
+        self.change(|call| {
+            if let Some(shared) = &mut call.shared {
+                shared.has_sound = false;
+            }
+            call.warning = Some(Warning::of_sound(&why));
+        });
+        self.claim_quietly(|claims| {
+            claims.share = claims.share.map(|(is_window, _)| (is_window, false));
+        })
+        .await;
+    }
+
     async fn share_stopped(&self, warning: Option<Warning>) {
+        self.screen.lock().take();
         self.calls.capture.stop_screen().await;
         self.calls.sending.send_replace(None);
         self.change(|call| {
@@ -674,10 +702,28 @@ impl Leg {
     }
 
     /// Nobody has to choose the screen again for it.
-    pub fn apply_share_quality(&self) {
-        if self.calls.is_sharing() {
-            let quality = self.calls.share_quality(&self.open);
-            self.engine.say(&Command::SetShareQuality(quality), &[]);
+    pub fn apply_share_quality(self: &Arc<Self>) {
+        if !self.calls.is_sharing() {
+            return;
+        }
+        let quality = self.calls.share_quality(&self.open);
+        self.engine.say(&Command::SetShareQuality(quality), &[]);
+        // A computer gives its screen as often as it was asked to. A phone would ask the person again.
+        let again = match &mut *self.screen.lock() {
+            Some((screen, is_window)) if screen.id.is_some() && screen.frame_rate < quality.frame_rate => {
+                screen.frame_rate = quality.frame_rate;
+                Some((screen.clone(), *is_window))
+            }
+            _ => None,
+        };
+        if let Some((screen, is_window)) = again {
+            let leg = self.clone();
+            self.calls.tasks.spawn(async move {
+                let film = leg.film_of_screen(is_window);
+                if let Err(why) = leg.calls.capture.start_screen(screen, film).await {
+                    leg.end_share(Some(Warning::ShareNotCaptured(why))).await;
+                }
+            });
         }
     }
 

@@ -231,7 +231,7 @@ fn start(folder: &TempDir, keystore: &Arc<MemoryKeystore>, cloud: &Arc<Cloud>) -
         discovery: Arc::new(NoDiscovery),
         cloud: Some(cloud.clone()),
         calls: CallHost {
-            capture: Arc::<calls::Painted>::default(),
+            capture: Some(Arc::<calls::Painted>::default()),
             ..CallHost::silent()
         },
     };

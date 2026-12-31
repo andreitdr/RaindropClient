@@ -23,8 +23,9 @@ use tokio::{
 
 use super::{
     cameras::Cameras,
-    capture::{CameraDevice, Capture, NoCapture},
+    capture::{CameraDevice, Capture, NoCapture, ScreenSource, ScreensError},
     engine::{Engine, EngineError, Engines, MediaEngines},
+    engine_capture::EngineCapture,
     leg::{self, End, Followed, Leg, ShareWanted},
     members::{Members, key},
     pictures::{Canvas, Drawing, Pictures},
@@ -55,7 +56,8 @@ const TO_LIST: Duration = Duration::from_secs(5);
 /// What calls need of the program and its system.
 pub struct CallHost {
     pub engines: Arc<dyn Engines>,
-    pub capture: Arc<dyn Capture>,
+    /// `None` where the engine takes the pictures itself: on Windows and Linux.
+    pub capture: Option<Arc<dyn Capture>>,
     /// How the app draws pictures.
     pub pixels: Pixels,
     /// The most that this device can share at.
@@ -71,7 +73,7 @@ impl CallHost {
     pub fn silent() -> Self {
         Self {
             engines: Arc::new(MediaEngines),
-            capture: Arc::new(NoCapture),
+            capture: Some(Arc::new(NoCapture)),
             pixels: Pixels::Rgba,
             ceiling: Ceiling::NONE,
             is_silent: true,
@@ -92,6 +94,8 @@ pub(super) struct Inner {
     /// also a way to lose all sound.
     engine: Mutex<Option<Arc<dyn Engine>>>,
     pub capture: Arc<dyn Capture>,
+    /// The same, where that is the engine, which has to be listened to.
+    engine_capture: Option<Arc<EngineCapture>>,
     pub cameras: Cameras,
     pictures: Arc<Pictures>,
     ceiling: Ceiling,
@@ -140,7 +144,18 @@ impl Ongoing {
 impl Calls {
     pub(crate) fn new(host: CallHost, shared: &Shared, servers: Servers) -> Self {
         let inner = Arc::new_cyclic(|me: &Weak<Inner>| {
-            let (saying, asking) = (me.clone(), me.clone());
+            let (saying, asking, taking) = (me.clone(), me.clone(), me.clone());
+            let engine = move || match taking.upgrade() {
+                Some(inner) => inner.engine(),
+                None => Err(EngineError::NotLoaded("the app is closing".into())),
+            };
+            let (capture, engine_capture) = match host.capture {
+                Some(capture) => (capture, None),
+                None => {
+                    let capture = Arc::new(EngineCapture::new(engine));
+                    (capture.clone() as Arc<dyn Capture>, Some(capture))
+                }
+            };
             Inner {
                 servers,
                 preferences: shared.preferences.clone(),
@@ -148,8 +163,9 @@ impl Calls {
                 members: shared.members.clone(),
                 engines: host.engines,
                 engine: Mutex::default(),
-                cameras: Cameras::new(host.capture.clone(), move || asking.upgrade()?.engine().ok()),
-                capture: host.capture,
+                cameras: Cameras::new(capture.clone(), move || asking.upgrade()?.engine().ok()),
+                capture,
+                engine_capture,
                 pictures: Pictures::new(host.pixels, move |command| {
                     if let Some(engine) = saying.upgrade().and_then(|inner| inner.engine.lock().clone()) {
                         engine.say(command, &[]);
@@ -273,6 +289,11 @@ impl Calls {
 
     pub async fn cameras(&self) -> Vec<CameraDevice> {
         self.0.capture.cameras().await
+    }
+
+    /// Everything that a computer can share right now.
+    pub async fn screens(&self) -> Result<Vec<ScreenSource>, ScreensError> {
+        self.0.capture.screens().await
     }
 
     /// Whether the person's own camera looks at them.
@@ -411,6 +432,13 @@ impl Inner {
     }
 
     fn hear(&self, said: Said, data: &[u8]) {
+        let said = match &self.engine_capture {
+            Some(capture) => match capture.hear(said, data) {
+                Some(said) => said,
+                None => return,
+            },
+            None => said,
+        };
         match said {
             Said::Picture { feed, size, turned } => self.pictures.picture(feed, size, turned, data),
             Said::Devices { microphones, speakers } => {

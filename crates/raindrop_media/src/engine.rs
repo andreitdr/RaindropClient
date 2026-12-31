@@ -16,12 +16,14 @@ use tokio::{
     sync::{Notify, mpsc},
 };
 
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+use crate::capture::Captures;
 use crate::{
     call::Call,
     journal,
     lane::{Course, Drawn, Lane},
     network::{Network, NetworkHost},
-    sound,
+    sound::{self, WindowSound},
 };
 
 /// How long the threads may take to end once the engine stops.
@@ -38,12 +40,16 @@ pub struct Engine {
     /// Told when the call is to end, for what is under way in it and would be waited for.
     leaving: Arc<Notify>,
     lanes: Arc<Lanes>,
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    captures: Captures,
 }
 
 /// The ways of this device's own pictures, and the numbers of everything that is drawn.
 pub struct Lanes {
     report: Arc<dyn Report>,
     open: Mutex<HashMap<Lens, Lane>>,
+    /// Where a shared window's sound goes, while it is sent.
+    window_sound: Mutex<Option<WindowSound>>,
     next: AtomicU64,
 }
 
@@ -59,6 +65,10 @@ impl Lanes {
 
     fn close(&self, lens: Lens) {
         self.open.lock().remove(&lens);
+    }
+
+    pub fn set_window_sound(&self, sound: Option<WindowSound>) {
+        *self.window_sound.lock() = sound;
     }
 
     /// Changes what becomes of the pictures, if they are taken.
@@ -83,8 +93,11 @@ impl Engine {
         let lanes = Arc::new(Lanes {
             report: report.clone(),
             open: Mutex::default(),
+            window_sound: Mutex::default(),
             next: AtomicU64::new(100),
         });
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        let captures = Captures::new(report.clone());
         let (commands, given) = mpsc::unbounded_channel();
         let leaving = Arc::new(Notify::new());
         let calls = Calls {
@@ -100,6 +113,8 @@ impl Engine {
             commands,
             leaving,
             lanes,
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            captures,
         }
     }
 
@@ -117,7 +132,17 @@ impl Engine {
                     lane.take(size, pixels, data);
                 }
             }
+            Command::Heard => {
+                if let Some(sound) = &*self.lanes.window_sound.lock() {
+                    let samples = data.as_chunks().0.iter().copied().map(i16::from_ne_bytes);
+                    let _ = sound.try_send(samples.collect());
+                }
+            }
             command => {
+                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                let Some(command) = self.captures.handle(command) else {
+                    return;
+                };
                 let is_end = matches!(command, Command::Leave);
                 let _ = self.commands.send(command);
                 if is_end {
@@ -249,7 +274,12 @@ impl Calls {
             Command::StartShare { quality } => call.start_share(quality).await,
             // How it is sent is fixed as it begins, so it begins again. Nobody has to choose the screen for it.
             Command::SetShareQuality(quality) if call.is_sharing() => call.start_share(quality).await,
-            Command::StopShare => call.end_share(None).await,
+            Command::StopShare => {
+                call.end_share(None).await;
+                call.end_share_sound(None).await;
+            }
+            Command::SetShareSound { on: true } => call.start_share_sound().await,
+            Command::SetShareSound { on: false } => call.end_share_sound(None).await,
             _ => {}
         }
     }

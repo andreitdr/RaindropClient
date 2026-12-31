@@ -103,6 +103,15 @@ impl Walk {
         pause().await;
     }
 
+    /// Presses one of several, and waits until it is the one.
+    async fn chooses(&self, label: &str) {
+        self.presses(label).await;
+        let is_it = |element: &ElementHandle| {
+            element.accessible_label().is_some_and(|it| it == label) && element.accessible_checked() == Some(true)
+        };
+        self.finds(label, is_it).await;
+    }
+
     /// Puts the cursor into the field and types, as `edited` is only told of what is typed.
     async fn types(&self, label: &str, text: &str) {
         let is_it = |element: &ElementHandle| {
@@ -287,13 +296,9 @@ async fn go(walk: &Walk, port: u16, code: &str) {
     walk.presses("User settings").await;
     walk.sees("Match system").await;
     walk.shows("settings").await;
-    walk.presses("Dark").await;
-    walk.finds("the dark theme", |element| {
-        element.accessible_label().is_some_and(|label| label == "Dark") && element.accessible_checked() == Some(true)
-    })
-    .await;
+    walk.chooses("Dark").await;
     walk.shows("dark").await;
-    walk.presses("Match system").await;
+    walk.chooses("Match system").await;
     walk.presses("Identity & devices").await;
     walk.sees("This is your only device.").await;
     walk.shows("identity").await;

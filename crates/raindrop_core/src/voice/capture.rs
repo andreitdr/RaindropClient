@@ -1,15 +1,10 @@
 //! What a call asks of the system: its cameras, its screens, and where sound comes out of a phone.
 
-use async_trait::async_trait;
-use raindrop_media_api::{Pixels, Size};
+use std::sync::Arc;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CameraDevice {
-    pub id: String,
-    pub name: String,
-    /// It looks at the person, who then expects to see themself as in a mirror.
-    pub is_front: bool,
-}
+use async_trait::async_trait;
+pub use raindrop_media_api::{CameraDevice, NoSound};
+use raindrop_media_api::{Pixels, Size};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CameraWanted {
@@ -36,10 +31,12 @@ pub struct ScreenStarted {
 }
 
 type Take = dyn Fn(Size, Pixels, &[u8]) + Send + Sync;
+type Hear = dyn Fn(&[u8]) + Send + Sync;
 
-/// Takes the pictures. Cameras and screens may give them on any thread.
+/// Takes the pictures, and the sound of a window. Cameras and screens may give them on any thread.
 pub struct Film {
     take: Box<Take>,
+    hear: Box<Hear>,
     end: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -50,7 +47,16 @@ impl Film {
     ) -> Self {
         Self {
             take: Box::new(take),
+            hear: Box::new(|_| {}),
             end: Box::new(end),
+        }
+    }
+
+    #[must_use]
+    pub fn hearing(self, hear: impl Fn(&[u8]) + Send + Sync + 'static) -> Self {
+        Self {
+            hear: Box::new(hear),
+            ..self
         }
     }
 
@@ -59,10 +65,37 @@ impl Film {
         (self.take)(size, pixels, bytes);
     }
 
+    /// 10 ms of the shared window's sound, as [`SOUND_RATE`](raindrop_media_api::SOUND_RATE) says.
+    pub fn hear(&self, sound: &[u8]) {
+        (self.hear)(sound);
+    }
+
     /// The system ended it, or the person did outside of the app: the window closed, the camera went.
     pub fn ended(&self) {
         (self.end)();
     }
+}
+
+/// A screen or a window that can be shared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScreenSource {
+    pub id: String,
+    /// What the system calls it. Empty when it has no name.
+    pub name: String,
+    pub is_window: bool,
+    /// Why a window's sound cannot come with it.
+    pub no_sound: Option<NoSound>,
+    /// A small picture of it, as a JPEG or a PNG.
+    pub picture: Option<Arc<[u8]>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ScreensError {
+    /// The person has to allow it in the system's settings.
+    #[error("this app may not see the screen")]
+    NotAllowed,
+    #[error("{0}")]
+    Failed(String),
 }
 
 /// Each starts one thing at a time: what is started takes the place of what was before.
@@ -74,6 +107,9 @@ pub trait Capture: Send + Sync {
     async fn start_camera(&self, wanted: CameraWanted, film: Film) -> Result<(), String>;
 
     async fn stop_camera(&self);
+
+    /// Computers: everything that can be shared right now, but for this app's own windows.
+    async fn screens(&self) -> Result<Vec<ScreenSource>, ScreensError>;
 
     /// Phones: the system's own question whether the screen may be seen. It comes before anybody is told that
     /// something is shared. Returns whether it may.
@@ -105,6 +141,10 @@ impl Capture for NoCapture {
     }
 
     async fn stop_camera(&self) {}
+
+    async fn screens(&self) -> Result<Vec<ScreenSource>, ScreensError> {
+        Ok(Vec::new())
+    }
 
     async fn prepare_screen(&self) -> bool {
         true

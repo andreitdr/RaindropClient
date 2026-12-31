@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    io::{BufRead, BufReader, ErrorKind, Write},
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::{SocketAddr, TcpListener},
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
@@ -12,6 +12,9 @@ use std::{
 };
 
 const STARTING: Duration = Duration::from_secs(30);
+
+/// A port that was free may be another program's by the time the server asks for it.
+const TRIES: usize = 3;
 
 pub struct RaindropServer {
     process: Child,
@@ -31,10 +34,22 @@ impl RaindropServer {
             eprintln!("skipped: run tool/test-server.sh first");
             return None;
         }
+        for attempt in 1.. {
+            match Self::start_on_some_port(&built, settings) {
+                Ok(server) => return Some(server),
+                Err(why) if attempt < TRIES => eprintln!("the server did not start, and is started again: {why}"),
+                Err(why) => panic!("the server did not start: {why}"),
+            }
+        }
+        None
+    }
+
+    fn start_on_some_port(built: &Path, settings: &[(&str, &str)]) -> Result<Self, String> {
         // The server keeps its settings beside itself, so each gets a copy of its own. Tests that run at once may be
         // given the same free port, and the first to make its folder has it.
         let (port, folder) = loop {
-            let port = TcpListener::bind("127.0.0.1:0").ok()?.local_addr().ok()?.port();
+            let free = TcpListener::bind("127.0.0.1:0").and_then(|listener| listener.local_addr());
+            let port = free.expect("a free port").port();
             let folder = built.with_file_name(format!("test-server-{port}"));
             match fs::create_dir(&folder) {
                 Ok(()) => break (port, folder),
@@ -43,7 +58,7 @@ impl RaindropServer {
             }
         };
         fs::create_dir(folder.join("data")).expect("a folder for its data");
-        for file in fs::read_dir(&built).expect("the built server").flatten() {
+        for file in fs::read_dir(built).expect("the built server").flatten() {
             if file.path().is_file() && file.file_name() != "raindrop.json" {
                 fs::hard_link(file.path(), folder.join(file.file_name())).expect("a link to the server's file");
             }
@@ -55,10 +70,11 @@ impl RaindropServer {
         }
         fs::write(folder.join("raindrop.json"), config).expect("the server's settings");
 
-        Some(Self::run(folder, port))
+        Self::run(folder, port)
     }
 
-    fn run(folder: PathBuf, port: u16) -> Self {
+    /// Fails with what the server said, if it ends or takes too long.
+    fn run(folder: PathBuf, port: u16) -> Result<Self, String> {
         let data = |name: &str| folder.join("data").join(name);
         let mut process = Command::new(folder.join(format!("ServerCli{}", std::env::consts::EXE_SUFFIX)))
             .env("RAINDROP_URLS", format!("https://127.0.0.1:{port}"))
@@ -76,17 +92,20 @@ impl RaindropServer {
             .env("RAINDROP_RATE_LIMITS_ENABLED", "false")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .expect("the server starts");
         let log = Arc::new(Mutex::new(Vec::new()));
-        let lines = BufReader::new(process.stdout.take().expect("its output")).lines();
-        let kept = log.clone();
-        thread::spawn(move || {
-            for line in lines.map_while(Result::ok) {
-                kept.lock().expect("the log").push(line);
-            }
-        });
+        let output: Box<dyn Read + Send> = Box::new(process.stdout.take().expect("its output"));
+        let errors: Box<dyn Read + Send> = Box::new(process.stderr.take().expect("its errors"));
+        for source in [output, errors] {
+            let kept = log.clone();
+            thread::spawn(move || {
+                for line in BufReader::new(source).lines().map_while(Result::ok) {
+                    kept.lock().expect("the log").push(line);
+                }
+            });
+        }
         let mut server = Self {
             console: process.stdin.take().expect("its console"),
             process,
@@ -94,12 +113,11 @@ impl RaindropServer {
             port,
             folder,
         };
-        assert!(
-            server.wait_for("Raindrop server is running", STARTING).is_some(),
-            "the server did not start: {:#?}",
-            server.log.lock().expect("the log")
-        );
-        server
+        if server.wait_for("Raindrop server is running", STARTING).is_some() {
+            return Ok(server);
+        }
+        server.stop();
+        Err(format!("{:#?}", server.log.lock().expect("the log")))
     }
 
     /// Stops it and starts it again with what it had, but a new certificate, as an owner who renews it does.
@@ -107,7 +125,7 @@ impl RaindropServer {
         self.stop();
         fs::remove_file(self.folder.join("data/raindrop.pfx")).expect("the old certificate goes");
         let folder = std::mem::take(&mut self.folder);
-        *self = Self::run(folder, self.port);
+        *self = Self::run(folder, self.port).expect("the server starts again");
     }
 
     fn stop(&mut self) {

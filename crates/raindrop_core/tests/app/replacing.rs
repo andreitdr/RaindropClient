@@ -348,8 +348,16 @@ async fn a_lost_device_is_signed_out_and_kept_out() {
     let id = laptop.add(&server, "Home", "alice").await;
     let open = laptop.ready(&id).await;
     let phone = Device::paired_with(&laptop).await;
-    phone.ready(&id).await;
-    laptop.app.shared.vault.sync(&open.session, false).await.unwrap();
+    let phones = phone.ready(&id).await;
+    // The phone writes down which device it is there a moment after it is ready.
+    let knows_the_phone = async {
+        let (own, theirs) = (&laptop.app.shared.vault, &phone.app.shared.vault);
+        while (own.current().devices.get(&phone.install_id())).is_none_or(|device| device.device_ids.is_empty()) {
+            theirs.sync(&phones.session, false).await.unwrap();
+            own.sync(&open.session, false).await.unwrap();
+        }
+    };
+    timeout(SOON, knows_the_phone).await.unwrap();
     let codes = authenticator::new_backup_codes();
     let set = laptop.app.set_authenticator(authenticator::new_secret(), &codes);
     set.await.unwrap();

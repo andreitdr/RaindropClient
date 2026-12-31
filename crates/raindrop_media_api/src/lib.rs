@@ -12,7 +12,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 /// Raised with every change to what crosses the interface. The app refuses an engine of another version.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// The name of the engine's one entry point, a function of type [`Entry`].
 pub const ENTRY: &str = "raindrop_media";
@@ -86,13 +86,45 @@ pub enum Command {
     },
     SetShareQuality(ShareQuality),
     StopShare,
+    /// Sends the sound of the window that is shared too, or no longer. It comes as [`Heard`](Self::Heard).
+    SetShareSound {
+        on: bool,
+    },
     /// One picture that the app took, its pixels beside this without any gaps.
     Frame {
         from: Lens,
         size: Size,
         pixels: Pixels,
     },
+    /// Some of a shared window's sound beside this, as [`SOUND_RATE`] says.
+    Heard,
+
+    // Windows and Linux, where the engine also takes the pictures. It hands them to the app like any system would,
+    // which decides where they go.
+    /// Answered with [`Event::Cameras`].
+    ListCameras,
+    /// Answered with [`Event::Opened`]. Another takes the place of the one before.
+    OpenCamera {
+        /// `None` for the first there is.
+        device: Option<String>,
+        size: Size,
+        frame_rate: u32,
+    },
+    CloseCamera,
+    /// Answered with [`Event::Screens`].
+    ListScreens,
+    /// Answered with [`Event::Opened`]. Another takes the place of the one before.
+    OpenScreen {
+        id: String,
+        frame_rate: u32,
+        with_sound: bool,
+    },
+    CloseScreen,
 }
+
+/// How often a second the sound of a window is measured, for each of its two channels in turns, as 16-bit numbers in
+/// the machine's own order.
+pub const SOUND_RATE: u32 = 48_000;
 
 /// What the engine tells the app.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -170,6 +202,37 @@ pub enum Event {
     Devices {
         microphones: Vec<Device>,
         speakers: Vec<Device>,
+    },
+    /// The sound of the shared window is no longer sent, while its picture goes on.
+    ShareSoundStopped {
+        why: Stopped,
+    },
+    Cameras {
+        cameras: Vec<CameraDevice>,
+    },
+    /// Their pictures are beside this, one after the other.
+    Screens {
+        screens: Vec<Screen>,
+    },
+    /// Whether the camera or the screen that was asked for gives pictures now.
+    Opened {
+        what: Lens,
+        /// Whether the sound that was wanted comes too.
+        has_sound: bool,
+        /// Why it does not, in the system's words.
+        error: Option<String>,
+    },
+    /// One picture it took, its pixels beside this without any gaps.
+    Taken {
+        by: Lens,
+        size: Size,
+        pixels: Pixels,
+    },
+    /// Some of the shared window's sound beside this, as [`SOUND_RATE`] says.
+    TakenSound,
+    /// The camera or the screen went by itself.
+    Ended {
+        what: Lens,
     },
     /// For the app's own log: a library that is loaded has none.
     Log {
@@ -459,6 +522,41 @@ pub enum Limit {
     Device,
     /// Nobody draws it any larger.
     Viewers,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CameraDevice {
+    pub id: String,
+    pub name: String,
+    /// It looks at the person, who then expects to see themself as in a mirror.
+    pub is_front: bool,
+}
+
+/// A screen or a window that can be shared.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Screen {
+    pub id: String,
+    /// What the system calls it. Empty when it has no name.
+    pub name: String,
+    pub is_window: bool,
+    /// Why a window's sound cannot come with it.
+    pub no_sound: Option<NoSound>,
+    /// How many bytes its small picture takes, a JPEG.
+    pub picture: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoSound {
+    /// Nothing on this system can take one app's sound apart from the rest.
+    NotHere,
+    /// This Windows is too old for it.
+    NeedsWindows11,
+    /// The call would hear itself.
+    OwnWindow,
+    /// The window's program has started this one, and its sound comes with that of all it started.
+    IncludesThisApp,
+    WindowClosed,
 }
 
 /// A microphone or a speaker.

@@ -105,6 +105,26 @@ pub fn write(picture: &I420Buffer, pixels: Pixels) -> Vec<u8> {
     bytes
 }
 
+/// A picture of the four bytes that desktops use, made to fit into `room`, as a JPEG.
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub fn small_jpeg(size: Size, bytes: &[u8], room: Size) -> Option<Vec<u8>> {
+    let mut picture = read(size, Pixels::Bgra, bytes)?;
+    let small = scaled(&mut picture, fitted(size, room)).unwrap_or(picture);
+    let Size { width, height } = size_of(&small);
+    let colours: Vec<u8> = write(&small, Pixels::Rgba)
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|[red, green, blue, _]| [*red, *green, *blue])
+        .collect();
+    let mut jpeg = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80);
+    encoder
+        .encode(&colours, width, height, image::ExtendedColorType::Rgb8)
+        .ok()?;
+    Some(jpeg)
+}
+
 fn copy(from: &[u8], stride: usize, to: &mut [u8], to_stride: u32) {
     let to_stride = to_stride as usize;
     for (from, to) in from.chunks(stride).zip(to.chunks_mut(to_stride)) {

@@ -174,10 +174,14 @@ impl CloudBackup {
     /// Looks at what is there. The first look says whether this device can have a copy at all.
     pub async fn look(&self) -> CloudStatus {
         let _in_turn = self.turn.lock().await;
-        let Some(store) = &self.store else {
-            return CloudStatus::Unsupported;
-        };
-        let status = match read(&**store).await {
+        match &self.store {
+            Some(store) => self.look_at(&**store).await,
+            None => CloudStatus::Unsupported,
+        }
+    }
+
+    async fn look_at(&self, store: &dyn CloudStore) -> CloudStatus {
+        let status = match read(store).await {
             Err(why) => CloudStatus::Unavailable(why),
             Ok(None) => CloudStatus::Off,
             Ok(Some(kept)) if self.is_own(&kept) => CloudStatus::On,
@@ -224,6 +228,10 @@ impl CloudBackup {
         let Some(store) = &self.store else {
             return CloudStatus::Unsupported;
         };
+        self.delete(&**store).await
+    }
+
+    async fn delete(&self, store: &dyn CloudStore) -> CloudStatus {
         let status = match store.delete().await {
             Ok(()) => CloudStatus::Off,
             Err(why) => CloudStatus::Unavailable(why),
@@ -237,12 +245,9 @@ impl CloudBackup {
         let Some(store) = &self.store else {
             return;
         };
-        let is_it = {
-            let _in_turn = self.turn.lock().await;
-            read(&**store).await
-        };
-        match is_it {
-            Ok(Some(kept)) if kept.root == *root => drop(self.turn_off().await),
+        let _in_turn = self.turn.lock().await;
+        match read(&**store).await {
+            Ok(Some(kept)) if kept.root == *root => drop(self.delete(&**store).await),
             Ok(_) => {}
             Err(why) => log::warn!("cloud backup: could not look for one: {why}"),
         }
@@ -254,10 +259,11 @@ impl CloudBackup {
         let Some(store) = &self.store else {
             return;
         };
-        if self.look().await != CloudStatus::On {
+        // One turn for all of it: a copy that is turned off meanwhile must not be written again.
+        let _in_turn = self.turn.lock().await;
+        if self.look_at(&**store).await != CloudStatus::On {
             return;
         }
-        let _in_turn = self.turn.lock().await;
         let refreshing = async {
             if !store.is_encrypted().await? {
                 store.delete().await?;
@@ -265,10 +271,11 @@ impl CloudBackup {
                 return Ok(());
             }
             let bytes = self.bytes().await?;
-            if store.read().await?.is_some_and(|kept| kept == bytes) {
-                return Ok(());
+            // Another of the person's phones may have deleted it since.
+            match store.read().await? {
+                Some(kept) if kept != bytes => store.write(bytes).await,
+                _ => Ok(()),
             }
-            store.write(bytes).await
         };
         if let Err::<(), String>(why) = refreshing.await {
             log::warn!("cloud backup: could not bring it up to date: {why}");
@@ -310,7 +317,78 @@ async fn read(store: &dyn CloudStore) -> Result<Option<Backup>, String> {
 
 #[cfg(test)]
 mod tests {
+    use parking_lot::Mutex;
+
     use super::*;
+    use crate::{
+        identity::IdentityStore,
+        servers::{ServerList, ThisDevice},
+        storage::{CryptoStores, Keystore, MemoryKeystore, Preferences, ServerSecrets},
+    };
+
+    /// A cloud that takes its time.
+    #[derive(Default)]
+    struct Slow(Mutex<Option<Zeroizing<Vec<u8>>>>);
+
+    async fn take_time() {
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    #[async_trait]
+    impl CloudStore for Slow {
+        async fn is_encrypted(&self) -> Result<bool, String> {
+            take_time().await;
+            Ok(true)
+        }
+
+        async fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+            take_time().await;
+            Ok(self.0.lock().clone())
+        }
+
+        async fn write(&self, bytes: Zeroizing<Vec<u8>>) -> Result<(), String> {
+            take_time().await;
+            *self.0.lock() = Some(bytes);
+            Ok(())
+        }
+
+        async fn delete(&self) -> Result<(), String> {
+            take_time().await;
+            *self.0.lock() = None;
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn what_is_turned_off_while_it_is_brought_up_to_date_stays_off() {
+        let folder = tempfile::tempdir().unwrap();
+        let keystore: Arc<dyn Keystore> = Arc::new(MemoryKeystore::default());
+        let preferences = Arc::new(Preferences::open(folder.path().join("preferences.json")).unwrap());
+        let identity = Arc::new(IdentityKeeper::open(IdentityStore::new(keystore.clone())).unwrap());
+        let person = backup(0).identity();
+        identity.adopt(person.clone()).unwrap();
+        let secrets = ServerSecrets::new(keystore);
+        let stores = CryptoStores::new(folder.path().join("crypto"), secrets.clone());
+        let list = Arc::new(ServerList::new(preferences.clone(), secrets.clone(), stores));
+        let device = ThisDevice {
+            platform: "ios".into(),
+            name: "Phone".into(),
+        };
+        let vault = VaultKeeper::open(preferences, secrets, identity.clone(), list, device);
+        let store = Arc::new(Slow::default());
+        let cloud = CloudBackup::new(Some(store.clone()), identity.clone(), Arc::new(vault));
+
+        assert_eq!(cloud.turn_on().await, CloudStatus::On);
+        // Something changed, so there is something to write.
+        identity
+            .take_recovery_seed(&Zeroizing::new([9; 32]), i64::MAX / 2, &person.root)
+            .unwrap();
+        tokio::join!(cloud.refresh(), cloud.turn_off());
+        assert!(store.0.lock().is_none());
+        assert_eq!(*cloud.status().borrow(), CloudStatus::Off);
+    }
 
     fn backup(servers: usize) -> Backup {
         let server = |number: usize| VaultServer {

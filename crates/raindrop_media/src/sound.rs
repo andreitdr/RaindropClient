@@ -9,10 +9,10 @@ use livekit::{
         audio_source::{AudioSourceOptions, RtcAudioSource, native::NativeAudioSource},
     },
 };
-use raindrop_media_api::{Device, Sound};
-use tokio::task::AbortHandle;
+use raindrop_media_api::{Device, SOUND_RATE, Sound};
+use tokio::{sync::mpsc, task::AbortHandle};
 
-const RATE: u32 = 48_000;
+const RATE: u32 = SOUND_RATE;
 
 /// Open for as long as a call goes on: WebRTC plays every track there is on them.
 pub enum Devices {
@@ -128,6 +128,32 @@ pub fn list() -> (Vec<Device>, Vec<Device>) {
         name: device.name,
     });
     (microphones.collect(), speakers.collect())
+}
+
+/// Takes a shared window's sound into the call, for as long as whoever gives it can.
+pub type WindowSound = mpsc::Sender<Vec<i16>>;
+
+/// Pieces that may wait. What comes while there are as many is left out, as late sound is of no use.
+const MOST_WAITING: usize = 20;
+
+pub fn of_window() -> (NativeAudioSource, WindowSound) {
+    let source = NativeAudioSource::new(AudioSourceOptions::default(), RATE, 2, 100);
+    let (sound, mut pieces) = mpsc::channel::<Vec<i16>>(MOST_WAITING);
+    let playing = source.clone();
+    tokio::spawn(async move {
+        while let Some(piece) = pieces.recv().await {
+            let frame = AudioFrame {
+                samples_per_channel: (piece.len() / 2) as u32,
+                data: Cow::Owned(piece),
+                sample_rate: RATE,
+                num_channels: 2,
+            };
+            if playing.capture_frame(&frame).await.is_err() {
+                return;
+            }
+        }
+    });
+    (source, sound)
 }
 
 async fn play_tone(source: NativeAudioSource) {
