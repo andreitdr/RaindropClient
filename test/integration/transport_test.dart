@@ -23,11 +23,14 @@ Matcher _apiError(String code) =>
 
 RaindropChannel _connect({String? pinned}) {
   final parts = testServer!.split(':');
-  return RaindropChannel.forServer(
-    host: parts[0],
-    port: int.parse(parts[1]),
-    pinnedFingerprint: pinned,
-  );
+  final host = parts[0], port = int.parse(parts[1]);
+  return pinned == null
+      ? RaindropChannel.firstContact(host: host, port: port)
+      : RaindropChannel.forServer(
+          host: host,
+          port: port,
+          pinnedFingerprint: pinned,
+        );
 }
 
 /// The next event on [stream] that [test] accepts.
@@ -67,7 +70,7 @@ void main() {
       expect(
         presented,
         isNotNull,
-        reason: 'a self-signed certificate goes through the pinner',
+        reason: 'every certificate goes through the pinner',
       );
       expect(ServerTrust.isConsistent(info, presented!), isTrue);
 

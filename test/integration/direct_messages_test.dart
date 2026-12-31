@@ -62,7 +62,7 @@ void main() {
     if (integrationSkip != null) return;
     await loadCrypto();
     final parts = testServer!.split(':');
-    final client = RaindropChannel.forServer(
+    final client = RaindropChannel.firstContact(
       host: parts[0],
       port: int.parse(parts[1]),
     );

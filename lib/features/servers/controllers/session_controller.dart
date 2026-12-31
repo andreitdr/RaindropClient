@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/server_profile.dart';
@@ -20,6 +21,7 @@ import '../../../core/storage/identity_store.dart';
 import '../../../core/storage/secure_store.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../identity/controllers/identity_replacement.dart';
+import '../../identity/controllers/vault_follower.dart';
 import '../../identity/device_sign_in.dart';
 import '../../identity/identity_replacer.dart';
 import '../../identity/models/identity_replacement.dart';
@@ -124,7 +126,7 @@ class ServerSessionController
       // shell offers a retry (and a way to remove the server) rather than
       // claiming anything about the account.
       if (e.isNetworkError) rethrow;
-      if (!e.isCertificateMismatch || fingerprint == null) return _gaveUp(e);
+      if (!e.isCertificateMismatch) return _gaveUp(e);
     }
 
     // The certificate changed. Follow it only if the identity key pinned for
@@ -171,7 +173,7 @@ class ServerSessionController
         username == null &&
         authenticatorCode == null) {
       try {
-        return await _restore(profile, token, fingerprint);
+        return await _settled(await _restore(profile, token, fingerprint));
       } on ApiException catch (e) {
         if (e.code != 'invalid_session') rethrow;
         await _secureStore.clearSessionToken(profile.id);
@@ -184,6 +186,47 @@ class ServerSessionController
       authenticatorCode: authenticatorCode,
     );
     ref.onDispose(session.client.close);
+    return _settled(session);
+  }
+
+  static const _noIdentity = ApiException(
+    0,
+    'no_identity',
+    'This device has no identity to sign in with.',
+  );
+
+  /// Pins what is still missing for [profile] over [client]'s connection (see
+  /// [ServerTrust.settlePins]), and holds the voice engine to the same
+  /// certificate: it connects through a library that opens its own sockets, and
+  /// the process-wide registry is how those get this client's pin.
+  Future<void> _settlePins(
+    ServerProfile profile,
+    RaindropChannel client,
+  ) async {
+    try {
+      final added = await ServerTrust.settlePins(
+        serverId: profile.id,
+        pinner: client.pinner,
+        ask: UsersApi(client).serverInfo,
+      );
+      // The vault takes only servers with pins: the person's other devices can
+      // hear of this one now.
+      if (added) ref.read(vaultFollowerProvider).pushSoon();
+    } finally {
+      if (client.pinner.pinnedFingerprint case final fingerprint?) {
+        PinRegistry.instance.pin(profile.host, profile.port, fingerprint);
+      }
+    }
+  }
+
+  /// [session], with its server's pins brought up to what its connection
+  /// showed. Best-effort: the next session tries again.
+  Future<ServerSession> _settled(ServerSession session) async {
+    try {
+      await _settlePins(session.profile, session.client);
+    } on ApiException catch (e) {
+      debugPrint('pins: not settled for ${session.profile.host}: $e');
+    }
     return session;
   }
 
@@ -197,17 +240,7 @@ class ServerSessionController
     String? authenticatorCode,
   }) async {
     var identity = await const IdentityStore().read();
-    final serverKey = await _secureStore.pinnedIdentityKey(profile.id);
-    if (identity == null || serverKey == null) {
-      throw const ApiException(
-        0,
-        'no_identity',
-        'This device has no identity to sign in with.',
-      );
-    }
-    if (fingerprint != null) {
-      PinRegistry.instance.pin(profile.host, profile.port, fingerprint);
-    }
+    if (identity == null) throw _noIdentity;
 
     final client = RaindropChannel.forServer(
       host: profile.host,
@@ -215,6 +248,11 @@ class ServerSessionController
       pinnedFingerprint: fingerprint,
     );
     try {
+      // Signing in needs the server's key, which one added by an older build
+      // may lack.
+      await _settlePins(profile, client);
+      final serverKey = await _secureStore.pinnedIdentityKey(profile.id);
+      if (serverKey == null) throw _noIdentity;
       final engine = await ref.read(cryptoEngineProvider(profile.id).future);
       final replacements = ref.read(identityReplacementProvider.notifier);
       // Not when the account is gone and the person is joining again: there
@@ -305,11 +343,7 @@ class ServerSessionController
     final identity = await const IdentityStore().read();
     final serverKey = await _secureStore.pinnedIdentityKey(arg);
     if (profile == null || identity == null || serverKey == null) {
-      throw const ApiException(
-        0,
-        'no_identity',
-        'This device has no identity to sign in with.',
-      );
+      throw _noIdentity;
     }
 
     final client = RaindropChannel.forServer(
@@ -362,12 +396,6 @@ class ServerSessionController
     String token,
     String? fingerprint,
   ) async {
-    // Voice connects through a library that opens its own sockets; the
-    // process-wide override is how those get the same pin as this client.
-    if (fingerprint != null) {
-      PinRegistry.instance.pin(profile.host, profile.port, fingerprint);
-    }
-
     final client = RaindropChannel.forServer(
       host: profile.host,
       port: profile.port,
@@ -377,21 +405,6 @@ class ServerSessionController
     final api = UsersApi(client);
 
     final me = await api.me(token);
-
-    // Servers pinned before identity keys existed pick theirs up here, over
-    // the connection the pinned certificate already vouches for.
-    if (fingerprint != null) {
-      try {
-        await ServerTrust.pinIdentityIfMissing(
-          serverId: profile.id,
-          info: await api.serverInfo(),
-          presentedFingerprint: fingerprint,
-        );
-      } on ApiException {
-        // Best-effort: the next restore tries again.
-      }
-    }
-
     return ServerSession(
       profile: profile,
       client: client,
@@ -412,10 +425,9 @@ class ServerSessionController
   /// session on the same token. Rebuilding drops that build's result, and the
   /// new one returns this session without touching the network.
   void adopt(ServerSession session) {
-    // A first connection pinned the certificate it just saw; nothing has
+    // A first connection is held to the certificate it just saw; nothing has
     // told the process-wide registry yet.
-    final pinner = session.client.pinner;
-    final fingerprint = pinner.pinnedFingerprint ?? pinner.observedFingerprint;
+    final fingerprint = session.client.pinner.pinnedFingerprint;
     if (fingerprint != null) {
       PinRegistry.instance.pin(
         session.profile.host,

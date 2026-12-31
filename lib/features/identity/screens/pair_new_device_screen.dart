@@ -65,7 +65,7 @@ class _PairNewDeviceScreenState extends ConsumerState<PairNewDeviceScreen> {
       _error = null;
     });
     _client?.close();
-    final client = _client = RaindropChannel.forServer(
+    final client = _client = RaindropChannel.firstContact(
       host: _host.text.trim(),
       port: int.parse(_port.text.trim()),
     );
@@ -77,10 +77,7 @@ class _PairNewDeviceScreenState extends ConsumerState<PairNewDeviceScreen> {
       // and code secret, and the seal: this server only carries bytes it
       // cannot read or forge.
       final info = await UsersApi(client).serverInfo();
-      final presented = client.pinner.observedFingerprint;
-      if (presented != null && !ServerTrust.isConsistent(info, presented)) {
-        throw ApiException.certificateMismatch();
-      }
+      ServerTrust.checkFirstContact(info, client.pinner);
 
       final begun = await IdentityCrypto.beginPairing(
         deviceName: deviceName(ref.read(appPrefsProvider)),
