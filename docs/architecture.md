@@ -12,6 +12,7 @@ crates/raindrop_media       the call engine: LiveKit and WebRTC
 crates/raindrop_ffi         raindrop_app as a library for Swift and Kotlin (UniFFI)
 crates/raindrop_bindgen     writes the Swift and Kotlin that call it
 crates/raindrop_system      Windows and Linux: the keystore, Windows Hello, notifications, and playing sounds and videos
+crates/raindrop_discovery   finding devices on the network, for Windows, Linux and Android
 crates/raindrop_testing     throwaway servers for tests, never part of the app
 crates/raindrop_company     such a server with Bob on it, to look at the UIs with
 apps/apple                  SwiftUI, for macOS and iOS
@@ -243,12 +244,39 @@ another device, and a shorter time to keep messages, are a `Question` that this 
 Colours are worked out in [`look`](../crates/raindrop_core/src/look) from a theme's seven, the same for every UI. The
 themes are the JSON files in `assets/themes`, in the format the Flutter client wrote.
 
+## The person's own devices
+
+[`device_sync`](../crates/raindrop_core/src/device_sync) keeps them the same: message history, servers and settings go
+straight from one to the other over the network they share. What it does, and why, is in [device-sync](device-sync.md).
+
+| File | What is in it |
+|---|---|
+| `mod.rs` | `DeviceSync`: when this device is on the network, whom it dials, and whom it lets in. `status()` is what the screens show |
+| `peers.rs` | The list of devices that are approved, removed or were given a ticket, and what other devices say of theirs |
+| `link.rs` | One connection: TCP, with RaindropCrypto's Noise channel on it |
+| `session.rs` | The conversation of two devices over it |
+| `meeting.rs` | This device as such a conversation sees it. Once the identity changes, every answer is "closed" |
+| `finding.rs` | What was found on the network, and how often each address is worth a try |
+| `number.rs` | The number that the person compares on two screens |
+
+What came from another device is told as an `Arrival`, a second after it did, so open conversations and profiles read
+again. Whoever changes whom this device trusts goes through `DeviceSync::change`, which cuts connections off before
+anything is saved.
+
+**Finding devices** is the system's on Apple (Bonjour's C interface, in
+[`Discovery.swift`](../apps/apple/Raindrop/Core/Discovery.swift)). Elsewhere the app speaks multicast DNS itself
+([`raindrop_discovery`](../crates/raindrop_discovery/src/lib.rs)), because Android has another way on most of its
+versions and Linux needs a service that may not run. The service type is in the Apple app's `Info.plist` too, as those
+systems answer only for types that an app lists there.
+
 ## Tests against real servers
 
 `tool/test-server.sh` builds `../RaindropServer` into `target/test-server`. Tests that need one start their own, with an
 empty database, and skip themselves when it is not built. The call tests need `livekit-server` on the PATH.
 `cargo run -p raindrop_company` runs one to try the apps with, where Bob greets whoever writes in #general, and answers
 whatever ends in a question mark five seconds later, which is long enough to look away. The walks below talk to him.
+`cargo run -p raindrop_company phone 127.0.0.1:5001` is another device of the person who tries the app, and `desk` one
+that pairs a new device: [`main.rs`](../crates/raindrop_company/src/main.rs) says how to talk to them.
 
 **Screens** are tested without a UI in [`raindrop_app`](../crates/raindrop_app/src/tests.rs): several devices of one
 person, each pressing buttons by their labels. Each UI then has a walk that goes from the first start through the
@@ -261,7 +289,8 @@ settings and saves pictures to the folder in `RAINDROP_PICTURES`:
 | iOS | The same with `-scheme RaindropPhone`, inside the app in a simulator |
 
 The two on Apple need a server's address in `RAINDROP_TEST_SERVER`, and a stand-in for the system keeps their secrets in
-memory. Give both variables to `xcodebuild` as `TEST_RUNNER_RAINDROP_…`.
+memory. With the code that `raindrop_company walk` prints in `RAINDROP_TEST_PAIRING` they pair that device, and the
+iPhone finds it again on the network. Give the variables to `xcodebuild` as `TEST_RUNNER_RAINDROP_…`.
 
 Android has no walk. `./gradlew lintDebug` finds what the compiler does not, such as calls that older phones lack. It
 always names the Firebase library that is kept back, so it fails on that alone.

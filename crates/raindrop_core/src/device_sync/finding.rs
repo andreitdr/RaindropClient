@@ -101,6 +101,12 @@ impl Heard {
     pub fn lost(&self, name: &str) {
         self.found.lock().peers.retain(|peer| peer.name != name);
     }
+
+    /// The system does not let the app look, which some only say once the person has been asked.
+    pub fn refused(&self) {
+        self.found.lock().is_refused = true;
+        self.changed.notify_one();
+    }
 }
 
 /// Another of the person's devices, as far as its announcement says.
@@ -120,6 +126,7 @@ pub(super) struct Found {
     /// Those of today and of the days beside it, as the other device's clock may be on the other side of midnight.
     tags: BTreeSet<String>,
     peers: Vec<FoundPeer>,
+    pub is_refused: bool,
 }
 
 impl FoundPeer {
@@ -139,6 +146,7 @@ impl Found {
             own_name: random::bytes::<8>().iter().map(|byte| format!("{byte:02x}")).collect(),
             tags,
             peers: Vec::new(),
+            is_refused: false,
         }
     }
 

@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -208,6 +209,13 @@ internal fun PageRowView(
         is PageRow.Code -> CodeView(row.text, row.qr)
         is PageRow.Number -> NumberView(row, whole)
         is PageRow.Found -> FoundView(row.found, whole, screen::press)
+        is PageRow.Progress -> {
+            val bar = whole.fillMaxWidth().semantics { contentDescription = row.label }
+            when (val part = row.part) {
+                null -> LinearProgressIndicator(bar)
+                else -> LinearProgressIndicator({ part.toFloat() }, bar)
+            }
+        }
         is PageRow.Waiting -> Row(
             whole.fillMaxWidth(),
             Arrangement.spacedBy(Gap.m, if (row.label == null) Alignment.CenterHorizontally else Alignment.Start),
@@ -337,13 +345,13 @@ private fun NumberView(row: PageRow.Number, modifier: Modifier) {
     val type = MaterialTheme.typography
     val lines = row.digits.chunked(5).chunked(4).joinToString("\n") { it.joinToString(" ") }
     Column(modifier, Arrangement.spacedBy(Gap.xs)) {
-        Text(row.label, color = scheme.onSurfaceVariant, style = type.labelMedium)
+        if (row.label.isNotEmpty()) Text(row.label, color = scheme.onSurfaceVariant, style = type.labelMedium)
         SelectionContainer {
             val weight = if (row.strong) FontWeight.Bold else FontWeight.Normal
             Text(lines, style = type.bodyLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = weight))
         }
         val small = type.bodySmall.copy(fontFamily = FontFamily.Monospace)
-        Text(row.detail, color = scheme.onSurfaceVariant, style = small)
+        if (row.detail.isNotEmpty()) Text(row.detail, color = scheme.onSurfaceVariant, style = small)
     }
 }
 

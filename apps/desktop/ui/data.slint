@@ -124,6 +124,7 @@ export enum RowKind {
     number,
     found,
     waiting,
+    progress,
     notice,
     themes,
     person,
@@ -208,6 +209,9 @@ export struct RowData {
 
     // A switch.
     on: bool,
+
+    // How far something has got, from 0 to 1. Below that while nobody knows.
+    part: float,
 
     // A choice.
     options: [string],

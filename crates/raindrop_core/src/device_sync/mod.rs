@@ -530,6 +530,7 @@ impl DeviceSync {
                     return;
                 };
                 sync.announce_each_day().await;
+                sync.heed_refusal();
                 sync.dial(&meeting);
             }
         });
@@ -587,6 +588,18 @@ impl DeviceSync {
         if day.is_some_and(|day| day != now_ms() / DAY_MS) {
             self.discovery.stop().await;
             self.announce().await;
+        }
+    }
+
+    fn heed_refusal(&self) {
+        let mut state = self.state.lock();
+        let is_refused = state
+            .network
+            .as_ref()
+            .is_some_and(|network| network.found.lock().is_refused);
+        if is_refused && !state.is_unavailable {
+            state.is_unavailable = true;
+            self.publish(&state);
         }
     }
 

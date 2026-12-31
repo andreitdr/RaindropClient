@@ -25,6 +25,16 @@ class MainActivity : FragmentActivity() {
         Notifications.opened(intent, app.client::openNotification)
     }
 
+    override fun onStart() {
+        super.onStart()
+        app.client.setInBackground(false)
+    }
+
+    override fun onStop() {
+        app.client.setInBackground(true)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         app.platform.window.value = this

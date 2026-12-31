@@ -47,6 +47,7 @@ final class WalkTests: XCTestCase {
         try await walk.press("Identity & devices")
         try await walk.sees("This is your only device.")
         try await walk.picture("identity")
+        if let code = ProcessInfo.processInfo.environment["RAINDROP_TEST_PAIRING"] { try await pair(walk, code) }
         try await walk.press("Authenticator")
         try await walk.write("PIN", "246810")
         try await walk.press("Confirm")
@@ -70,6 +71,37 @@ final class WalkTests: XCTestCase {
         try await walk.picture("narrow")
         #endif
     }
+}
+
+/// Pairs the device that shows this code: `cargo run -p raindrop_company walk`, which starts over a little later.
+@MainActor
+private func pair(_ walk: Walk, _ code: String) async throws {
+    try await walk.press("Pair a device")
+    try await walk.write("Pairing code", code)
+    try await walk.press("Continue")
+    try await walk.sees("It will be able to sign in to every server you are on")
+    try await walk.picture("pair")
+    try await walk.press("Pair")
+    try await walk.write("PIN", "246810")
+    try await walk.press("Confirm")
+    try await walk.sees("\"Phone\"")
+    try await walk.picture("copying")
+    try await walk.sees("now has everything this device has.")
+    try await walk.picture("copied")
+    try await walk.press("Done")
+    try await walk.sees("Connected. Both hold the same")
+    try await walk.picture("devices")
+    #if os(iOS)
+    // Over the network, as only the phone looks for it in a test: a Mac would ask whoever sits at it.
+    try await walk.sees("On this network with a new key")
+    try await walk.press("Sync…")
+    try await walk.sees("Does \"Phone\" show this number as well?")
+    try await walk.picture("number")
+    try await walk.press("It shows the same")
+    try await walk.write("PIN", "246810")
+    try await walk.press("Confirm")
+    try await walk.sees("Connected. Both hold the same")
+    #endif
 }
 
 /// Says hello to Bob, who has a lot to say.
@@ -367,6 +399,19 @@ private final class TestPlatform: Platform {
     func pushToken() async -> PushToken? { nil }
     func keepPushKey(server: String, key: PushKey?) {}
     func log(level: LogLevel, line: String) { if level != .info { print(line) } }
+
+    #if os(iOS)
+    private let system = ApplePlatform()
+
+    func startDiscovery(kind: String, own: NetworkService, heard: HeardServices) async throws {
+        try await system.startDiscovery(kind: kind, own: own, heard: heard)
+    }
+
+    func stopDiscovery() async { await system.stopDiscovery() }
+    #else
+    func startDiscovery(kind: String, own: NetworkService, heard: HeardServices) async throws {}
+    func stopDiscovery() async {}
+    #endif
 }
 
 private final class Mutex: @unchecked Sendable {

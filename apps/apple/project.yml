@@ -79,6 +79,9 @@ targets:
           Raindrop uses the camera to show you in a call, and to scan the code another of your devices shows when you
           link it.
         NSFaceIDUsageDescription: Raindrop uses Face ID to check it is you before it signs in to your servers.
+        NSLocalNetworkUsageDescription: >-
+          Raindrop copies your messages between your own devices directly, over the network they share.
+        NSBonjourServices: [_raindrop-sync._tcp]
         NSMicrophoneUsageDescription: Raindrop uses the microphone so you can talk in voice channels.
         # Calls go on, and a server says quietly that a channel was read on another device.
         UIBackgroundModes: [audio, remote-notification]

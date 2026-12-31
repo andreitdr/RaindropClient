@@ -13,6 +13,7 @@ raindrop_app = { path = "crates/raindrop_app" }
 raindrop_core = { path = "crates/raindrop_core" }
 raindrop_crypto = { path = "../RaindropCrypto/crates/raindrop_crypto" }
 raindrop_media = { path = "crates/raindrop_media" }
+raindrop_discovery = { path = "crates/raindrop_discovery" }
 raindrop_media_api = { path = "crates/raindrop_media_api" }
 raindrop_proto = { path = "crates/raindrop_proto" }
 raindrop_testing = { path = "crates/raindrop_testing" }

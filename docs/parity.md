@@ -60,7 +60,7 @@ Specified by [identity](identity.md).
 | Questions before anything the vault says erases messages | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Pair a device: code `RDP2-…`, QR, five minutes, relay checks | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Scan a pairing code with the camera | — | ? | ? | ? | — | — |
-| Copy message history while pairing, with progress | · | · | · | · | · | · |
+| Copy message history while pairing, with progress | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Recover with words, also after a theft | · | · | · | · | · | · |
 | New recovery words, older words list, retiring them | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Reminders to check the words | · | · | · | · | · | · |
@@ -79,11 +79,11 @@ Specified by [device-sync](device-sync.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Noise channel over TCP, one key a day | · | — | — | — | — | — |
-| Find the person's devices on the network (DNS-SD) | · | · | · | · | · | · |
-| Approve by pairing, by comparing 20 digits, or by vouching | · | · | · | · | · | · |
-| Message history kept the same, resumable | · | — | — | — | — | — |
-| Device list: last synced, remove, pair again | · | · | · | · | · | · |
+| Noise channel over TCP, one key a day | ✓ | — | — | — | — | — |
+| Find the person's devices on the network (DNS-SD) | ✓ | ? | ✓ | ? | ? | ? |
+| Approve by pairing, by comparing 20 digits, or by vouching | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Message history kept the same, resumable | ✓ | — | — | — | — | — |
+| Device list: last synced, remove, pair again | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Channels
 
@@ -262,6 +262,7 @@ The reasons for a `?` above, for as long as there are any:
 | Conversations: older pages, messages that did not get there, changed identity keys | The three UIs draw them, but no walk brings them about yet. Their logic is tested in the core |
 | Dragging a channel, dropping a file, the system's dialogs for files | A person, or a system that lets a test move the pointer |
 | Videos on the Mac, and sending one from Apple and Android | A person who tries it |
+| Finding the person's devices on the network | Two devices on one Wi-Fi, as neither an emulator nor the machines that build this pass such packets on. A Mac asks first. The code for Windows, Linux and Android found an iPhone's simulator from a Mac |
 | The mark on a server that is not open | A second server with something unread |
 | Notifications on the Mac, Windows and Linux | A person who allows them and opens one. On a Mac the system asks first |
 | Pushes | A server with a push gateway. On an iPhone also a paid Apple team, on Android a Firebase project. What opens a push on an iPhone has tests of its own |

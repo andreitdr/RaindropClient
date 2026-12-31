@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -37,10 +38,13 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import uniffi.raindrop_app.HeardServices
 import uniffi.raindrop_app.Host
 import uniffi.raindrop_app.HostSystem
+import uniffi.raindrop_app.LanDiscovery
 import uniffi.raindrop_app.LogLevel
 import uniffi.raindrop_app.MessageNotification
+import uniffi.raindrop_app.NetworkService
 import uniffi.raindrop_app.PickedFile
 import uniffi.raindrop_app.Platform
 import uniffi.raindrop_app.PlatformException
@@ -105,6 +109,32 @@ class AndroidPlatform(private val context: Context) : Platform {
         }
     } catch (_: UnknownHostException) {
         false
+    }
+
+    /** While it looks for the person's other devices. Without the lock a phone passes over what was sent to all. */
+    private var discovery: LanDiscovery? = null
+    private val hearsAll = context.getSystemService(WifiManager::class.java).createMulticastLock("raindrop")
+
+    override suspend fun startDiscovery(kind: String, own: NetworkService, heard: HeardServices) {
+        if (Build.VERSION.SDK_INT >= 37) {
+            ask(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            if (context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
+                throw PlatformException.Failed("the person did not allow it")
+            }
+        }
+        hearsAll.acquire()
+        discovery = try {
+            LanDiscovery.start(kind, own, heard)
+        } catch (error: PlatformException) {
+            hearsAll.release()
+            throw error
+        }
+    }
+
+    override suspend fun stopDiscovery() {
+        discovery?.close() ?: return
+        discovery = null
+        hearsAll.release()
     }
 
     /** Asks for a permission unless it was given before. Returns whether it is given now and was not before. */

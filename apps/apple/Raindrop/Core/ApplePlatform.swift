@@ -110,6 +110,26 @@ final class ApplePlatform: Platform {
         }
     }
 
+    // MARK: The network
+
+    private let discovery = OSAllocatedUnfairLock<Discovery?>(initialState: nil)
+
+    func startDiscovery(kind: String, own: NetworkService, heard: HeardServices) async throws {
+        let started = Discovery(kind: kind, heard: heard)
+        try started.start(own)
+        replace(with: started)
+    }
+
+    func stopDiscovery() async { replace(with: nil) }
+
+    private func replace(with new: Discovery?) {
+        let before = discovery.withLock { now in
+            defer { now = new }
+            return now
+        }
+        before?.stop()
+    }
+
     // MARK: Notifications
 
     func allowNotifications() async -> Bool { await Notifications.shared.allow() }

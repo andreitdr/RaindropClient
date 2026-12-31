@@ -10,11 +10,20 @@ use raindrop_core::{
     app::{Host, Raindrop},
     channels::ChannelKind,
     chat::{Chat, Draft, Message, Timeline},
-    device_sync::finding::NoDiscovery,
+    device_sync::finding::{Discovery, NoDiscovery},
     files::{OutgoingFile, Still, Stills},
-    identity::vault::Vault,
+    identity::{
+        pairing::{PairingCode, PairingPayload},
+        vault::Vault,
+    },
     messages::mentions,
-    servers::{Connecting, Connection, OpenServer, ThisDevice, followed::Reading, sign_in::Answers},
+    net::{Api, ServerChannel},
+    servers::{
+        Connecting, Connection, OpenServer, ThisDevice,
+        followed::Reading,
+        pairing::{Approving, Asking, PairingError},
+        sign_in::Answers,
+    },
     storage::MemoryKeystore,
 };
 use raindrop_testing::{RaindropServer, SOON};
@@ -53,7 +62,8 @@ impl Company {
             .collect();
         let server = RaindropServer::start(&settings)?;
         let folder = tempfile::tempdir().expect("a folder");
-        let (app, open) = join(&server, &folder).await;
+        let app = start(&folder, "linux", "Laptop", Arc::new(NoDiscovery));
+        let open = join(&app, server.address(), "bob").await;
         let general = furnish(&open).await;
         let talking = tokio::spawn(talk(open, general, folder.path().to_owned()));
         Some(Self {
@@ -98,31 +108,115 @@ async fn until<T, F>(mut watched: watch::Receiver<T>, mut found: impl FnMut(&T) 
     in_time.unwrap_or_else(|_| panic!("waited in vain for {}", std::any::type_name::<T>()))
 }
 
-async fn join(server: &RaindropServer, folder: &TempDir) -> (Raindrop, Arc<OpenServer>) {
+/// Another device of the person who tries the app, for them to pair. It goes on until this is dropped.
+pub struct OtherDevice {
+    pub app: Raindrop,
+    asking: Asking,
+    is_here: bool,
+    _folder: TempDir,
+}
+
+/// Somebody who is on the server already, and has written a lot in Bob's channel. All of it goes on until what this
+/// returns is dropped.
+pub async fn settle(server: SocketAddr, username: &str, discovery: Arc<dyn Discovery>) -> (Raindrop, TempDir) {
+    let folder = tempfile::tempdir().expect("a folder");
+    let app = start(&folder, "macos", "Desk", discovery);
+    let open = join(&app, server, username).await;
+    app.lock.unlock();
+    let general = until(open.channels().list().watch(), |list| {
+        let mut channels = list.ready()?.channels.iter();
+        let general = channels.find(|channel| channel.name == "general");
+        general.map(|channel| channel.id.clone())
+    });
+    let chat = open.chat(&general.await);
+    for number in 1..=120 {
+        say(
+            &chat,
+            &format!("Line {number} of what was written before the phone came."),
+        )
+        .await;
+    }
+    (app, folder)
+}
+
+impl OtherDevice {
+    /// Without a `discovery` the two are on one computer, which may be on no network.
+    pub async fn ask(server: SocketAddr, discovery: Option<Arc<dyn Discovery>>) -> Self {
+        let folder = tempfile::tempdir().expect("a folder");
+        let is_here = discovery.is_none();
+        let app = start(&folder, "ios", "Phone", discovery.unwrap_or(Arc::new(NoDiscovery)));
+        let api = Api::anonymous(ServerChannel::new("127.0.0.1", server.port(), None));
+        let asking = Asking::start(api, "Phone", "ios").await.expect("the server answers");
+        Self {
+            app,
+            asking,
+            is_here,
+            _folder: folder,
+        }
+    }
+
+    /// Hands who this device is of, and what they have read, to the device that shows `code`.
+    pub async fn pair(app: &Raindrop, code: &str) -> Result<(), PairingError> {
+        let code = PairingCode::parse(code).ok_or(PairingError::UnknownCode)?;
+        let servers = app.servers().borrow().clone();
+        let apis = servers
+            .values()
+            .filter_map(|server| Some(server.open()?.session.api.clone()));
+        let asking = Approving::find(code, apis).await?;
+        let shared = &app.shared;
+        let payload = PairingPayload {
+            identity: (*shared.identity.current().expect("the identity")).clone(),
+            vault: shared.vault.up_to_date().expect("the vault"),
+            sync: shared.sync.invite().await.expect("an invitation"),
+        };
+        asking.approve(&payload).await
+    }
+
+    /// For the person to type in.
+    pub fn code(&self) -> String {
+        self.asking.code().to_string()
+    }
+
+    /// Waits for the person, and takes on what they hand it.
+    pub async fn is_paired(&self) {
+        let mut payload = self.asking.approval().await.expect("the person pairs it");
+        if let Some(invitation) = payload.sync.as_mut().filter(|_| self.is_here) {
+            invitation.addresses = vec!["127.0.0.1".into()];
+        }
+        self.app.lock.unlock();
+        self.app.take_pairing(payload).await.expect("it is the person's");
+    }
+}
+
+fn start(folder: &TempDir, platform: &str, name: &str, discovery: Arc<dyn Discovery>) -> Raindrop {
     let host = Host {
         folder: folder.path().join("data"),
         cache: folder.path().join("cache"),
         keystore: Arc::new(MemoryKeystore::default()),
         device: ThisDevice {
-            platform: "linux".into(),
-            name: "Laptop".into(),
+            platform: platform.into(),
+            name: name.into(),
         },
         stills: Arc::new(OwnStills),
-        discovery: Arc::new(NoDiscovery),
+        discovery,
     };
-    let app = Raindrop::start(host).expect("the app starts");
+    Raindrop::start(host).expect("the app starts")
+}
+
+/// Somebody new joins a server.
+async fn join(app: &Raindrop, server: SocketAddr, username: &str) -> Arc<OpenServer> {
     let shared = &app.shared;
     shared.identity.create().expect("an identity");
     let person = shared.identity.current().expect("the identity");
-    let (vault, port) = (Vault::default(), server.address().port());
+    let (vault, port) = (Vault::default(), server.port());
     let connecting = Connecting::reach(shared.list.clone(), person, &vault, "127.0.0.1", port);
     let connecting = connecting.await.expect("the server answers");
     let answers = Answers {
-        username: Some("bob"),
+        username: Some(username),
         ..Default::default()
     };
-    let session = connecting.sign_in(answers).await.expect("Bob signs up");
-    let id = app.add(connecting, session, "Home").await.expect("Bob joins");
+    let session = connecting.sign_in(answers).await.expect("they sign up");
+    let id = app.add(connecting, session, "Home").await.expect("they join");
     let standing = app.server(&id).expect("the server").standing();
     let open = until(standing, |standing| match &standing.connection {
         Connection::Open(open) if !standing.trying => Some(open.clone()),
@@ -131,7 +225,7 @@ async fn join(server: &RaindropServer, folder: &TempDir) -> (Raindrop, Arc<OpenS
     let open = open.await;
     until(open.groups(), |groups| groups.as_ref().map(|_| ())).await;
     app.show(&id).expect("it is noted");
-    (app, open)
+    open
 }
 
 /// Makes a few channels, and returns the id of the one to talk in.

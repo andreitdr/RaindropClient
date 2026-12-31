@@ -115,6 +115,11 @@ impl HeardServices {
     pub fn lost(&self, name: &str) {
         self.0.lost(name);
     }
+
+    /// The system no longer lets the app look, or never did: some only say so once the person has.
+    pub fn refused(&self) {
+        self.0.refused();
+    }
 }
 
 /// A file to send, wherever it came from.
@@ -197,9 +202,15 @@ struct SystemLog(Arc<dyn Platform>);
 
 impl Log for SystemLog {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        // Libraries say a lot that only their authors want to know.
-        let own = metadata.target().starts_with("raindrop");
-        metadata.level() <= if own { Level::Info } else { Level::Warn }
+        // Libraries say a lot that only their authors want to know, and this one calls it an error when a message was
+        // not for this device, which is so for all that is older than it.
+        let target = metadata.target();
+        let most = if target.starts_with("raindrop") {
+            Level::Info
+        } else {
+            Level::Warn
+        };
+        metadata.level() <= most && !target.starts_with("openmls")
     }
 
     fn log(&self, record: &Record<'_>) {

@@ -344,6 +344,23 @@ async fn it_is_off_the_network_until_there_is_a_device_to_meet() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_person_is_told_when_the_system_does_not_let_it_look() {
+    let phone = Device::new("phone", 7);
+    let searching = phone.sync.search();
+    phone.port().await;
+    until("it to start", async || phone.now().is_looking).await;
+    assert!(!phone.now().is_unavailable);
+    phone.network.own.lock().as_ref().unwrap().1.refused();
+    until("the refusal", async || phone.now().is_unavailable).await;
+    // They may have allowed it since.
+    drop(searching);
+    phone.is_off().await;
+    let _searching = phone.sync.search();
+    phone.port().await;
+    until("another try", async || !phone.now().is_unavailable).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_device_paired_from_here_gets_the_history_and_is_kept() {
     let (phone, laptop) = two();
     phone.joins().await;

@@ -3,6 +3,7 @@
 
 use std::{fmt, sync::Arc};
 
+use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
@@ -69,12 +70,13 @@ const INSTALL_ID: &str = "client.install_id";
 const PIN_LOCK: &str = "client.pin_lock";
 const DEVICE_SYNC: &str = "client.device_sync";
 
+/// Every copy of one is the same.
 #[derive(Clone)]
-pub struct IdentityStore(Arc<dyn Keystore>);
+pub struct IdentityStore(Arc<dyn Keystore>, Arc<Mutex<Option<String>>>);
 
 impl IdentityStore {
     pub fn new(keystore: Arc<dyn Keystore>) -> Self {
-        Self(keystore)
+        Self(keystore, Arc::default())
     }
 
     pub fn read(&self) -> Result<Option<ClientIdentity>> {
@@ -133,12 +135,20 @@ impl IdentityStore {
     /// A random id for this install, made on first use, so the vault's device list can tell this device from the
     /// person's others. No secret, and sent to no server.
     pub fn install_id(&self) -> Result<String> {
-        if let Some(id) = self.0.read(INSTALL_ID)? {
-            return Ok(id);
+        // One at a time: several may ask for it first at the same moment, and it is only one device.
+        let mut known = self.1.lock();
+        if let Some(id) = &*known {
+            return Ok(id.clone());
         }
-        let id = uuid::Uuid::new_v4().to_string();
-        self.0.write(INSTALL_ID, &id)?;
-        Ok(id)
+        let id = match self.0.read(INSTALL_ID)? {
+            Some(id) => id,
+            None => {
+                let id = uuid::Uuid::new_v4().to_string();
+                self.0.write(INSTALL_ID, &id)?;
+                id
+            }
+        };
+        Ok(known.insert(id).clone())
     }
 
     /// A small value sealed under the app's PIN, only on a device the system cannot unlock for us. Opening it is what
@@ -188,6 +198,39 @@ mod tests {
             recovery_recipient: Some([3; 32]),
             authenticator: Some(Zeroizing::new(vec![4; 20])),
         }
+    }
+
+    /// One that takes its time, as a phone's does.
+    #[derive(Default)]
+    struct SlowKeystore(MemoryKeystore);
+
+    impl Keystore for SlowKeystore {
+        fn read(&self, key: &str) -> Result<Option<String>> {
+            let read = self.0.read(key);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            read
+        }
+
+        fn write(&self, key: &str, value: &str) -> Result<()> {
+            self.0.write(key, value)
+        }
+
+        fn delete(&self, key: &str) -> Result<()> {
+            self.0.delete(key)
+        }
+    }
+
+    #[test]
+    fn a_device_is_only_one_however_many_ask_at_once() {
+        let store = IdentityStore::new(Arc::new(SlowKeystore::default()));
+        let ids: std::collections::BTreeSet<_> = std::thread::scope(|threads| {
+            let asking: Vec<_> = (0..8)
+                .map(|_| threads.spawn(|| store.clone().install_id().unwrap()))
+                .collect();
+            asking.into_iter().map(|one| one.join().unwrap()).collect()
+        });
+        assert_eq!(ids.len(), 1);
+        assert_eq!(store.0.read(INSTALL_ID).unwrap(), ids.into_iter().next());
     }
 
     #[test]

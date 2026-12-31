@@ -5,7 +5,7 @@ import {
 import { AvatarView, BodyLarge, BodySmall, Colors, Corner, Gap, Hairline, Label, Place, Strong, SymbolView } from "look.slint";
 import { DropMark, FallingDrop } from "drop.slint";
 import { FilesView } from "files.slint";
-import { ScrollView, Spinner } from "std-widgets.slint";
+import { ProgressIndicator, ScrollView, Spinner } from "std-widgets.slint";
 
 export component RowView inherits VerticalLayout {
     in property <RowData> data;
@@ -281,9 +281,14 @@ export component RowView inherits VerticalLayout {
             selection-foreground-color: Colors.ink;
         }
     }
+    if root.data.kind == RowKind.progress: ProgressIndicator {
+        accessible-label: root.data.text;
+        progress: root.data.part;
+        indeterminate: root.data.part < 0;
+    }
     if root.data.kind == RowKind.number: VerticalLayout {
         spacing: Gap.xs;
-        BodySmall {
+        if root.data.text != "": BodySmall {
             text: root.data.text;
             color: Colors.muted;
             font-weight: 500;
@@ -300,7 +305,7 @@ export component RowView inherits VerticalLayout {
             selection-background-color: Colors.accent.with-alpha(0.3);
             selection-foreground-color: Colors.ink;
         }
-        BodySmall {
+        if root.data.detail != "": BodySmall {
             text: root.data.detail;
             color: Colors.muted;
         }

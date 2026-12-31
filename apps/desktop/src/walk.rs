@@ -6,7 +6,7 @@ use std::{cell::Cell, path::PathBuf, sync::Arc, time::Duration};
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery, TestingBackend, TestingBackendOptions};
 use raindrop_app::{Host, System};
-use raindrop_company::{Company, LAST_WORDS};
+use raindrop_company::{Company, LAST_WORDS, OtherDevice};
 use raindrop_testing::SOON;
 use slint::{
     ComponentHandle, LogicalPosition, LogicalSize, SharedString,
@@ -190,6 +190,12 @@ fn a_new_person_joins_a_server() {
     let Some(bob) = company.block_on(Company::start(&[])) else {
         return;
     };
+    let phone = company.block_on(OtherDevice::ask(bob.address(), None));
+    let code = phone.code();
+    company.spawn(async move {
+        phone.is_paired().await;
+        std::future::pending::<()>().await;
+    });
     let options = TestingBackendOptions {
         threading: true,
         renderer_name: Some("skia".into()),
@@ -214,7 +220,7 @@ fn a_new_person_joins_a_server() {
     let done = std::rc::Rc::new(Cell::new(false));
     let finished = done.clone();
     slint::spawn_local(async move {
-        go(&walk, bob.address().port()).await;
+        go(&walk, bob.address().port(), &code).await;
         finished.set(true);
         slint::quit_event_loop().unwrap();
     })
@@ -223,7 +229,7 @@ fn a_new_person_joins_a_server() {
     assert!(done.get(), "the window closed before the end");
 }
 
-async fn go(walk: &Walk, port: u16) {
+async fn go(walk: &Walk, port: u16, code: &str) {
     walk.sees("Welcome to Raindrop").await;
     walk.shows("welcome").await;
     walk.presses("I'm new to Raindrop").await;
@@ -277,6 +283,22 @@ async fn go(walk: &Walk, port: u16) {
     walk.presses("Identity & devices").await;
     walk.sees("This is your only device.").await;
     walk.shows("identity").await;
+    walk.presses("Pair a device").await;
+    walk.types("Pairing code", code).await;
+    walk.presses("Continue").await;
+    walk.sees("Copy my message history").await;
+    walk.shows("pair").await;
+    walk.presses("Pair").await;
+    walk.types("PIN", "246810").await;
+    walk.presses("Confirm").await;
+    walk.sees("Looking for \"Phone\".").await;
+    // It does not take long, so there is no waiting for what moves.
+    walk.picture("copying");
+    walk.sees("\"Phone\" now has everything this device has.").await;
+    walk.shows("copied").await;
+    walk.presses("Done").await;
+    walk.sees("Connected. Both hold the same").await;
+    walk.shows("devices").await;
     walk.presses("Authenticator").await;
     walk.types("PIN", "246810").await;
     walk.presses("Confirm").await;

@@ -75,6 +75,7 @@ extension [PageRow] {
             case .number: "number"
             case let .found(found): "found \(found.id)"
             case .waiting: "waiting"
+            case .progress: "progress"
             case .scanner: "scanner"
             case .notice: "notice"
             case .themes: "themes"
@@ -158,6 +159,12 @@ struct PageRowView: View {
                 ProgressView().controlSize(.small)
                 if let label { Text(label).type(.body).foregroundStyle(colors.muted) }
             }
+        case let .progress(label, part):
+            // A phone's bar stands still while nobody knows how far it is.
+            Group {
+                if let part { ProgressView(value: part) } else { ProgressView().controlSize(.small) }
+            }
+            .accessibilityLabel(label)
         case let .scanner(id, without):
             ScannerView(without: without) { screen.screen.write(id: id, text: $0) }
         case let .notice(notice):
@@ -181,6 +188,8 @@ private struct ToggleAtTheEnd: ToggleStyle {
             configuration.label
             Spacer(minLength: 0)
             Toggle(isOn: configuration.$isOn) { configuration.label }.labelsHidden().toggleStyle(.switch)
+                // It draws a little beyond itself, and what scrolls cuts that off.
+                .padding(.trailing, 2)
         }
     }
 }
@@ -292,12 +301,12 @@ private struct NumberView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Gap.xs) {
-            Text(label).type(.label).foregroundStyle(colors.muted)
+            if !label.isEmpty { Text(label).type(.label).foregroundStyle(colors.muted) }
             Text(lines)
                 .font(.system(size: 15, weight: strong ? .bold : .regular, design: .monospaced))
                 .lineSpacing(6)
                 .textSelection(.enabled)
-            Text(detail).font(.system(size: 12, design: .monospaced)).foregroundStyle(colors.muted)
+            if !detail.isEmpty { Text(detail).font(.system(size: 12, design: .monospaced)).foregroundStyle(colors.muted) }
         }
     }
 

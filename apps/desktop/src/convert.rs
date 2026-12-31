@@ -321,6 +321,11 @@ impl From<Row> for RowData {
             // It has none here, as a core on these systems does not scan.
             Row::Scanner { without, .. } => plain(RowKind::Text, without),
             Row::Waiting { label } => plain(RowKind::Waiting, label.unwrap_or_default()),
+            Row::Progress { label, part } => Self {
+                // Below nothing while nobody knows.
+                part: part.map_or(-1., |part| part as f32),
+                ..plain(RowKind::Progress, label)
+            },
         }
     }
 }

@@ -7,9 +7,10 @@ use std::{
 };
 
 use image::{DynamicImage, RgbaImage, codecs::jpeg::JpegEncoder};
+use parking_lot::Mutex;
 use raindrop_app::{
-    Host, LogLevel, Notification, PickedFile, Platform, PlatformError, PushKey, PushToken, SavePlace, System as Kind,
-    VideoStill,
+    HeardServices, Host, LanDiscovery, LogLevel, NetworkService, Notification, PickedFile, Platform, PlatformError,
+    PushKey, PushToken, SavePlace, System as Kind, VideoStill,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, Weak};
@@ -49,6 +50,9 @@ pub fn host() -> io::Result<Host> {
     })
 }
 
+/// `None` when there is no network to look on.
+type Looking = Option<Arc<LanDiscovery>>;
+
 /// What the tests stand something else in for.
 #[async_trait::async_trait]
 pub trait System: Send + Sync {
@@ -66,6 +70,8 @@ pub trait System: Send + Sync {
     fn clear_notifications(&self, server: &str, channel: Option<&str>);
     /// Asks where a file with this name goes.
     async fn choose_place(&self, window: &Weak<MainWindow>, name: String) -> Option<String>;
+    /// Goes on until what it returns is dropped.
+    fn discover(&self, kind: &str, own: NetworkService, heard: Arc<HeardServices>) -> Result<Looking, PlatformError>;
 }
 
 /// The system's own dialog for files, over the window.
@@ -139,12 +145,16 @@ impl System for ThisSystem {
         let place = dialog.save_file().await?;
         Some(place.path().to_str()?.to_owned())
     }
+
+    fn discover(&self, kind: &str, own: NetworkService, heard: Arc<HeardServices>) -> Result<Looking, PlatformError> {
+        LanDiscovery::start(kind, own, heard).map(Some)
+    }
 }
 
 /// Has a keyring, and no check of its owner.
 #[cfg(test)]
 #[derive(Default)]
-pub struct FakeSystem(parking_lot::Mutex<Option<Vec<u8>>>);
+pub struct FakeSystem(Mutex<Option<Vec<u8>>>);
 
 #[cfg(test)]
 #[async_trait::async_trait]
@@ -181,18 +191,28 @@ impl System for FakeSystem {
     async fn choose_place(&self, _: &Weak<MainWindow>, _: String) -> Option<String> {
         None
     }
+
+    fn discover(&self, _: &str, _: NetworkService, _: Arc<HeardServices>) -> Result<Looking, PlatformError> {
+        Ok(None)
+    }
 }
 
 pub struct Desktop {
     ui: Weak<MainWindow>,
     system: Arc<dyn System>,
     secrets: Secrets,
+    discovery: Mutex<Looking>,
 }
 
 impl Desktop {
     pub fn new(ui: Weak<MainWindow>, host: &Host, system: Arc<dyn System>) -> Self {
         let secrets = Secrets::new(PathBuf::from(&host.folder).join("secrets"), system.clone());
-        Self { ui, system, secrets }
+        Self {
+            ui,
+            system,
+            secrets,
+            discovery: Mutex::default(),
+        }
     }
 
     /// The window's handle, which Windows shows its prompts over.
@@ -308,6 +328,22 @@ impl Platform for Desktop {
             })
         };
         tokio::task::spawn_blocking(take).await.ok()?
+    }
+
+    async fn start_discovery(
+        &self,
+        kind: String,
+        own: NetworkService,
+        heard: Arc<HeardServices>,
+    ) -> Result<(), PlatformError> {
+        let system = self.system.clone();
+        let started = tokio::task::spawn_blocking(move || system.discover(&kind, own, heard)).await;
+        *self.discovery.lock() = started.map_err(failed)??;
+        Ok(())
+    }
+
+    async fn stop_discovery(&self) {
+        *self.discovery.lock() = None;
     }
 
     fn log(&self, level: LogLevel, line: String) {

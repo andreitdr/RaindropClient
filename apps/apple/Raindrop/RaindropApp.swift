@@ -42,7 +42,10 @@ private struct RaindropApp: SwiftUI.App {
             .onReceive(front(NSApplication.didBecomeActiveNotification)) { _ in app.client.setInFront(inFront: true) }
             .onReceive(front(NSApplication.didResignActiveNotification)) { _ in app.client.setInFront(inFront: false) }
             #else
-            .onChange(of: phase, initial: true) { app.client.setInFront(inFront: phase == .active) }
+            .onChange(of: phase, initial: true) {
+                app.client.setInFront(inFront: phase == .active)
+                app.client.setInBackground(inBackground: phase == .background)
+            }
             #endif
     }
 

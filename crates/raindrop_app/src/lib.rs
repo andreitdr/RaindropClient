@@ -2,6 +2,7 @@
 
 mod app;
 mod chat;
+mod discovery;
 mod home;
 mod notifications;
 mod observe;
@@ -22,6 +23,7 @@ pub use chat::{
     Aim, BodyNote, ChatBody, ChatRow, ChatRows, ChatState, ChatView, Composer, ComposerAbout, ComposerKey, DraftFile,
     Failure, HeadTimer, MentionOffer, MessageRow, ReactionChip, ReplyLine, RowMark, all_reactions, quick_reactions,
 };
+pub use discovery::LanDiscovery;
 pub use home::{Content, Home, HomeLayout, HomePane, PaneKind, RailServer};
 pub use observe::{Listener, Subscription};
 pub use page::*;
