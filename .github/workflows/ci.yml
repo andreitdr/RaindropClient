@@ -227,6 +227,8 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --workspace --all-targets
       - name: Test
+        # Also when only a lint has failed, so that one run tells of both.
+        if: ${{ !cancelled() }}
         env:
           RAINDROP_PICTURES: ${{ runner.temp }}/pictures
           RAINDROP_LOG: "1"

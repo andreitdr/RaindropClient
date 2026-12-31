@@ -71,7 +71,7 @@ impl Lane {
             shared: shared.clone(),
             lens,
             report,
-            effects: Effects::default(),
+            effects: Effects::new(),
             pace: Pace::default(),
             last: None,
         };

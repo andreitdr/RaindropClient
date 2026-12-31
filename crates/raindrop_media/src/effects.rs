@@ -20,6 +20,10 @@ mod real {
     }
 
     impl Effects {
+        pub fn new() -> Self {
+            Self::default()
+        }
+
         /// Changing one effect for another costs nothing: finding the person is what takes the time.
         pub fn set(&mut self, effect: &Effect) -> Option<EffectState> {
             if *effect == self.wanted {
@@ -101,10 +105,13 @@ mod none {
     use livekit::webrtc::prelude::I420Buffer;
     use raindrop_media_api::{Effect, EffectState};
 
-    #[derive(Default)]
     pub struct Effects;
 
     impl Effects {
+        pub fn new() -> Self {
+            Self
+        }
+
         pub fn set(&mut self, _: &Effect) -> Option<EffectState> {
             None
         }
