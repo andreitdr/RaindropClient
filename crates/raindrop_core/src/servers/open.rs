@@ -106,7 +106,7 @@ impl OpenServer {
             device: open.device.clone(),
             groups: open.groups.clone(),
         };
-        open.tasks.spawn(setting_up.run(updates(), updates()));
+        open.tasks.spawn(setting_up.run(updates(), [updates(), updates()]));
         open.tasks
             .spawn(follow_recoveries(session.clone(), open.recoveries.clone(), updates()));
         open.tasks
@@ -273,7 +273,7 @@ struct SettingUp {
 impl SettingUp {
     /// Agrees with the server that this device is the person's, starts the channels' groups with it, and then does the
     /// housekeeping that nobody waits for.
-    async fn run(self, mut updates: Updates, for_groups: Updates) {
+    async fn run(self, mut updates: Updates, for_groups: [Updates; 2]) {
         if !self.session.offers(capabilities::DEVICES) {
             return;
         }

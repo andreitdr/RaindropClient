@@ -40,7 +40,7 @@ impl Turn<'_> {
             let generation = self.generation(channel).await?;
             let group = group_id(channel, generation)?;
             let connection = self.groups.heard.lock().connection;
-            let mut missed = self.groups.missed(channel, &group, generation).await?;
+            let (mut missed, newest) = self.groups.missed(channel, &group, generation).await?;
             let mut was_own = false;
             loop {
                 self.groups.read_missed(&group, &mut missed).await?;
@@ -63,7 +63,7 @@ impl Turn<'_> {
                             .in_group(&group, |store, group| store.discard_pending_commit(group))
                             .await?;
                     }
-                    self.groups.heard_all(channel, connection, &missed);
+                    self.groups.heard_all(channel, connection, &missed, newest);
                     return Ok(was_own);
                 }
                 for commit in sync.commits {
@@ -79,7 +79,7 @@ impl Turn<'_> {
                 self.groups.epoch_changed(channel);
                 let reached = self.epoch(&group).await? as i64;
                 if reached >= sync.epoch {
-                    self.groups.heard_all(channel, connection, &missed);
+                    self.groups.heard_all(channel, connection, &missed, newest);
                     return Ok(was_own);
                 }
                 if reached <= local {

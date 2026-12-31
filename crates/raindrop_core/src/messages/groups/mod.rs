@@ -107,6 +107,13 @@ struct Groups {
 /// Only touched in turn.
 #[derive(Default)]
 struct State {
+    /// What the server pushes. Others follow the same stream, and what one of them opens first would lose what came before
+    /// it. So whoever is next hears everything that has come, before anything else.
+    updates: Option<Updates>,
+    /// The stream was opened anew, and what that takes is still to be done.
+    is_reopened: bool,
+    /// Channels whose members are to be looked at.
+    to_reconcile: Vec<String>,
     /// The generation each channel's group is in, as far as this device knows. It only ever goes up.
     generations: HashMap<String, i64>,
     /// Channels with a commit of this device's of which it does not know whether the server took it. The core keeps it
@@ -118,12 +125,13 @@ struct State {
     profile_keys: HashMap<String, Vec<u8>>,
 }
 
-/// Which channels have no unread message left behind: those before were read, and the event stream brings each since.
+/// Which channels have no unread message left behind, up to when: those before were read, and the event stream brings each
+/// since.
 #[derive(Default)]
 struct Heard {
     /// Counts the times the stream was opened, as nothing says what was sent in between.
     connection: u64,
-    channels: HashSet<String>,
+    channels: HashMap<String, i64>,
 }
 
 struct InFlight {
@@ -146,21 +154,26 @@ enum Submitted {
 }
 
 impl ChannelGroups {
-    /// Must be called within a Tokio runtime. `me` is this device, whose keys are in the session's store.
-    pub(crate) fn start(session: &ServerSession, me: DeviceRef, updates: Updates) -> Arc<Self> {
-        let groups = Self::new(session, me);
-        groups.tasks.spawn(groups.groups.clone().follow(updates));
+    /// Must be called within a Tokio runtime. `me` is this device, whose keys are in the session's store. Of the two that
+    /// follow the server's events one is heard in turn, and the other says that there is something to hear.
+    pub(crate) fn start(session: &ServerSession, me: DeviceRef, updates: [Updates; 2]) -> Arc<Self> {
+        let [heard, news] = updates;
+        let groups = Self::new(session, me, Some(heard));
+        groups.tasks.spawn(groups.groups.clone().follow(news));
         groups
     }
 
-    fn new(session: &ServerSession, me: DeviceRef) -> Arc<Self> {
+    fn new(session: &ServerSession, me: DeviceRef, updates: Option<Updates>) -> Arc<Self> {
         let groups = Groups {
             api: session.api.clone(),
             store: session.store.clone(),
             me,
             has_generations: session.offers(capabilities::GROUP_RESET),
             has_updates: session.offers(capabilities::MESSAGE_UPDATES),
-            state: Default::default(),
+            state: tokio::sync::Mutex::new(State {
+                updates,
+                ..State::default()
+            }),
             heard: Default::default(),
             in_flight: Default::default(),
             events: broadcast::Sender::new(256),
@@ -265,91 +278,53 @@ impl ChannelGroups {
 }
 
 impl Groups {
-    async fn turn(&self) -> Turn<'_> {
-        Turn {
-            groups: self,
-            state: self.state.lock().await,
-        }
+    /// Waits for everybody before, and then hears what the server has pushed meanwhile.
+    fn turn(&self) -> BoxFuture<'_, Turn<'_>> {
+        let turn = async {
+            let mut turn = Turn {
+                groups: self,
+                state: self.state.lock().await,
+            };
+            turn.hear_all().await;
+            turn
+        };
+        turn.boxed()
     }
 
-    /// Follows what the server pushes, for as long as it does.
-    async fn follow(self: Arc<Self>, mut updates: Updates) {
+    /// Has everything heard that the server pushes, for as long as it does.
+    async fn follow(self: Arc<Self>, mut news: Updates) {
         self.read_identity_changes().await;
         self.connected().await;
         // Those that wait before they reconcile.
         let mut later = JoinSet::new();
-        while let Some(update) = updates.next().await {
-            let event = match update {
-                Update::Resync => {
-                    self.connected().await;
-                    continue;
-                }
-                Update::Event(event) => event,
-            };
+        while news.next().await.is_some() {
+            let mut turn = self.turn().await;
+            let to_reconcile = std::mem::take(&mut turn.state.to_reconcile);
+            let is_reopened = turn.state.is_reopened;
+            drop(turn);
+            if is_reopened {
+                self.connected().await;
+            }
             while later.try_join_next().is_some() {}
-            let heard = match &*event {
-                Event::GroupReconcile(reconcile) => {
-                    later.spawn(self.clone().reconcile_later(reconcile.channel_id.clone()));
-                    continue;
-                }
-                event => self.hear(event).await,
-            };
-            if let Err(error) = heard {
-                log::warn!("groups: {error}");
+            for channel in to_reconcile {
+                later.spawn(self.clone().reconcile_later(channel));
             }
         }
     }
 
     /// The stream is open: what came while it was not is read at the next use of each channel.
     async fn connected(&self) {
-        {
-            let mut heard = self.heard.lock();
-            heard.connection += 1;
-            heard.channels.clear();
+        let mut turn = self.turn().await;
+        if !std::mem::take(&mut turn.state.is_reopened) {
+            turn.forget_heard();
         }
-        let welcomed = async { self.turn().await.take_welcomes().await };
-        if let Err(error) = welcomed.await {
+        if let Err(error) = turn.take_welcomes().await {
             log::warn!("groups: could not take the welcomes: {error}");
         }
+        drop(turn);
         if let Err(error) = self.top_up_key_packages().await {
             log::warn!("groups: could not upload key packages: {error}");
         }
-    }
-
-    async fn hear(&self, event: &Event) -> Result<()> {
-        match event {
-            Event::MessageCreated(message) => {
-                if let Some(sealed) = Sealed::message(message)
-                    && sealed.device.as_deref() != Some(&self.me.device_id)
-                {
-                    self.turn().await.open(&sealed).await?;
-                }
-            }
-            Event::MessageUpdated(update) if update.sender_device_id != self.me.device_id => {
-                self.turn().await.open(&Sealed::update(update)).await?;
-            }
-            Event::MessageDeleted(message) => {
-                let deleted = (message.message_id.clone(), read::sent_at(message.sent_at.as_ref()));
-                self.turn().await.forget(&message.channel_id, vec![deleted]).await?;
-            }
-            Event::MessageUpdateRemoved(removed) => {
-                let removed_id = (removed.update_id.clone(), None);
-                self.turn().await.forget(&removed.channel_id, vec![removed_id]).await?;
-            }
-            Event::Handshake(handshake) => {
-                let mut turn = self.turn().await;
-                if turn.is_in(&handshake.channel_id).await? {
-                    turn.catch_up(&handshake.channel_id, true, None).await?;
-                }
-            }
-            Event::Welcome(_) => self.turn().await.take_welcomes().await?,
-            Event::KeyPackagesLow(_) => self.top_up_key_packages().await?,
-            Event::GroupReset(reset) if self.has_generations => {
-                self.turn().await.move_to(&reset.channel_id, reset.generation).await?;
-            }
-            _ => {}
-        }
-        Ok(())
     }
 
     /// Everybody in the group hears the same event. The wait keeps most of them from making the same commit.
@@ -410,6 +385,58 @@ impl Groups {
 }
 
 impl Turn<'_> {
+    async fn hear_all(&mut self) {
+        while let Some(update) = self.state.updates.as_mut().and_then(Updates::next_now) {
+            let Update::Event(event) = update else {
+                self.forget_heard();
+                self.state.is_reopened = true;
+                continue;
+            };
+            if let Err(error) = self.hear(&event).await {
+                log::warn!("groups: {error}");
+            }
+        }
+    }
+
+    /// Something may have been sent that the stream did not bring.
+    fn forget_heard(&mut self) {
+        let mut heard = self.groups.heard.lock();
+        heard.connection += 1;
+        heard.channels.clear();
+    }
+
+    async fn hear(&mut self, event: &Event) -> Result<()> {
+        match event {
+            Event::MessageCreated(message) => {
+                if let Some(sealed) = Sealed::message(message) {
+                    self.open_next(&sealed).await?;
+                }
+            }
+            Event::MessageUpdated(update) => self.open_next(&Sealed::update(update)).await?,
+            Event::MessageDeleted(message) => {
+                let deleted = (message.message_id.clone(), read::sent_at(message.sent_at.as_ref()));
+                self.forget(&message.channel_id, vec![deleted]).await?;
+            }
+            Event::MessageUpdateRemoved(removed) => {
+                self.forget(&removed.channel_id, vec![(removed.update_id.clone(), None)])
+                    .await?;
+            }
+            Event::Handshake(handshake) => {
+                if self.is_in(&handshake.channel_id).await? {
+                    self.catch_up(&handshake.channel_id, true, None).await?;
+                }
+            }
+            Event::Welcome(_) => self.take_welcomes().await?,
+            Event::KeyPackagesLow(_) => self.groups.top_up_key_packages().await?,
+            Event::GroupReset(reset) if self.groups.has_generations => {
+                self.move_to(&reset.channel_id, reset.generation).await?;
+            }
+            Event::GroupReconcile(reconcile) => self.state.to_reconcile.push(reconcile.channel_id.clone()),
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// The channel's group in the generation it is in now.
     async fn group(&mut self, channel: &str) -> Result<Vec<u8>> {
         Ok(group_id(channel, self.generation(channel).await?)?)

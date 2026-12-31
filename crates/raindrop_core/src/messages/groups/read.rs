@@ -115,7 +115,7 @@ impl ChannelGroups {
             let mut turn = groups.turn().await;
             let mut opened = Vec::with_capacity(sealed.len());
             for one in &sealed {
-                opened.push(turn.open(one).await?);
+                opened.push(turn.open(one, false).await?);
             }
             Ok(opened)
         })
@@ -284,10 +284,10 @@ enum Log {
 
 impl Groups {
     /// What was sent in the channel since the last of it that this device read, oldest first, as far back as it has the
-    /// keys. Nothing when it has heard everything.
-    pub(super) async fn missed(&self, channel: &str, group: &[u8], generation: i64) -> Result<Vec<Missed>> {
-        if self.heard.lock().channels.contains(channel) {
-            return Ok(Vec::new());
+    /// keys, and when the newest there is was sent. Nothing when it has heard everything.
+    pub(super) async fn missed(&self, channel: &str, group: &[u8], generation: i64) -> Result<(Vec<Missed>, i64)> {
+        if self.heard.lock().channels.contains_key(channel) {
+            return Ok((Vec::new(), i64::MIN));
         }
         let known = self.in_group(group, |store, group| {
             Ok((store.store().last_received(group)?, store.epoch(group)?))
@@ -300,16 +300,19 @@ impl Groups {
             generation,
             oldest_epoch: epoch as i64 - PAST_EPOCHS,
         };
-        let mut missed = self.read_back(Log::Messages, channel, &end).await?;
+        let (mut missed, mut newest) = self.read_back(Log::Messages, channel, &end).await?;
         if self.has_updates {
-            missed.extend(self.read_back(Log::Updates, channel, &end).await?);
+            let (updates, newest_update) = self.read_back(Log::Updates, channel, &end).await?;
+            missed.extend(updates);
+            newest = newest.max(newest_update);
         }
         missed.sort_by(|a, b| (a.sent_at_ms, &a.id).cmp(&(b.sent_at_ms, &b.id)));
-        Ok(missed)
+        Ok((missed, newest))
     }
 
-    async fn read_back(&self, log: Log, channel: &str, end: &End) -> Result<Vec<Missed>> {
+    async fn read_back(&self, log: Log, channel: &str, end: &End) -> Result<(Vec<Missed>, i64)> {
         let mut missed = Vec::new();
+        let mut newest = i64::MIN;
         let mut before = None;
         for _ in 0..PAGES {
             let (page, next) = match self.read_page(log, channel, before).await {
@@ -319,12 +322,13 @@ impl Groups {
                 Err(_) => break,
             };
             for sealed in page.into_iter().rev() {
+                newest = newest.max(sealed.sent_at_ms);
                 let generation = super::id::generation_of(channel, &sealed.ciphertext).unwrap_or(end.generation);
                 if end.read_until.is_some_and(|until| sealed.sent_at_ms < until)
                     || generation < end.generation
                     || (generation == end.generation && sealed.epoch < end.oldest_epoch)
                 {
-                    return Ok(missed);
+                    return Ok((missed, newest));
                 }
                 if generation == end.generation {
                     missed.push(sealed.into());
@@ -335,7 +339,7 @@ impl Groups {
             }
             before = next;
         }
-        Ok(missed)
+        Ok((missed, newest))
     }
 
     async fn read_page(
@@ -383,6 +387,8 @@ impl Groups {
             for one in readable.iter().filter(|one| one.device.as_deref() != Some(&me)) {
                 match receive(store, &one.id, one.sent_at_ms, &one.ciphertext, one.expires_at_ms) {
                     Err(CryptoError::IdentityChanged { .. }) => met_changed_identity = true,
+                    // Reading on would lose it, so all of it waits.
+                    Err(error) if is_of_the_disk(&error) => return Err(error),
                     // Not for this device.
                     Err(error) => log::debug!("groups: {} is not read: {error}", one.id),
                     Ok(_) => {}
@@ -398,11 +404,12 @@ impl Groups {
         Ok(())
     }
 
-    /// Everything up to now was read, unless the stream was opened anew since `connection`.
-    pub(super) fn heard_all(&self, channel: &str, connection: u64, missed: &[Missed]) {
+    /// Everything up to `newest` was read, unless the stream was opened anew since `connection`.
+    pub(super) fn heard_all(&self, channel: &str, connection: u64, missed: &[Missed], newest: i64) {
         let mut heard = self.heard.lock();
         if missed.is_empty() && heard.connection == connection {
-            heard.channels.insert(channel.to_owned());
+            let until = heard.channels.entry(channel.to_owned()).or_insert(newest);
+            *until = newest.max(*until);
         }
     }
 }
@@ -417,6 +424,14 @@ struct End {
 /// Whether `error` says nothing about the channel, only about now.
 fn is_passing(error: &ApiError) -> bool {
     error.is_network() || error.is("rate_limited")
+}
+
+/// Whether `error` says nothing about the message, which may well be read another time.
+fn is_of_the_disk(error: &CryptoError) -> bool {
+    matches!(
+        error,
+        CryptoError::Store(_) | CryptoError::StoreLocked | CryptoError::Io(_)
+    )
 }
 
 /// Reads a message, from the store or by decrypting it, which works once.
@@ -467,7 +482,45 @@ impl Groups {
 }
 
 impl Turn<'_> {
-    pub(super) async fn open(&mut self, sealed: &Sealed) -> Result<Opened> {
+    /// Reads what the stream brings next.
+    pub(super) async fn open_next(&mut self, sealed: &Sealed) -> Result<()> {
+        let channel = sealed.channel.as_str();
+        // This device's own is kept as it is sent.
+        let read = if self.is_own(sealed) {
+            Ok(())
+        } else {
+            self.open(sealed, true).await.map(drop)
+        };
+        let mut heard = self.groups.heard.lock();
+        match &read {
+            Ok(()) => {
+                if let Some(until) = heard.channels.get_mut(channel) {
+                    *until = sealed.sent_at_ms.max(*until);
+                }
+            }
+            // Whatever comes after it would lose it, so the channel is read up on first.
+            Err(_) => drop(heard.channels.remove(channel)),
+        }
+        read
+    }
+
+    fn is_own(&self, sealed: &Sealed) -> bool {
+        sealed.device.as_deref() == Some(&self.groups.me.device_id)
+    }
+
+    /// `is_next` is for what the stream brings: everything before it was read, if the channel was heard.
+    pub(super) async fn open(&mut self, sealed: &Sealed, is_next: bool) -> Result<Opened> {
+        if !is_next && !self.is_own(sealed) {
+            // A page of the history may be ahead of the stream, and so of messages that nobody has read yet.
+            let mut heard = self.groups.heard.lock();
+            if heard
+                .channels
+                .get(&sealed.channel)
+                .is_some_and(|until| *until < sealed.sent_at_ms)
+            {
+                heard.channels.remove(&sealed.channel);
+            }
+        }
         self.prepare_to_read(sealed).await?;
         let (id, sent, message, expires) = (
             sealed.id.clone(),
@@ -488,10 +541,11 @@ impl Turn<'_> {
         match read.await {
             Ok(Some((message, certificate))) => return Ok(self.judge(sealed, message, certificate).await),
             Err(error) if self.groups.note_identity_change(&error).await => return Ok(Opened::Held),
+            Err(error) if is_of_the_disk(&error) => return Err(error.into()),
             // From before this device came, or not for it.
             Ok(None) | Err(_) => {}
         }
-        if sealed.device.as_deref() != Some(&self.groups.me.device_id) {
+        if !self.is_own(sealed) {
             return Ok(Opened::Unreadable);
         }
         // This device's own, back from the server before the send has returned.
@@ -536,7 +590,7 @@ impl Turn<'_> {
             return Ok(());
         };
         let is_behind = (epoch as i64) < sealed.epoch;
-        if !is_behind && self.groups.heard.lock().channels.contains(channel) {
+        if !is_behind && self.groups.heard.lock().channels.contains_key(channel) {
             return Ok(());
         }
         match self.catch_up(channel, true, None).await {
@@ -545,7 +599,7 @@ impl Turn<'_> {
             Err(GroupError::Api(error)) => {
                 // Kept out of the group: there is no more to read here, and what there was is in the store.
                 log::warn!("groups: could not read up on {channel}: {error}");
-                self.groups.heard.lock().channels.insert(channel.to_owned());
+                self.groups.heard.lock().channels.insert(channel.to_owned(), i64::MAX);
                 Ok(())
             }
             // Out of the group for a commit that was refused. The message may still be in the store.

@@ -50,6 +50,11 @@ be newer than some that are still to be read.
 
 Edits and reactions use up keys too, so they are read in the same order.
 
+Others may be ahead of it. A notification opens the message it is about, in a task of its own, and after a phone has woken
+up hundreds of those run at once, in any order. So before `Groups` opens anything for anybody, it first reads all that the
+stream has already brought. A message that is newer still makes it read up on the channel first. What could not be read for
+a fault of the disk is not passed over either, but read another time.
+
 ### Sending
 
 1. The text goes into a [payload](wire-format.md#inside-an-encrypted-message), and that is encrypted in the channel's

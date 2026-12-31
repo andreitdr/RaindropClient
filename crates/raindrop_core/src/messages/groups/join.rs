@@ -151,7 +151,7 @@ impl Turn<'_> {
                 .await?;
             self.groups.epoch_changed(channel);
             // Nothing from before can be read.
-            self.groups.heard.lock().channels.insert(channel.to_owned());
+            self.groups.heard.lock().channels.insert(channel.to_owned(), i64::MIN);
             self.publish_group_info(channel).await?;
             self.catch_up(channel, rejoin, None).await?;
             return Ok(Joined::Yes);

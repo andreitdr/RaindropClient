@@ -27,6 +27,7 @@ use tempfile::TempDir;
 use tokio::{sync::watch, time::timeout};
 use zeroize::Zeroizing;
 
+mod bursts;
 mod calls;
 mod replacing;
 

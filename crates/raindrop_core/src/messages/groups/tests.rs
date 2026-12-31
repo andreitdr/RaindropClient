@@ -13,7 +13,7 @@ struct Person {
 
 impl From<Member> for Person {
     fn from(member: Member) -> Self {
-        let groups = ChannelGroups::new(&member.session, member.me.clone());
+        let groups = ChannelGroups::new(&member.session, member.me.clone(), None);
         Self { member, groups }
     }
 }
@@ -189,6 +189,24 @@ async fn what_was_missed_is_read_whichever_is_opened_first() {
     assert_eq!(keys.0.unwrap(), keys.1.unwrap(), "both take part in the same call");
 }
 
+/// An open conversation follows the stream by itself, and may be ahead of what the groups have heard.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_is_ahead_of_the_stream_loses_nothing() {
+    let Some((_server, ana, bob, channel)) = two(&[]).await else {
+        return;
+    };
+    // Everything up to here was heard.
+    let mut texts = vec!["first".to_owned()];
+    for i in 0..70 {
+        texts.push(format!("line {i}"));
+        ana.send(&channel, &texts[i + 1]).await;
+    }
+    // A page of the newest, opened while the groups are still at the first.
+    let history = bob.history(&channel).await;
+    assert_eq!(bob.open(&history[40]).await, "line 39");
+    assert_eq!(bob.read(&channel).await, texts);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_commit_whose_answer_is_lost_is_neither_made_twice_nor_forgotten() {
     let Some((_server, ana, bob, channel)) = two(&[]).await else {
@@ -340,7 +358,9 @@ async fn what_is_deleted_or_out_of_reach_is_erased_here() {
         message_id: sent.message_id.clone(),
     };
     let deleted = ana.api().delete_message(request).await.unwrap().message.unwrap();
-    bob.groups.groups.hear(&Event::MessageDeleted(deleted)).await.unwrap();
+    let mut turn = bob.groups.groups.turn().await;
+    turn.hear(&Event::MessageDeleted(deleted)).await.unwrap();
+    drop(turn);
     assert_eq!(count(&bob).await, 3, "and the changes to it with it");
 
     // Taken out of the group, and all that was read there goes. As the server says that he belongs, he comes back.

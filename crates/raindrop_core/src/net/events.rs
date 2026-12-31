@@ -240,12 +240,8 @@ impl Updates {
             let next_poll = self.next_poll;
             tokio::select! {
                 event = self.events.recv() => return match event {
-                    Ok(event) if matches!(*event, Event::Ready(_)) => Some(Update::Resync),
-                    Ok(event) => Some(Update::Event(event)),
-                    Err(broadcast::error::RecvError::Lagged(_)) => {
-                        self.events = self.events.resubscribe();
-                        Some(Update::Resync)
-                    }
+                    Ok(event) => Some(event.into()),
+                    Err(broadcast::error::RecvError::Lagged(_)) => Some(self.start_over()),
                     Err(broadcast::error::RecvError::Closed) => None,
                 },
                 Ok(()) = self.status.changed() => {}
@@ -254,6 +250,30 @@ impl Updates {
                     return Some(Update::Resync);
                 }
             }
+        }
+    }
+
+    /// What has come already. `None` when that is all, which does not say that the stream is down.
+    pub fn next_now(&mut self) -> Option<Update> {
+        match self.events.try_recv() {
+            Ok(event) => Some(event.into()),
+            Err(broadcast::error::TryRecvError::Lagged(_)) => Some(self.start_over()),
+            Err(broadcast::error::TryRecvError::Empty | broadcast::error::TryRecvError::Closed) => None,
+        }
+    }
+
+    /// It fell so far behind that some are gone.
+    fn start_over(&mut self) -> Update {
+        self.events = self.events.resubscribe();
+        Update::Resync
+    }
+}
+
+impl From<Arc<Event>> for Update {
+    fn from(event: Arc<Event>) -> Self {
+        match *event {
+            Event::Ready(_) => Self::Resync,
+            _ => Self::Event(event),
         }
     }
 }
