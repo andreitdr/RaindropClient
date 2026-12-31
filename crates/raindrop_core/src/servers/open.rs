@@ -31,6 +31,7 @@ use crate::{
     notifications::Notifications,
     storage::blocking,
     tasks::Tasks,
+    voice::{self, roster::CallRoster},
 };
 
 /// Lasts as long as its session. A new session makes a new one of these, and what a screen shows is read again.
@@ -49,6 +50,7 @@ pub struct OpenServer {
     channels: OnceLock<Channels>,
     blocked: OnceLock<Blocked>,
     roster: OnceLock<Arc<Followed<Roster>>>,
+    calls: OnceLock<Arc<Followed<CallRoster>>>,
     roles: OnceLock<MyRoles>,
     names: OnceLock<Names>,
     all_roles: OnceLock<Roles>,
@@ -81,6 +83,7 @@ impl OpenServer {
             channels: OnceLock::new(),
             blocked: OnceLock::new(),
             roster: OnceLock::new(),
+            calls: OnceLock::new(),
             roles: OnceLock::new(),
             names: OnceLock::new(),
             all_roles: OnceLock::new(),
@@ -142,6 +145,12 @@ impl OpenServer {
     pub fn roster(&self) -> &Followed<Roster> {
         let start = || roster::start(self.session.api.clone(), &self.events, &self.tasks);
         self.roster.get_or_init(start)
+    }
+
+    /// Who is in every call.
+    pub fn calls(&self) -> &Followed<CallRoster> {
+        let start = || voice::roster::start(self.session.api.clone(), &self.events, &self.tasks);
+        self.calls.get_or_init(start)
     }
 
     /// What the person may do on the whole server.

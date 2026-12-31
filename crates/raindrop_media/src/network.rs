@@ -17,7 +17,10 @@ use livekit_net::{
     Header, HttpClient, HttpMethod, HttpResponse, TransportError, WsClient, WsConnectResult, WsConnection,
 };
 use parking_lot::Mutex;
-use tokio::sync::{Mutex as AsyncMutex, mpsc, oneshot};
+use tokio::{
+    runtime,
+    sync::{Mutex as AsyncMutex, mpsc, oneshot},
+};
 
 pub use raindrop_media_api::Headers;
 
@@ -44,7 +47,8 @@ struct Socket {
 /// The sockets and requests under way. LiveKit takes one transport for the whole process, so this is one too.
 #[derive(Default)]
 pub struct Network {
-    host: Mutex<Option<Arc<dyn NetworkHost>>>,
+    /// Whoever opens the sockets that are asked for on a runtime. Each engine has one of its own.
+    hosts: Mutex<HashMap<runtime::Id, Arc<dyn NetworkHost>>>,
     next: AtomicU64,
     sockets: Mutex<HashMap<u64, Socket>>,
     requests: Mutex<HashMap<u64, oneshot::Sender<Response>>>,
@@ -62,9 +66,13 @@ impl Network {
         })
     }
 
-    /// Whoever opens the sockets from now on.
-    pub fn set_host(&self, host: Arc<dyn NetworkHost>) {
-        *self.host.lock() = Some(host);
+    /// Has `host` open the sockets that are asked for on `runtime`. `None` once nobody does any more.
+    pub fn set_host(&self, runtime: runtime::Id, host: Option<Arc<dyn NetworkHost>>) {
+        let mut hosts = self.hosts.lock();
+        match host {
+            Some(host) => hosts.insert(runtime, host),
+            None => hosts.remove(&runtime),
+        };
     }
 
     pub fn socket_opened(&self, id: u64) {
@@ -106,9 +114,10 @@ impl Network {
     }
 
     fn host(&self) -> Result<Arc<dyn NetworkHost>, TransportError> {
-        self.host
+        self.hosts
             .lock()
-            .clone()
+            .get(&runtime::Handle::current().id())
+            .cloned()
             .ok_or_else(|| TransportError::Other("nobody opens sockets for the call engine".into()))
     }
 

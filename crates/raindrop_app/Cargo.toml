@@ -10,6 +10,7 @@ publish.workspace = true
 raindrop_core.workspace = true
 raindrop_crypto.workspace = true
 raindrop_discovery.workspace = true
+raindrop_media_api.workspace = true
 raindrop_proto.workspace = true
 async-trait.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

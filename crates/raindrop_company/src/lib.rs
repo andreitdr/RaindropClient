@@ -25,6 +25,7 @@ use raindrop_core::{
         sign_in::Answers,
     },
     storage::MemoryKeystore,
+    voice::CallHost,
 };
 use raindrop_testing::{RaindropServer, SOON};
 use tempfile::TempDir;
@@ -200,6 +201,7 @@ fn start(folder: &TempDir, platform: &str, name: &str, discovery: Arc<dyn Discov
         stills: Arc::new(OwnStills),
         discovery,
         cloud: None,
+        calls: CallHost::silent(),
     };
     Raindrop::start(host).expect("the app starts")
 }

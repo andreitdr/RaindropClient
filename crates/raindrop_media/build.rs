@@ -1,8 +1,30 @@
-//! On Android, WebRTC's Java half calls functions this library has to export.
+//! The bit of WebRTC that LiveKit's Rust interface leaves out, and on Android what its Java half calls.
 
-fn main() {
+use std::{env, error::Error};
+
+fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=build.rs");
-    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "android") {
-        webrtc_sys_build::configure_jni_symbols().expect("WebRTC's Java functions");
+    println!("cargo:rerun-if-changed=src/volume.cc");
+
+    // Whoever comes first gets it, for LiveKit's own build too.
+    webrtc_sys_build::download_webrtc()?;
+    let include = webrtc_sys_build::webrtc_dir().join("include");
+    let mut volume = cc::Build::new();
+    volume
+        .cpp(true)
+        .std("c++20")
+        .file("src/volume.cc")
+        .include(&include)
+        .include(include.join("third_party/abseil-cpp"))
+        // Those are not ours to put right.
+        .warnings(false);
+    for (name, value) in webrtc_sys_build::webrtc_defines() {
+        volume.define(&name, value.as_deref());
     }
+    volume.try_compile("raindrop_volume")?;
+
+    if env::var("CARGO_CFG_TARGET_OS")? == "android" {
+        webrtc_sys_build::configure_jni_symbols()?;
+    }
+    Ok(())
 }

@@ -15,11 +15,14 @@ pub struct PlainSockets {
 }
 
 impl PlainSockets {
-    pub fn install() {
-        Network::shared().set_host(Arc::new(Self {
+    /// For whoever uses LiveKit directly on this runtime.
+    pub fn install() -> Arc<Self> {
+        let sockets = Arc::new(Self {
             runtime: Handle::current(),
             writers: Mutex::default(),
-        }));
+        });
+        Network::shared().set_host(Handle::current().id(), Some(sockets.clone()));
+        sockets
     }
 }
 

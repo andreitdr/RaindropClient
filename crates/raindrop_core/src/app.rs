@@ -29,7 +29,7 @@ use crate::{
     settings::Settings,
     storage::{CryptoStores, Keystore, Preferences, ServerSecrets, StoreError, blocking},
     tasks::Tasks,
-    voice::members::Members,
+    voice::{CallHost, Calls, members::Members, settings::Voice},
 };
 use raindrop_proto::v1::Session;
 
@@ -71,12 +71,14 @@ pub struct Host {
     pub discovery: Arc<dyn Discovery>,
     /// Where the system brings a small secret to the person's next phone. `None` where it has no such place.
     pub cloud: Option<Arc<dyn CloudStore>>,
+    pub calls: CallHost,
 }
 
 /// Everything goes on until this is dropped.
 pub struct Raindrop {
     pub shared: Arc<Shared>,
     pub lock: AppLock,
+    pub calls: Calls,
     servers: Arc<Servers>,
     tasks: Tasks,
 }
@@ -105,6 +107,7 @@ impl Raindrop {
             stills,
             discovery,
             cloud,
+            calls,
         } = host;
         let folder = folder.as_path();
         std::fs::create_dir_all(folder).map_err(StoreError::from)?;
@@ -155,6 +158,7 @@ impl Raindrop {
             sessions,
             settings: Settings::new(preferences.clone()),
             members: Members::new(preferences.clone()),
+            voice: Voice::new(preferences.clone()),
             files: FileCache::open(&cache),
             stills,
             follower: Arc::new(follower),
@@ -177,6 +181,7 @@ impl Raindrop {
             arriving: Mutex::default(),
         });
         servers.follow_list(None);
+        let calls = Calls::new(calls, &shared, servers.running.subscribe());
 
         let tasks = Tasks::default();
         let list = shared.list.clone();
@@ -188,6 +193,7 @@ impl Raindrop {
         Ok(Self {
             shared,
             lock,
+            calls,
             servers,
             tasks,
         })
@@ -358,6 +364,7 @@ impl Raindrop {
                 }
             }
         }
+        self.calls.leave_on(id).await;
         self.servers.stop(id);
         if let Some(open) = &open {
             self.shared.sessions.log_out(&open.session, true).await?;

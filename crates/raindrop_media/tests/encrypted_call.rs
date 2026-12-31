@@ -235,7 +235,7 @@ async fn encrypted_calls() {
         eprintln!("skipped: livekit-server is not installed");
         return;
     };
-    PlainSockets::install();
+    let _sockets = PlainSockets::install();
     // Closing a connection must not end all sound (livekit/rust-sdks#1468).
     let runtime = LkRuntime::instance();
     let closed = runtime.pc_factory().create_peer_connection(RtcConfiguration::default());

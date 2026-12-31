@@ -19,6 +19,7 @@ use crate::{
         sign_in::Answers,
     },
     storage::{CryptoStores, Keystore, MemoryKeystore, Preferences, ServerSecrets},
+    voice::CallHost,
 };
 
 /// Somebody with a session on one server, and nothing that goes on by itself.
@@ -106,6 +107,7 @@ impl Resident {
             stills: Arc::new(NoStills),
             discovery: Arc::new(NoDiscovery),
             cloud: None,
+            calls: CallHost::silent(),
         };
         let app = Raindrop::start(host).unwrap();
         let shared = &app.shared;

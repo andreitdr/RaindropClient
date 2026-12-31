@@ -1,0 +1,378 @@
+//! Calls between two people, each with an app of their own, over a real server and a real media server. No sound device
+//! is opened: both send a tone.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use raindrop_core::{
+    channels::ChannelKind,
+    error::ApiError,
+    voice::{
+        Call, Canvas, Ended, JoinError, ShareWanted, Status,
+        capture::{CameraDevice, CameraWanted, Capture, Film, ScreenStarted, ScreenWanted},
+        members::MemberMedia,
+        roster::Participant,
+    },
+};
+use raindrop_media_api::{Encryption, Lens, Pixels, Size};
+use raindrop_testing::MediaServer;
+use tokio::task::JoinHandle;
+
+use super::*;
+
+/// A server with calls, and what carries them.
+fn servers(settings: &[(&str, &str)]) -> Option<(RaindropServer, MediaServer)> {
+    let Some(media) = MediaServer::start() else {
+        eprintln!("skipped: livekit-server is not installed");
+        return None;
+    };
+    let voice = media.settings();
+    let all: Vec<_> = voice
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .chain(settings.iter().copied())
+        .collect();
+    Some((RaindropServer::start(&all)?, media))
+}
+
+/// Cameras and screens that are blue all over, on a system that lets nobody have a window's sound.
+#[derive(Default)]
+pub struct Painted {
+    camera: Mutex<Option<JoinHandle<()>>>,
+    screen: Mutex<Option<JoinHandle<()>>>,
+}
+
+fn paint(size: Size, frame_rate: u32, film: Film) -> Option<JoinHandle<()>> {
+    let picture = [0, 0, 255, 255].repeat((size.width * size.height) as usize);
+    Some(tokio::spawn(async move {
+        let mut ticks = tokio::time::interval(Duration::from_secs(1) / frame_rate);
+        loop {
+            ticks.tick().await;
+            film.take(size, Pixels::Rgba, &picture);
+        }
+    }))
+}
+
+fn stop(painting: &Mutex<Option<JoinHandle<()>>>) {
+    if let Some(painting) = painting.lock().take() {
+        painting.abort();
+    }
+}
+
+#[async_trait]
+impl Capture for Painted {
+    async fn cameras(&self) -> Vec<CameraDevice> {
+        Vec::new()
+    }
+
+    async fn start_camera(&self, wanted: CameraWanted, film: Film) -> Result<(), String> {
+        *self.camera.lock() = paint(wanted.size, wanted.frame_rate, film);
+        Ok(())
+    }
+
+    async fn stop_camera(&self) {
+        stop(&self.camera);
+    }
+
+    async fn prepare_screen(&self) -> bool {
+        true
+    }
+
+    async fn start_screen(&self, wanted: ScreenWanted, film: Film) -> Result<ScreenStarted, String> {
+        let screen = Size {
+            width: 2560,
+            height: 1440,
+        };
+        *self.screen.lock() = paint(screen, wanted.frame_rate, film);
+        Ok(ScreenStarted { has_sound: false })
+    }
+
+    async fn stop_screen(&self) {
+        stop(&self.screen);
+    }
+
+    fn begin_sound(&self, _: bool) {}
+
+    fn end_sound(&self) {}
+}
+
+/// Somebody on a server where there are calls.
+struct Caller {
+    device: Device,
+    open: Arc<OpenServer>,
+    server: String,
+}
+
+impl Caller {
+    async fn new(server: &RaindropServer, username: &str) -> Self {
+        let device = Device::first();
+        let id = device.add(server, "Home", username).await;
+        let open = device.ready(&id).await;
+        Self {
+            device,
+            open,
+            server: id,
+        }
+    }
+
+    async fn makes_a_channel(&self, name: &str) -> String {
+        let channels = self.open.channels();
+        channels.create(name, ChannelKind::Voice).await.unwrap()
+    }
+
+    async fn joins(&self, channel: &str) {
+        self.device.app.calls.join(&self.server, channel).await.unwrap();
+    }
+
+    fn id(&self) -> &str {
+        &self.open.session.user.user_id
+    }
+
+    /// Waits until the call is so.
+    async fn has(&self, is_so: impl Fn(&Call) -> bool) -> Call {
+        let watched = self.device.app.calls.watch();
+        let mut waiting = watched.clone();
+        if let Ok(Ok(call)) = timeout(SOON, waiting.wait_for(|call| call.as_ref().is_some_and(&is_so))).await {
+            return call.clone().expect("it was just there");
+        }
+        panic!("waited in vain, and the call is {:#?}", watched.borrow());
+    }
+
+    /// Waits until both are heard at once.
+    async fn hears(&self, other: &Self) {
+        self.has(|call| [self.id(), other.id()].iter().all(|id| call.speaking.contains(*id)))
+            .await;
+    }
+
+    async fn is_out(&self) {
+        until(self.device.app.calls.watch(), |call| call.is_none().then_some(())).await;
+    }
+
+    /// Waits until the server says so of `user`.
+    async fn sees(&self, user: &str, is_so: impl Fn(Option<&Participant>) -> bool) {
+        until(self.open.calls().watch(), |roster| {
+            let participants = &roster.ready()?.participants;
+            is_so(participants.iter().find(|participant| participant.user == user)).then_some(())
+        })
+        .await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_people_talk() {
+    let Some((server, _media)) = servers(&[]) else {
+        return;
+    };
+    let (ana, bob) = (Caller::new(&server, "ana").await, Caller::new(&server, "bob").await);
+    let lounge = ana.makes_a_channel("lounge").await;
+    ana.joins(&lounge).await;
+    let call = ana.has(|call| call.status == Status::Connected).await;
+    assert!(call.connected_at.is_some() && call.camera.is_offered && call.share.is_offered);
+    assert_eq!(call.encryption, Encryption::Active);
+    bob.joins(&lounge).await;
+
+    // Both hear the other, who has the same key.
+    for (caller, other) in [(&ana, &bob), (&bob, &ana)] {
+        caller.hears(other).await;
+        let call = caller.has(|_| true).await;
+        assert_eq!((call.encryption, call.warning), (Encryption::Active, None));
+    }
+    ana.device.app.shared.voice.change(|voice| voice.toggle_mute()).unwrap();
+    bob.has(|call| !call.speaking.contains(ana.id())).await;
+    bob.sees(ana.id(), |ana| ana.is_some_and(|ana| ana.is_muted && !ana.is_deafened))
+        .await;
+    ana.device
+        .app
+        .shared
+        .voice
+        .change(|voice| voice.toggle_deafen())
+        .unwrap();
+    bob.sees(ana.id(), |ana| ana.is_some_and(|ana| ana.is_deafened)).await;
+    ana.device.app.shared.voice.change(|voice| voice.toggle_mute()).unwrap();
+    bob.hears(&ana).await;
+
+    // The call goes on with other keys.
+    let groups = ana.open.groups().borrow().clone().unwrap();
+    groups.rotate(&lounge).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    ana.hears(&bob).await;
+    bob.hears(&ana).await;
+    assert_eq!(ana.has(|_| true).await.encryption, Encryption::Active);
+
+    // A moderator, for everybody. The owner is the first who came.
+    raindrop_core::voice::mute_for_everyone(&ana.open, bob.id(), true)
+        .await
+        .unwrap();
+    bob.has(|call| call.is_server_muted).await;
+    ana.has(|call| !call.speaking.contains(bob.id())).await;
+    raindrop_core::voice::mute_for_everyone(&ana.open, bob.id(), false)
+        .await
+        .unwrap();
+    ana.hears(&bob).await;
+
+    // One call at a time.
+    let office = ana.makes_a_channel("office").await;
+    bob.joins(&office).await;
+    ana.sees(bob.id(), |bob| bob.is_some_and(|bob| bob.channel == office))
+        .await;
+    bob.device.app.calls.leave().await;
+    assert!(bob.device.app.calls.watch().borrow().is_none());
+    ana.sees(bob.id(), |bob| bob.is_none()).await;
+
+    // Whoever is in a call on a server that is taken off this device hangs up.
+    let mut ended = ana.device.app.calls.ended();
+    ana.device.app.remove(&ana.server, Removal::Here).await.unwrap();
+    ana.is_out().await;
+    assert!(ended.try_recv().is_err(), "they know that they did");
+}
+
+/// The last picture's size and middle, and how high the highest was.
+#[derive(Default)]
+struct Seen {
+    last: watch::Sender<Option<(Size, [u8; 4])>>,
+    highest: AtomicU32,
+}
+
+impl Canvas for Seen {
+    fn draw(&self, size: Size, _: u16, bytes: &[u8]) {
+        let middle = (size.height / 2 * size.width + size.width / 2) as usize * 4;
+        self.highest.fetch_max(size.height, Ordering::Relaxed);
+        self.last
+            .send_replace(Some((size, bytes[middle..][..4].try_into().unwrap())));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_camera_and_a_share_reach_whoever_looks() {
+    let Some((server, _media)) = servers(&[("voice.maximumScreenShareHeight", "720")]) else {
+        return;
+    };
+    let (ana, bob) = (Caller::new(&server, "ana").await, Caller::new(&server, "bob").await);
+    let lounge = ana.makes_a_channel("lounge").await;
+    ana.joins(&lounge).await;
+    bob.joins(&lounge).await;
+    let (calls, theirs) = (&ana.device.app.calls, &bob.device.app.calls);
+
+    calls.start_camera().await;
+    let call = ana.has(|call| call.camera.is_on && !call.camera.is_busy).await;
+    assert_eq!(call.warning, None);
+    let own = call.feed(None, Lens::Camera).expect("the person sees themself").id;
+    let canvas = Arc::<Seen>::default();
+    let _own = calls.draw(own, Size { width: 96, height: 54 }, canvas.clone());
+    until(canvas.last.subscribe(), Clone::clone).await;
+    bob.sees(ana.id(), |ana| ana.is_some_and(|ana| ana.has_camera)).await;
+    let feed = bob.has(|call| call.feed(Some(ana.id()), Lens::Camera).is_some()).await;
+    let feed = feed.feed(Some(ana.id()), Lens::Camera).unwrap().id;
+    let canvas = Arc::<Seen>::default();
+    let drawing = theirs.draw(
+        feed,
+        Size {
+            width: 320,
+            height: 180,
+        },
+        canvas.clone(),
+    );
+    let (_, pixel) = until(canvas.last.subscribe(), Clone::clone).await;
+    assert!(pixel[2] > 150 && pixel[0] < 90, "{pixel:?}");
+    drop(drawing);
+
+    // Bob would rather not see it. Nobody is told.
+    let members = &bob.device.app.shared.members;
+    let hidden = MemberMedia {
+        video_hidden: true,
+        ..Default::default()
+    };
+    members.set(&bob.server, ana.id(), hidden).unwrap();
+    bob.has(|call| call.feed(Some(ana.id()), Lens::Camera).is_none()).await;
+    members.set(&bob.server, ana.id(), MemberMedia::default()).unwrap();
+    bob.has(|call| call.feed(Some(ana.id()), Lens::Camera).is_some()).await;
+    calls.stop_camera().await;
+    bob.sees(ana.id(), |ana| ana.is_some_and(|ana| !ana.has_camera)).await;
+    bob.has(|call| call.feeds.feeds.is_empty()).await;
+
+    // A window, whose sound this device cannot take. The server's owner allows no more than 720p.
+    let window = ShareWanted {
+        id: Some("7".into()),
+        name: "Notes".into(),
+        is_window: true,
+        with_sound: true,
+    };
+    calls.share(window).await;
+    let call = ana.has(|call| call.share.is_on && !call.share.is_busy).await;
+    let shared = call.shared.unwrap();
+    assert!(shared.is_window && !shared.has_sound && shared.name == "Notes");
+    assert!(call.warning.is_some(), "the person is told that nobody hears it");
+    bob.sees(ana.id(), |ana| {
+        ana.is_some_and(|ana| ana.share.is_some_and(|share| share.is_window && !share.has_sound))
+    })
+    .await;
+    let call = bob.has(|call| call.feeds.shares.contains(ana.id())).await;
+    assert!(call.feeds.feeds.is_empty(), "nobody receives what they do not watch");
+    theirs.watch_share(ana.id(), Some(Default::default()));
+    let call = bob.has(|call| call.feed(Some(ana.id()), Lens::Screen).is_some()).await;
+    let feed = call.feed(Some(ana.id()), Lens::Screen).unwrap().id;
+    let canvas = Arc::<Seen>::default();
+    let _drawing = theirs.draw(
+        feed,
+        Size {
+            width: 1920,
+            height: 1080,
+        },
+        canvas.clone(),
+    );
+    until(canvas.last.subscribe(), |seen| {
+        seen.filter(|(size, _)| size.height == 720)
+    })
+    .await;
+    assert_eq!(
+        canvas.highest.load(Ordering::Relaxed),
+        720,
+        "no version is better than allowed"
+    );
+    until(calls.sending(), |sending| {
+        sending.filter(|sending| sending.size.is_some())
+    })
+    .await;
+
+    // Whoever leaves takes their share along, and a later one is offered again.
+    calls.leave().await;
+    bob.has(|call| call.watching.is_empty() && call.feeds.shares.is_empty())
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_server_refuses_is_said_and_the_call_goes_on() {
+    let Some((server, _media)) = servers(&[
+        ("voice.maximumCameraPublishers", "1"),
+        ("voice.maximumParticipants", "2"),
+    ]) else {
+        return;
+    };
+    let (ana, bob) = (Caller::new(&server, "ana").await, Caller::new(&server, "bob").await);
+    let lounge = ana.makes_a_channel("lounge").await;
+    ana.joins(&lounge).await;
+    bob.joins(&lounge).await;
+    ana.device.app.calls.start_camera().await;
+    ana.has(|call| call.camera.is_on).await;
+    bob.device.app.calls.start_camera().await;
+    let call = bob.has(|call| call.warning.is_some()).await;
+    assert!(!call.camera.is_on && !call.camera.is_busy && call.status == Status::Connected);
+    // What was refused is not asked for again by a mute.
+    bob.device.app.shared.voice.change(|voice| voice.toggle_mute()).unwrap();
+    ana.sees(bob.id(), |bob| bob.is_some_and(|bob| bob.is_muted && !bob.has_camera))
+        .await;
+
+    let late = Caller::new(&server, "late").await;
+    let refused = late.device.app.calls.join(&late.server, &lounge).await;
+    assert!(
+        matches!(&refused, Err(JoinError::Refused(ApiError { code, .. })) if code == "channel_full"),
+        "{refused:?}"
+    );
+    assert!(late.device.app.calls.watch().borrow().is_none());
+
+    // The channel goes, and the call with it.
+    let mut ended = bob.device.app.calls.ended();
+    ana.open.channels().delete(&lounge).await.unwrap();
+    bob.is_out().await;
+    assert_eq!(ended.recv().await.unwrap(), Ended::ChannelDeleted);
+    ana.is_out().await;
+}

@@ -8,7 +8,9 @@ struct Lines(Instant);
 
 impl Log for Lines {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        metadata.target().starts_with("raindrop") || metadata.level() <= Level::Warn
+        metadata.target().starts_with("raindrop")
+            || metadata.target().starts_with("livekit")
+            || metadata.level() <= Level::Warn
     }
 
     fn log(&self, record: &Record<'_>) {

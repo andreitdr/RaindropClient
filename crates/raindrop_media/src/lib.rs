@@ -6,6 +6,15 @@
 #[cfg(target_os = "android")]
 mod android;
 mod call;
+mod effects;
 mod engine;
+mod journal;
+mod lane;
 pub mod library;
 pub mod network;
+mod picture;
+mod sound;
+mod trust;
+mod versions;
+mod viewer;
+mod volume;

@@ -23,12 +23,20 @@ tokio.workspace = true
 # No transport of its own: the app opens the sockets (src/network.rs).
 livekit = { version = "=0.15.0", default-features = false }
 livekit-net = "=0.2.1"
+# What the volume of a member's sound needs. `src/volume.rs` reads a type of `livekit`'s that is only known in this
+# exact version, so the two go together.
+cxx = "1"
+webrtc-sys = "=0.4.2"
+
+[target.'cfg(any(target_vendor = "apple", target_os = "android"))'.dependencies]
+raindrop_video.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 # The version libwebrtc's own functions take.
 jni = "0.21"
 
 [build-dependencies]
+cc = "1"
 webrtc-sys-build = "0.3.22"
 
 [lints]

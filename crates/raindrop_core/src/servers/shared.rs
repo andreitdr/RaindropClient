@@ -16,7 +16,7 @@ use crate::{
     person::cloud::CloudBackup,
     settings::Settings,
     storage::Preferences,
-    voice::members::Members,
+    voice::{members::Members, settings::Voice},
 };
 
 pub struct Shared {
@@ -34,6 +34,8 @@ pub struct Shared {
     pub settings: Settings,
     pub layouts: Arc<Layouts>,
     pub members: Members,
+    /// How the person takes part in calls from this device.
+    pub voice: Voice,
     pub files: FileCache,
     pub pushes: Pushes,
     /// How this system takes a picture from a video that is sent.

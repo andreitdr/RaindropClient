@@ -8,18 +8,11 @@
 use std::{collections::HashMap, ffi::c_void, sync::Arc};
 
 use parking_lot::{Mutex, RwLock};
-use raindrop_media_api::{Command, Event, Headers, Host, Library, VERSION, bytes};
+use raindrop_media_api::{Command, Event, Headers, Host, Library, LogLevel, VERSION, bytes};
 use tokio::runtime::Handle;
 
+use super::engine::{Engine, EngineError, Says};
 use crate::net::{Pinner, Socket, SocketEvent, open_socket};
-
-#[derive(Clone, Debug, thiserror::Error)]
-pub enum EngineError {
-    #[error("Calls are not available: {0}")]
-    NotLoaded(String),
-    #[error("Calls are not available: this app and its call engine are of different versions.")]
-    WrongVersion,
-}
 
 /// A running call engine. Dropping it ends its call and waits for its threads, up to two seconds.
 pub struct MediaEngine {
@@ -47,18 +40,18 @@ unsafe impl Sync for EngineHandle {}
 struct Receiver {
     link: Arc<Link>,
     runtime: Handle,
-    /// Who the call's server has to be.
-    pinner: Arc<Pinner>,
+    /// Who the call's server has to be. `None` between calls, when nothing is to be reached.
+    pinner: Mutex<Option<Arc<Pinner>>>,
     sockets: Arc<Mutex<HashMap<u64, Socket>>>,
-    on_event: Box<dyn Fn(Event) + Send + Sync>,
+    says: Says,
 }
 
 impl MediaEngine {
-    /// Starts the engine for calls on the server `pinner` knows. Must be called within a Tokio runtime.
+    /// Must be called within a Tokio runtime.
     ///
-    /// `on_event` is called from the engine's threads. It hears nothing about connections: those are opened here,
-    /// with the same check as every other one to that server.
-    pub fn start(pinner: Arc<Pinner>, on_event: impl Fn(Event) + Send + Sync + 'static) -> Result<Self, EngineError> {
+    /// `says` is called from the engine's threads. It hears nothing about connections: those are opened here, with the
+    /// same check as every other one to that server.
+    pub fn start(says: Says) -> Result<Self, EngineError> {
         let library = load()?;
         if library.version != VERSION {
             return Err(EngineError::WrongVersion);
@@ -70,9 +63,9 @@ impl MediaEngine {
         let host = Box::into_raw(Box::new(Receiver {
             link: link.clone(),
             runtime: Handle::current(),
-            pinner,
+            pinner: Mutex::default(),
             sockets: Arc::default(),
-            on_event: Box::new(on_event),
+            says,
         }));
         // SAFETY: `receive` takes this context, from any thread, until `stop` has returned.
         let engine = unsafe {
@@ -84,9 +77,16 @@ impl MediaEngine {
         *link.engine.write() = Some(EngineHandle(engine));
         Ok(Self { link, host })
     }
+}
 
-    pub fn send(&self, command: &Command) {
-        self.link.send(command, &[]);
+impl Engine for MediaEngine {
+    fn say(&self, command: &Command, data: &[u8]) {
+        self.link.send(command, data);
+    }
+
+    fn reach(&self, server: Option<Arc<Pinner>>) {
+        // SAFETY: only `drop` frees it.
+        *unsafe { &*self.host }.pinner.lock() = server;
     }
 }
 
@@ -146,12 +146,25 @@ impl Receiver {
                 self.sockets.lock().remove(&id);
             }
             Event::Request { id, url, headers, .. } => self.request(id, url, headers),
-            event => (self.on_event)(event),
+            Event::Log { level, of, line } => {
+                let level = match level {
+                    LogLevel::Error => log::Level::Error,
+                    LogLevel::Warning => log::Level::Warn,
+                    LogLevel::Info => log::Level::Info,
+                    LogLevel::Debug => log::Level::Debug,
+                };
+                log::log!(target: &of, level, "{line}");
+            }
+            event => (self.says)(event, data),
         }
     }
 
     fn open(&self, id: u64, url: String, headers: Headers) {
-        let (link, pinner, sockets) = (self.link.clone(), self.pinner.clone(), self.sockets.clone());
+        let (link, sockets) = (self.link.clone(), self.sockets.clone());
+        let Some(pinner) = self.pinner.lock().clone() else {
+            let reason = "there is no call".into();
+            return link.send(&Command::SocketClosed { id, reason }, &[]);
+        };
         self.runtime.spawn(async move {
             let events = {
                 let (link, sockets) = (link.clone(), sockets.clone());
@@ -175,7 +188,11 @@ impl Receiver {
 
     /// LiveKit only asks for something over HTTP to learn why a socket was refused.
     fn request(&self, id: u64, url: String, headers: Headers) {
-        let (link, pinner) = (self.link.clone(), self.pinner.clone());
+        let link = self.link.clone();
+        let Some(pinner) = self.pinner.lock().clone() else {
+            let reason = "there is no call".into();
+            return link.send(&Command::RequestFailed { id, reason }, &[]);
+        };
         self.runtime.spawn(async move {
             match crate::net::get(&pinner, &url, headers).await {
                 Ok(response) => {

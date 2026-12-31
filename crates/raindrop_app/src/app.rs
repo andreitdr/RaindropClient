@@ -17,7 +17,9 @@ use raindrop_core::{
     members::Picture,
     servers::{OpenServer, ThisDevice},
     storage::{Keystore, SingleItem},
+    voice::{CallHost, capture::NoCapture, engine::MediaEngines, quality::Ceiling},
 };
+use raindrop_media_api::Pixels;
 use tokio::{
     runtime::{Handle, Runtime},
     sync::{Notify, OnceCell, oneshot, watch},
@@ -492,6 +494,20 @@ impl App {
             cloud: match system {
                 System::Ios | System::Android => Some(Arc::new(SystemCloud(self.platform.clone()))),
                 System::Macos | System::Windows | System::Linux => None,
+            },
+            calls: CallHost {
+                engines: Arc::new(MediaEngines),
+                capture: Arc::new(NoCapture),
+                pixels: match system {
+                    System::Ios | System::Macos => Pixels::Nv12,
+                    System::Android | System::Windows | System::Linux => Pixels::Rgba,
+                },
+                ceiling: match system {
+                    // What its screen gives.
+                    System::Ios => Ceiling::of(0, 30),
+                    _ => Ceiling::NONE,
+                },
+                is_silent: false,
             },
         });
         let _ = self.core.set(core.map_err(|error| error.to_string())?);

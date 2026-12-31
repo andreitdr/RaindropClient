@@ -41,6 +41,16 @@ impl MediaServer {
         ([127, 0, 0, 1], self.port).into()
     }
 
+    /// Has a [`RaindropServer`](crate::RaindropServer) carry its calls over this one.
+    pub fn settings(&self) -> Vec<(&'static str, String)> {
+        vec![
+            ("voice.provider", "\"livekit\"".into()),
+            ("voice.livekit.apiUrl", format!("\"http://127.0.0.1:{}\"", self.port)),
+            ("voice.livekit.apiKey", format!("\"{KEY}\"")),
+            ("voice.livekit.apiSecret", format!("\"{SECRET}\"")),
+        ]
+    }
+
     /// For a client that needs no TLS.
     pub fn url(&self) -> String {
         format!("ws://127.0.0.1:{}", self.port)

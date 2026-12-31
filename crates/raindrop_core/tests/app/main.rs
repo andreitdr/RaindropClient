@@ -19,6 +19,7 @@ use raindrop_core::{
     },
     settings::KeepDays,
     storage::{Keystore, MemoryKeystore},
+    voice::CallHost,
 };
 use raindrop_proto::v1::{server_event::Event, *};
 use raindrop_testing::{RaindropServer, SOON};
@@ -26,6 +27,7 @@ use tempfile::TempDir;
 use tokio::{sync::watch, time::timeout};
 use zeroize::Zeroizing;
 
+mod calls;
 mod replacing;
 
 struct Device {
@@ -228,6 +230,10 @@ fn start(folder: &TempDir, keystore: &Arc<MemoryKeystore>, cloud: &Arc<Cloud>) -
         stills: Arc::new(NoStills),
         discovery: Arc::new(NoDiscovery),
         cloud: Some(cloud.clone()),
+        calls: CallHost {
+            capture: Arc::<calls::Painted>::default(),
+            ..CallHost::silent()
+        },
     };
     Raindrop::start(host).unwrap()
 }
