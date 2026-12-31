@@ -297,8 +297,10 @@ impl Session {
             said_caught_up: false,
             spoke_at: Instant::now(),
         };
-        let greeted = self.greet(&listening.nonce).await;
-        let ended = match greeted {
+        let greeting = self.greeting(&listening.nonce);
+        // Whether it goes out makes no difference: the other device may have hung up before.
+        let greets = greeting.is_ok();
+        let ended = match self.greet(greeting).await {
             Err(closed) => closed.into(),
             Ok(()) => tokio::select! {
                 ended = self.listen(frames, &mut listening) => ended,
@@ -306,7 +308,7 @@ impl Session {
             },
         };
         let was_turned_away =
-            greeted.is_ok() && listening.commitment.is_none() && matches!(ended, End::Closed(_)) && !self.is_over();
+            greets && listening.commitment.is_none() && matches!(ended, End::Closed(_)) && !self.is_over();
         if !matches!(ended, End::Closed(_)) {
             log::info!("device sync: {ended}");
         }
@@ -392,11 +394,15 @@ impl Session {
         });
     }
 
-    async fn greet(&self, nonce: &Nonce) -> Result<(), Closed> {
+    fn greeting(&self, nonce: &Nonce) -> Result<v1::SyncHello, Closed> {
         let mut hello = self.host.hello(&self.peer_key)?;
         hello.version = VERSION;
         hello.check_commitment = number::commitment(&self.host.own_key(), &self.peer_key, nonce).to_vec();
-        self.send(Frame::Hello(hello)).await
+        Ok(hello)
+    }
+
+    async fn greet(&self, greeting: Result<v1::SyncHello, Closed>) -> Result<(), Closed> {
+        self.send(Frame::Hello(greeting?)).await
     }
 
     // What the other device says.

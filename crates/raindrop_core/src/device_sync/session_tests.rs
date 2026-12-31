@@ -680,6 +680,13 @@ mod the_number {
             let (was_turned_away, ()) = tokio::join!(session.run(theirs.frames), ends);
             assert_eq!(was_turned_away, turned_away);
         }
+        // Nor does it matter whether it was there for the greeting.
+        let key = SyncKey::generate().unwrap();
+        let (theirs, link) = joined(&laptop.key, &key).await;
+        let session = Session::new(&theirs, laptop.clone());
+        theirs.sender.close();
+        drop(link);
+        assert!(session.run(theirs.frames).await);
         // Not by itself.
         let (theirs, _link) = joined(&laptop.key, &SyncKey::generate().unwrap()).await;
         let session = Session::new(&theirs, laptop.clone());

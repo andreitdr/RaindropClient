@@ -424,24 +424,39 @@ impl Door {
 /// A free port for IPv4, and for IPv6 where there is any.
 ///
 /// Each has a socket of its own, and neither may share its port (`SO_REUSEADDR`): Apple's systems give out a port that
-/// another program holds at one address only, and that program would then get the connections.
+/// another program holds at one address only, and that program would then get the connections. Windows does the same
+/// unless a socket asks to be the only one.
 fn bind() -> io::Result<Vec<TcpListener>> {
-    let mut tried = 1;
-    loop {
+    let bind_both = || {
         let first = listen_on(Ipv4Addr::UNSPECIFIED.into(), 0)?;
         let port = first.local_addr()?.port();
         match listen_on(Ipv6Addr::UNSPECIFIED.into(), port) {
-            Ok(second) => return Ok(vec![first, second]),
-            Err(error) if error.kind() == io::ErrorKind::AddrInUse && tried < PORTS => tried += 1,
+            Ok(second) => Ok(vec![first, second]),
+            Err(error) if is_taken(&error) => Err(error),
             // There is no IPv6 on this device.
-            Err(_) => return Ok(vec![first]),
+            Err(_) => Ok(vec![first]),
+        }
+    };
+    let mut bound = bind_both();
+    for _ in 1..PORTS {
+        match &bound {
+            Err(error) if is_taken(error) => bound = bind_both(),
+            _ => break,
         }
     }
+    bound
+}
+
+/// Windows says that it is not allowed when the other program asked to be the only one.
+fn is_taken(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::AddrInUse || cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied
 }
 
 fn listen_on(ip: IpAddr, port: u16) -> io::Result<TcpListener> {
     let address = SocketAddr::new(ip, port);
     let socket = Socket::new(Domain::for_address(address), Type::STREAM, None)?;
+    #[cfg(windows)]
+    socket.set_exclusive_address(true)?;
     if address.is_ipv6() {
         socket.set_only_v6(true)?;
     }

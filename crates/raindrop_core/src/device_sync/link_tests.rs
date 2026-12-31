@@ -134,7 +134,13 @@ async fn a_listener_lets_in_who_holds_the_root_over_either_protocol() {
 
     let port = listener.port;
     drop(listener);
-    assert!(matches!(dials(port, &phone).await, Err(LinkError::Unreachable(_))));
+    // Its tasks end when they are next looked at, and until then the system still answers for them.
+    let is_gone = async {
+        while !matches!(dials(port, &phone).await, Err(LinkError::Unreachable(_))) {
+            tokio::task::yield_now().await;
+        }
+    };
+    timeout(SOON, is_gone).await.unwrap();
 }
 
 #[tokio::test]
