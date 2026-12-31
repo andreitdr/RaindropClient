@@ -1,8 +1,8 @@
 import {
-    BodyKind, ButtonData, Chat, ChatData, ChatRowData, ChatRowKind, ComposerData, MenuData, NoticeData, ReactionData,
-    Symbol,
+    BodyKind, Chat, ChatData, ChatRowData, ChatRowKind, ComposerData, MenuData, NoticeData, ReactionData,
+    Symbol, ToolData,
 } from "data.slint";
-import { ActionButton, Pressable, SymbolButton } from "controls.slint";
+import { ActionButton, Pressable, SymbolButton, ToolButton } from "controls.slint";
 import { AvatarView, BodyLarge, BodySmall, Colors, Corner, Gap, Hairline, Label, Motion, Place, Strong, SymbolView } from "look.slint";
 import { FilesView } from "files.slint";
 import { ComposerView } from "composer.slint";
@@ -398,6 +398,7 @@ component RowView inherits VerticalLayout {
 
 component Head inherits HorizontalLayout {
     in property <ChatData> data;
+    in property <[ToolData]> tools;
     in property <bool> has-menu;
     callback menu();
     height: 52px;
@@ -484,13 +485,9 @@ component Head inherits HorizontalLayout {
             Tooltip { text: @markdown("\{root.data.timer-hint}"); }
         }
     }
-    for button in root.data.buttons: VerticalLayout {
+    for tool in root.tools: VerticalLayout {
         alignment: center;
-        SymbolButton {
-            symbol: button.symbol;
-            name: button.label;
-            pressed => { Chat.press(button.id); }
-        }
+        ToolButton { data: tool; }
     }
 }
 
@@ -527,6 +524,7 @@ component NoticeRow inherits Rectangle {
 /// A channel's conversation: its head, the messages, and the place to write.
 export component ChatView inherits Rectangle {
     in property <ChatData> data;
+    in property <[ToolData]> tools;
     in property <[ChatRowData]> rows;
     in property <ComposerData> composer;
     /// What is written, with the cursor's place in it, to be taken over with each new version.
@@ -548,7 +546,9 @@ export component ChatView inherits Rectangle {
     changed is-covered => {
         if (!root.is-covered) { writing.take-focus(); }
     }
-    init => { writing.take-focus(); }
+    init => {
+        if (!root.is-covered) { writing.take-focus(); }
+    }
 
     FocusScope {
         capture-key-pressed(event) => {
@@ -561,6 +561,7 @@ export component ChatView inherits Rectangle {
         VerticalLayout {
             Head {
                 data: root.data;
+                tools: root.tools;
                 has-menu: root.has-menu;
                 menu => { root.menu(); }
             }

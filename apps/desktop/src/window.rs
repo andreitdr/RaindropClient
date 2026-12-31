@@ -12,23 +12,25 @@ use std::{
 };
 
 use raindrop_app::{
-    App, CallSystem, Content, FullShare, HomeLayout, Host, Listener, MainPane, PaneKind as CorePane, Preview,
-    RailServer, Row, Screen, Stage as CoreStage, Subscription, Viewer,
+    App, CallSystem, Content, FullShare, HomeLayout, Host, Listener, MainPane, Preview, RailServer, Row, Screen,
+    Stage as CoreStage, Subscription, Viewer,
 };
+use raindrop_system::OnlyOne;
 use slint::{
     ComponentHandle, Model, SharedString, Timer, VecModel, Weak,
     winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent},
 };
 
 use crate::{
-    Chat, Core, HomeContent, MainWindow, PageData, PaneData, PaneKind, RailData, Stage, chat,
-    convert::{list, option, paint, text},
+    Chat, Core, HomeContent, MainWindow, PageData, PaneData, RailData, Stage, chat,
+    convert::{list, option, paint, pane_kind, text},
     feeds::{self, Drawn},
-    miniature, pictures,
+    layout, miniature, pictures,
     platform::{Desktop, System},
     playback,
     server::{self, OpenServer},
     shown::Shown,
+    tray::{self, InTray},
     voice::{self, Anywhere},
 };
 
@@ -113,8 +115,21 @@ impl Window {
         Ok(Self { ui, app, _state: state })
     }
 
+    /// Has the app go on in the tray when its window is closed, and come back when it is opened again.
+    pub fn stay(&self, only_one: &OnlyOne) -> Result<InTray, slint::PlatformError> {
+        let window = self.ui.as_weak();
+        only_one.on_wake(move || {
+            let window = window.clone();
+            let _ = slint::invoke_from_event_loop(move || tray::bring_back(&window));
+        });
+        InTray::start(&self.ui, &self.app)
+    }
+
+    /// Until the person quits, which closing the window may not be.
     pub fn run(&self) -> Result<(), slint::PlatformError> {
-        let done = self.ui.run();
+        self.ui.show()?;
+        let done = slint::run_event_loop_until_quit();
+        let _ = self.ui.hide();
         self.app.leave_call();
         self.app.quit();
         done
@@ -170,10 +185,7 @@ fn listen(ui: &MainWindow, app: &Arc<App>) {
     core.on_select_server(move |id| it.clone().select_server(id.into()));
     let it = app.clone();
     core.on_pick_from_server_menu(move |server, item| it.clone().pick_from_server_menu(server.into(), item.into()));
-    let it = app.clone();
-    core.on_add_server(move || it.clone().add_server());
-    let it = app.clone();
-    core.on_open_settings(move || it.clone().open_settings());
+    layout::listen(ui, app, find);
     let it = app.clone();
     let server = move || match it.home().content {
         Content::Server { view } => Some(view),
@@ -236,10 +248,7 @@ fn open_notification(ui: &MainWindow, app: &Arc<App>) -> impl Fn(&str, &str, &st
     let (ui, app) = (ui.as_weak(), app.clone());
     move |server, channel, message| {
         let _ = ui.upgrade_in_event_loop(|ui| {
-            ui.window().with_winit_window(|window| {
-                window.set_minimized(false);
-                window.focus_window();
-            });
+            tray::bring_back(&ui.as_weak());
         });
         app.clone()
             .open_notification(server.into(), channel.into(), Some(message.into()));
@@ -296,12 +305,7 @@ impl State {
         }
         if self.layout.as_ref() != Some(&home.layout) {
             ui.set_panes(list(home.layout.panes.iter().map(|pane| PaneData {
-                kind: match pane.kind {
-                    CorePane::Servers => PaneKind::Servers,
-                    CorePane::Channels => PaneKind::Channels,
-                    CorePane::Content => PaneKind::Content,
-                    CorePane::Members => PaneKind::Members,
-                },
+                kind: pane_kind(pane.kind),
                 width: pane.width.unwrap_or_default(),
             })));
             ui.set_is_narrow(home.layout.is_narrow);

@@ -9,6 +9,7 @@ use slint::{Model, ModelRc, VecModel};
 use crate::{
     ButtonData, PageData, RowData,
     convert::{Line, lines, list, nav},
+    layout,
 };
 
 pub struct Shown {
@@ -63,7 +64,7 @@ impl Shown {
             matches!(
                 line,
                 Line::Row {
-                    row: Row::Field { .. },
+                    row: Row::Field { .. } | Row::Color { .. },
                     ..
                 }
             )
@@ -99,6 +100,10 @@ impl Shown {
             .iter()
             .any(|line| matches!(line, Line::Row { row: Row::Field { field }, .. } if field.kind == FieldKind::Search));
         self.data.stays = page.stays;
+        let mut rows = page.sections.iter().flat_map(|section| &section.rows);
+        if let Some(Row::Layout { draft, rules }) = rows.next() {
+            self.data.draft = layout::draft(draft.clone(), rules);
+        }
         self.data.busy = page.busy;
         self.lines = lines;
         self.page = page;

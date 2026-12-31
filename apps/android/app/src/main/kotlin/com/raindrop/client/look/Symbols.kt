@@ -35,6 +35,7 @@ val PageIcon.symbol: Int
         PageIcon.CODE -> R.drawable.symbol_code
         PageIcon.COMPUTER -> R.drawable.symbol_computer
         PageIcon.COPY -> R.drawable.symbol_copy
+        PageIcon.DARK -> R.drawable.symbol_dark
         PageIcon.DATA_SAVER -> R.drawable.symbol_data_saver
         PageIcon.DELETE -> R.drawable.symbol_delete
         PageIcon.DEVICES -> R.drawable.symbol_devices
@@ -60,6 +61,7 @@ val PageIcon.symbol: Int
         PageIcon.KEY_OFF -> R.drawable.symbol_key_off
         PageIcon.LAYOUT -> R.drawable.symbol_layout
         PageIcon.LEAVE -> R.drawable.symbol_leave
+        PageIcon.LIGHT -> R.drawable.symbol_light
         PageIcon.LOCK -> R.drawable.symbol_lock
         PageIcon.LOCK_WAITING -> R.drawable.symbol_lock_waiting
         PageIcon.LOST_DEVICE -> R.drawable.symbol_lost_device

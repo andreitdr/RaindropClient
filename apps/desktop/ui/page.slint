@@ -328,6 +328,44 @@ export component RowView inherits VerticalLayout {
             selection-foreground-color: Colors.ink;
         }
     }
+    if root.data.kind == RowKind.theme: sample := Rectangle {
+        height: 200px;
+        border-radius: Corner.control;
+        clip: true;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: Core.miniature(root.data.paints, 2.1);
+            image-fit: cover;
+            accessible-role: none;
+        }
+        Rectangle {
+            border-radius: Corner.control;
+            border-width: 1px;
+            border-color: Colors.hairline;
+        }
+    }
+    if root.data.kind == RowKind.color: HorizontalLayout {
+        spacing: Gap.m;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: root.data.tint;
+                border-width: 1px;
+                border-color: Colors.hairline;
+            }
+        }
+        FieldView {
+            horizontal-stretch: 1;
+            data: root.data;
+            enabled: !root.busy;
+            typed(text) => { Core.write(root.page, root.data.id, text); }
+            done => { root.done(); }
+        }
+    }
     if root.data.kind == RowKind.progress: ProgressIndicator {
         accessible-label: root.data.text;
         progress: root.data.part;

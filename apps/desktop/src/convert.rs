@@ -8,12 +8,22 @@ use slint::{Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffe
 
 use crate::{
     AvatarData, ButtonData, ButtonLook, ChoiceData, Colors, FieldKind, MainWindow, MenuData, NavData, NavKind,
-    PageLook, PaintData, PreviewState, RailData, RowData, RowKind, SegmentData, SourceData, Symbol, ThemeData, Tone,
+    PageLook, PaintData, PaneKind, PreviewState, RailData, RowData, RowKind, SegmentData, SourceData, Symbol,
+    ThemeData, Tone,
     chat::{file, styled},
 };
 
 pub fn list<T: Clone + 'static>(items: impl IntoIterator<Item = T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from_iter(items))
+}
+
+pub fn pane_kind(kind: raindrop_app::PaneKind) -> PaneKind {
+    match kind {
+        raindrop_app::PaneKind::Servers => PaneKind::Servers,
+        raindrop_app::PaneKind::Channels => PaneKind::Channels,
+        raindrop_app::PaneKind::Content => PaneKind::Content,
+        raindrop_app::PaneKind::Members => PaneKind::Members,
+    }
 }
 
 pub fn text(text: Option<String>) -> SharedString {
@@ -40,6 +50,7 @@ impl From<Icon> for Symbol {
             Icon::Code => Self::Code,
             Icon::Computer => Self::Computer,
             Icon::Copy => Self::Copy,
+            Icon::Dark => Self::Dark,
             Icon::DataSaver => Self::DataSaver,
             Icon::Delete => Self::Delete,
             Icon::Devices => Self::Devices,
@@ -65,6 +76,7 @@ impl From<Icon> for Symbol {
             Icon::KeyOff => Self::KeyOff,
             Icon::Layout => Self::Layout,
             Icon::Leave => Self::Leave,
+            Icon::Light => Self::Light,
             Icon::Lock => Self::Lock,
             Icon::LockWaiting => Self::LockWaiting,
             Icon::LostDevice => Self::LostDevice,
@@ -187,6 +199,7 @@ impl From<Look> for PageLook {
             Look::Dialog | Look::Question => Self::Dialog,
             Look::Panel => Self::Panel,
             Look::Picker => Self::Picker,
+            Look::Layout => Self::Layout,
         }
     }
 }
@@ -397,10 +410,22 @@ impl From<Row> for RowData {
                 buttons: list([notice.button.into()]),
                 ..plain(RowKind::Notice, notice.text)
             },
-            Row::Themes { themes } => Self {
+            Row::Themes { themes, button } => Self {
+                buttons: list([ButtonData::from(button)]),
                 themes: list(themes.into_iter().map(ThemeData::from)),
                 ..plain(RowKind::Themes, String::new())
             },
+            Row::Theme { paint } => Self {
+                paints: list([PaintData::from(&paint)]),
+                ..plain(RowKind::Theme, String::new())
+            },
+            Row::Color { color, field } => Self {
+                kind: RowKind::Color,
+                tint: Color::from_argb_encoded(color),
+                ..field.into()
+            },
+            // The page has it.
+            Row::Layout { .. } => plain(RowKind::Text, String::new()),
             // It has none here, as a core on these systems does not scan.
             Row::Scanner { without, .. } => plain(RowKind::Text, without),
             Row::Waiting { label } => plain(RowKind::Waiting, label.unwrap_or_default()),
@@ -421,6 +446,7 @@ impl From<ThemeCard> for ThemeData {
             detail: text(theme.detail),
             paints: list(theme.paints.iter().map(PaintData::from)),
             chosen: theme.chosen,
+            buttons: list(theme.buttons.into_iter().map(ButtonData::from)),
         }
     }
 }

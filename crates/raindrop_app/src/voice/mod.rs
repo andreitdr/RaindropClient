@@ -4,6 +4,7 @@
 pub(crate) mod camera;
 mod feed;
 pub(crate) mod member;
+mod outside;
 mod people;
 mod share;
 mod system;
@@ -11,13 +12,14 @@ mod tools;
 mod view;
 
 pub use feed::{FeedCanvas, FeedDrawing, FeedPicture};
+pub use outside::{Glance, Outside};
 pub use people::{CallMark, CallPerson, Speaking};
 pub(crate) use system::SystemCapture;
 pub use system::{
     CallFilm, CallSystem, CameraWish, PictureFormat, PicturePlane, ScreenWish, SystemCamera, SystemScreen,
 };
 pub(crate) use tools::run;
-pub use tools::{CallBar, CallTone, CallView, Tool};
+pub use tools::{Bars, CallBar, CallTone, Tool};
 pub use view::{
     FullShare, OwnShare, ShareCard, ShareVolume, SmallShare, StageShare, TileLook, VoiceBanner, VoiceCounter,
     VoiceFoot, VoiceState, VoiceTile, VoiceView,

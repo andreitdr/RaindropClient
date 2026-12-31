@@ -8,7 +8,7 @@ use std::{
 };
 
 use raindrop_app::{
-    App, CallBar, CallMark, CallPerson, CallTone as CoreTone, CallView, Listener, OwnShare, ShareCard, StageShare,
+    App, Bars, CallBar, CallMark, CallPerson, CallTone as CoreTone, Listener, OwnShare, ShareCard, StageShare,
     Subscription, TileLook as CoreLook, Tool, VoiceFoot, VoiceState, VoiceTile, VoiceView,
 };
 use slint::{ComponentHandle, SharedString};
@@ -109,10 +109,10 @@ impl From<CoreTone> for CallTone {
     }
 }
 
-impl From<CallView> for CallData {
-    fn from(call: CallView) -> Self {
+impl From<Bars> for CallData {
+    fn from(bars: Bars) -> Self {
         let tools = |tools: Vec<Tool>| list(tools.into_iter().map(ToolData::from));
-        let bar = call.bar.map(|bar: CallBar| Self {
+        let bar = bars.call.map(|bar: CallBar| Self {
             is_on: true,
             label: bar.label.into(),
             tone: bar.tone.into(),
@@ -124,8 +124,10 @@ impl From<CallView> for CallData {
             ..Self::default()
         });
         Self {
-            person_tools: tools(call.person_tools),
-            bar_tools: tools(call.bar_tools),
+            bar_tools: tools(bars.narrow),
+            rail_tools: tools(bars.rail),
+            person_tools: tools(bars.person),
+            head_tools: tools(bars.head),
             ..bar.unwrap_or_default()
         }
     }
@@ -221,7 +223,6 @@ impl From<VoiceState> for VoiceData {
                 text: counter.text.into(),
                 label: counter.label.into(),
             })),
-            buttons: list(state.buttons.into_iter().map(ButtonData::from)),
             has_own_share: state.own_share.is_some(),
             own_share: state.own_share.map(OwnShareData::from).unwrap_or_default(),
             nobody: text(state.nobody),
@@ -269,7 +270,7 @@ impl From<VoiceState> for VoiceData {
 
 /// The call wherever the person is, and who speaks in it.
 pub struct Anywhere {
-    call: Option<CallView>,
+    bars: Option<Bars>,
     speaking: Rc<RefCell<HashSet<String>>>,
     _subscriptions: [Arc<Subscription>; 2],
 }
@@ -281,17 +282,17 @@ impl Anywhere {
         let calls = ui.global::<Calls<'_>>();
         calls.on_speaks(move |id, _| who.borrow().contains(id.as_str()));
         Self {
-            call: None,
+            bars: None,
             speaking,
-            _subscriptions: [app.subscribe_call(listener.clone()), app.subscribe_speaking(listener)],
+            _subscriptions: [app.subscribe_bars(listener.clone()), app.subscribe_speaking(listener)],
         }
     }
 
     pub fn refresh(&mut self, ui: &MainWindow, app: &App) {
-        let call = app.call();
-        if self.call.as_ref() != Some(&call) {
-            ui.set_call(call.clone().into());
-            self.call = Some(call);
+        let bars = app.bars();
+        if self.bars.as_ref() != Some(&bars) {
+            ui.set_call(bars.clone().into());
+            self.bars = Some(bars);
         }
         let speaking: HashSet<_> = app.speaking().members.into_iter().collect();
         if *self.speaking.borrow() != speaking {

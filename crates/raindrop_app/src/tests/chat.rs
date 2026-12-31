@@ -331,7 +331,7 @@ async fn two_people_talk() {
     // Ana runs the server, so she may pin and delete.
     anas.clone().act(sure.clone(), "pin".into());
     bob.message("a pin", |message| message.is_pinned).await;
-    bobs.clone().press("pins".into());
+    bob.app.clone().press_tool("messages.pins".into());
     bob.sees("sure, @ana !").await;
     bob.press("sure, @ana !").await;
     let (_, shown) = bob.message("what it leads to", |message| message.is_highlighted).await;

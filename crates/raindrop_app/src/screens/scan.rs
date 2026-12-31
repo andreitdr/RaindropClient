@@ -33,7 +33,7 @@ pub async fn run(app: &Arc<App>, is_wanted: fn(&str) -> bool) -> Option<String> 
                     }
                 }
                 Act::Pressed(_) => return None,
-                Act::Switched(..) | Act::Chose(..) | Act::Slid(..) => {}
+                Act::Switched(..) | Act::Chose(..) | Act::Slid(..) | Act::Dropped(..) => {}
             }
         }
     });

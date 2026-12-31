@@ -24,6 +24,7 @@ use crate::{
 mod calls;
 mod chat;
 mod devices;
+mod look;
 mod members;
 mod settings;
 mod stolen;
@@ -420,6 +421,7 @@ fn start(folder: &TempDir, machine: &Arc<Machine>, calls: &Arc<calls::Painted>) 
         name: Some("Laptop".into()),
         folder: folder.path().to_str().unwrap().into(),
         cache: folder.path().join("cache").to_str().unwrap().into(),
+        shows_calls: true,
         is_silent: true,
     };
     App::start_on(Handle::current(), machine.clone(), Some(calls.clone()), host)
@@ -428,7 +430,7 @@ fn start(folder: &TempDir, machine: &Arc<Machine>, calls: &Arc<calls::Painted>) 
 fn fields(page: &Page) -> impl Iterator<Item = &crate::Field> {
     let rows = page.sections.iter().flat_map(|section| &section.rows);
     rows.filter_map(|row| match row {
-        Row::Field { field } => Some(field),
+        Row::Field { field } | Row::Color { field, .. } => Some(field),
         _ => None,
     })
 }
@@ -453,8 +455,14 @@ fn pressable(page: &Page) -> Vec<(String, String)> {
             Row::Sources { sources } => {
                 found.extend(sources.iter().map(|source| (source.id.clone(), source.name.clone())));
             }
-            Row::Themes { themes } => {
+            Row::Themes { themes, button } => {
+                found.push(of_button(button));
                 found.extend(themes.iter().map(|theme| (theme.id.clone(), theme.name.clone())));
+                found.extend(themes.iter().flat_map(|theme| &theme.buttons).map(of_button));
+            }
+            Row::Layout { draft, .. } => {
+                let hiding = draft.panes.iter().filter_map(|pane| pane.hide.as_ref());
+                found.extend(hiding.chain(&draft.hidden).map(of_button));
             }
             _ => {}
         }
@@ -484,7 +492,7 @@ fn said(page: &Page) -> Vec<String> {
         for row in &section.rows {
             match row {
                 Row::Heading { text } | Row::Text { text, .. } | Row::Code { text, .. } => said.push(text.clone()),
-                Row::Field { field } => {
+                Row::Field { field } | Row::Color { field, .. } => {
                     said.push(field.label.clone());
                     said.extend(field.problem.clone().or(field.detail.clone()));
                 }
@@ -518,7 +526,9 @@ fn said(page: &Page) -> Vec<String> {
                 | Row::Words { .. }
                 | Row::Preview { .. }
                 | Row::Sources { .. }
-                | Row::Themes { .. } => {}
+                | Row::Themes { .. }
+                | Row::Theme { .. }
+                | Row::Layout { .. } => {}
             }
         }
     }

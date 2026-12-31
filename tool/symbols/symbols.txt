@@ -17,6 +17,7 @@ cloud_off ef61 cloud_off_outlined
 code e47a password
 computer e185 computer
 copy e190 copy
+dark e1b0 dark_mode
 data_saver e1b4 data_saver_on
 delete e1bb delete_outline
 devices efbb devices_outlined
@@ -24,6 +25,7 @@ direct e081 alternate_email
 document efae description_outlined
 done e156 check
 down e097 arrow_downward
+drag e207 drag_indicator
 earpiece e4a9 phone_in_talk
 edit f00d edit_outlined
 error e238 error_outline
@@ -44,6 +46,7 @@ key f0624 key_outlined
 key_off f0623 key_off_outlined
 layout efa0 dashboard_customize_outlined
 leave e3b3 logout
+light e37a light_mode
 lock e3b1 lock_outline
 lock_waiting e3af lock_clock
 lost_device e4af phonelink_erase

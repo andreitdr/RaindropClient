@@ -1,5 +1,5 @@
 import { Core, NavData, NavKind, PageData, RowData, RowKind, Symbol, ThemeData } from "data.slint";
-import { Pressable } from "controls.slint";
+import { ActionButton, Pressable, SymbolButton } from "controls.slint";
 import { BodySmall, Colors, Corner, Gap, Label, Place, Strong, SymbolView } from "look.slint";
 import { RowView } from "page.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -58,6 +58,7 @@ component NavLine inherits VerticalLayout {
 
 component ThemeView inherits Pressable {
     in property <ThemeData> data;
+    callback pressed-button(id: string);
     name: root.data.name;
     border-radius: Corner.card;
     background: Colors.raised;
@@ -102,6 +103,17 @@ component ThemeView inherits Pressable {
                     text: root.data.detail;
                     font-size: 11.5px;
                     color: Colors.muted;
+                }
+            }
+            for button in root.data.buttons: VerticalLayout {
+                alignment: start;
+                SymbolButton {
+                    width: 30px;
+                    height: 30px;
+                    size: 16px;
+                    symbol: button.symbol;
+                    name: button.label;
+                    pressed => { root.pressed-button(button.id); }
                 }
             }
             if root.data.chosen: VerticalLayout {
@@ -159,7 +171,16 @@ component SettingsRow inherits VerticalLayout {
                     data: root.data.themes[place];
                     enabled: !root.busy;
                     pressed => { Core.press(root.page, self.data.id); }
+                    pressed-button(id) => { Core.press(root.page, id); }
                 }
+            }
+        }
+        for button in root.data.buttons: HorizontalLayout {
+            alignment: end;
+            ActionButton {
+                data: button;
+                busy: root.busy;
+                pressed => { Core.press(root.page, button.id); }
             }
         }
     }

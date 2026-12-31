@@ -23,11 +23,11 @@ use raindrop_core::identity::authenticator;
 use raindrop_media_api::Size;
 use raindrop_testing::{SOON, secret_of};
 use slint::{
-    ComponentHandle, LogicalPosition, LogicalSize, SharedString,
+    ComponentHandle, LogicalPosition, LogicalSize, Model, SharedString,
     platform::{Key, PointerEventButton, WindowEvent},
 };
 
-use crate::{MainWindow, platform::FakeSystem, window::Window};
+use crate::{Layouts, MainWindow, platform::FakeSystem, window::Window};
 
 struct Walk {
     ui: MainWindow,
@@ -218,6 +218,19 @@ impl Walk {
         LogicalPosition::new(from.x + size.width / 2., from.y + size.height / 2.)
     }
 
+    /// Drops something in the layout editor, as no test can move what is dragged.
+    fn drops(&self, drag: &str, onto: &str, id: &str) {
+        let layouts = self.ui.global::<Layouts<'_>>();
+        let page = self.ui.get_pages().iter().last().expect("the editor").id;
+        let data = || layouts.invoke_payload(drag.into());
+        assert!(
+            layouts.invoke_takes(page.clone(), data(), onto.into(), id.into(), 0),
+            "{drag}"
+        );
+        layouts.invoke_drop(page, data(), onto.into(), id.into(), 0);
+        layouts.invoke_finished();
+    }
+
     fn click(&self, x: f32, y: f32) {
         self.pointer_on.take();
         let (position, button) = (LogicalPosition::new(x, y), PointerEventButton::Left);
@@ -226,7 +239,7 @@ impl Walk {
         window.dispatch_event(WindowEvent::PointerReleased { position, button });
     }
 
-    /// Scrolls the conversation, `distance` down.
+    /// Scrolls what is in the middle, `distance` down.
     async fn scrolls(&self, distance: f32) {
         self.pointer_on.take();
         let position = LogicalPosition::new(700., 360.);
@@ -317,6 +330,7 @@ fn walk<F: Future<Output = ()> + 'static>(name: &str, go: impl FnOnce(Walk) -> F
         name: Some("Laptop".into()),
         folder: folder.path().to_str().unwrap().into(),
         cache: folder.path().join("cache").to_str().unwrap().into(),
+        shows_calls: false,
         is_silent: true,
     };
     let painted = Arc::<Painted>::default();
@@ -570,6 +584,7 @@ async fn go(walk: &Walk, port: u16, code: &str) {
     walk.chooses("Dark").await;
     walk.shows("dark").await;
     walk.chooses("Match system").await;
+    makes_it_their_own(walk).await;
     walk.presses("Identity & devices").await;
     walk.sees("This is your only device.").await;
     walk.shows("identity").await;
@@ -624,6 +639,48 @@ async fn go(walk: &Walk, port: u16, code: &str) {
     // While the page is looked at, the app hears which of the server's devices is the phone.
     pause_for(Duration::from_secs(2)).await;
     is_robbed(walk, &words).await;
+}
+
+/// Another theme, and another layout.
+async fn makes_it_their_own(walk: &Walk) {
+    walk.presses("New theme").await;
+    walk.sees("Accent").await;
+    walk.shows("new theme").await;
+    walk.scrolls(5000.).await;
+    walk.sees("Unread and mentions").await;
+    walk.presses("Save").await;
+    walk.sees("Light copy").await;
+    walk.shows("own theme").await;
+    walk.presses("Delete").await;
+    walk.sees("This removes the theme from every device that shares this install.")
+        .await;
+    // The one in the question, over the other.
+    walk.presses("Delete").await;
+    walk.presses("Layout").await;
+    walk.presses("Customize layout").await;
+    walk.sees("Reset to default").await;
+    walk.shows("layout editor").await;
+    walk.drops("button voice.screen", "after", "content");
+    walk.drops("pane members", "before", "servers");
+    walk.finds("another order", |_| {
+        let pages = walk.ui.get_pages();
+        let panes = pages.iter().last().map(|page| page.draft.panes);
+        panes.is_some_and(|panes| panes.iter().next().is_some_and(|pane| pane.id == "members"))
+    })
+    .await;
+    walk.shows("layout changed").await;
+    walk.presses("Save").await;
+    walk.sees("Using your own layout on every server.").await;
+    walk.presses("Back").await;
+    walk.sees("Join a call to share your screen").await;
+    walk.shows("own layout").await;
+    walk.presses("User settings").await;
+    walk.presses("Layout").await;
+    walk.presses("Customize layout").await;
+    walk.presses("Reset to default").await;
+    walk.presses("Save").await;
+    walk.sees("Move, resize and hide panes and buttons in the main view.")
+        .await;
 }
 
 async fn saves_words(walk: &Walk) -> Vec<String> {
@@ -755,6 +812,11 @@ async fn talk(walk: &Walk) {
     walk.sees("Goes to the message this replies to").await;
 
     walk.types(example, "On second thought…").await;
+    // One message after the other.
+    walk.finds("a way to send", |element| {
+        element.accessible_label().is_some_and(|label| label == "Send") && element.accessible_enabled() == Some(true)
+    })
+    .await;
     walk.key(Key::Return.into());
     walk.finds("a message that is sent", |element| {
         element

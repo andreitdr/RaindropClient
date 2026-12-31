@@ -2,6 +2,8 @@
 
 /// The name of a drawing in assets/symbols.
 export enum Symbol {
+    dark,
+    light,
     none,
     account,
     add,
@@ -102,6 +104,7 @@ export enum Symbol {
     forward,
     menu,
     more,
+    drag,
     more-across,
     cloud-off,
     play-circle,
@@ -147,6 +150,9 @@ export enum RowKind {
     link,
     buttons,
     words,
+    theme,
+    /// The field for a colour, which is in `tint`.
+    color,
     code,
     number,
     found,
@@ -200,6 +206,7 @@ export struct ThemeData {
     detail: string,
     paints: [PaintData],
     chosen: bool,
+    buttons: [ButtonData],
 }
 
 /// What stands for a member.
@@ -296,6 +303,9 @@ export struct RowData {
     styled: styled-text,
     picture: image,
     themes: [ThemeData],
+    // One theme, large.
+    paints: [PaintData],
+    tint: color,
     // A member, or the person themselves.
     avatar: AvatarData,
     files: [FileData],
@@ -312,7 +322,44 @@ export struct NavData {
     chosen: bool,
 }
 
-export enum PageLook { cover, card, pane, settings, dialog, picker, panel }
+export enum PageLook { cover, card, pane, settings, dialog, picker, panel, layout }
+
+export enum PaneKind { servers, channels, content, members }
+
+/// A button in the layout editor. `drag` says what it is to whatever it is dropped on.
+export struct DraftButtonData {
+    drag: string,
+    symbol: Symbol,
+    label: string,
+}
+
+/// A pane in the layout editor.
+export struct DraftPaneData {
+    kind: PaneKind,
+    id: string,
+    label: string,
+    width: float,
+    drag: string,
+    hide: ButtonData,
+    /// The edge that it is resized at: the left one is -1, the right one 1, and 0 is neither.
+    grip: int,
+    resize: string,
+    /// Its toolbar, if it has one.
+    slot: string,
+    buttons: [DraftButtonData],
+}
+
+export struct DraftRowData {
+    buttons: [DraftButtonData],
+}
+
+export struct LayoutData {
+    panes: [DraftPaneData],
+    hidden: [ButtonData],
+    /// Every button there is, as many beside each other as fit in the narrowest window that this is for.
+    rows: [DraftRowData],
+    hint: string,
+}
 
 export struct PageData {
     id: string,
@@ -328,6 +375,7 @@ export struct PageData {
     searches: bool,
     stays: bool,
     busy: bool,
+    draft: LayoutData,
 }
 
 export struct RailData {
@@ -339,8 +387,6 @@ export struct RailData {
     muted: bool,
     menu: [MenuData],
 }
-
-export enum PaneKind { servers, channels, content, members }
 
 /// One of the main view's panes.
 export struct PaneData {
@@ -395,8 +441,11 @@ export struct CallData {
     lock-tone: CallTone,
     lock-label: string,
     hang-up: ToolData,
-    person-tools: [ToolData],
     bar-tools: [ToolData],
+    // The toolbars of the main view.
+    rail-tools: [ToolData],
+    person-tools: [ToolData],
+    head-tools: [ToolData],
 }
 
 export enum TileLook { avatar, camera, hidden }
@@ -473,7 +522,6 @@ export struct OwnShareData {
 export struct VoiceData {
     title: string,
     counters: [CounterData],
-    buttons: [ButtonData],
     has-own-share: bool,
     own-share: OwnShareData,
     nobody: string,
@@ -564,7 +612,6 @@ export struct ChatData {
     timer: string,
     timer-hint: string,
     timer-changes: bool,
-    buttons: [ButtonData],
     notices: [NoticeData],
     body: BodyKind,
     body-title: string,
@@ -758,6 +805,22 @@ export global Playback {
 }
 
 /// Everything the window does goes through here to the core.
+/// What is dragged in the layout editor, and where it may go.
+export global Layouts {
+    pure callback payload(drag: string) -> data-transfer;
+    /// `onto` is "before" or "after" a pane, "at" a place in a toolbar, or the "tray".
+    callback takes(page: string, data: data-transfer, onto: string, id: string, index: int) -> bool;
+    callback drop(page: string, data: data-transfer, onto: string, id: string, index: int);
+    callback finished();
+    /// How much smaller the panes are than they will be, so that all of them are in sight.
+    pure callback scale(panes: [DraftPaneData], width: float) -> float;
+    pure callback panes(panes: [DraftPaneData], scale: float) -> [PaneData];
+    /// Of what was last over something: whether it is a pane, and what the tray says to it.
+    in property <bool> drags-pane;
+    in property <string> hint;
+    in property <bool> is-refused;
+}
+
 export global Core {
     callback press(page: string, id: string);
     callback write(page: string, id: string, text: string);
@@ -767,10 +830,8 @@ export global Core {
     callback put-away(page: string);
     callback select-server(id: string);
     callback pick-from-server-menu(server: string, item: string);
-    callback add-server();
     /// Shows the member list, or puts it away.
     callback show-members(shown: bool);
-    callback open-settings();
     /// How wide the window is.
     callback resized(width: float);
     /// The main view in a theme's colours, small, `ratio` times as wide as high.

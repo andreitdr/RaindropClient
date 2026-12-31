@@ -1,6 +1,6 @@
 import {
     BannerData, ButtonData, Calls, CardData, CounterData, OwnShareData, SmallShareData, StageData, Symbol, TileData,
-    TileLook, VoiceData,
+    TileLook, ToolData, VoiceData,
 } from "data.slint";
 import {
     ActionButton, FeedView, MarksView, MenuArea, Pressable, Ripple, SliderView, SymbolButton, ToolButton,
@@ -518,6 +518,7 @@ component Foot inherits VerticalLayout {
 /// What takes the place of the conversation for a voice channel.
 export component VoiceView inherits Rectangle {
     in property <VoiceData> data;
+    in property <[ToolData]> tools;
     in property <bool> has-menu;
     /// Something is over it, which draws the same share.
     in property <bool> is-covered;
@@ -554,11 +555,7 @@ export component VoiceView inherits Rectangle {
                 for counter in root.data.counters: Counter { data: counter; }
             }
             Rectangle { horizontal-stretch: 1; }
-            for button in root.data.buttons: SymbolButton {
-                symbol: button.symbol;
-                name: button.label;
-                pressed => { Calls.press(button.id); }
-            }
+            for tool in root.tools: ToolButton { data: tool; }
         }
         Hairline { }
         if root.data.has-own-share: OwnShare { data: root.data.own-share; }

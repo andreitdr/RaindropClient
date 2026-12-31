@@ -1,4 +1,5 @@
-//! The call as the main view shows it wherever the person is: its bar, and the buttons that work in or out of a call.
+//! What surrounds the conversation: the bar of a call that goes on, and the toolbars, whose buttons the person's layout
+//! names.
 
 use std::sync::Arc;
 
@@ -8,25 +9,31 @@ use raindrop_core::{
 };
 use raindrop_media_api::Encryption;
 
-use super::{camera, share};
+use super::{camera, outside, share};
 use crate::{
     app::App,
+    chat::{pins, search},
+    home::Content,
     observe::{Changes, Listener, Subscription},
     page::Icon,
     platform::System,
     screens::settings::{self, Place as SettingsPlace},
+    server::ServerView,
     voice::Speaking,
 };
 
-/// What every part of the main view shows of the call.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
-pub struct CallView {
+pub struct Bars {
     /// `None` without a call.
-    pub bar: Option<CallBar>,
+    pub call: Option<CallBar>,
+    /// In the call's bar in a narrow window, before the button that hangs up.
+    pub narrow: Vec<Tool>,
+    /// At the foot of the rail.
+    pub rail: Vec<Tool>,
     /// Beside the person's name.
-    pub person_tools: Vec<Tool>,
-    /// In the bar of a narrow window, before the button that hangs up.
-    pub bar_tools: Vec<Tool>,
+    pub person: Vec<Tool>,
+    /// At the end of the conversation's head.
+    pub head: Vec<Tool>,
 }
 
 /// The call that this device is in, whichever server it is on.
@@ -104,12 +111,12 @@ impl Tool {
 
 #[uniffi::export(name = "Client")]
 impl App {
-    pub fn call(&self) -> CallView {
-        self.call_view.borrow().clone()
+    pub fn bars(&self) -> Bars {
+        self.bars.borrow().clone()
     }
 
-    pub fn subscribe_call(&self, listener: Arc<dyn Listener>) -> Arc<Subscription> {
-        Subscription::start(self.runtime(), self.call_view.subscribe(), listener)
+    pub fn subscribe_bars(&self, listener: Arc<dyn Listener>) -> Arc<Subscription> {
+        Subscription::start(self.runtime(), self.bars.subscribe(), listener)
     }
 
     pub fn speaking(&self) -> Speaking {
@@ -133,6 +140,19 @@ impl App {
         let is = |so: fn(&Call) -> bool| call.as_ref().is_some_and(so);
         match id {
             buttons::SETTINGS => settings::open(self, SettingsPlace::Device).await,
+            buttons::ADD_SERVER => self.clone().add_server(),
+            buttons::MEMBERS => self.turn_members(),
+            buttons::SEARCH => {
+                if let Some(view) = self.shown_server() {
+                    let channel = view.shown_chat().map(|chat| chat.channel.clone());
+                    search::open(self, &view.open, channel).await;
+                }
+            }
+            buttons::PINS => {
+                if let Some(chat) = self.shown_server().and_then(|view| view.shown_chat()) {
+                    pins::open(&chat).await;
+                }
+            }
             buttons::MUTE if is(|call| call.has_no_microphone) => calls.retry_microphone().await,
             buttons::MUTE => drop(self.report(voice.change(VoiceSettings::toggle_mute))),
             buttons::DEAFEN => drop(self.report(voice.change(VoiceSettings::toggle_deafen))),
@@ -152,14 +172,29 @@ impl App {
         matches!(self.host().system, System::Android | System::Ios)
     }
 
-    /// A button that the person's layout has, or that belongs to a call. `None` for one that this system has not, and
-    /// for those of a conversation.
+    /// The server that is on the screen.
+    fn shown_server(&self) -> Option<Arc<ServerView>> {
+        match &self.home.borrow().content {
+            Content::Server { view } => Some(view.clone()),
+            _ => None,
+        }
+    }
+
+    /// A button that the person's layout has, or that belongs to a call. `None` for one that this system has not, that
+    /// the server which is open has no use for, or that this version does not know.
     pub(crate) fn tool(&self, id: &str) -> Option<Tool> {
+        let shown = || self.shown_server();
         let settings = self.core().shared.voice.get();
         let call = self.core().calls.watch().borrow().clone();
         let call = call.as_ref();
         Some(match id {
             buttons::SETTINGS => Tool::new(id, Icon::Settings, "User settings"),
+            buttons::ADD_SERVER => Tool::new(id, Icon::Add, "Add a server"),
+            buttons::MEMBERS if self.has_members_folded() && shown().is_some() => {
+                Tool::new(id, Icon::Members, "Members")
+            }
+            buttons::SEARCH if shown()?.can_search() => Tool::new(id, Icon::Search, "Search messages"),
+            buttons::PINS if shown()?.shown_chat()?.has_pins() => Tool::new(id, Icon::Pin, "Pinned messages"),
             buttons::MUTE => mute(&settings, call),
             buttons::DEAFEN if settings.is_deafened => Tool::new(id, Icon::HeadsetOff, "Undeafen").wrong(true),
             buttons::DEAFEN => Tool::new(id, Icon::Headset, "Deafen"),
@@ -189,20 +224,22 @@ impl App {
         roster.most_shares > 0 && sharing.count() >= roster.most_shares as usize
     }
 
-    fn draw_call(&self) {
-        let ids = self.layout().slot(slots::USER_PANEL).to_vec();
-        let ids: Vec<_> = ids.iter().map(String::as_str).collect();
+    fn draw_bars(&self) {
+        let layout = self.layout();
+        let slot = |id| layout.slot(id).iter().filter_map(|id| self.tool(id)).collect();
         let call = self.core().calls.watch().borrow().clone();
         let speaking = call.as_ref().map(|call| Speaking {
             server: call.place.server.clone(),
             members: call.speaking.iter().cloned().collect(),
         });
-        let view = CallView {
-            bar: call.as_ref().map(|call| self.bar(call)),
-            person_tools: self.tools(&ids),
-            bar_tools: self.tools(&[buttons::MUTE, buttons::DEAFEN, buttons::SPEAKERPHONE]),
+        let bars = Bars {
+            call: call.as_ref().map(|call| self.bar(call)),
+            narrow: self.tools(&[buttons::MUTE, buttons::DEAFEN, buttons::SPEAKERPHONE]),
+            rail: slot(slots::RAIL_FOOTER),
+            person: slot(slots::USER_PANEL),
+            head: slot(slots::TOP_BAR),
         };
-        set(&self.call_view, view);
+        set(&self.bars, bars);
         set(&self.speaking, speaking.unwrap_or_default());
     }
 
@@ -320,10 +357,15 @@ fn share_tool(call: Option<&Call>, is_full: bool) -> Tool {
 
 /// Goes on for as long as the app does.
 pub(crate) async fn run(app: Arc<App>) {
-    tokio::join!(keep_view(&app), say_why(&app), follow_background(&app));
+    tokio::join!(
+        keep_bars(&app),
+        outside::run(&app),
+        say_why(&app),
+        follow_background(&app)
+    );
 }
 
-async fn keep_view(app: &Arc<App>) {
+async fn keep_bars(app: &Arc<App>) {
     let core = app.core();
     loop {
         let mut changes = Changes::new()
@@ -331,12 +373,17 @@ async fn keep_view(app: &Arc<App>) {
             .and(core.shared.preferences.watch())
             .and(core.shared.layouts.watch())
             .and(core.shared.list.watch())
-            .and(core.servers());
+            .and(core.servers())
+            .and(app.home.subscribe())
+            .and(app.arrangement());
+        if let Some(view) = app.shown_server() {
+            changes = changes.and(view.watch_main()).and(view.open.device());
+        }
         let place = core.calls.watch().borrow().as_ref().map(|call| call.place.clone());
         if let Some(open) = place.and_then(|place| core.server(&place.server)?.open()) {
             changes = changes.and(open.calls().watch()).and(open.channels().list().watch());
         }
-        app.draw_call();
+        app.draw_bars();
         changes.any().await;
     }
 }

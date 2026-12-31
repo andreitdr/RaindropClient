@@ -30,6 +30,10 @@ use std::sync::Arc;
 
 use futures_util::future::FutureExt;
 
+pub use settings::layout::{
+    DraftButton, DraftPane, DraftSlot, LayoutDraft, LayoutDrop, LayoutGrip, LayoutHint, LayoutRules,
+};
+
 use crate::{
     app::{App, Layer},
     home,

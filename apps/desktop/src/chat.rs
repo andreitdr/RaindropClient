@@ -218,7 +218,6 @@ fn around(state: &ChatState) -> ChatData {
         symbol: state.icon.into(),
         title: (&*state.title).into(),
         topic: text(state.topic.clone()),
-        buttons: list(state.buttons.iter().cloned().map(ButtonData::from)),
         notices: list(state.notices.iter().map(|notice| NoticeData {
             symbol: notice.icon.into(),
             text: (&*notice.text).into(),

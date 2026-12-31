@@ -1,6 +1,6 @@
 import {
-    ButtonData, ButtonLook, CallData, Calls, Channels, Chat, ChatData, ChatRowData, ComposerData, Core, Feeds,
-    HomeContent, LineData, MainKind, MemberData, MembersData, PageData, PageLook, PaneData, Pictures, Playback, RailData,
+    ButtonLook, CallData, Calls, Channels, Chat, ChatData, ChatRowData, ComposerData, Core, Feeds,
+    HomeContent, LayoutData, Layouts, LineData, MainKind, MemberData, MembersData, PageData, PageLook, PaneData, Pictures, Playback, RailData,
     SidebarData, Stage, Symbol, VoiceData,
 } from "data.slint";
 import { SymbolButton } from "controls.slint";
@@ -9,10 +9,12 @@ import { DialogView, PageView, PanelView } from "page.slint";
 import { PictureViewer, VideoViewer } from "viewer.slint";
 import { FullShareView } from "voice.slint";
 import { HomeView } from "home.slint";
+import { LayoutEditor } from "layout.slint";
 import { SettingsView } from "settings.slint";
 import { Palette, Spinner } from "std-widgets.slint";
 
-export { Calls, Channels, Chat, Colors, Core, Feeds, Pictures, Playback }
+export { Calls, Channels, Chat, Colors, Core, Feeds, Layouts, Pictures, Playback }
+export { Tray } from "tray.slint";
 
 /// Everything there is: the stage, the pages over it, and the dialogs over those.
 export component MainWindow inherits Window {
@@ -33,7 +35,6 @@ export component MainWindow inherits Window {
     in property <[MemberData]> member-lines;
     in property <MainKind> main;
     in property <string> nothing;
-    in property <[ButtonData]> nothing-buttons;
     in property <ChatData> chat;
     in property <[ChatRowData]> rows;
     in property <ComposerData> composer;
@@ -99,12 +100,20 @@ export component MainWindow inherits Window {
         page: root.cover;
         done => { root.go-on(root.cover); }
     }
-    if root.stage == Stage.home && root.pages.length == 0: HomeView {
+    // The layout editor is over the main view, which is how it would be.
+    property <bool> is-editing: root.stage == Stage.home && root.pages[root.pages.length - 1].look == PageLook.layout;
+    property <LayoutData> draft: root.pages[root.pages.length - 1].draft;
+    property <length> editing-top;
+    property <length> editing-bottom;
+    property <float> editing-scale: Layouts.scale(root.draft.panes, root.width / 1px);
+    if root.stage == Stage.home && (root.pages.length == 0 || root.is-editing): HomeView {
+        y: root.is-editing ? root.editing-top : 0px;
+        height: root.height - (root.is-editing ? root.editing-top + root.editing-bottom : 0px);
         rail: root.rail;
         content: root.content;
         pane: root.pane;
-        panes: root.panes;
-        is-narrow: root.is-narrow;
+        panes: root.is-editing ? Layouts.panes(root.draft.panes, root.editing-scale) : root.panes;
+        is-narrow: root.is-narrow && !root.is-editing;
         has-members-out: root.has-members-out;
         sidebar: root.sidebar;
         lines: root.lines;
@@ -112,7 +121,6 @@ export component MainWindow inherits Window {
         member-lines: root.member-lines;
         main: root.main;
         nothing: root.nothing;
-        nothing-buttons: root.nothing-buttons;
         chat: root.chat;
         rows: root.rows;
         composer: root.composer;
@@ -132,7 +140,25 @@ export component MainWindow inherits Window {
 
     // Only the last one is seen.
     for page[place] in root.pages: Rectangle {
-        if place == root.pages.length - 1: FocusScope {
+        if place == root.pages.length - 1 && page.look == PageLook.layout: FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    Core.put-away(page.id);
+                    return accept;
+                }
+                return reject;
+            }
+            editor := LayoutEditor {
+                page: page;
+                scale: root.editing-scale;
+                init => {
+                    root.editing-top = self.top;
+                    root.editing-bottom = self.bottom;
+                }
+                changed bottom => { root.editing-bottom = self.bottom; }
+            }
+        }
+        if place == root.pages.length - 1 && page.look != PageLook.layout: FocusScope {
             key-pressed(event) => {
                 if (event.text == Key.Escape || (event.text == Key.LeftArrow && event.modifiers.alt)) {
                     Core.put-away(page.id);

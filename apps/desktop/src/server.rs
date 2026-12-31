@@ -90,10 +90,9 @@ impl OpenServer {
                 self.chat = None;
                 ui.set_main(MainKind::Waiting);
             }
-            MainPane::Nothing { text, buttons } => {
+            MainPane::Nothing { text } => {
                 self.chat = None;
                 ui.set_nothing(text.into());
-                ui.set_nothing_buttons(list(buttons.into_iter().map(ButtonData::from)));
                 ui.set_main(MainKind::Nothing);
             }
         }

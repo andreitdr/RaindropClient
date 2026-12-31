@@ -5,11 +5,13 @@ pub(super) mod authenticator;
 pub(super) mod cloud;
 mod device;
 mod identity;
+pub(crate) mod layout;
 mod lost_device;
 mod pair_another;
 mod recovery;
 mod server;
 mod text;
+mod theme;
 pub(super) mod username;
 mod voice;
 
@@ -41,6 +43,7 @@ pub(crate) enum Place {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Entry {
     Appearance,
+    Layout,
     Chat,
     Voice,
     Identity,
@@ -50,11 +53,12 @@ enum Entry {
 const SERVER: &str = "server ";
 
 impl Entry {
-    const DEVICE: [Self; 3] = [Self::Appearance, Self::Chat, Self::Voice];
+    const DEVICE: [Self; 4] = [Self::Appearance, Self::Layout, Self::Chat, Self::Voice];
 
     fn id(&self) -> String {
         match self {
             Self::Appearance => "appearance".into(),
+            Self::Layout => "layout".into(),
             Self::Chat => "chat".into(),
             Self::Voice => "voice".into(),
             Self::Identity => "identity".into(),
@@ -73,6 +77,7 @@ impl Entry {
     fn title(&self) -> &'static str {
         match self {
             Self::Appearance => "Appearance",
+            Self::Layout => "Layout",
             Self::Chat => "Chat",
             Self::Voice => "Voice & video",
             Self::Identity => "Identity & devices",
@@ -83,6 +88,7 @@ impl Entry {
     fn icon(&self) -> Icon {
         match self {
             Self::Appearance => Icon::Palette,
+            Self::Layout => Icon::Layout,
             Self::Chat => Icon::Speech,
             Self::Voice => Icon::Headset,
             Self::Identity => Icon::Devices,
@@ -223,8 +229,12 @@ fn beside(app: &App, chosen: &Entry, kept: &Kept, devices: &voice::Devices) -> P
     let mut heading = chosen.title().to_owned();
     let sections = match chosen {
         Entry::Appearance => vec![device::themes(app)],
+        Entry::Layout => vec![layout::section(app)],
         Entry::Chat => vec![device::chat(app)],
-        Entry::Voice => vec![voice::section(app, devices)],
+        Entry::Voice => [Some(voice::section(app, devices)), device::background(app)]
+            .into_iter()
+            .flatten()
+            .collect(),
         Entry::Identity => identity::sections(app, kept),
         Entry::Server(id) => match listed(app, id) {
             Some(server) => {
@@ -246,16 +256,16 @@ fn alone(app: &App, place: &Place, kept: &Kept, devices: &voice::Devices) -> Opt
         Place::Device => {
             let identity = Entry::Identity;
             let link = Link::to(&identity.id(), identity.icon(), identity.title()).detail(identity::summary(app, kept));
-            Page::settings(
-                "Settings",
-                vec![
-                    device::themes(app).headed("Theme"),
-                    device::chat(app).headed("Chat"),
-                    voice::section(app, devices).headed(Entry::Voice.title()),
-                    Section::of([link.into()]).headed("Identity & devices"),
-                    device::servers(app).headed("Servers on this device"),
-                ],
-            )
+            let sections = [
+                Some(device::themes(app).headed("Theme")),
+                Some(layout::section(app).headed(Entry::Layout.title())),
+                Some(device::chat(app).headed("Chat")),
+                Some(voice::section(app, devices).headed(Entry::Voice.title())),
+                device::background(app),
+                Some(Section::of([link.into()]).headed("Identity & devices")),
+                Some(device::servers(app).headed("Servers on this device")),
+            ];
+            Page::settings("Settings", sections.into_iter().flatten().collect())
         }
         Place::Identity => Page::settings(Entry::Identity.title(), identity::sections(app, kept)),
         Place::Server(id) => {

@@ -17,6 +17,7 @@ use crate::{
     app::{App, next_id},
     observe::{Listener, Subscription},
     page::{Page, Row},
+    screens::LayoutDrop,
 };
 
 /// A page that is there, as a UI sees it.
@@ -47,6 +48,7 @@ pub(crate) enum Act {
     Switched(String, bool),
     Slid(String, f64),
     Chose(String, String),
+    Dropped(String, LayoutDrop),
 }
 
 #[uniffi::export]
@@ -93,10 +95,21 @@ impl Screen {
         self.act(Act::Chose(id.into(), option.into()));
     }
 
+    /// Something was dragged somewhere in the layout editor.
+    pub fn drop_onto(&self, drag: String, onto: LayoutDrop) {
+        self.act(Act::Dropped(drag, onto));
+    }
+
     /// The person goes back, or puts a dialog away.
     pub fn put_away(&self) {
-        if !self.page.borrow().stays {
-            self.app.close(self.id);
+        let (stays, back) = {
+            let page = self.page.borrow();
+            (page.stays, page.back.clone())
+        };
+        match back.filter(|_| stays) {
+            Some(back) => self.press(&back),
+            None if stays => {}
+            None => self.app.close(self.id),
         }
     }
 }
@@ -118,7 +131,7 @@ impl Screen {
     fn show(&self, mut page: Page) {
         let mut typed = self.typed.lock();
         for row in page.sections.iter_mut().flat_map(|section| &mut section.rows) {
-            if let Row::Field { field } = row {
+            if let Row::Field { field } | Row::Color { field, .. } = row {
                 field.version = typed.versions.get(&field.id).copied().unwrap_or_default();
                 if let Some(problem) = typed.problems.get(&field.id) {
                     field.problem = Some(problem.clone());

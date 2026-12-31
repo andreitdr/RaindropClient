@@ -62,18 +62,26 @@ pub enum PaneKind {
     Members,
 }
 
+impl PaneKind {
+    /// `None` for one that this version does not know.
+    pub(crate) fn of(id: &str) -> Option<Self> {
+        Some(match id {
+            panes::SERVERS => Self::Servers,
+            panes::CHANNELS => Self::Channels,
+            panes::CONTENT => Self::Content,
+            panes::MEMBERS => Self::Members,
+            _ => return None,
+        })
+    }
+}
+
 impl HomeLayout {
     pub(crate) fn new(arrangement: &Arrangement, members_wanted: bool) -> Self {
         let pane = |pane: &layout::Pane| {
-            let kind = match pane.id.as_str() {
-                panes::SERVERS => PaneKind::Servers,
-                panes::CHANNELS => PaneKind::Channels,
-                panes::CONTENT => PaneKind::Content,
-                panes::MEMBERS => PaneKind::Members,
-                _ => return None,
-            };
-            let width = pane.width.map(|width| width as f32);
-            Some(HomePane { kind, width })
+            Some(HomePane {
+                kind: PaneKind::of(&pane.id)?,
+                width: pane.width.map(|width| width as f32),
+            })
         };
         let is_narrow = arrangement.narrow;
         Self {

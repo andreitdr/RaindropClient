@@ -6,6 +6,7 @@
 mod chat;
 mod convert;
 mod feeds;
+mod layout;
 mod miniature;
 mod pictures;
 mod platform;
@@ -13,6 +14,7 @@ mod playback;
 mod secrets;
 mod server;
 mod shown;
+mod tray;
 mod voice;
 #[cfg(test)]
 mod walk;
@@ -23,7 +25,11 @@ use std::sync::Arc;
 slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let Some(only_one) = raindrop_system::OnlyOne::claim() else {
+        return Ok(());
+    };
     let window = window::Window::open(platform::host()?, Arc::new(platform::ThisSystem), None)?;
+    let _tray = window.stay(&only_one)?;
     window.run()?;
     Ok(())
 }

@@ -38,8 +38,6 @@ pub struct VoiceState {
     pub title: String,
     /// Beside it.
     pub counters: Vec<VoiceCounter>,
-    /// At the end of the head.
-    pub buttons: Vec<Button>,
     /// What the person shares themselves.
     pub own_share: Option<OwnShare>,
     /// Said when there is nobody.
@@ -348,7 +346,6 @@ impl VoiceView {
                 DISMISS => calls.dismiss_warning(),
                 FOLD => self.is_unfolded.send_modify(|is_unfolded| *is_unfolded = !*is_unfolded),
                 SHARE_QUALITY => share::change_quality(&self.app).await,
-                "members" => self.app.turn_members(),
                 id => self.app.use_tool(id).await,
             }
         }
@@ -428,7 +425,6 @@ impl VoiceView {
         let mut state = VoiceState {
             title: channel.name.clone(),
             counters: counters(&roster, &people),
-            buttons: self.head(),
             nobody: people.is_empty().then(|| "Nobody is here yet.".into()),
             tiles: people.iter().map(|person| self.tile(person, call.as_ref())).collect(),
             foot: match &call {
@@ -456,12 +452,6 @@ impl VoiceView {
             state.banners = banners(call);
         }
         state
-    }
-
-    fn head(&self) -> Vec<Button> {
-        let has_members = self.app.top_bar().iter().any(|id| id == layout::buttons::MEMBERS);
-        let button = has_members.then(|| self.app.members_button()).flatten();
-        button.into_iter().collect()
     }
 
     fn name_of(&self, person: &Participant) -> String {

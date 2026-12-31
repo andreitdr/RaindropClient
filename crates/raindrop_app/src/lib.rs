@@ -36,16 +36,17 @@ pub use platform::{
 };
 pub use qr::{Qr, read_qr};
 pub use screen::Screen;
+pub use screens::{DraftButton, DraftPane, DraftSlot, LayoutDraft, LayoutDrop, LayoutGrip, LayoutHint, LayoutRules};
 pub use server::{
     Badge, MainPane, MemberGroup, MemberList, MemberRow, Person, ServerView, Sidebar, SidebarChannel, SidebarList,
     SidebarSection,
 };
 pub use shelf::{FileLook, FileRow, FileShelf, FileState, Viewer};
 pub use voice::{
-    CallBar, CallFilm, CallMark, CallPerson, CallSystem, CallTone, CallView, CameraWish, FeedCanvas, FeedDrawing,
-    FeedPicture, FullShare, OwnShare, PictureFormat, PicturePlane, ScreenWish, ShareCard, ShareVolume, SmallShare,
-    Speaking, StageShare, SystemCamera, SystemScreen, TileLook, Tool, VoiceBanner, VoiceCounter, VoiceFoot, VoiceState,
-    VoiceTile, VoiceView,
+    Bars, CallBar, CallFilm, CallMark, CallPerson, CallSystem, CallTone, CameraWish, FeedCanvas, FeedDrawing,
+    FeedPicture, FullShare, Glance, Outside, OwnShare, PictureFormat, PicturePlane, ScreenWish, ShareCard, ShareVolume,
+    SmallShare, Speaking, StageShare, SystemCamera, SystemScreen, TileLook, Tool, VoiceBanner, VoiceCounter, VoiceFoot,
+    VoiceState, VoiceTile, VoiceView,
 };
 
 uniffi::setup_scaffolding!();

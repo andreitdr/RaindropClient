@@ -6,12 +6,13 @@ use futures_util::future::BoxFuture;
 use raindrop_core::{
     channels::ChannelKind,
     chat::{MATCH_END, MATCH_START, SearchHit},
+    servers::OpenServer,
 };
 use raindrop_crypto::CryptoError;
 use tokio::time::sleep;
 
-use super::ChatView;
 use crate::{
+    app::App,
     observe::Changes,
     page::{Button, Choice, Field, FieldKind, Found, Page, Row, Span, SpanLook},
     screen::{Act, Ui},
@@ -23,11 +24,22 @@ const AT_ONCE: u32 = 50;
 const PAUSE: Duration = Duration::from_millis(250);
 
 /// Leads to the message the person chooses.
-pub async fn open(view: &Arc<ChatView>) {
-    let chosen = view.app.dialog(|ui| run(ui, view.clone())).await.flatten();
+pub async fn open(app: &Arc<App>, open: &Arc<OpenServer>, channel: Option<String>) {
+    let place = Place {
+        open: open.clone(),
+        channel,
+    };
+    let chosen = app.dialog(|ui| run(ui, place)).await.flatten();
     if let Some((channel, message)) = chosen {
-        view.app.go_to(&view.open.session.server.id, &channel, message);
+        app.go_to(&open.session.server.id, &channel, message);
     }
+}
+
+/// Where the person was when they began to search.
+struct Place {
+    open: Arc<OpenServer>,
+    /// `None` when that was no conversation.
+    channel: Option<String>,
 }
 
 type Searching = BoxFuture<'static, Result<Vec<SearchHit>, CryptoError>>;
@@ -40,33 +52,33 @@ struct Search {
     has_failed: bool,
 }
 
-async fn run(mut ui: Ui, view: Arc<ChatView>) -> Option<(String, String)> {
+async fn run(mut ui: Ui, place: Place) -> Option<(String, String)> {
     let mut search = Search {
-        only_here: true,
+        only_here: place.channel.is_some(),
         hits: None,
         has_more: false,
         has_failed: false,
     };
     let mut searching: Option<Searching> = None;
     loop {
-        let names = Changes::new().and(view.open.names().watch());
-        ui.show(page(&view, &search, searching.is_some()));
+        let names = Changes::new().and(place.open.names().watch());
+        ui.show(page(&place, &search, searching.is_some()));
         tokio::select! {
             act = ui.act() => match act {
-                Act::Wrote(_) => searching = start(&view, &ui.typed("query"), &mut search, PAUSE),
-                Act::Chose(_, place) => {
-                    search.only_here = place == "here";
-                    searching = start(&view, &ui.typed("query"), &mut search, Duration::ZERO);
+                Act::Wrote(_) => searching = start(&place, &ui.typed("query"), &mut search, PAUSE),
+                Act::Chose(_, option) => {
+                    search.only_here = option == "here";
+                    searching = start(&place, &ui.typed("query"), &mut search, Duration::ZERO);
                 }
                 Act::Pressed(id) if id == "more" => {
                     let from = search.hits.as_ref().map_or(0, Vec::len);
-                    searching = Some(find(&view, &ui.typed("query"), search.only_here, from, Duration::ZERO));
+                    searching = Some(find(&place, &ui.typed("query"), search.only_here, from, Duration::ZERO));
                 }
                 Act::Pressed(id) => {
                     let hits = search.hits.into_iter().flatten();
                     return hits.into_iter().find(|hit| hit.message == id).map(|hit| (hit.channel, hit.message));
                 }
-                Act::Switched(..) | Act::Slid(..) => {}
+                Act::Switched(..) | Act::Slid(..) | Act::Dropped(..) => {}
             },
             found = async {
                 match &mut searching {
@@ -93,7 +105,7 @@ async fn run(mut ui: Ui, view: Arc<ChatView>) -> Option<(String, String)> {
 }
 
 /// Starts over. What was found before stays until there is something else to show.
-fn start(view: &ChatView, query: &str, search: &mut Search, pause: Duration) -> Option<Searching> {
+fn start(place: &Place, query: &str, search: &mut Search, pause: Duration) -> Option<Searching> {
     search.has_failed = false;
     search.has_more = false;
     if query.chars().count() < 2 {
@@ -101,40 +113,42 @@ fn start(view: &ChatView, query: &str, search: &mut Search, pause: Duration) -> 
         return None;
     }
     search.hits = None;
-    Some(find(view, query, search.only_here, 0, pause))
+    Some(find(place, query, search.only_here, 0, pause))
 }
 
-fn find(view: &ChatView, query: &str, only_here: bool, from: usize, pause: Duration) -> Searching {
-    let channels = if only_here {
-        vec![view.channel.clone()]
+fn find(place: &Place, query: &str, only_here: bool, from: usize, pause: Duration) -> Searching {
+    let here = place.channel.clone().filter(|_| only_here);
+    let channels = if let Some(here) = here {
+        vec![here]
     } else {
-        let list = view.open.channels().list().get().unwrap_or_default();
+        let list = place.open.channels().list().get().unwrap_or_default();
         let text = list
             .channels
             .into_iter()
             .filter(|channel| channel.kind == ChannelKind::Text);
         text.map(|channel| channel.id).collect()
     };
-    let (store, query) = (view.open.search(), query.to_owned());
+    let (store, query) = (place.open.search(), query.to_owned());
     Box::pin(async move {
         sleep(pause).await;
         store.find(&query, &channels, AT_ONCE, from as u32).await
     })
 }
 
-fn page(view: &ChatView, search: &Search, is_searching: bool) -> Page {
+fn page(place: &Place, search: &Search, is_searching: bool) -> Page {
     let mut query = Field::new("query", "Search messages", FieldKind::Search);
     query.example = Some("Search messages".into());
     let mut page = Page::panel("Search messages").field(query);
-    if let Some(channel) = view.channel() {
-        let place = |id: &str, label: String| Choice::new(id, label);
+    let list = place.open.channels().list().get().unwrap_or_default();
+    if let Some(channel) = place.channel.as_ref().and_then(|channel| list.get(channel)) {
+        let option = |id: &str, label: String| Choice::new(id, label);
         page = page.row(Row::Choice {
             id: "place".into(),
             label: "Where".into(),
             detail: None,
             options: vec![
-                place("here", channel_label(&view.open, &channel)),
-                place("everywhere", "All channels".into()),
+                option("here", channel_label(&place.open, channel)),
+                option("everywhere", "All channels".into()),
             ],
             chosen: if search.only_here { "here" } else { "everywhere" }.into(),
         });
@@ -144,7 +158,7 @@ fn page(view: &ChatView, search: &Search, is_searching: bool) -> Page {
         None if is_searching => page.row(Row::Waiting { label: None }),
         None => page.muted("Type at least two characters. Every word has to be in a message, or the start of one."),
         Some(hits) if hits.is_empty() => page.muted("Nothing found."),
-        Some(hits) => hits.iter().fold(page, |page, hit| page.row(found(view, hit))),
+        Some(hits) => hits.iter().fold(page, |page, hit| page.row(found(place, hit))),
     };
     if search.has_more {
         let mut more = Button::quiet("more", "More results");
@@ -158,14 +172,14 @@ fn page(view: &ChatView, search: &Search, is_searching: bool) -> Page {
     .action(Button::quiet("close", "Close"))
 }
 
-fn found(view: &ChatView, hit: &SearchHit) -> Row {
-    let list = view.open.channels().list().get().unwrap_or_default();
-    let place = list.get(&hit.channel).map(|channel| channel_label(&view.open, channel));
+fn found(here: &Place, hit: &SearchHit) -> Row {
+    let list = here.open.channels().list().get().unwrap_or_default();
+    let place = list.get(&hit.channel).map(|channel| channel_label(&here.open, channel));
     let when = short_day_and_time(hit.sent_at_ms);
     Row::Found {
         found: Found {
             id: hit.message.clone(),
-            author: view.open.names().show(&hit.author),
+            author: here.open.names().show(&hit.author),
             place: match place {
                 Some(place) => format!("{place} · {when}"),
                 None => when,

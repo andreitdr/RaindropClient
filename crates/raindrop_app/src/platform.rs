@@ -254,6 +254,10 @@ pub struct Host {
     pub folder: String,
     /// One for what can be fetched again. The system may empty it.
     pub cache: String,
+    /// Whether this system has a place of its own for calls outside an app, which the person may not want them in: Live
+    /// Activities, or the status bar.
+    #[uniffi(default)]
+    pub shows_calls: bool,
     /// For tests: a call opens no microphone and no speaker, and others hear a tone.
     #[uniffi(default)]
     pub is_silent: bool,

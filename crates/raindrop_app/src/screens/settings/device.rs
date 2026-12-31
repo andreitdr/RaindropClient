@@ -7,18 +7,24 @@ use raindrop_core::{
     settings::KeepDays,
 };
 
-use super::Entry;
+use super::{Entry, theme};
 use crate::{
     app::App,
     page::{Button, Choice, Icon, Link, Row, Section, ThemeCard},
     paint::Paint,
+    platform::System,
     screen::{Act, Ui},
     screens::remove,
     wording::keep_label,
 };
 
 const THEME: &str = "theme ";
+const EDIT_THEME: &str = "edit theme ";
+const DELETE_THEME: &str = "delete theme ";
+const NEW_THEME: &str = "new theme";
 const TYPING: &str = "typing";
+const KEEP_RUNNING: &str = "keep running";
+const SHOW_CALLS: &str = "show calls";
 const KEEP: &str = "keep";
 const FOREVER: &str = "forever";
 const LEAVE: &str = "leave ";
@@ -33,6 +39,7 @@ pub fn themes(app: &App) -> Section {
         detail: detail.map(str::to_owned),
         paints,
         chosen: active == id,
+        buttons: Vec::new(),
     };
     let both = [false, true].map(|dark| Paint::from(&shipped(dark)));
     let system = card(
@@ -42,11 +49,84 @@ pub fn themes(app: &App) -> Section {
         both.into(),
     );
     let others = themes.all().into_iter().map(|theme| {
-        let detail = (!is_built_in(&theme.id)).then_some("Custom");
-        card(&theme.id, &theme.name, detail, vec![Paint::from(&theme)])
+        let paints = vec![Paint::from(&theme)];
+        if is_built_in(&theme.id) {
+            return card(&theme.id, &theme.name, None, paints);
+        }
+        ThemeCard {
+            buttons: vec![
+                Button::quiet(&format!("{EDIT_THEME}{}", theme.id), "Edit").icon(Icon::Edit),
+                Button::quiet(&format!("{DELETE_THEME}{}", theme.id), "Delete").icon(Icon::Delete),
+            ],
+            ..card(&theme.id, &theme.name, Some("Custom"), paints)
+        }
     });
     let themes = [system].into_iter().chain(others).collect();
-    Section::of([Row::Themes { themes }])
+    let button = Button::quiet(NEW_THEME, "New theme").icon(Icon::Add);
+    Section::of([Row::Themes { themes, button }])
+}
+
+/// What goes on without the window. `None` where the system leaves no choice.
+pub fn background(app: &App) -> Option<Section> {
+    let (host, now) = (app.host(), app.core().shared.settings.background());
+    let running = match host.system {
+        System::Macos => Some((
+            "Keep running in the menu bar",
+            "Closing the window leaves Raindrop signed in, online and in your call. Quit from its menu bar icon to \
+             leave.",
+        )),
+        System::Windows => Some((
+            "Keep running in the notification area",
+            "Closing the window leaves Raindrop signed in, online and in your call. Quit from its icon in the \
+             notification area to leave.",
+        )),
+        // The most, as a desktop without a tray has nowhere to quit from but the window.
+        System::Linux => Some((
+            "Keep running in the tray",
+            "Closing the window leaves Raindrop signed in, online and in your call, behind its tray icon. On a desktop \
+             with no tray it is minimised instead while you are in a call.",
+        )),
+        System::Ios | System::Android => None,
+    };
+    let running = running.map(|(label, detail)| Row::Switch {
+        id: KEEP_RUNNING.into(),
+        label: label.into(),
+        detail: Some(if now.keep_running_when_closed {
+            detail.into()
+        } else {
+            "Closing the window quits Raindrop, and leaves any call you are in.".into()
+        }),
+        on: now.keep_running_when_closed,
+        enabled: true,
+    });
+    let calls = match host.system {
+        _ if !host.shows_calls => None,
+        System::Ios => Some((
+            "Show calls as a Live Activity",
+            "The call, its timer, and mute and hang-up on the Lock Screen and in the Dynamic Island, while you are in \
+             another app.",
+        )),
+        System::Macos => Some((
+            "Show calls as a Live Activity",
+            "The call, its timer, and mute and hang-up in the Dynamic Island, or in the menu bar on a Mac without one. \
+             Off, Raindrop shows the call at the notch or in the menu bar itself.",
+        )),
+        System::Android => Some((
+            "Show calls in the status bar",
+            "The call and its timer as a chip in the status bar, and as a Live Update on Android 16 — on Samsung phones, \
+             in the Now Bar. Off, the call stays in the notification shade, which it needs to keep running.",
+        )),
+        System::Windows | System::Linux => None,
+    };
+    let calls = calls.map(|(label, detail)| Row::Switch {
+        id: SHOW_CALLS.into(),
+        label: label.into(),
+        detail: Some(detail.into()),
+        on: now.show_call_outside_app,
+        enabled: true,
+    });
+    let rows: Vec<_> = running.into_iter().chain(calls).collect();
+    (!rows.is_empty()).then(|| Section::of(rows).headed("Background"))
 }
 
 pub fn chat(app: &App) -> Section {
@@ -110,6 +190,7 @@ pub async fn act(ui: &mut Ui, act: &Act) {
                 let chosen = app.blocking(move |app| app.core().shared.themes.select(&theme)).await;
                 app.report(chosen);
             }
+            theme_act(&app, id).await;
             let named = |prefix| app.core().shared.list.get(id.strip_prefix(prefix)?);
             let (leaving, removing) = (named(LEAVE), named(REMOVE));
             if let Some(server) = leaving {
@@ -125,11 +206,44 @@ pub async fn act(ui: &mut Ui, act: &Act) {
                 .await;
             app.report(kept);
         }
+        Act::Switched(id, on) if id == KEEP_RUNNING || id == SHOW_CALLS => {
+            let mut background = app.core().shared.settings.background();
+            if id == KEEP_RUNNING {
+                background.keep_running_when_closed = *on;
+            } else {
+                background.show_call_outside_app = *on;
+            }
+            let kept = app
+                .blocking(move |app| app.core().shared.settings.set_background(background))
+                .await;
+            app.report(kept);
+        }
         Act::Chose(id, option) if id == KEEP => {
             let days = option.parse().ok().and_then(KeepDays::new);
             keep(&app, days).await;
         }
         _ => {}
+    }
+}
+
+async fn theme_act(app: &Arc<App>, id: &str) {
+    let themes = &app.core().shared.themes;
+    let own = |id: &str| themes.custom().into_iter().find(|theme| theme.id == id);
+    if id == super::layout::EDIT {
+        super::layout::edit(app).await;
+    } else if id == NEW_THEME {
+        theme::edit(app, themes.active(app.is_system_dark()), true).await;
+    } else if let Some(theme) = id.strip_prefix(EDIT_THEME).and_then(own) {
+        theme::edit(app, theme, false).await;
+    } else if let Some(theme) = id.strip_prefix(DELETE_THEME).and_then(own) {
+        let title = format!("Delete \"{}\"?", theme.name);
+        let text = "This removes the theme from every device that shares this install.";
+        if app.confirm(&title, text, Button::danger("delete", "Delete")).await {
+            let deleted = app
+                .blocking(move |app| app.core().shared.themes.delete(&theme.id))
+                .await;
+            app.report(deleted);
+        }
     }
 }
 

@@ -10,6 +10,7 @@ use raindrop_core::voice::members::MAXIMUM_VOLUME;
 use crate::{
     paint::{Avatar, Paint},
     qr::Qr,
+    screens::{LayoutDraft, LayoutRules},
     shelf::{FileRow, FileShelf},
 };
 
@@ -28,6 +29,8 @@ pub struct Page {
     pub actions: Vec<Button>,
     /// Only its own buttons lead away from it.
     pub stays: bool,
+    /// The button that going back presses, on one that stays.
+    pub back: Option<String>,
     /// Something is under way: nothing can be changed or pressed.
     pub busy: bool,
 }
@@ -52,6 +55,8 @@ pub enum Look {
     /// A long list, with what there is to write or choose above it staying in place: the whole of a narrow window, and
     /// a tall dialog in a wide one. It has a button to close it.
     Panel,
+    /// The layout editor, over the whole window: its buttons are in the bar above it.
+    Layout,
 }
 
 /// The list of pages that this one is chosen from.
@@ -212,6 +217,22 @@ pub enum Row {
     /// As many beside each other as there is room for. Not in a card, as each is one.
     Themes {
         themes: Vec<ThemeCard>,
+        /// Below them, at the end.
+        button: Button,
+    },
+    /// A picture of the main view in these colours, as wide as there is room.
+    Theme {
+        paint: Paint,
+    },
+    /// A colour, and the field for its six digits. Like those of [`Paint`].
+    Color {
+        color: u32,
+        field: Field,
+    },
+    /// Only on a page of that look.
+    Layout {
+        draft: LayoutDraft,
+        rules: Arc<LayoutRules>,
     },
 }
 
@@ -265,6 +286,8 @@ pub struct ThemeCard {
     /// Two when it is one or the other: the second is drawn on the right, past a slanted line.
     pub paints: Vec<Paint>,
     pub chosen: bool,
+    /// Without words, beside its name.
+    pub buttons: Vec<Button>,
 }
 
 /// The app's own drawings.
@@ -454,6 +477,7 @@ pub enum Icon {
     Code,
     Computer,
     Copy,
+    Dark,
     DataSaver,
     Delete,
     Devices,
@@ -479,6 +503,7 @@ pub enum Icon {
     KeyOff,
     Layout,
     Leave,
+    Light,
     Lock,
     LockWaiting,
     LostDevice,

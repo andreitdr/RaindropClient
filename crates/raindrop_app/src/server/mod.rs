@@ -12,8 +12,7 @@ use std::sync::Arc;
 use futures_util::FutureExt;
 use raindrop_core::{
     channels::{Channel, ChannelKind, SectionTitle},
-    layout,
-    servers::{OpenServer, followed::Reading, permissions},
+    servers::{OpenServer, device::DeviceState, followed::Reading, permissions},
 };
 use tokio::sync::watch;
 
@@ -21,7 +20,6 @@ use crate::{
     app::{App, next_id},
     chat::ChatView,
     observe::{Changes, Listener, Subscription},
-    page::Button,
     screens::{channels as dialogs, member, mute, profile, settings, settings::Place},
     voice::{VoiceView, member as caller},
 };
@@ -34,8 +32,6 @@ pub enum MainPane {
     Waiting,
     Nothing {
         text: String,
-        /// At the end of the head, for [`ServerView::press`].
-        buttons: Vec<Button>,
     },
     Chat {
         chat: Arc<ChatView>,
@@ -58,7 +54,7 @@ enum Target {
 pub struct ServerView {
     id: u64,
     app: Arc<App>,
-    open: Arc<OpenServer>,
+    pub(crate) open: Arc<OpenServer>,
     sidebar: watch::Sender<Sidebar>,
     main: watch::Sender<MainPane>,
     members: watch::Sender<MemberList>,
@@ -126,7 +122,6 @@ impl ServerView {
                 "settings" => settings::open(&view.app, Place::Server(view.server().to_owned())).await,
                 "retry" => view.open.channels().list().read_again(),
                 "roster" => view.open.roster().read_again(),
-                "members" => view.app.turn_members(),
                 "profile" => profile::open(&view.app, &view.open).await,
                 _ => {}
             }
@@ -248,7 +243,7 @@ impl ServerView {
             let showing = async {
                 let pane = match &target {
                     Target::Waiting => MainPane::Waiting,
-                    Target::Nothing(text) => return self.show_nothing(text).await,
+                    Target::Nothing(text) => MainPane::Nothing { text: (*text).into() },
                     Target::Voice(channel) => {
                         let voice = VoiceView::new(self.app.clone(), self.open.clone(), channel);
                         self.main.send_replace(MainPane::Voice { voice: voice.clone() });
@@ -270,26 +265,21 @@ impl ServerView {
         }
     }
 
-    /// There is no conversation, but the head is there.
-    async fn show_nothing(&self, text: &str) {
-        let mut arrangement = self.app.arrangement();
-        loop {
-            arrangement.borrow_and_update();
-            let is_there = |id: &&String| id.as_str() == layout::buttons::MEMBERS;
-            let button = self
-                .app
-                .top_bar()
-                .iter()
-                .find(is_there)
-                .and_then(|_| self.app.members_button());
-            self.main.send_replace(MainPane::Nothing {
-                text: text.into(),
-                buttons: button.into_iter().collect(),
-            });
-            if arrangement.changed().await.is_err() {
-                return;
-            }
+    pub(crate) fn watch_main(&self) -> watch::Receiver<MainPane> {
+        self.main.subscribe()
+    }
+
+    /// The conversation that is open, if it is one.
+    pub(crate) fn shown_chat(&self) -> Option<Arc<ChatView>> {
+        match &*self.main.borrow() {
+            MainPane::Chat { chat } => Some(chat.clone()),
+            _ => None,
         }
+    }
+
+    /// Whether this device reads messages here, so that there is something to search.
+    pub(crate) fn can_search(&self) -> bool {
+        matches!(&*self.open.device().borrow(), Some(DeviceState::Ready(_)))
     }
 
     fn target(&self) -> Target {

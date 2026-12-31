@@ -2,7 +2,7 @@ import {
     ButtonData, CallData, Channels, ChatData, ChatRowData, ComposerData, Core, HomeContent, LineData, MainKind, MemberData,
     MembersData, PageData, PaneData, PaneKind, RailData, SidebarData, Symbol, VoiceData,
 } from "data.slint";
-import { MenuArea, SymbolButton } from "controls.slint";
+import { MenuArea, SymbolButton, ToolButton } from "controls.slint";
 import { Colors, Corner, Gap, Hairline, Label, Motion, Place, SymbolView } from "look.slint";
 import { ChatView } from "chat.slint";
 import { DropShape } from "drop.slint";
@@ -103,26 +103,10 @@ component ServerDrop inherits Rectangle {
     }
 }
 
-component RailButton inherits HorizontalLayout {
-    in property <Symbol> symbol;
-    in property <string> name;
-    callback pressed();
-    alignment: center;
-    SymbolButton {
-        width: 48px;
-        height: 48px;
-        border-radius: 24px;
-        background: Colors.raised;
-        ink: Colors.accent;
-        symbol: root.symbol;
-        name: root.name;
-        pressed => { root.pressed(); }
-    }
-}
-
 /// The rail of servers.
 component Rail inherits Rectangle {
     in property <[RailData]> rail;
+    in property <CallData> call;
     width: 76px;
     background: Colors.rail;
     VerticalLayout {
@@ -137,10 +121,16 @@ component Rail inherits Rectangle {
                 ServerDrop { data: server; }
             }
         }
-        RailButton {
-            symbol: Symbol.add;
-            name: "Add a server";
-            pressed => { Core.add-server(); }
+        for tool in root.call.rail-tools: HorizontalLayout {
+            alignment: center;
+            ToolButton {
+                width: 48px;
+                height: 48px;
+                border-radius: 24px;
+                background: Colors.raised;
+                ink: tool.is-wrong ? Colors.error : Colors.accent;
+                data: tool;
+            }
         }
     }
 }
@@ -151,7 +141,6 @@ component ContentView inherits Rectangle {
     in property <PageData> pane;
     in property <MainKind> main;
     in property <string> nothing;
-    in property <[ButtonData]> nothing-buttons;
     in property <ChatData> chat;
     in property <[ChatRowData]> rows;
     in property <ComposerData> composer;
@@ -190,6 +179,7 @@ component ContentView inherits Rectangle {
         y: root.top;
         height: root.height - root.top;
         data: root.voice;
+        tools: root.call.head-tools;
         has-menu: root.is-narrow;
         is-covered: root.is-covered;
         menu => { root.menu(); }
@@ -198,6 +188,7 @@ component ContentView inherits Rectangle {
         y: root.top;
         height: root.height - root.top;
         data: root.chat;
+        tools: root.call.head-tools;
         rows: root.rows;
         composer: root.composer;
         written: root.written;
@@ -223,11 +214,7 @@ component ContentView inherits Rectangle {
                 pressed => { root.menu(); }
             }
             Rectangle { horizontal-stretch: 1; }
-            for button in root.nothing-buttons: SymbolButton {
-                symbol: button.symbol;
-                name: button.label;
-                pressed => { Channels.press(button.id); }
-            }
+            for tool in root.call.head-tools: ToolButton { data: tool; }
         }
         Hairline { }
         Rectangle {
@@ -258,7 +245,6 @@ export component HomeView inherits Rectangle {
     in property <PageData> pane;
     in property <MainKind> main;
     in property <string> nothing;
-    in property <[ButtonData]> nothing-buttons;
     in property <ChatData> chat;
     in property <[ChatRowData]> rows;
     in property <ComposerData> composer;
@@ -291,6 +277,7 @@ export component HomeView inherits Rectangle {
             z: pane.kind == PaneKind.servers ? 1 : 0;
             if pane.kind == PaneKind.servers: Rail {
                 rail: root.rail;
+                call: root.call;
                 height: 100%;
             }
             if pane.kind == PaneKind.channels && root.has-lists: SidebarView {
@@ -315,7 +302,6 @@ export component HomeView inherits Rectangle {
                 pane: root.pane;
                 main: root.main;
                 nothing: root.nothing;
-                nothing-buttons: root.nothing-buttons;
                 chat: root.chat;
                 rows: root.rows;
                 composer: root.composer;
@@ -342,7 +328,6 @@ export component HomeView inherits Rectangle {
             content: root.content;
             main: root.main;
             nothing: root.nothing;
-            nothing-buttons: root.nothing-buttons;
             chat: root.chat;
             rows: root.rows;
             composer: root.composer;
@@ -376,7 +361,7 @@ export component HomeView inherits Rectangle {
             width: min(76px + 300px, root.width - 56px);
             visible: self.x > -self.width;
             animate x { duration: Motion.settle; easing: ease-out; }
-            Rail { rail: root.rail; }
+            Rail { rail: root.rail; call: root.call; }
             SidebarView {
                 data: root.sidebar;
                 lines: root.lines;

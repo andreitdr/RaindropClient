@@ -1,0 +1,51 @@
+/// Where the app is while its window is closed, and where a call is seen meanwhile.
+export component Tray inherits SystemTrayIcon {
+    in property <string> text: "Raindrop";
+    /// The call's channel and server, if there is one.
+    in property <string> call;
+    in property <bool> is-heard;
+    in property <bool> is-deafened;
+    in property <bool> has-settings;
+    callback open();
+    callback use(tool: string);
+    callback settings();
+    callback quit();
+
+    icon: @image-url("../../../assets/icon/icon_rounded.svg");
+    tooltip: root.text;
+    title: root.text;
+    clicked => { root.open(); }
+
+    Menu {
+        MenuItem {
+            title: "Open Raindrop";
+            activated => { root.open(); }
+        }
+        MenuSeparator { }
+        if root.call != "": MenuItem {
+            title: root.call;
+            enabled: false;
+        }
+        if root.call != "": MenuItem {
+            title: root.is-heard ? "Mute" : "Unmute";
+            activated => { root.use("voice.mute"); }
+        }
+        if root.call != "": MenuItem {
+            title: root.is-deafened ? "Undeafen" : "Deafen";
+            activated => { root.use("voice.deafen"); }
+        }
+        if root.call != "": MenuItem {
+            title: "Leave call";
+            activated => { root.use("leave"); }
+        }
+        if root.call != "": MenuSeparator { }
+        if root.has-settings: MenuItem {
+            title: "Settings…";
+            activated => { root.settings(); }
+        }
+        MenuItem {
+            title: "Quit Raindrop";
+            activated => { root.quit(); }
+        }
+    }
+}

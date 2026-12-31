@@ -59,17 +59,18 @@ pub async fn save(app: &Arc<App>, kit: &Kit) -> Outcome {
     let now = Local::now();
     let name = format!("raindrop-emergency-kit-{}.pdf", now.format("%Y-%m-%d"));
     let pdf = Zeroizing::new(kit.pdf(&now.format("%-d %B %Y").to_string()));
-    match keep(app, name, pdf).await {
+    match keep(app, name, "application/pdf", pdf).await {
         Ok(is_saved) => is_saved.then_some(Ok(())),
         Err(why) => Some(Err(why)),
     }
 }
 
-async fn keep(app: &Arc<App>, name: String, pdf: Zeroizing<Vec<u8>>) -> Result<bool, String> {
+/// Has the person choose where a file goes. Returns whether they did.
+pub async fn keep(app: &Arc<App>, name: String, mime: &str, bytes: Zeroizing<Vec<u8>>) -> Result<bool, String> {
     match app.platform().choose_place(name.clone()).await {
         SavePlace::Nowhere => Ok(false),
         SavePlace::Path { path } => {
-            let written = app.blocking(move |_| fs::write(path, &*pdf)).await;
+            let written = app.blocking(move |_| fs::write(path, &*bytes)).await;
             written.map(|()| true).map_err(|error| error.to_string())
         }
         SavePlace::Later => {
@@ -77,16 +78,13 @@ async fn keep(app: &Arc<App>, name: String, pdf: Zeroizing<Vec<u8>>) -> Result<b
             let as_kept = name.clone();
             let written = app.blocking(move |app| {
                 let path = app.core().shared.files.new_opened(&as_kept)?;
-                fs::write(&path, &*pdf).map(|()| path)
+                fs::write(&path, &*bytes).map(|()| path)
             });
             let path = written.await.map_err(|error| error.to_string())?;
             let to_send = path.to_string_lossy().into_owned();
-            let exported = app
-                .platform()
-                .export_file(to_send, name, "application/pdf".into())
-                .await;
+            let exported = app.platform().export_file(to_send, name, mime.into()).await;
             if let Err(error) = app.blocking(move |_| fs::remove_file(path)).await {
-                log::warn!("kit: its file is still there: {error}");
+                log::warn!("a file that was handed over is still there: {error}");
             }
             exported.map_err(|error| error.to_string())
         }

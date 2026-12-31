@@ -1,9 +1,9 @@
 //! A channel's conversation, as it is drawn: a head, the rows, and the place to write.
 
 mod composer;
-mod pins;
+pub(crate) mod pins;
 mod rows;
-mod search;
+pub(crate) mod search;
 
 pub(crate) use composer::WatchedDraft;
 pub use composer::{Composer, ComposerAbout, ComposerKey, DraftFile, MentionOffer};
@@ -67,8 +67,6 @@ pub struct ChatState {
     pub topic: Option<String>,
     /// How long messages last here.
     pub timer: Option<HeadTimer>,
-    /// At the end of the head.
-    pub buttons: Vec<Button>,
     /// Members whose changed key waits for the person.
     pub notices: Vec<Notice>,
     pub body: ChatBody,
@@ -113,7 +111,7 @@ pub struct ChatView {
     id: u64,
     app: Arc<App>,
     open: Arc<OpenServer>,
-    channel: String,
+    pub(crate) channel: String,
     chat: Chat,
     state: watch::Sender<ChatState>,
     rows: watch::Sender<Rows>,
@@ -194,10 +192,9 @@ impl ChatView {
         let view = self.clone();
         self.app.runtime().spawn(async move {
             match button.as_str() {
-                "search" => search::open(&view).await,
-                "pins" => pins::open(&view).await,
+                // The keyboard asks for it whether there is a button or not.
+                "search" => view.app.use_tool(layout::buttons::SEARCH).await,
                 "topic" => view.show_topic().await,
-                "members" => view.app.turn_members(),
                 "timer" => {
                     if let Some(channel) = view.channel() {
                         set_disappearing(&view.app, &view.open, &channel).await;
@@ -267,7 +264,6 @@ impl ChatView {
                 title: String::new(),
                 topic: None,
                 timer: None,
-                buttons: Vec::new(),
                 notices: Vec::new(),
                 body: ChatBody::Waiting,
                 to_present: None,
@@ -444,22 +440,17 @@ impl ChatView {
         matches!(&*self.open.device().borrow(), Some(DeviceState::Ready(_)))
     }
 
+    pub(crate) fn has_pins(&self) -> bool {
+        let is_direct = self.channel().is_none_or(|channel| channel.is_direct());
+        self.is_set_up() && self.chat.pins().is_some() && !is_direct
+    }
+
     fn draw_state(&self) {
         let Some(channel) = self.channel() else {
             return;
         };
         let title = channel_title(&self.open, &channel);
         let label = channel_label(&self.open, &channel);
-        let is_set_up = self.is_set_up();
-        let has_pins = is_set_up && self.chat.pins().is_some() && !channel.is_direct();
-        let button = |id: &str| match id {
-            layout::buttons::SEARCH => is_set_up.then(|| Button::quiet("search", "Search messages").icon(Icon::Search)),
-            layout::buttons::PINS => has_pins.then(|| Button::quiet("pins", "Pinned messages").icon(Icon::Pin)),
-            layout::buttons::MEMBERS => self.app.members_button(),
-            // For a call, or found elsewhere.
-            _ => None,
-        };
-        let buttons = self.app.top_bar().iter().filter_map(|id| button(id)).collect();
         let (body, is_detached) = match &*self.chat.timeline().borrow() {
             Reading::Loading => (ChatBody::Waiting, false),
             Reading::Failed(error) => {
@@ -493,7 +484,6 @@ impl ChatView {
                 }
             }),
             topic: channel.topic,
-            buttons,
             notices: self.identity_notices(),
             body,
             to_present: is_detached.then(present),

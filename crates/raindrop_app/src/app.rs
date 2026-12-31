@@ -32,13 +32,13 @@ use crate::{
     home::{Content, Home, HomeLayout},
     notifications::Front,
     observe::{Listener, Subscription},
-    page::{Button, Icon, Page},
+    page::{Button, Page},
     paint::{Avatar, Paint},
     platform::{self, Host, Platform, System, SystemCloud, SystemDiscovery, SystemKeystore, SystemStills},
     screen::{Screen, Ui},
     screens,
     shelf::Viewer,
-    voice::{CallSystem, CallView, FullShare, Speaking, SystemCapture},
+    voice::{Bars, CallSystem, FullShare, Outside, Speaking, SystemCapture},
 };
 
 /// Everything but the drawing goes on here.
@@ -103,6 +103,8 @@ pub struct App {
     system_dark: watch::Sender<bool>,
     /// Whether settings fit beside the list of them.
     room: watch::Sender<bool>,
+    /// Whether the panes that the layout arranges are beside each other.
+    room_for_panes: watch::Sender<bool>,
     /// How wide the window is.
     width: Mutex<f32>,
     /// Whether the person asked for the member list where there is no room for it.
@@ -128,8 +130,9 @@ pub struct App {
     jump: watch::Sender<Option<Jump>>,
     /// What is being written, by server and channel.
     drafts: Mutex<HashMap<(String, String), WatchedDraft>>,
-    /// The call, as it is shown everywhere.
-    pub(crate) call_view: watch::Sender<CallView>,
+    /// What surrounds the conversation.
+    pub(crate) bars: watch::Sender<Bars>,
+    pub(crate) outside: watch::Sender<Outside>,
     pub(crate) speaking: watch::Sender<Speaking>,
     opened: Notify,
     running: OnceLock<AbortHandle>,
@@ -165,6 +168,9 @@ impl App {
         let has_room = width >= SETTINGS_BESIDE;
         self.room
             .send_if_modified(|now| std::mem::replace(now, has_room) != has_room);
+        let is_wide = f64::from(width) >= layout::NARROW;
+        self.room_for_panes
+            .send_if_modified(|now| std::mem::replace(now, is_wide) != is_wide);
     }
 
     /// Whether the person can see the app, and it is the one they use. To be told whenever that changes.
@@ -269,6 +275,7 @@ impl App {
             home: watch::Sender::default(),
             system_dark: watch::Sender::default(),
             room: watch::Sender::default(),
+            room_for_panes: watch::Sender::default(),
             width: Mutex::default(),
             members_wanted: watch::Sender::default(),
             arrangement: watch::Sender::new(Layout::default().arrange(0., false)),
@@ -283,7 +290,8 @@ impl App {
             chosen: watch::Sender::default(),
             jump: watch::Sender::default(),
             drafts: Mutex::default(),
-            call_view: watch::Sender::default(),
+            bars: watch::Sender::default(),
+            outside: watch::Sender::default(),
             speaking: watch::Sender::default(),
             opened: Notify::new(),
             running: OnceLock::new(),
@@ -321,6 +329,18 @@ impl App {
 
     pub(crate) fn room(&self) -> watch::Receiver<bool> {
         self.room.subscribe()
+    }
+
+    pub(crate) fn is_system_dark(&self) -> bool {
+        *self.system_dark.borrow()
+    }
+
+    pub(crate) fn has_room_for_panes(&self) -> bool {
+        *self.room_for_panes.borrow()
+    }
+
+    pub(crate) fn room_for_panes(&self) -> watch::Receiver<bool> {
+        self.room_for_panes.subscribe()
     }
 
     pub(crate) fn watch_window(&self) -> watch::Receiver<Window> {
@@ -441,15 +461,9 @@ impl App {
         }
     }
 
-    /// The ids of the buttons at the end of a conversation's head.
-    pub(crate) fn top_bar(&self) -> Vec<String> {
-        self.layout().slot(layout::slots::TOP_BAR).to_vec()
-    }
-
-    /// Leads to the member list, where that is not there by itself.
-    pub(crate) fn members_button(&self) -> Option<Button> {
-        let is_folded = self.arrangement.borrow().members_folded;
-        is_folded.then(|| Button::quiet("members", "Members").icon(Icon::Members))
+    /// Whether the member list is only there when it is asked for.
+    pub(crate) fn has_members_folded(&self) -> bool {
+        self.arrangement.borrow().members_folded
     }
 
     pub(crate) fn turn_members(&self) {

@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 
 use super::*;
 use crate::{
-    CallFilm, CallPerson, CallSystem, CallView, CameraWish, MainPane, PictureFormat, PicturePlane, Preview, ScreenWish,
+    Bars, CallFilm, CallPerson, CallSystem, CameraWish, MainPane, PictureFormat, PicturePlane, Preview, ScreenWish,
     SystemCamera, SystemScreen, TileLook, Tool, VoiceFoot, VoiceState, VoiceView,
 };
 
@@ -165,8 +165,8 @@ impl Device {
         view
     }
 
-    async fn sees_call(&self, what: &str, is_so: impl Fn(&CallView) -> bool) -> CallView {
-        self.waits(what, || Some(self.app.call()).filter(&is_so)).await
+    async fn sees_call(&self, what: &str, is_so: impl Fn(&Bars) -> bool) -> Bars {
+        self.waits(what, || Some(self.app.bars()).filter(&is_so)).await
     }
 
     /// Those in the call of the voice channel with this name, as the channel list has them.
@@ -240,24 +240,29 @@ async fn people_join_a_call_hear_each_other_and_are_kept_in_order() {
     let view = ana.opens_voice("Lounge").await;
     let state = view.state();
     assert_eq!(state.nobody.as_deref(), Some("Nobody is here yet."));
-    assert!(ana.app.call().bar.is_none(), "opening it joins nothing");
-    let tools = ana.app.call().person_tools;
+    assert!(ana.app.bars().call.is_none(), "opening it joins nothing");
+    let tools = ana.app.bars().person;
     let camera = tool(&tools, "voice.camera");
     assert!(!camera.enabled && camera.label == "Join a call to show your camera");
     // Muted before there is a call, as a headset's switch would be.
     ana.app.clone().press_tool("voice.mute".into());
     ana.sees_call("a muted microphone", |call| {
-        tool(&call.person_tools, "voice.mute").label == "Unmute"
+        tool(&call.person, "voice.mute").label == "Unmute"
     })
     .await;
 
     ana.calls.is_unheard.store(true, Relaxed);
     let view = ana.joins_voice("Lounge").await;
     let call = ana.sees_call("the call", |call| {
-        call.bar.as_ref().is_some_and(|bar| bar.label == "Voice connected")
+        call.call.as_ref().is_some_and(|bar| bar.label == "Voice connected")
     });
-    let bar = call.await.bar.unwrap();
+    let bar = call.await.call.unwrap();
     assert_eq!((bar.place.as_str(), bar.lock), ("Lounge / Home", crate::Icon::Lock));
+    let glance = ana
+        .waits("the call outside the window", || ana.app.outside().call)
+        .await;
+    assert_eq!((glance.title.as_str(), glance.place.as_str()), ("In Lounge", "Home"));
+    assert!(glance.since_ms.is_some() && !glance.is_heard && glance.is_encrypted && !glance.is_concealed);
     let state = view.state();
     assert!(state.counters[0].text.starts_with("1 / "), "{:?}", state.counters);
     assert_eq!(state.tiles[0].name, "ana (you)");
@@ -270,7 +275,7 @@ async fn people_join_a_call_hear_each_other_and_are_kept_in_order() {
     // The system asks for the microphone once she wants to be heard, and she can think again.
     ana.app.clone().press_tool("voice.mute".into());
     ana.sees_call("that nobody hears her", |call| {
-        tool(&call.person_tools, "voice.mute")
+        tool(&call.person, "voice.mute")
             .label
             .starts_with("Your microphone could not be opened")
     })
@@ -304,8 +309,8 @@ async fn people_join_a_call_hear_each_other_and_are_kept_in_order() {
     let banner = banner.await;
     assert_eq!(banner.text, "A moderator muted you for everyone. You can still listen.");
     assert!(banner.button.is_none());
-    let call = bob.app.call();
-    let mute = tool(&call.person_tools, "voice.mute");
+    let call = bob.app.bars();
+    let mute = tool(&call.person, "voice.mute");
     assert!(mute.is_wrong && mute.label == "Muted for everyone by a moderator");
     ana.press("Unmute for everyone").await;
     bob.shows("him heard again", &his, |state| state.banners.is_empty().then_some(()))
@@ -321,7 +326,7 @@ async fn people_join_a_call_hear_each_other_and_are_kept_in_order() {
     });
     foot.await;
     bob.app.clone().press_tool("leave".into());
-    bob.sees_call("no call", |call| call.bar.is_none()).await;
+    bob.sees_call("no call", |call| call.call.is_none()).await;
     ana.waits("bob gone", || (ana.callers("Lounge").len() == 1).then_some(()))
         .await;
 
@@ -464,16 +469,16 @@ async fn how_calls_sound_is_set_once_for_all_of_them() {
     assert!(
         !device
             .app
-            .call()
-            .person_tools
+            .bars()
+            .person
             .iter()
             .any(|tool| tool.id == "voice.speakerphone")
     );
     assert!(
         device
             .app
-            .call()
-            .bar_tools
+            .bars()
+            .narrow
             .iter()
             .any(|tool| tool.id == "voice.speakerphone")
     );
