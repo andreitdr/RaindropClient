@@ -1,7 +1,13 @@
 //! One stretch of a call: from joining it on the server until the connection is lost for good, or the call is over. A
 //! call that is put back together goes on in another.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+    time::Duration,
+};
 
 use parking_lot::Mutex;
 use raindrop_media_api::{
@@ -78,6 +84,8 @@ pub(super) struct Leg {
     share: (tokio::sync::Mutex<()>, Waiting),
     /// What is captured for it, and whether it is a window.
     screen: Mutex<Option<(ScreenWanted, bool)>>,
+    /// Whether the person lets the app have the microphone.
+    may_be_heard: AtomicBool,
 }
 
 /// What a stretch follows.
@@ -117,6 +125,12 @@ impl Leg {
         // It says how good a share may be and whose turn it is to change the keys, and is read when it is first asked for.
         open.calls();
 
+        // Before anybody is told, as the person may take their time over it.
+        let is_loud = calls.voice.get().is_loud;
+        let may_be_heard = tokio::select! {
+            may_be_heard = calls.capture.begin_sound(is_loud) => may_be_heard,
+            () = call.is_over() => return Err(JoinError::GivenUp),
+        };
         let settings = calls.voice.get();
         let request = JoinVoiceRequest {
             channel_id: place.channel.clone(),
@@ -154,10 +168,10 @@ impl Leg {
             camera: Default::default(),
             share: Default::default(),
             screen: Mutex::default(),
+            may_be_heard: AtomicBool::new(may_be_heard),
             open: open.clone(),
         });
         leg.take_own(&joined.you.unwrap_or_default());
-        calls.capture.begin_sound(settings.is_loud);
         let address = &session.server;
         let url = joined.url.unwrap_or_else(|| {
             let path = joined.path.unwrap_or_default();
@@ -170,7 +184,7 @@ impl Leg {
                 url,
                 token: joined.token,
                 key,
-                microphone: settings.speaks(),
+                microphone: settings.speaks() && may_be_heard,
                 sound,
                 hearing: hearing.clone(),
                 seeing: seeing.clone(),
@@ -196,6 +210,8 @@ impl Leg {
         }
         // The group may have moved on meanwhile.
         leg.refresh_key().await;
+        let is_unheard = followed.before.0.speaks() && !may_be_heard;
+        leg.change(|call| call.has_no_microphone |= is_unheard);
         Ok((leg, followed))
     }
 
@@ -412,12 +428,7 @@ impl Leg {
         let was = std::mem::replace(&mut before.0, settings.clone());
         (before.1, before.2) = (hearing, seeing);
         if was.speaks() != settings.speaks() {
-            if settings.speaks() {
-                // It is another try. The engine says so if it fails again.
-                self.change(|call| call.has_no_microphone = false);
-            }
-            let on = settings.speaks();
-            self.engine.say(&Command::SetMicrophone { on }, &[]);
+            self.apply_microphone().await;
         }
         if was.sound() != settings.sound() {
             let mut sound = settings.sound();
@@ -425,7 +436,7 @@ impl Leg {
             self.engine.say(&Command::SetSound(sound), &[]);
         }
         if was.is_loud != settings.is_loud {
-            self.calls.capture.begin_sound(settings.is_loud);
+            self.calls.capture.set_loud(settings.is_loud);
         }
         if (was.is_muted, was.is_deafened) != (settings.is_muted, settings.is_deafened) {
             // Only what everybody sees beside the person's name: the sound has stopped already.
@@ -434,9 +445,20 @@ impl Leg {
     }
 
     /// Whatever had the microphone may have let go of it.
-    pub fn retry_microphone(&self) {
-        self.change(|call| call.has_no_microphone = false);
-        let on = self.calls.voice.get().speaks();
+    pub async fn retry_microphone(&self) {
+        self.apply_microphone().await;
+    }
+
+    /// Each time is another try. The engine says so if it fails again.
+    async fn apply_microphone(&self) {
+        let settings = self.calls.voice.get();
+        let mut may_be_heard = self.may_be_heard.load(Relaxed);
+        if settings.speaks() && !may_be_heard {
+            may_be_heard = self.calls.capture.begin_sound(settings.is_loud).await;
+            self.may_be_heard.store(may_be_heard, Relaxed);
+        }
+        self.change(|call| call.has_no_microphone = settings.speaks() && !may_be_heard);
+        let on = settings.speaks() && may_be_heard;
         self.engine.say(&Command::SetMicrophone { on }, &[]);
     }
 

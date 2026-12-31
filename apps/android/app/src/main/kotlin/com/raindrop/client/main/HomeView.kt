@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.raindrop.client.R
+import com.raindrop.client.calls.CallBarView
+import com.raindrop.client.calls.VoicePane
 import com.raindrop.client.chat.ConversationView
 import com.raindrop.client.core.AppModel
 import com.raindrop.client.core.ServerModel
@@ -109,7 +111,7 @@ fun HomeView(app: AppModel) {
             if (home.layout.isNarrow) {
                 NarrowServer(app, server, home.layout)
             } else {
-                Panes(app, server, home.layout.panes) { MainPaneView(server, null) }
+                Panes(app, server, home.layout.panes) { MainPaneView(app, server, null) }
             }
         }
     }
@@ -156,7 +158,12 @@ private fun NarrowServer(app: AppModel, server: ServerModel, layout: HomeLayout)
     ModalNavigationDrawer(lists, drawerState = drawer) {
         WithMembers(app, server, layout) {
             Surface(Modifier.fillMaxSize()) {
-                Box(Modifier.safeDrawingPadding()) { MainPaneView(server) { scope.launch { drawer.open() } } }
+                Column(Modifier.safeDrawingPadding()) {
+                    val call = app.call.value
+                    // There is no other place for it here.
+                    call.bar?.let { CallBarView(it, app, tools = call.barTools) }
+                    MainPaneView(app, server) { scope.launch { drawer.open() } }
+                }
             }
         }
     }
@@ -207,11 +214,16 @@ private fun HideKeyboard(drawer: DrawerState) {
 
 /** The channel that is open, or why there is none. */
 @Composable
-private fun MainPaneView(server: ServerModel, openMenu: (() -> Unit)?) {
+private fun MainPaneView(app: AppModel, server: ServerModel, openMenu: (() -> Unit)?) {
     val pane = server.main.value
     if (pane is MainPane.Chat) {
         val chat = server.model(pane.chat)
         key(chat.id.toLong()) { ConversationView(chat, openMenu) }
+        return
+    }
+    if (pane is MainPane.Voice) {
+        val voice = server.model(pane.voice)
+        key(voice.id.toLong()) { VoicePane(voice, app, openMenu) }
         return
     }
     Column(Modifier.fillMaxSize()) {

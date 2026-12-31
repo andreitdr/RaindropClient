@@ -5,6 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 pub use raindrop_media_api::{CameraDevice, NoSound};
 use raindrop_media_api::{Pixels, Size};
+use tokio::runtime::Handle;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CameraWanted {
@@ -38,6 +39,8 @@ pub struct Film {
     take: Box<Take>,
     hear: Box<Hear>,
     end: Box<dyn Fn() + Send + Sync>,
+    /// Where it was made. The system knows nothing of runtimes when it says that it is over.
+    runtime: Option<Handle>,
 }
 
 impl Film {
@@ -49,6 +52,7 @@ impl Film {
             take: Box::new(take),
             hear: Box::new(|_| {}),
             end: Box::new(end),
+            runtime: Handle::try_current().ok(),
         }
     }
 
@@ -72,6 +76,7 @@ impl Film {
 
     /// The system ended it, or the person did outside of the app: the window closed, the camera went.
     pub fn ended(&self) {
+        let _entered = self.runtime.as_ref().map(Handle::enter);
         (self.end)();
     }
 }
@@ -101,6 +106,9 @@ pub enum ScreensError {
 /// Each starts one thing at a time: what is started takes the place of what was before.
 #[async_trait]
 pub trait Capture: Send + Sync {
+    /// Before the engine is started for the first time. Android's finds the sound devices through the app.
+    fn load_engine(&self) {}
+
     async fn cameras(&self) -> Vec<CameraDevice>;
 
     /// Asks the person for leave first, if the system wants that. Fails with why there are no pictures.
@@ -120,9 +128,12 @@ pub trait Capture: Send + Sync {
     /// Also takes back what [`prepare_screen`](Self::prepare_screen) got, when nothing came of it.
     async fn stop_screen(&self);
 
-    /// The system is to make room for a call's sound, on a phone. Called again when it is to come out of the
-    /// loudspeaker, or no longer.
-    fn begin_sound(&self, is_loud: bool);
+    /// Asks the person for the microphone, if the system wants that, and has a phone make room for a call's sound.
+    /// Returns whether the person may be heard. Called again for another try.
+    async fn begin_sound(&self, is_loud: bool) -> bool;
+
+    /// Phones: the sound is to come out of the loudspeaker, or no longer.
+    fn set_loud(&self, is_loud: bool);
 
     fn end_sound(&self);
 }
@@ -156,7 +167,11 @@ impl Capture for NoCapture {
 
     async fn stop_screen(&self) {}
 
-    fn begin_sound(&self, _: bool) {}
+    async fn begin_sound(&self, _: bool) -> bool {
+        true
+    }
+
+    fn set_loud(&self, _: bool) {}
 
     fn end_sound(&self) {}
 }

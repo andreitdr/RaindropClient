@@ -123,7 +123,11 @@ impl Capture for Painted {
         end(&self.screen);
     }
 
-    fn begin_sound(&self, _: bool) {}
+    async fn begin_sound(&self, _: bool) -> bool {
+        true
+    }
+
+    fn set_loud(&self, _: bool) {}
 
     fn end_sound(&self) {}
 }

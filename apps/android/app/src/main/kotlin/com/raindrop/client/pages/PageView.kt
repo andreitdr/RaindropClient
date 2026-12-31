@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -28,6 +29,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -60,7 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.raindrop.client.R
+import com.raindrop.client.calls.FeedView
 import com.raindrop.client.chat.FilesView
+import com.raindrop.client.core.AppModel
 import com.raindrop.client.core.ScreenModel
 import com.raindrop.client.look.AvatarView
 import com.raindrop.client.look.Corner
@@ -68,6 +75,8 @@ import com.raindrop.client.look.DropMark
 import com.raindrop.client.look.FallingDrop
 import com.raindrop.client.look.Gap
 import com.raindrop.client.look.ItemsMenu
+import com.raindrop.client.look.LocalApp
+import com.raindrop.client.look.SteppedSlider
 import com.raindrop.client.look.SymbolButton
 import com.raindrop.client.look.drawn
 import com.raindrop.client.look.place
@@ -75,7 +84,9 @@ import com.raindrop.client.look.symbol
 import uniffi.raindrop_app.Found
 import uniffi.raindrop_app.Look
 import uniffi.raindrop_app.Mark
+import uniffi.raindrop_app.PageIcon
 import uniffi.raindrop_app.PageLink
+import uniffi.raindrop_app.PagePreview
 import uniffi.raindrop_app.PageRow
 import uniffi.raindrop_app.Qr
 import uniffi.raindrop_app.Tone
@@ -135,6 +146,8 @@ private fun PageRow.kind(): String = when (this) {
     is PageRow.Field -> "field ${field.id}"
     is PageRow.Switch -> "switch $id"
     is PageRow.Choice -> "choice $id"
+    is PageRow.Segments -> "segments $id"
+    is PageRow.Slider -> "slider ${slider.id}"
     is PageRow.Link -> "link ${link.id}"
     is PageRow.Found -> "found ${found.id}"
     else -> javaClass.name
@@ -183,6 +196,31 @@ internal fun PageRowView(
             Switch(row.on, null, enabled = row.enabled && !isBusy)
         }
         is PageRow.Choice -> ChoiceView(row, screen, modifier, inside)
+        is PageRow.Segments -> SingleChoiceSegmentedButtonRow(whole.fillMaxWidth()) {
+            row.options.forEachIndexed { place, option ->
+                SegmentedButton(
+                    option.id == row.chosen,
+                    { screen.screen.choose(row.id, option.id) },
+                    SegmentedButtonDefaults.itemShape(place, row.options.size),
+                    enabled = row.enabled && !isBusy,
+                    icon = { Icon(painterResource(option.icon.symbol), null, Modifier.size(18.dp)) },
+                ) { Text(option.label, overflow = TextOverflow.Ellipsis, maxLines = 1) }
+            }
+        }
+        is PageRow.Slider -> Column(whole.fillMaxWidth()) {
+            val slider = row.slider
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.s), verticalAlignment = Alignment.CenterVertically) {
+                slider.icon?.let { Icon(painterResource(it.symbol), null, Modifier.size(20.dp), scheme.onSurfaceVariant) }
+                Text(slider.label, Modifier.weight(1f), style = type.bodyLarge)
+                Text(slider.shown, color = scheme.onSurfaceVariant, style = type.bodyMedium)
+            }
+            SteppedSlider(slider.value, slider.most, slider.step, slider.label, slider.shown, Modifier.fillMaxWidth()) {
+                screen.screen.slide(slider.id, it)
+            }
+        }
+        is PageRow.Preview -> PreviewView(row.view, LocalApp.current, whole)
+        // Only computers have several.
+        is PageRow.Sources -> Unit
         is PageRow.Link -> LinkView(row.link, screen, modifier, inside)
         is PageRow.Person -> Row(whole, Arrangement.spacedBy(Gap.m), Alignment.CenterVertically) {
             AvatarView(row.avatar, size = 56.dp)
@@ -253,6 +291,33 @@ private fun Labelled(
     }
 }
 
+/** What the person's own camera sees. */
+@Composable
+private fun PreviewView(view: PagePreview, app: AppModel, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val seen = modifier.fillMaxWidth().aspectRatio(16f / 9).clip(Corner.card).background(scheme.surfaceContainerHighest)
+    Box(seen, Alignment.Center) {
+        when (view) {
+            PagePreview.Waiting -> CircularProgressIndicator()
+            is PagePreview.Live -> {
+                val camera = stringResource(R.string.your_camera)
+                val whole = Modifier.fillMaxSize().semantics { contentDescription = camera }
+                FeedView(app, view.feed, whole, view.isMirrored)
+            }
+            is PagePreview.Failed -> Column(
+                Modifier.padding(Gap.l), Arrangement.spacedBy(Gap.xs), Alignment.CenterHorizontally,
+            ) {
+                Icon(painterResource(PageIcon.VIDEO_OFF.symbol), null, tint = scheme.error)
+                Text(view.text, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    view.detail, color = scheme.onSurfaceVariant, overflow = TextOverflow.Ellipsis, maxLines = 3,
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
 /** One of a few, from a menu. */
 @Composable
 private fun ChoiceView(row: PageRow.Choice, screen: ScreenModel, modifier: Modifier, inside: Modifier) {
@@ -271,7 +336,7 @@ private fun ChoiceView(row: PageRow.Choice, screen: ScreenModel, modifier: Modif
         }
         DropdownMenu(isOpen, { isOpen = false }) {
             for (option in row.options) {
-                DropdownMenuItem({ Text(option.label) }, onClick = {
+                DropdownMenuItem({ Text(option.label) }, enabled = option.enabled, onClick = {
                     isOpen = false
                     screen.screen.choose(row.id, option.id)
                 })

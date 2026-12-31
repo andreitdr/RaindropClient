@@ -107,7 +107,8 @@ class AndroidPlatform(private val context: Context) : Platform {
     }
 
     override suspend fun allowReaching(host: String): Boolean =
-        Build.VERSION.SDK_INT >= 37 && isLocal(host) && ask(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        Build.VERSION.SDK_INT >= 37 && isLocal(host) && !has(Manifest.permission.ACCESS_LOCAL_NETWORK) &&
+            mayUse(Manifest.permission.ACCESS_LOCAL_NETWORK)
 
     /** Whether [host] is a machine on the network this phone is in. */
     private suspend fun isLocal(host: String) = host.endsWith(".local", ignoreCase = true) || try {
@@ -126,11 +127,8 @@ class AndroidPlatform(private val context: Context) : Platform {
     private val hearsAll = context.getSystemService(WifiManager::class.java).createMulticastLock("raindrop")
 
     override suspend fun startDiscovery(kind: String, own: NetworkService, heard: HeardServices) {
-        if (Build.VERSION.SDK_INT >= 37) {
-            ask(Manifest.permission.ACCESS_LOCAL_NETWORK)
-            if (context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
-                throw PlatformException.Failed("the person did not allow it")
-            }
+        if (Build.VERSION.SDK_INT >= 37 && !mayUse(Manifest.permission.ACCESS_LOCAL_NETWORK)) {
+            throw PlatformException.Failed("the person did not allow it")
         }
         hearsAll.acquire()
         discovery = try {
@@ -147,14 +145,14 @@ class AndroidPlatform(private val context: Context) : Platform {
         hearsAll.release()
     }
 
-    /** Asks for a permission unless it was given before. Returns whether it is given now and was not before. */
-    private suspend fun ask(permission: String): Boolean {
-        if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return false
-        return launch(ActivityResultContracts.RequestPermission(), permission)
-    }
+    private fun has(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Asks for a permission unless it was given before. */
+    internal suspend fun mayUse(permission: String) =
+        has(permission) || launch(ActivityResultContracts.RequestPermission(), permission)
 
     /** Has something of the system's come up over the app, and waits for what the person does there. */
-    private suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
+    internal suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
         val window = window.filterNotNull().first()
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { waiting ->
@@ -257,7 +255,7 @@ class AndroidPlatform(private val context: Context) : Platform {
     }
 
     override suspend fun allowNotifications(): Boolean {
-        if (Build.VERSION.SDK_INT >= 33) ask(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 33) mayUse(Manifest.permission.POST_NOTIFICATIONS)
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 

@@ -30,13 +30,25 @@
     <string name="save">Save</string>
     <string name="send">Send</string>
     <string name="server_settings">Server settings</string>
+    <string name="speaking">speaking</string>
     <string name="topic">Topic: %s</string>
     <string name="unread">unread</string>
-    <string name="user_settings">User settings</string>
     <string name="you">you</string>
+    <string name="your_camera">Your camera</string>
     <string name="your_profile">Your profile</string>
 
-    <!-- The kind of notifications, in the system's settings. -->
+    <!-- Android has no names for the cameras. -->
+    <string name="camera_front">Front camera</string>
+    <string name="camera_back">Back camera</string>
+    <string name="camera_other">Camera</string>
+
+    <string name="starting">Starting…</string>
+    <string name="in_a_call">In a voice call</string>
+    <string name="sharing_screen">Sharing your screen</string>
+
+    <!-- The kinds of notifications, in the system's settings. -->
+    <string name="calls">Voice calls</string>
+    <string name="calls_hint">Shown while you are in a voice call, so the call keeps running when Raindrop is not on screen</string>
     <string name="messages">Messages</string>
     <string name="messages_hint">New messages in channels you have not muted</string>
 </resources>

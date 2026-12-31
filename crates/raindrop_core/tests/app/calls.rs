@@ -37,6 +37,9 @@ fn servers(settings: &[(&str, &str)]) -> Option<(RaindropServer, MediaServer)> {
 /// The one window whose sound can be had.
 const WITH_SOUND: &str = "8";
 
+/// The one window that is closed soon after it is shared.
+const CLOSES_SOON: &str = "9";
+
 /// Cameras and screens that are blue all over.
 #[derive(Default)]
 pub struct Painted {
@@ -89,6 +92,14 @@ impl Capture for Painted {
             width: 2560,
             height: 1440,
         };
+        if wanted.id.as_deref() == Some(CLOSES_SOON) {
+            // The system says so on a thread of its own.
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(200));
+                film.ended();
+            });
+            return Ok(ScreenStarted::default());
+        }
         *self.screen.lock() = paint(screen, wanted.frame_rate, film);
         let has_sound = wanted.with_sound && wanted.id.as_deref() == Some(WITH_SOUND);
         Ok(ScreenStarted { has_sound })
@@ -98,7 +109,11 @@ impl Capture for Painted {
         stop(&self.screen);
     }
 
-    fn begin_sound(&self, _: bool) {}
+    async fn begin_sound(&self, _: bool) -> bool {
+        true
+    }
+
+    fn set_loud(&self, _: bool) {}
 
     fn end_sound(&self) {}
 }
@@ -233,6 +248,48 @@ async fn two_people_talk() {
     assert!(ended.try_recv().is_err(), "they know that they did");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_joined_again_when_the_network_drops_it() {
+    let Some((server, mut media)) = servers(&[]) else {
+        return;
+    };
+    let (ana, bob) = (Caller::new(&server, "ana").await, Caller::new(&server, "bob").await);
+    let lounge = ana.makes_a_channel("lounge").await;
+    ana.joins(&lounge).await;
+    bob.joins(&lounge).await;
+    ana.hears(&bob).await;
+    let since = ana.has(|_| true).await.connected_at;
+
+    media.stop();
+    for caller in [&ana, &bob] {
+        caller.has(|call| call.status == Status::Reconnecting).await;
+    }
+    media.start_again();
+    for (caller, other) in [(&ana, &bob), (&bob, &ana)] {
+        let call = caller.has(|call| call.status == Status::Connected).await;
+        assert_eq!(call.encryption, Encryption::Active);
+        caller.hears(other).await;
+    }
+    assert_eq!(ana.has(|_| true).await.connected_at, since, "it is the same call");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_that_does_not_come_back_is_given_up() {
+    let Some((server, mut media)) = servers(&[]) else {
+        return;
+    };
+    let ana = Caller::new(&server, "ana").await;
+    let lounge = ana.makes_a_channel("lounge").await;
+    ana.joins(&lounge).await;
+    ana.has(|call| call.status == Status::Connected).await;
+    let mut ended = ana.device.app.calls.ended();
+    media.stop();
+    ana.has(|call| call.status == Status::Reconnecting).await;
+    let ended = timeout(Duration::from_secs(90), ended.recv()).await;
+    assert_eq!(ended.expect("it is given up").unwrap(), Ended::Lost);
+    ana.is_out().await;
+}
+
 /// The last picture's size and middle, and how high the highest was.
 #[derive(Default)]
 struct Seen {
@@ -297,14 +354,21 @@ async fn a_camera_and_a_share_reach_whoever_looks() {
     bob.sees(ana.id(), |ana| ana.is_some_and(|ana| !ana.has_camera)).await;
     bob.has(|call| call.feeds.feeds.is_empty()).await;
 
-    // A window, whose sound this device cannot take. The server's owner allows no more than 720p.
-    let window = ShareWanted {
-        id: Some("7".into()),
+    // A window that is closed ends its share by itself.
+    let window = |id: &str| ShareWanted {
+        id: Some(id.into()),
         name: "Notes".into(),
         is_window: true,
         with_sound: true,
     };
-    calls.share(window).await;
+    calls.share(window(CLOSES_SOON)).await;
+    ana.has(|call| !call.share.is_on && !call.share.is_busy && call.warning == Some(Warning::WindowClosed))
+        .await;
+    bob.sees(ana.id(), |ana| ana.is_some_and(|ana| ana.share.is_none()))
+        .await;
+
+    // One whose sound this device cannot take. The server's owner allows no more than 720p.
+    calls.share(window("7")).await;
     let call = ana.has(|call| call.share.is_on && !call.share.is_busy).await;
     let shared = call.shared.unwrap();
     assert!(shared.is_window && !shared.has_sound && shared.name == "Notes");

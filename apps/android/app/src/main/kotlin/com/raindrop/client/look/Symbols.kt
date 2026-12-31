@@ -135,7 +135,7 @@ fun ItemsMenu(items: List<MenuItem>, isOpen: Boolean, close: () -> Unit, pick: (
                     close()
                     pick(item.id)
                 },
-                leadingIcon = { Icon(painterResource(item.icon.symbol), null) },
+                leadingIcon = { Icon(painterResource((if (item.chosen) PageIcon.DONE else item.icon).symbol), null) },
                 enabled = item.enabled,
                 colors = MenuDefaults.itemColors(textColor = color, leadingIconColor = color),
             )

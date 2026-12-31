@@ -70,7 +70,11 @@ private struct NarrowServer: View {
     @State private var hasMembersOut = false
 
     var body: some View {
-        MainPaneView(server: server) { withAnimation(.settle) { hasListsOut = true } }
+        VStack(spacing: 0) {
+            // There is no other place for it here.
+            if let bar = app.call.value.bar { CallBarView(bar: bar, tools: app.call.value.barTools) }
+            MainPaneView(server: server) { withAnimation(.settle) { hasListsOut = true } }
+        }
             .frame(maxWidth: .infinity)
             .background(colors.chat)
             .drawer(.leading, width: min(76 + 300, width - 56), isOut: $hasListsOut) {
@@ -171,6 +175,9 @@ private struct MainPaneView: View {
         case let .chat(chat):
             let chat = server.model(chat)
             ConversationView(chat: chat, openMenu: openMenu).id(chat.id)
+        case let .voice(voice):
+            let voice = server.model(voice)
+            VoicePane(voice: voice, openMenu: openMenu).id(voice.id)
         }
     }
 

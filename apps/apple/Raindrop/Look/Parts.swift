@@ -1,5 +1,10 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Another colour for the buttons that are only a drawing.
+    @Entry var symbolInk: Color?
+}
+
 /// A button that is only a drawing.
 struct SymbolButton: View {
     let symbol: String
@@ -14,6 +19,7 @@ struct SymbolButton: View {
     let press: () -> Void
     @Environment(\.colors) private var colors
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.symbolInk) private var ink
     @State private var isUnderPointer = false
 
     init(symbol: String, label: String, size: CGFloat = 16, room: CGFloat? = nil, press: @escaping () -> Void) {
@@ -39,7 +45,7 @@ struct SymbolButton: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(colors.muted)
+        .foregroundStyle(ink ?? colors.muted)
         .opacity(isEnabled ? 1 : 0.5)
         .onHover { isUnderPointer = $0 }
         .help(label)

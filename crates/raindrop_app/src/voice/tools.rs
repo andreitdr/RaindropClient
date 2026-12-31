@@ -133,7 +133,7 @@ impl App {
         let is = |so: fn(&Call) -> bool| call.as_ref().is_some_and(so);
         match id {
             buttons::SETTINGS => settings::open(self, SettingsPlace::Device).await,
-            buttons::MUTE if is(|call| call.has_no_microphone) => calls.retry_microphone(),
+            buttons::MUTE if is(|call| call.has_no_microphone) => calls.retry_microphone().await,
             buttons::MUTE => drop(self.report(voice.change(VoiceSettings::toggle_mute))),
             buttons::DEAFEN => drop(self.report(voice.change(VoiceSettings::toggle_deafen))),
             buttons::SPEAKERPHONE => {

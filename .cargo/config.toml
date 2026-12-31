@@ -13,3 +13,9 @@ rustflags = ["-C", "link-args=-ObjC"]
 
 [target.aarch64-apple-ios-sim]
 rustflags = ["-C", "link-args=-ObjC"]
+
+# Android has no C++ library for apps to share, so the call engine carries one, as WebRTC's own code in it expects.
+[env]
+"CXXSTDLIB_aarch64-linux-android" = "c++_static"
+"CXXSTDLIB_armv7-linux-androideabi" = "c++_static"
+"CXXSTDLIB_x86_64-linux-android" = "c++_static"

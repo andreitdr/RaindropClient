@@ -125,7 +125,7 @@ struct MenuItems: View {
                     Text(item.label)
                     if let detail = item.detail { Text(detail) }
                 } icon: {
-                    Image(systemName: item.icon.symbol)
+                    Image(systemName: item.chosen ? PageIcon.done.symbol : item.icon.symbol)
                 }
             }
             .disabled(!item.enabled)

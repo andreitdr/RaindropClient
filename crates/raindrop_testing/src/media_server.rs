@@ -14,7 +14,8 @@ const TRIES: usize = 3;
 
 pub struct MediaServer {
     process: Child,
-    port: u16,
+    /// For signals, and for media over TCP and UDP.
+    ports: [u16; 3],
 }
 
 impl MediaServer {
@@ -30,40 +31,49 @@ impl MediaServer {
     }
 
     fn start_on_some_ports() -> Option<Result<Self, &'static str>> {
-        let [port, tcp, udp] = free_ports();
-        let config = format!(
-            "port: {port}\nbind_addresses: [127.0.0.1]\nrtc:\n  tcp_port: {tcp}\n  udp_port: {udp}\n  use_external_ip: false\n  \
-             node_ip: 127.0.0.1\n  enable_loopback_candidate: true\nkeys:\n  {KEY}: {SECRET}\nlogging:\n  level: warn\n"
-        );
-        let process = Command::new("livekit-server")
-            .env("LIVEKIT_CONFIG", config)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let mut server = Self { process, port };
+        let ports = free_ports();
+        let mut server = Self {
+            process: run(ports)?,
+            ports,
+        };
+        Some(server.listens().map(|()| server))
+    }
+
+    fn listens(&mut self) -> Result<(), &'static str> {
         let deadline = Instant::now() + Duration::from_secs(10);
-        while TcpStream::connect(("127.0.0.1", port)).is_err() {
-            if !matches!(server.process.try_wait(), Ok(None)) {
-                return Some(Err("it ended"));
+        while TcpStream::connect(self.address()).is_err() {
+            if !matches!(self.process.try_wait(), Ok(None)) {
+                return Err("it ended");
             }
             if Instant::now() > deadline {
-                return Some(Err("it does not listen"));
+                return Err("it does not listen");
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        Some(Ok(server))
+        Ok(())
+    }
+
+    /// Everybody's connection is gone at once, and it knows nobody any more.
+    pub fn stop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+
+    /// Where it was before.
+    pub fn start_again(&mut self) {
+        self.process = run(self.ports).expect("it did before");
+        self.listens().expect("the media server starts again");
     }
 
     pub fn address(&self) -> SocketAddr {
-        ([127, 0, 0, 1], self.port).into()
+        ([127, 0, 0, 1], self.ports[0]).into()
     }
 
     /// Has a [`RaindropServer`](crate::RaindropServer) carry its calls over this one.
     pub fn settings(&self) -> Vec<(&'static str, String)> {
         vec![
             ("voice.provider", "\"livekit\"".into()),
-            ("voice.livekit.apiUrl", format!("\"http://127.0.0.1:{}\"", self.port)),
+            ("voice.livekit.apiUrl", format!("\"http://{}\"", self.address())),
             ("voice.livekit.apiKey", format!("\"{KEY}\"")),
             ("voice.livekit.apiSecret", format!("\"{SECRET}\"")),
         ]
@@ -71,7 +81,7 @@ impl MediaServer {
 
     /// For a client that needs no TLS.
     pub fn url(&self) -> String {
-        format!("ws://127.0.0.1:{}", self.port)
+        format!("ws://{}", self.address())
     }
 
     pub fn token(&self, room: &str, identity: &str) -> String {
@@ -89,9 +99,24 @@ impl MediaServer {
 
 impl Drop for MediaServer {
     fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        self.stop();
     }
+}
+
+/// `None` where it is not installed.
+fn run([port, tcp, udp]: [u16; 3]) -> Option<Child> {
+    // An Android emulator knows the computer that it runs on as 10.0.2.2.
+    let address = std::env::var("RAINDROP_MEDIA_ADDRESS").unwrap_or_else(|_| "127.0.0.1".into());
+    let config = format!(
+        "port: {port}\nbind_addresses: [127.0.0.1]\nrtc:\n  tcp_port: {tcp}\n  udp_port: {udp}\n  use_external_ip: false\n  \
+         node_ip: {address}\n  enable_loopback_candidate: true\nkeys:\n  {KEY}: {SECRET}\nlogging:\n  level: warn\n"
+    );
+    Command::new("livekit-server")
+        .env("LIVEKIT_CONFIG", config)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
 }
 
 fn free_ports() -> [u16; 3] {

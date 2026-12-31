@@ -15,6 +15,7 @@ struct WindowView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 #endif
         }
+        .overlay { if let share = app.fullShare { FullShareView(share: share, close: app.client.closeFullShare) } }
         .showsPicture(app.viewer, close: app.client.closeViewer)
         .dialogs(app.dialogs[...])
         .overlay(alignment: .bottom) { NoticeView() }

@@ -259,9 +259,9 @@ impl Calls {
         self.0.change_now(|call| call.warning = None);
     }
 
-    pub fn retry_microphone(&self) {
+    pub async fn retry_microphone(&self) {
         if let Some(leg) = self.0.leg() {
-            leg.retry_microphone();
+            leg.retry_microphone().await;
         }
     }
 
@@ -419,6 +419,7 @@ impl Inner {
         if let Some(engine) = &*engine {
             return Ok(engine.clone());
         }
+        self.capture.load_engine();
         let me = Arc::downgrade(self);
         let started = self.engines.start(Arc::new(move |said, data: &[u8]| {
             if let Some(me) = me.upgrade() {

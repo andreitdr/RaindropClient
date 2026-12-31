@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raindrop.client.R
+import com.raindrop.client.calls.CallBarView
+import com.raindrop.client.calls.CallerRow
+import com.raindrop.client.calls.ToolButton
 import com.raindrop.client.core.AppModel
 import com.raindrop.client.core.ServerModel
 import com.raindrop.client.look.Corner
@@ -91,13 +95,14 @@ fun SidebarView(app: AppModel, server: ServerModel, modifier: Modifier = Modifie
             }
             Icon(painterResource(PageIcon.SETTINGS.symbol), null, Modifier.size(18.dp), muted)
         }
-        Box(Modifier.weight(1f)) { ListView(sidebar.list, server, close) }
+        Box(Modifier.weight(1f)) { ListView(sidebar.list, server, app, close) }
+        app.call.value.bar?.let { CallBarView(it, app, Modifier.padding(start = Gap.s, top = Gap.s, end = Gap.s)) }
         PersonPanel(sidebar.person, app) { server.view.press("profile") }
     }
 }
 
 @Composable
-private fun ListView(list: SidebarList, server: ServerModel, close: () -> Unit) {
+private fun ListView(list: SidebarList, server: ServerModel, app: AppModel, close: () -> Unit) {
     val type = MaterialTheme.typography
     val scheme = MaterialTheme.colorScheme
     val press: (PageButton) -> Unit = { server.view.press(it.id) }
@@ -115,9 +120,12 @@ private fun ListView(list: SidebarList, server: ServerModel, close: () -> Unit) 
             for (section in list.sections) {
                 item("section ${section.id}") { SectionHead(section, server) }
                 items(section.channels, { it.id }) { channel ->
-                    ChannelRow(channel, server) {
-                        server.view.openChannel(channel.id)
-                        close()
+                    Column {
+                        ChannelRow(channel, server) {
+                            server.view.openChannel(channel.id)
+                            close()
+                        }
+                        for (caller in channel.callers) key(caller.id) { CallerRow(caller, server, app) }
                     }
                 }
             }
@@ -206,7 +214,7 @@ private fun ChannelRow(channel: SidebarChannel, server: ServerModel, open: () ->
     }
 }
 
-/** The person's name on the server, and their settings. */
+/** The person's name on the server, and the buttons that they have there. */
 @Composable
 private fun PersonPanel(person: Person, app: AppModel, openProfile: () -> Unit) {
     Row(
@@ -219,7 +227,6 @@ private fun PersonPanel(person: Person, app: AppModel, openProfile: () -> Unit) 
         PresentAvatar(person.avatar, true, opens.semantics { contentDescription = profile }.padding(6.dp))
         val style = MaterialTheme.typography.titleSmall
         Text(person.name, Modifier.weight(1f), overflow = TextOverflow.Ellipsis, maxLines = 1, style = style)
-        val label = stringResource(R.string.user_settings)
-        SymbolButton(PageIcon.SETTINGS.symbol, label, press = app.client::openSettings)
+        for (tool in app.call.value.personTools) ToolButton(tool, app)
     }
 }

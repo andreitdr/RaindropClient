@@ -266,7 +266,7 @@ final class ApplePlatform: Platform {
     }
 }
 
-private extension CGImage {
+extension CGImage {
     var jpeg: Data? {
         let data = NSMutableData()
         let kind = UTType.jpeg.identifier as CFString

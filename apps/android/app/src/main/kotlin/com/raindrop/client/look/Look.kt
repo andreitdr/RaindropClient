@@ -74,6 +74,9 @@ class Colors(paint: Paint) {
 
 val LocalColors = staticCompositionLocalOf<Colors> { error("only inside RaindropTheme") }
 
+/** For what is far down in a page and draws moving pictures. */
+val LocalApp = staticCompositionLocalOf<AppModel> { error("only inside RaindropTheme") }
+
 @OptIn(ExperimentalTextApi::class)
 private fun cut(weight: Int, vararg axes: FontVariation.Setting) = Font(
     R.font.commissioner,
@@ -193,6 +196,7 @@ fun RaindropTheme(app: AppModel, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalColors provides remember(paint) { Colors(paint) },
         LocalPictures provides app::picture,
+        LocalApp provides app,
     ) {
         MaterialTheme(scheme, shapes, typography, content)
     }

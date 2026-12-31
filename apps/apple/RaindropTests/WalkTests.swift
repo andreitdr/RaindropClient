@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import XCTest
 #if os(iOS)
@@ -13,36 +14,8 @@ final class WalkTests: XCTestCase {
         guard let address = ProcessInfo.processInfo.environment["RAINDROP_TEST_SERVER"] else {
             throw XCTSkip("RAINDROP_TEST_SERVER names no server")
         }
-        let parts = address.split(separator: ":").map(String.init)
         let walk = try Walk()
-        try await walk.picture("welcome")
-        try await walk.press("I'm new to Raindrop")
-        try await walk.sees("Save your recovery words")
-        try await walk.picture("words")
-        let words = walk.words
-        try await walk.press("I wrote them down")
-        let asked = try await walk.page { !$0.fields.isEmpty }
-        for field in asked.page().fields {
-            let number = try XCTUnwrap(Int(field.label.dropFirst("Word ".count)))
-            asked.write(id: field.id, text: words[number - 1])
-        }
-        try await walk.press("Done")
-        #if os(iOS)
-        try await walk.sees("Also back up to iCloud Keychain?")
-        try await walk.picture("cloud")
-        try await walk.press("Cancel")
-        #endif
-        try await walk.write("PIN", "246810")
-        try await walk.write("PIN again", "246810")
-        try await walk.press("Set PIN")
-        try await walk.write("Host", parts[0])
-        try await walk.write("Port", parts[1])
-        try await walk.write("Nickname (optional)", "Home")
-        try await walk.picture("address")
-        try await walk.press("Connect")
-        try await walk.write("Username", "ada\(Int.random(in: 1000 ... 9999))")
-        try await walk.press("Join")
-        try await walk.waits("the server") { walk.app.home.value.rail.first?.selected == true }
+        try await begin(walk, at: address)
         try await talk(walk)
 
         walk.app.client.openSettings()
@@ -81,6 +54,129 @@ final class WalkTests: XCTestCase {
         try await walk.picture("narrow")
         #endif
     }
+}
+
+extension WalkTests {
+    /// `RAINDROP_TEST_CALL` names a server where Bob sits in a call: `cargo run -p raindrop_company call`.
+    func testAPersonJoinsACall() async throws {
+        guard let address = ProcessInfo.processInfo.environment["RAINDROP_TEST_CALL"] else {
+            throw XCTSkip("RAINDROP_TEST_CALL names no server")
+        }
+        let walk = try Walk(pictures: "RAINDROP_CALL_PICTURES")
+        try await begin(walk, at: address)
+        try await call(walk)
+    }
+}
+
+/// Somebody new comes to the server at this address.
+@MainActor
+private func begin(_ walk: Walk, at address: String) async throws {
+    let parts = address.split(separator: ":").map(String.init)
+    try await walk.picture("welcome")
+    try await walk.press("I'm new to Raindrop")
+    try await walk.sees("Save your recovery words")
+    try await walk.picture("words")
+    let words = walk.words
+    try await walk.press("I wrote them down")
+    let asked = try await walk.page { !$0.fields.isEmpty }
+    for field in asked.page().fields {
+        let number = try XCTUnwrap(Int(field.label.dropFirst("Word ".count)))
+        asked.write(id: field.id, text: words[number - 1])
+    }
+    try await walk.press("Done")
+    #if os(iOS)
+    try await walk.sees("Also back up to iCloud Keychain?")
+    try await walk.picture("cloud")
+    try await walk.press("Cancel")
+    #endif
+    try await walk.write("PIN", "246810")
+    try await walk.write("PIN again", "246810")
+    try await walk.press("Set PIN")
+    try await walk.write("Host", parts[0])
+    try await walk.write("Port", parts[1])
+    try await walk.write("Nickname (optional)", "Home")
+    try await walk.picture("address")
+    try await walk.press("Connect")
+    try await walk.write("Username", "ada\(Int.random(in: 1000 ... 9999))")
+    try await walk.press("Join")
+    try await walk.waits("the server") { walk.app.home.value.rail.first?.selected == true }
+}
+
+/// Comes into Bob's call, looks at him and at what he shows, and is seen.
+@MainActor
+private func call(_ walk: Walk) async throws {
+    guard case let .server(server) = walk.app.home.value.content else { return XCTFail("no server is open") }
+    var lounge: SidebarChannel?
+    try await walk.waits("the lounge") {
+        guard case let .channels(sections, _, _) = server.sidebar().list else { return false }
+        lounge = sections.flatMap(\.channels).first { $0.title == "Lounge" && $0.callers.count == 2 }
+        return lounge != nil
+    }
+    try server.openChannel(id: XCTUnwrap(lounge).id)
+    try await walk.waits("the way in") { if case .join = walk.voice?.state().foot { true } else { false } }
+    try await walk.picture("lounge")
+    let voice = try XCTUnwrap(walk.voice)
+    voice.press(id: "join")
+    try await walk.waits("the call") { walk.app.call.value.bar?.label == "Voice connected" }
+    try await walk.waits("Bob's offer") { voice.state().cards.first?.isStarting == false }
+    try await walk.waits("Bob's camera") { voice.state().tiles.contains { if case .camera = $0.look { true } else { false } } }
+    try await walk.picture("in the call")
+    try voice.press(id: XCTUnwrap(voice.state().cards[0].button).id)
+    try await walk.waits("the share") { voice.state().stage != nil }
+    try await Task.sleep(for: .seconds(2))
+    try await walk.picture("a share")
+    let bob = try XCTUnwrap(voice.state().stage).member
+    voice.press(id: "full \(bob)")
+    try await walk.waits("it large") { walk.app.fullShare?.feed != nil }
+    try await walk.picture("full view")
+    walk.app.client.closeFullShare()
+    voice.press(id: "unwatch \(bob)")
+
+    walk.app.client.pressTool(id: "voice.camera")
+    let camera = try await walk.page { page in
+        page.rows.contains { if case .preview(.live) = $0 { true } else { false } }
+    }
+    camera.choose(id: "effect", option: "blur")
+    try await walk.waits("the blur") {
+        camera.page().rows.contains { if case let .slider(slider) = $0 { slider.id == "strength" } else { false } }
+    }
+    try await Task.sleep(for: .seconds(2))
+    try await walk.picture("camera")
+    try await walk.press("Turn camera on")
+    try await walk.waits("herself") { walk.app.call.value.personTools.contains { $0.label == "Turn camera off" } }
+    try await Task.sleep(for: .seconds(1))
+    try await walk.picture("cameras")
+
+    walk.app.client.pressTool(id: "voice.screen")
+    #if os(macOS)
+    try await walk.sees("A whole screen is shared without sound.")
+    try await walk.page { _ in true }.choose(id: "kind", option: "windows")
+    try await walk.waits("the windows") { walk.app.dialogs.last?.page.rows.contains { if case .sources = $0 { true } else { false } } == true }
+    try await walk.press("Holiday pictures")
+    try await walk.picture("what to share")
+    try await walk.press("Share")
+    #else
+    try await walk.sees("Next, choose Raindrop and tap Start Broadcast.")
+    try await walk.picture("what to share")
+    try await walk.press("Continue")
+    #endif
+    try await walk.waits("what is shared") { voice.state().ownShare != nil }
+    try await walk.picture("sharing")
+    walk.app.client.pressTool(id: "voice.screen")
+    walk.app.client.pressTool(id: "voice.camera")
+
+    voice.openCaller(member: bob)
+    try await walk.sees("Only for you — they are not told")
+    try await walk.picture("bob's menu")
+    try await walk.press("Close")
+    walk.app.client.openSettings()
+    let settings = try await walk.page { !$0.sections.isEmpty }
+    if settings.page().nav != nil { try await walk.press("Voice & video") }
+    try await walk.sees("Camera & effects")
+    try await walk.picture("voice settings")
+    try await walk.goBack()
+    walk.app.client.pressTool(id: "leave")
+    try await walk.waits("no call") { walk.app.call.value.bar == nil }
 }
 
 /// Pairs the device that shows this code: `cargo run -p raindrop_company walk`, which starts over a little later.
@@ -235,17 +331,19 @@ private final class Walk {
     let window: UIWindow
     #endif
     private let folder = FileManager.default.temporaryDirectory.appending(path: "raindrop-\(UUID().uuidString)")
-    private let pictures = ProcessInfo.processInfo.environment["RAINDROP_PICTURES"].map { URL(filePath: $0) }
+    private let pictures: URL?
     private var step = 0
 
-    init() throws {
+    /// `pictures` is where the folder for them is named.
+    init(pictures: String = "RAINDROP_PICTURES") throws {
+        self.pictures = ProcessInfo.processInfo.environment[pictures].map { URL(filePath: $0) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let folder = folder
         func host(_ system: HostSystem, _ name: String) -> Host {
-            Host(system: system, name: name, folder: folder.path, cache: folder.appending(path: "cache").path)
+            Host(system: system, name: name, folder: folder.path, cache: folder.appending(path: "cache").path, isSilent: true)
         }
         #if os(macOS)
-        app = AppModel(platform: TestPlatform(), host: host(.macos, "Laptop"))
+        app = AppModel(platform: TestPlatform(), calls: PaintedCalls(), host: host(.macos, "Laptop"))
         let view = NSHostingView(rootView: WindowView().environment(app))
         window = NSWindow(
             contentRect: NSRect(x: -9000, y: -9000, width: 1100, height: 720),
@@ -256,7 +354,7 @@ private final class Walk {
         // Far beside every screen: sheets are only shown over a window that is.
         window.orderFrontRegardless()
         #else
-        app = AppModel(platform: TestPlatform(), host: host(.ios, "Phone"))
+        app = AppModel(platform: TestPlatform(), calls: PaintedCalls(), host: host(.ios, "Phone"))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window = UIWindow(windowScene: try XCTUnwrap(scene))
         window.rootViewController = UIHostingController(rootView: WindowView().environment(app))
@@ -279,6 +377,12 @@ private final class Walk {
     var chat: ChatView? {
         guard case let .server(view) = app.home.value.content, case let .chat(chat) = view.main() else { return nil }
         return chat
+    }
+
+    /// The voice channel that is open.
+    var voice: VoiceView? {
+        guard case let .server(view) = app.home.value.content, case let .voice(voice) = view.main() else { return nil }
+        return voice
     }
 
     var rows: [(id: String, message: MessageRow)] {
@@ -361,12 +465,35 @@ private final class Walk {
             guard let view = window?.contentView, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)
             else { continue }
             view.cacheDisplay(in: view.bounds, to: image)
+            drawFeeds(in: view, on: image)
             let file = pictures.appending(path: String(format: "%02d-%@%@.png", step, name, part))
             try image.representation(using: .png, properties: [:])?.write(to: file)
         }
         #endif
     }
 }
+
+#if os(macOS)
+/// A picture of a window leaves out the layers that the system draws moving pictures on.
+@MainActor
+private func drawFeeds(in view: NSView, on image: NSBitmapImageRep) {
+    guard #available(macOS 14.4, *), let context = NSGraphicsContext(bitmapImageRep: image) else { return }
+    func draw(_ part: NSView) {
+        for case let layer as AVSampleBufferDisplayLayer in part.layer?.sublayers ?? [] {
+            guard let shown = layer.sampleBufferRenderer.displayedPixelBuffer() else { continue }
+            var place = view.convert(part.bounds, from: part)
+            if view.isFlipped { place.origin.y = view.bounds.height - place.maxY }
+            let size = CGSize(width: CVPixelBufferGetWidth(shown), height: CVPixelBufferGetHeight(shown))
+            NSCIImageRep(ciImage: CIImage(cvPixelBuffer: shown)).draw(in: AVMakeRect(aspectRatio: size, insideRect: place))
+        }
+        part.subviews.forEach(draw)
+    }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = context
+    draw(view)
+    NSGraphicsContext.restoreGraphicsState()
+}
+#endif
 
 private extension Page {
     var rows: [PageRow] { sections.flatMap(\.rows) }
@@ -378,6 +505,7 @@ private extension Page {
             case let .heading(text), let .text(text, _): [text]
             case let .link(link): [link.label, link.detail].compactMap(\.self)
             case let .notice(notice): [notice.text]
+            case let .switch(_, label, detail, _, _): [label, detail].compactMap(\.self)
             default: []
             }
         }
@@ -392,6 +520,7 @@ private extension Page {
             case let .notice(notice): found.append((notice.button.label, notice.button.id))
             case let .found(message): if let button = message.button { found.append((button.label, button.id)) }
             case let .themes(themes): found += themes.map { ($0.name, $0.id) }
+            case let .sources(sources): found += sources.map { ($0.name, $0.id) }
             case let .link(link):
                 if link.opens { found.append((link.label, link.id)) }
                 if let button = link.button { found.append((button.label, button.id)) }
@@ -400,6 +529,88 @@ private extension Page {
         }
         found += (nav?.groups ?? []).flatMap(\.entries).map { ($0.label, $0.id) }
         return Dictionary(found) { first, _ in first }
+    }
+}
+
+/// A camera and a screen that are painted, and no sound.
+private final class PaintedCalls: CallSystem, @unchecked Sendable {
+    private let lock = NSLock()
+    private var painting: [String: Bool] = [:]
+
+    func loadEngine() {}
+    func cameras() async -> [SystemCamera] { [SystemCamera(id: "1", name: "Built-in camera", isFront: true)] }
+
+    func startCamera(wanted: CameraWish, film: CallFilm) async throws {
+        paint("camera", Int(wanted.width), Int(wanted.height), film)
+    }
+
+    func stopCamera() async { end("camera") }
+
+    func screens() async throws -> [SystemScreen]? {
+        let picture = Self.picture(320, 180, at: 0)
+        return [
+            SystemScreen(id: "1", name: "Screen 1", isWindow: false, picture: picture),
+            SystemScreen(id: "2", name: "Holiday pictures", isWindow: true, picture: picture),
+            SystemScreen(id: "3", name: "Notes, and a name that is longer than its tile", isWindow: true, picture: nil),
+        ]
+    }
+
+    func prepareScreen() async -> Bool { true }
+    func startScreen(wanted _: ScreenWish, film: CallFilm) async throws { paint("screen", 1280, 720, film) }
+    func stopScreen() async { end("screen") }
+    func beginSound(isLoud _: Bool) async -> Bool { true }
+    func setLoud(isLoud _: Bool) {}
+    func endSound() {}
+
+    private func end(_ what: String) { lock.withLock { painting[what] = false } }
+    private func goesOn(_ what: String) -> Bool { lock.withLock { painting[what] == true } }
+
+    private func paint(_ what: String, _ width: Int, _ height: Int, _ film: CallFilm) {
+        lock.withLock { painting[what] = true }
+        Thread.detachNewThread { [self] in
+            var time = 0.0
+            while goesOn(what) {
+                autoreleasepool {
+                    guard let context = Self.context(width, height) else { return }
+                    Self.draw(context, at: time)
+                    guard let data = context.data else { return }
+                    let plane = PicturePlane(
+                        address: UInt64(UInt(bitPattern: data)), stride: UInt32(context.bytesPerRow)
+                    )
+                    film.take(width: UInt32(width), height: UInt32(height), format: .bgra, planes: [plane])
+                }
+                time += 0.1
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        }
+    }
+
+    private static func context(_ width: Int, _ height: Int) -> CGContext? {
+        CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        )
+    }
+
+    /// Somebody in front of a striped wall, who sways a little.
+    private static func draw(_ context: CGContext, at time: Double) {
+        let (width, height) = (CGFloat(context.width), CGFloat(context.height))
+        for stripe in 0 ..< 16 {
+            context.setFillColor(red: 0.35, green: 0.3, blue: stripe % 2 == 0 ? 0.55 : 0.7, alpha: 1)
+            context.fill([CGRect(x: CGFloat(stripe) * width / 16, y: 0, width: width / 16 + 1, height: height)])
+        }
+        let middle = width * (0.5 + 0.03 * sin(time))
+        context.setFillColor(red: 0.18, green: 0.36, blue: 0.38, alpha: 1)
+        context.fillEllipse(in: CGRect(x: middle - height * 0.42, y: -height * 0.48, width: height * 0.84, height: height * 0.9))
+        context.setFillColor(red: 0.91, green: 0.72, blue: 0.58, alpha: 1)
+        context.fillEllipse(in: CGRect(x: middle - height * 0.17, y: height * 0.41, width: height * 0.34, height: height * 0.36))
+    }
+
+    private static func picture(_ width: Int, _ height: Int, at time: Double) -> Data? {
+        guard let context = context(width, height) else { return nil }
+        draw(context, at: time)
+        return context.makeImage()?.jpeg
     }
 }
 

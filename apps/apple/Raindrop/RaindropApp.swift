@@ -41,10 +41,14 @@ private struct RaindropApp: SwiftUI.App {
             #if os(macOS)
             .onReceive(front(NSApplication.didBecomeActiveNotification)) { _ in app.client.setInFront(inFront: true) }
             .onReceive(front(NSApplication.didResignActiveNotification)) { _ in app.client.setInFront(inFront: false) }
+            .onReceive(front(NSApplication.willTerminateNotification)) { _ in app.client.leaveCall() }
             #else
             .onChange(of: phase, initial: true) {
                 app.client.setInFront(inFront: phase == .active)
                 app.client.setInBackground(inBackground: phase == .background)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+                app.client.leaveCall()
             }
             #endif
     }

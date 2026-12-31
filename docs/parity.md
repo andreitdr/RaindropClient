@@ -91,7 +91,7 @@ Specified by [channels](channels.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Channel list: unread, mute, voice participants | · | · | · | · | · | · |
+| Channel list: unread, mute, voice participants | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Create, rename, delete, with the server's name rules | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Topics, order, categories; menus everywhere | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Drag to arrange | ✓ | ? | — | — | ? | ? |
@@ -176,30 +176,30 @@ Specified by [voice](voice.md), [mobile](mobile.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Join, leave, switch, move the call to this device | · | · | · | · | · | · |
-| Signalling through the pinned server | · | — | — | — | — | — |
-| Media key from the MLS group, rotation every 10 minutes, right key slot | · | — | — | — | — | — |
-| Refuse AV1 and unencrypted media, silence what does not decrypt | · | — | — | — | — | — |
-| Lock state in the call bar | · | · | · | · | · | · |
-| Mute, deafen as settings; mute for everyone | · | · | · | · | · | · |
-| Speaking ripples | · | · | · | · | · | · |
-| Per-member volume, mute, hide camera | · | · | · | · | · | · |
-| Microphone and speaker choice | · | · | — | — | · | · |
-| Earpiece or loudspeaker | · | — | · | · | — | — |
-| Echo cancellation, noise suppression, gain control | · | · | · | · | · | · |
-| Failed microphone: explained, retry | · | · | · | · | · | · |
-| Rejoin after a network drop, five tries | · | — | — | — | — | — |
-| Hang up releases every device at once; leave before quitting | · | · | · | · | · | · |
-| Camera: sheet, preview, picker, 360p/540p/720p, grant before track | · | · | · | · | · | · |
-| Camera effects: blur, picture, strength | · | · | · | · | — | — |
-| Camera off in the background | — | — | · | · | — | — |
-| Video tiles, placeholders, sizes reported to the media server | · | · | · | · | · | · |
-| Share a screen or a window, picker with thumbnails | · | · | — | — | · | · |
-| Share a phone's whole screen | · | — | · | · | — | — |
-| A window's sound, Windows 11, with the process-tree guard | · | — | — | — | · | — |
-| Share quality: ladder, ceilings, change without stopping | · | · | · | · | · | · |
-| What the share is really sending, and why | · | · | · | · | · | · |
-| Watch a share: stage, strip, full view, quality, volume | · | · | · | · | · | · |
+| Join, leave, switch, move the call to this device | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Signalling through the pinned server | ✓ | — | — | — | — | — |
+| Media key from the MLS group, rotation every 10 minutes, right key slot | ✓ | — | — | — | — | — |
+| Refuse AV1 and unencrypted media, silence what does not decrypt | ✓ | — | — | — | — | — |
+| Lock state in the call bar | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Mute, deafen as settings; mute for everyone | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Speaking ripples | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Per-member volume, mute, hide camera | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Microphone and speaker choice | ✓ | ? | — | — | ? | ? |
+| Earpiece or loudspeaker | ✓ | — | ? | ? | — | — |
+| Echo cancellation, noise suppression, gain control | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Failed microphone: explained, retry | ✓ | ? | ? | ? | ? | ? |
+| Rejoin after a network drop, five tries | ✓ | — | — | — | — | — |
+| Hang up releases every device at once; leave before quitting | ✓ | ? | ? | ✓ | ? | ? |
+| Camera: sheet, preview, picker, 360p/540p/720p, grant before track | ✓ | ? | ? | ✓ | ? | ? |
+| Camera effects: blur, picture, strength | ✓ | ✓ | ✓ | ✓ | — | — |
+| Camera off in the background | — | — | ? | ✓ | — | — |
+| Video tiles, placeholders, sizes reported to the media server | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Share a screen or a window, picker with thumbnails | ✓ | ? | — | — | ? | ? |
+| Share a phone's whole screen | ✓ | — | ? | ✓ | — | — |
+| A window's sound, Windows 11, with the process-tree guard | ✓ | — | — | — | ? | — |
+| Share quality: ladder, ceilings, change without stopping | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| What the share is really sending, and why | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Watch a share: stage, strip, full view, quality, volume | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ## Outside the window
 
@@ -224,8 +224,8 @@ Specified by [theming](theming.md), [layout](layout.md), [settings](settings.md)
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Light and dark themes, match the system | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Theme editor, custom themes, contrast correction | · | · | · | · | · | · |
-| Drops, ripples, ground and sheet, Commissioner font | — | · | · | · | · | · |
-| Wide layout with four panes; one pane and drawers under 680 | — | · | · | · | · | · |
+| Drops, ripples, ground and sheet, Commissioner font | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Wide layout with four panes; one pane and drawers under 680 | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Layout file, normalising, unknown ids kept | ✓ | — | — | — | — | — |
 | Layout editor: panes, widths, buttons, reset, import, export | · | · | · | · | · | · |
 | Device settings, identity settings, server settings | · | · | · | · | · | · |
@@ -251,6 +251,11 @@ a window's sound on macOS and Linux, microphone volume, a hardware codec for sha
 - A member's card is a dialog everywhere. The Flutter client showed it beside the member's row on a computer.
 - After a report is acted on, a question offers to close it. The Flutter client had a button in a message at the foot of
   the window.
+- A member's menu in a call is a dialog everywhere, too.
+- The camera that a call sends and the one that is tried in the camera's dialog are one: choosing another there shows
+  the call that one too, once the dialog is confirmed.
+- A share's picture stops for a moment when a computer has to take more pictures a second for a better quality.
+- The button to share says so when as many people share as the server allows.
 - A picture of any kind that the system can read becomes a profile picture, those of an iPhone's camera included.
 
 ## Not verified
@@ -267,3 +272,7 @@ The reasons for a `?` above, for as long as there are any:
 | The mark on a server that is not open | A second server with something unread |
 | Notifications on the Mac, Windows and Linux | A person who allows them and opens one. On a Mac the system asks first |
 | Pushes | A server with a push gateway. On an iPhone also a paid Apple team, on Android a Firebase project. What opens a push on an iPhone has tests of its own |
+| How calls sound: microphones, speakers, the earpiece, Bluetooth, echo cancellation, a microphone that fails | A person who listens. The tests send a tone, and see that it arrives and from whom |
+| Cameras, screens and windows of the Mac, Windows and Linux, and a window's sound on Windows 11 | Real ones, and the person's leave for them. The tests paint the pictures. On Linux with Wayland the system shows its own list |
+| The camera of an iPhone, sharing its screen, and the camera going off in the background | An iPhone, as its simulator has neither a camera nor broadcasts |
+| Leaving the call when the app is quit, but for Android | Another person in the call who sees it |

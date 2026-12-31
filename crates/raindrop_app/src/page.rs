@@ -144,8 +144,7 @@ pub enum Row {
     Preview {
         view: Preview,
     },
-    /// Screens or windows to choose one of, as many beside each other as there is room for. Pressed like buttons. A
-    /// second press at once presses the main button too.
+    /// Screens or windows to choose one of, as many beside each other as there is room for. Pressed like buttons.
     Sources {
         sources: Vec<Source>,
     },

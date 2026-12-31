@@ -98,6 +98,8 @@ targets:
     dependencies:
       - target: RaindropNotificationService
         destinationFilters: [iOS]
+      - target: RaindropBroadcast
+        destinationFilters: [iOS]
 
   # Says what a push is about while the app does not run.
   RaindropNotificationService:
@@ -114,6 +116,24 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.raindrop.raindropClient.RaindropNotificationService
+      CODE_SIGN_ENTITLEMENTS: Config/Phone.entitlements
+
+  # Hands the phone's screen to the app while it is shared in a call.
+  RaindropBroadcast:
+    type: app-extension
+    platform: iOS
+    sources: [RaindropBroadcast, Shared/BroadcastLink.swift]
+    info:
+      path: RaindropBroadcast/Info.plist
+      properties:
+        # What the system's own sheet calls it.
+        CFBundleDisplayName: Raindrop
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.raindrop.raindropClient.RaindropBroadcast
       CODE_SIGN_ENTITLEMENTS: Config/Phone.entitlements
 
   # Uses the Mac app without a window on the screen. It is made of the app's own files, so that nothing has to be public.

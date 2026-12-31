@@ -10,8 +10,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +28,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -32,6 +39,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.raindrop.client.R
+import kotlin.math.roundToInt
 import uniffi.raindrop_app.Avatar
 import uniffi.raindrop_app.PageButton
 import uniffi.raindrop_app.TextSpan
@@ -57,6 +65,34 @@ fun SymbolButton(
 @Composable
 fun SymbolButton(button: PageButton, modifier: Modifier = Modifier, size: Dp = 22.dp, press: () -> Unit) =
     SymbolButton(button.icon?.symbol ?: R.drawable.symbol_unknown, button.label, modifier, button.enabled, size = size, press = press)
+
+/** From nothing to [most], in steps. It follows the finger at once, whatever comes of it. */
+@Composable
+fun SteppedSlider(
+    value: Double,
+    most: Double,
+    step: Double,
+    label: String,
+    shown: String,
+    modifier: Modifier = Modifier,
+    slide: (Double) -> Unit,
+) {
+    val state = remember(most) { SliderState(value.toFloat(), trackRange = 0f..most.toFloat()) }
+    LaunchedEffect(value, state.isDragging) { if (!state.isDragging) state.value = value.toFloat() }
+    val said = modifier.semantics {
+        contentDescription = label
+        stateDescription = shown
+    }
+    Slider(
+        state,
+        { at ->
+            state.value = at
+            val stepped = (at / step).roundToInt() * step
+            if (stepped != value) slide(stepped)
+        },
+        said,
+    )
+}
 
 /** Finds the pictures of members, by the names that the core gives them. */
 val LocalPictures = staticCompositionLocalOf<(String) -> ImageBitmap?> { { null } }

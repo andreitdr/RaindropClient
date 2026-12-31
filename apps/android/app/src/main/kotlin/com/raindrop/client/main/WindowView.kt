@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import com.raindrop.client.R
+import com.raindrop.client.calls.FullShareView
 import com.raindrop.client.chat.PictureViewer
 import com.raindrop.client.core.AppModel
 import com.raindrop.client.core.ScreenModel
@@ -66,6 +67,7 @@ fun WindowView(app: AppModel) = RaindropTheme(app) {
             }
         }
         for (dialog in app.dialogs) key(dialog.id.toLong()) { DialogView(dialog) { app.close(dialog) } }
+        app.fullShare?.let { FullShareView(it, app) }
         app.viewer?.let { PictureViewer(it, app.client::closeViewer) }
         NoticeView(app)
     }

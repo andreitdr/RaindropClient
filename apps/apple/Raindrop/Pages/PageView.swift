@@ -62,6 +62,8 @@ extension [PageRow] {
             case let .field(field): "field \(field.id)"
             case let .switch(id, _, _, _, _): "switch \(id)"
             case let .choice(id, _, _, _, _): "choice \(id)"
+            case let .segments(id, _, _, _, _): "segments \(id)"
+            case let .slider(slider): "slider \(slider.id)"
             case let .link(link): "link \(link.id)"
             case .mark: "mark"
             case .heading: "heading"
@@ -79,6 +81,8 @@ extension [PageRow] {
             case .scanner: "scanner"
             case .notice: "notice"
             case .themes: "themes"
+            case .preview: "preview"
+            case .sources: "sources"
             }
             counts[kind, default: 0] += 1
             return ("\(kind) \(counts[kind, default: 0])", row)
@@ -119,10 +123,35 @@ struct PageRowView: View {
                 Labelled(label, detail: detail)
                 Spacer(minLength: 0)
                 Picker(label, selection: Binding { chosen } set: { screen.screen.choose(id: id, option: $0) }) {
-                    ForEach(options, id: \.id) { Text($0.label).tag($0.id) }
+                    ForEach(options, id: \.id) { Text($0.label).tag($0.id).selectionDisabled(!$0.enabled) }
                 }
                 .labelsHidden()
                 .fixedSize()
+            }
+        case let .segments(id, label, options, chosen, enabled):
+            Picker(label, selection: Binding { chosen } set: { screen.screen.choose(id: id, option: $0) }) {
+                ForEach(options, id: \.id) { Label($0.label, systemImage: $0.icon.symbol).tag($0.id) }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .disabled(!enabled)
+        case let .slider(slider):
+            VStack(spacing: Gap.xs) {
+                HStack(spacing: Gap.s) {
+                    if let icon = slider.icon { Image(systemName: icon.symbol).foregroundStyle(colors.muted) }
+                    Text(slider.label).type(.bodyLarge)
+                    Spacer(minLength: 0)
+                    Text(slider.shown).type(.body).monospacedDigit().foregroundStyle(colors.muted)
+                }
+                Slider(value: Binding { slider.value } set: { screen.slide(slider, to: $0) }, in: 0 ... slider.most)
+                    .accessibilityLabel(slider.label)
+                    .accessibilityValue(slider.shown)
+            }
+        case let .preview(view):
+            PreviewView(view: view)
+        case let .sources(sources):
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: Gap.m)], spacing: Gap.m) {
+                ForEach(sources, id: \.id) { SourceView(source: $0, press: screen.press) }
             }
         case let .link(link):
             PageLinkView(link: link, screen: screen)
@@ -178,6 +207,66 @@ struct PageRowView: View {
             // Only settings have these, which draw them without a card around them.
             EmptyView()
         }
+    }
+}
+
+/// What the person's own camera sees.
+private struct PreviewView: View {
+    let view: PagePreview
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        colors.field
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay {
+                switch view {
+                case .waiting: ProgressView()
+                case let .live(feed, isMirrored):
+                    FeedView(feed: feed, isMirrored: isMirrored).accessibilityElement().accessibilityLabel("Your camera")
+                case let .failed(text, detail):
+                    VStack(spacing: Gap.xs) {
+                        Image(systemName: PageIcon.videoOff.symbol).foregroundStyle(colors.error)
+                        Text(text).type(.body)
+                        Text(detail).type(.bodySmall).foregroundStyle(colors.muted).lineLimit(3)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(Gap.l)
+                }
+            }
+            .clipShape(.rect(cornerRadius: Corner.card))
+    }
+}
+
+/// A screen or a window, as it looks right now.
+private struct SourceView: View {
+    let source: PageSource
+    let press: (String) -> Void
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        Button { press(source.id) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    colors.rail
+                    if let picture = source.picture.flatMap(CGImage.from) {
+                        Image(decorative: picture, scale: 1).resizable().aspectRatio(contentMode: .fit)
+                    } else {
+                        Image(systemName: source.icon.symbol).foregroundStyle(colors.muted)
+                    }
+                }
+                .frame(height: 104)
+                .clipShape(.rect(cornerRadius: Corner.small))
+                Text(source.name).type(.bodySmall).lineLimit(1)
+            }
+            .padding(6)
+            .overlay {
+                RoundedRectangle(cornerRadius: Corner.control)
+                    .strokeBorder(source.chosen ? colors.accent : colors.outline, lineWidth: source.chosen ? 2 : 1)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(source.chosen ? .isSelected : [])
     }
 }
 

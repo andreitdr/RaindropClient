@@ -1,6 +1,6 @@
 //! A server to try the apps with, empty at every start, where Bob is: `cargo run -p raindrop_company`. It goes on until
 //! this is ended, and settings are given as `name=value`. With `call` instead of those, Bob and somebody else sit in a
-//! call, which needs `livekit-server`.
+//! call, which needs `livekit-server`; for an Android emulator `RAINDROP_MEDIA_ADDRESS` has to be 10.0.2.2.
 //!
 //! `cargo run -p raindrop_company phone 127.0.0.1:5001` is another device for whoever tries an app on that server. It
 //! prints the code to pair it with, and says what it hears of the others over the network. A line with `yes` has it let

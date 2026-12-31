@@ -13,6 +13,7 @@ struct SidebarView: View {
         VStack(spacing: 0) {
             title(sidebar.title, reports: sidebar.reports)
             list(sidebar.list).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if let bar = app.call.value.bar { CallBarView(bar: bar).padding([.horizontal, .top], Gap.s) }
             PersonPanel(person: sidebar.person) { server.view.press(button: "profile") }
         }
         .background(colors.sidebar)
@@ -113,6 +114,7 @@ private struct SectionView: View {
             .takesChannels(canDrag && section.takesChannels) {
                 if $0 != channel.id { server.view.moveChannel(id: $0, section: section.id, before: channel.id) }
             }
+            ForEach(channel.callers, id: \.id) { CallerRow(caller: $0, server: server) }
         }
     }
 }
@@ -204,8 +206,13 @@ private struct MoreMenu: View {
     }
 }
 
-/// The person's name on the server, and their settings.
+/// The person's name on the server, and the buttons that they have there.
 private struct PersonPanel: View {
+    #if os(macOS)
+    private let toolRoom: CGFloat = 32
+    #else
+    private let toolRoom: CGFloat = 38
+    #endif
     let person: Person
     let openProfile: () -> Void
     @Environment(AppModel.self) private var app
@@ -218,7 +225,9 @@ private struct PersonPanel: View {
                 .accessibilityLabel("Your profile")
             Text(person.name).type(.titleSmall).lineLimit(1)
             Spacer(minLength: 0)
-            SymbolButton(symbol: PageIcon.settings.symbol, label: "User settings") { app.client.openSettings() }
+            HStack(spacing: 0) {
+                ForEach(app.call.value.personTools, id: \.id) { ToolButton(tool: $0, room: toolRoom) }
+            }
         }
         .padding(.leading, Gap.l)
         .padding([.vertical, .trailing], Gap.s)

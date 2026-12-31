@@ -161,7 +161,7 @@ private struct DialogView: View {
         .focusesFirstField(of: page, $focus)
         .interactiveDismissDisabled(page.stays || page.busy)
         #if os(macOS)
-        .frame(width: 480)
+        .frame(width: page.look == .picker ? 720 : 480)
         .frame(maxHeight: 640)
         .background(colors.raised)
         #else

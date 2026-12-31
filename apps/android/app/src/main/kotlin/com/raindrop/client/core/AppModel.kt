@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.raindrop.client.calls.AndroidCalls
 import uniffi.raindrop_app.ChatView
 import uniffi.raindrop_app.Client
 import uniffi.raindrop_app.Page
@@ -16,13 +17,16 @@ import uniffi.raindrop_app.PageField
 import uniffi.raindrop_app.PageRow
 import uniffi.raindrop_app.Screen
 import uniffi.raindrop_app.ServerView
+import uniffi.raindrop_app.VoiceView
 
 /** What the window shows, as Compose follows it. Everything in it comes from the core. */
 class AppModel(context: Context) {
     val platform = AndroidPlatform(context)
-    val client = Client.start(platform, platform.host)
+    val client = Client.start(platform, AndroidCalls(context, platform), platform.host)
     private val window = Watched(client::window, client::subscribe)
     val home = Watched(client::home, client::subscribeHome)
+    val call = Watched(client::call, client::subscribeCall)
+    private val speaking = Watched(client::speaking, client::subscribeSpeaking)
     private val models = mutableMapOf<ULong, ScreenModel>()
 
     /** The person has put these away, and the core has not heard of it yet. */
@@ -32,11 +36,15 @@ class AppModel(context: Context) {
     val notice get() = window.value.notice
     val paint get() = window.value.paint
     val viewer get() = window.value.viewer
+    val fullShare get() = window.value.fullShare
     val pages get() = open(window.value.pages)
     val dialogs get() = open(window.value.dialogs)
 
     /** The same model for as long as a screen is open, whatever it is read from. */
     fun model(screen: Screen): ScreenModel = screen.id().let { id -> models.getOrPut(id) { ScreenModel(screen, id) } }
+
+    /** Whether they are heard in the call right now. */
+    fun speaks(member: String) = member in speaking.value.members
 
     private val pictures = LruCache<String, ImageBitmap>(200)
 
@@ -79,12 +87,30 @@ class ServerModel(val view: ServerView, val id: ULong) {
         return ChatModel(view, id).also { chat = it }
     }
 
+    private var voice: VoiceModel? = null
+
+    /** The same model for as long as the voice channel is open. */
+    fun model(view: VoiceView): VoiceModel {
+        val id = view.id()
+        voice?.let { if (it.id == id) return it }
+        voice?.state?.end()
+        return VoiceModel(view, id).also { voice = it }
+    }
+
     fun end() {
         sidebar.end()
         main.end()
         members.end()
         chat?.end()
+        voice?.state?.end()
     }
+}
+
+/** The voice channel that is open. */
+class VoiceModel(val view: VoiceView, val id: ULong) {
+    val state = Watched(view::state, view::subscribe)
+
+    fun press(id: String) = view.press(id)
 }
 
 /** The conversation that is open. */

@@ -12,6 +12,10 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- A call goes on while the app is not on the screen, and so does what is shared from another app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <!-- Unlocking the app with a fingerprint or face before it signs in anywhere. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
@@ -31,6 +35,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service android:name=".calls.CallService" android:exported="false"
+            android:foregroundServiceType="microphone|mediaProjection" />
 
         <!-- Pushes from servers, through their gateways and Google. It shows them itself, so the app need not run. -->
         <service android:name=".core.PushListener" android:exported="false">

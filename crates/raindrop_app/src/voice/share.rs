@@ -1,6 +1,9 @@
 //! Choosing what to share, and how good it may be.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use raindrop_core::voice::{
     ShareWanted,
@@ -28,6 +31,9 @@ const SHARE: &str = "share";
 
 /// How often it is looked what there is to share, and how it looks now.
 const LOOKED_AT_EVERY: Duration = Duration::from_secs(3);
+
+/// How long the second click of two may take.
+const AT_ONCE: Duration = Duration::from_millis(500);
 
 /// Has the person choose, and shares it in the call.
 pub(crate) async fn start(app: &Arc<App>) {
@@ -121,6 +127,7 @@ async fn choose(mut ui: Ui) -> Option<ShareWanted> {
     // The person's agreement to have it heard, so it is asked for every time and for every window.
     let mut with_sound = false;
     let mut error: Option<String> = None;
+    let mut last_press: Option<Instant> = None;
     loop {
         ui.show(picker(&app, &listed, wants_windows, chosen.as_ref(), with_sound, quality).error(&error));
         let is_first = matches!(listed, Listed::Looking);
@@ -165,16 +172,20 @@ async fn choose(mut ui: Ui) -> Option<ShareWanted> {
             Act::Switched(id, on) if id == SOUND => with_sound = on,
             Act::Pressed(id) => {
                 if let Some(source) = id.strip_prefix(SOURCE) {
+                    let is_again = chosen.as_ref().is_some_and(|chosen| chosen.id == source);
+                    let is_at_once = last_press
+                        .replace(Instant::now())
+                        .is_some_and(|last| last.elapsed() < AT_ONCE);
                     error = None;
-                    if chosen.as_ref().is_none_or(|chosen| chosen.id != source)
-                        && let Listed::There(found) = &listed
-                    {
+                    if !is_again && let Listed::There(found) = &listed {
                         chosen = found.iter().find(|found| found.id == source).cloned();
                         with_sound = false;
                     }
-                    continue;
-                }
-                if id != SHARE {
+                    // A double click shares it.
+                    if !(is_again && is_at_once) {
+                        continue;
+                    }
+                } else if id != SHARE {
                     return None;
                 }
                 let Some(source) = chosen.take() else {

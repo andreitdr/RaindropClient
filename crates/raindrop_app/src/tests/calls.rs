@@ -30,8 +30,9 @@ fn servers() -> Option<(RaindropServer, MediaServer)> {
 pub struct Painted {
     camera: Mutex<Option<JoinHandle<()>>>,
     screen: Mutex<Option<JoinHandle<()>>>,
-    /// Whether the person has let the app see the screen.
+    /// Whether the person keeps the screen, or the microphone, from the app.
     is_forbidden: AtomicBool,
+    is_unheard: AtomicBool,
 }
 
 fn paint(width: u32, height: u32, frame_rate: u32, film: Arc<CallFilm>) -> Option<JoinHandle<()>> {
@@ -58,6 +59,8 @@ fn end(painting: &Mutex<Option<JoinHandle<()>>>) {
 
 #[async_trait::async_trait]
 impl CallSystem for Painted {
+    fn load_engine(&self) {}
+
     async fn cameras(&self) -> Vec<SystemCamera> {
         let camera = |id: &str, name: &str, is_front| SystemCamera {
             id: id.into(),
@@ -105,7 +108,11 @@ impl CallSystem for Painted {
         end(&self.screen);
     }
 
-    fn begin_sound(&self, _: bool) {}
+    async fn begin_sound(&self, _: bool) -> bool {
+        !self.is_unheard.load(Relaxed)
+    }
+
+    fn set_loud(&self, _: bool) {}
 
     fn end_sound(&self) {}
 }
@@ -244,6 +251,7 @@ async fn people_join_a_call_hear_each_other_and_are_kept_in_order() {
     })
     .await;
 
+    ana.calls.is_unheard.store(true, Relaxed);
     let view = ana.joins_voice("Lounge").await;
     let call = ana.sees_call("the call", |call| {
         call.bar.as_ref().is_some_and(|bar| bar.label == "Voice connected")
@@ -259,6 +267,15 @@ async fn people_join_a_call_hear_each_other_and_are_kept_in_order() {
     let row = row.await;
     assert_eq!((row.name.as_str(), marks(&row)), ("ana", vec!["Muted"]));
     let his = bob.joins_voice("Lounge").await;
+    // The system asks for the microphone once she wants to be heard, and she can think again.
+    ana.app.clone().press_tool("voice.mute".into());
+    ana.sees_call("that nobody hears her", |call| {
+        tool(&call.person_tools, "voice.mute")
+            .label
+            .starts_with("Your microphone could not be opened")
+    })
+    .await;
+    ana.calls.is_unheard.store(false, Relaxed);
     ana.app.clone().press_tool("voice.mute".into());
     for device in [&ana, &bob] {
         device
@@ -378,7 +395,11 @@ async fn cameras_and_screens_are_chosen_shown_and_put_away() {
     let picker = ana.sees("Also share this window's sound").await;
     picker.press("source 7");
     ana.sees("Sharing a window's sound isn't available on macOS yet.").await;
-    ana.press("Share").await;
+    // Once more only chooses it again, unless it is a double click.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    picker.press("source 7");
+    pause().await;
+    ana.sees("Share your screen").await.press("source 7");
     let own = ana.shows("what she shares", &hers, |state| {
         state.own_share.clone().filter(|own| own.feed.is_some())
     });

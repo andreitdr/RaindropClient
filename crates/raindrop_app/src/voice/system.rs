@@ -15,6 +15,9 @@ use crate::platform::PlatformError;
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait CallSystem: Send + Sync {
+    /// Android: loads the library with the call engine, before it is used for the first time.
+    fn load_engine(&self);
+
     async fn cameras(&self) -> Vec<SystemCamera>;
     /// Asks the person for leave first, if the system wants that. The pictures are upright.
     async fn start_camera(&self, wanted: CameraWish, film: Arc<CallFilm>) -> Result<(), PlatformError>;
@@ -29,8 +32,11 @@ pub trait CallSystem: Send + Sync {
     /// Also takes back what [`prepare_screen`](Self::prepare_screen) got, when nothing came of it.
     async fn stop_screen(&self);
 
-    /// Phones: makes room for a call's sound. Called again when it is to come out of the loudspeaker, or no longer.
-    fn begin_sound(&self, is_loud: bool);
+    /// Asks the person for the microphone, if the system wants that, and has a phone make room for a call's sound.
+    /// Returns whether the person may be heard. Called again for another try.
+    async fn begin_sound(&self, is_loud: bool) -> bool;
+    /// Phones: the sound is to come out of the loudspeaker, or no longer.
+    fn set_loud(&self, is_loud: bool);
     fn end_sound(&self);
 }
 
@@ -143,6 +149,10 @@ pub(crate) struct SystemCapture(pub Arc<dyn CallSystem>);
 
 #[async_trait::async_trait]
 impl Capture for SystemCapture {
+    fn load_engine(&self) {
+        self.0.load_engine();
+    }
+
     async fn cameras(&self) -> Vec<CameraDevice> {
         let cameras = self.0.cameras().await.into_iter();
         cameras
@@ -206,8 +216,12 @@ impl Capture for SystemCapture {
         self.0.stop_screen().await;
     }
 
-    fn begin_sound(&self, is_loud: bool) {
-        self.0.begin_sound(is_loud);
+    async fn begin_sound(&self, is_loud: bool) -> bool {
+        self.0.begin_sound(is_loud).await
+    }
+
+    fn set_loud(&self, is_loud: bool) {
+        self.0.set_loud(is_loud);
     }
 
     fn end_sound(&self) {

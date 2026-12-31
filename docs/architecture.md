@@ -310,7 +310,9 @@ settings and saves pictures to the folder in `RAINDROP_PICTURES`:
 
 The two on Apple need a server's address in `RAINDROP_TEST_SERVER`, and a stand-in for the system keeps their secrets in
 memory. With the code that `raindrop_company walk` prints in `RAINDROP_TEST_PAIRING` they pair that device, and the
-iPhone finds it again on the network. Give the variables to `xcodebuild` as `TEST_RUNNER_RAINDROP_…`.
+iPhone finds it again on the network. `RAINDROP_TEST_CALL` names a server where Bob sits in a call
+(`raindrop_company call`), for a walk of its own, whose pictures go to `RAINDROP_CALL_PICTURES`. No walk opens a camera,
+the microphone or a speaker. Give the variables to `xcodebuild` as `TEST_RUNNER_RAINDROP_…`.
 
 Android has no walk. `./gradlew lintDebug` finds what the compiler does not, such as calls that older phones lack. It
 always names the Firebase library that is kept back, so it fails on that alone.
@@ -334,6 +336,30 @@ commands and events as JSON, with an optional run of bytes beside them. The engi
 itself. It asks the core for one, so the pin above holds for calls too.
 
 `crates/raindrop_core/tests/call_beside_the_store.rs` makes two calls while the store is busy in the same process.
+
+The engine must not need a library that a system lacks. On Android its own C++ is linked in
+([`.cargo/config.toml`](../.cargo/config.toml)), and the Gradle build stops when a library asks for one that neither
+Android nor the app has.
+
+### Who takes the pictures
+
+| | Camera | Screen | Where sound comes out |
+|---|---|---|---|
+| macOS | [`CameraFilmer`](../apps/apple/Raindrop/Calls/CameraFilmer.swift) (AVFoundation) | [`ScreenFilmer`](../apps/apple/Raindrop/Calls/ScreenFilmer.swift) (ScreenCaptureKit) | The engine |
+| iOS | The same | A [broadcast extension](../apps/apple/RaindropBroadcast/SampleHandler.swift), which hands each picture to the app through a socket in their shared folder | [`CallSound`](../apps/apple/Raindrop/Calls/CallSound.swift) |
+| Android | [`CameraFilmer`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/CameraFilmer.kt) (CameraX) | [`ScreenFilmer`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/ScreenFilmer.kt) (MediaProjection) | [`CallSound`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/CallSound.kt) |
+| Windows, Linux | [The engine](../crates/raindrop_media/src/capture) (WebRTC's) | The engine; a window's sound on Windows 11 is [`raindrop_window_sound`](../crates/raindrop_window_sound/src/lib.rs) | The engine |
+
+The core asks for them through one trait ([`Capture`](../crates/raindrop_core/src/voice/capture.rs), for the apps
+[`CallSystem`](../crates/raindrop_app/src/voice/system.rs)) and passes every picture on to the engine, which encrypts it.
+An extension or a service never sees the network. The engine opens the microphone and the speakers itself.
+
+Pictures to be seen come back as feeds. A UI says where one is drawn and how large that is
+([`feed.rs`](../crates/raindrop_app/src/voice/feed.rs)), and gets pictures of about that size on the engine's own
+threads. How large the largest place is goes to the media server, which then sends no better version than that.
+
+On Android a [service](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/CallService.kt) with a notification
+keeps the call going while the app is not on the screen. The system hands out the screen only while it runs.
 
 ### What the engine has to do itself
 

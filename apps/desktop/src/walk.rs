@@ -46,6 +46,14 @@ async fn pause() {
     let _ = told.await;
 }
 
+/// Somebody looks at what there is.
+async fn pause_for(time: Duration) {
+    let started = std::time::Instant::now();
+    while started.elapsed() < time {
+        pause().await;
+    }
+}
+
 impl Walk {
     fn all(&self) -> Vec<ElementHandle> {
         ElementQuery::from_root(&self.ui).find_all()
@@ -174,6 +182,11 @@ impl Walk {
         };
         let field = self.finds(label, is_it).await;
         field.mock_single_click(PointerEventButton::Left);
+        self.types_on(text);
+    }
+
+    /// Where the cursor is. Another click soon after the first would select a word.
+    fn types_on(&self, text: &str) {
         for letter in text.chars() {
             self.key(letter.into());
         }
@@ -390,6 +403,8 @@ fn film(size: Size, film: Arc<CallFilm>) -> Arc<AtomicBool> {
 
 #[async_trait::async_trait]
 impl CallSystem for Painted {
+    fn load_engine(&self) {}
+
     async fn cameras(&self) -> Vec<SystemCamera> {
         vec![SystemCamera {
             id: "1".into(),
@@ -450,7 +465,11 @@ impl CallSystem for Painted {
 
     async fn stop_screen(&self) {}
 
-    fn begin_sound(&self, _: bool) {}
+    async fn begin_sound(&self, _: bool) -> bool {
+        true
+    }
+
+    fn set_loud(&self, _: bool) {}
 
     fn end_sound(&self) {}
 }
@@ -602,6 +621,8 @@ async fn go(walk: &Walk, port: u16, code: &str) {
 
     walk.presses("User settings").await;
     walk.presses("Identity & devices").await;
+    // While the page is looked at, the app hears which of the server's devices is the phone.
+    pause_for(Duration::from_secs(2)).await;
     is_robbed(walk, &words).await;
 }
 
@@ -704,7 +725,7 @@ async fn talk(walk: &Walk) {
         element.accessible_value().is_some_and(|text| text == "Hello! Is @bob ")
     })
     .await;
-    walk.types(example, "there?").await;
+    walk.types_on("there?");
     walk.key(Key::Return.into());
     walk.sees(LAST_WORDS).await;
     walk.shows("conversation").await;

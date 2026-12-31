@@ -1,3 +1,5 @@
+import java.io.ByteArrayOutputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -145,6 +147,9 @@ abstract class CargoBuild : DefaultTask() {
                     listOf("--config", "profile.release.strip=\"none\""),
             )
         }
+        for ((abi, name) in targets.get()) {
+            for (library in libraries.get().dir(abi).asFile.listFiles().orEmpty()) refuseUnknown(library, name)
+        }
         // Any of them: the Java half is the same for every ABI.
         val jar = target.walkTopDown().first { it.name == "libwebrtc.jar" }
         jar.copyTo(webrtc.get().asFile, overwrite = true)
@@ -159,6 +164,20 @@ abstract class CargoBuild : DefaultTask() {
                 "generate", library.path, "--language", "kotlin", "--no-format", "--out-dir", bindings.get().asFile.path,
             )
         }
+    }
+
+    /** What a library needs has to come with the app or be a part of Android. Otherwise it is only missed on a phone. */
+    private fun refuseUnknown(library: File, target: String) {
+        val tools = File(ndk.get(), "toolchains/llvm/prebuilt").listFiles().orEmpty().single { it.isDirectory }
+        val told = ByteArrayOutputStream()
+        exec.exec {
+            commandLine(tools.resolve("bin/llvm-readelf").path, "--needed-libs", library.path)
+            standardOutput = told
+        }
+        val system = tools.resolve("sysroot/usr/lib/${target.replace("armv7", "arm")}/26")
+        val missing = told.toString().lines().map(String::trim).filter { it.endsWith(".so") }
+            .filterNot { system.resolve(it).exists() || library.resolveSibling(it).exists() }
+        if (missing.isNotEmpty()) throw GradleException("${library.name} needs $missing, which no phone has")
     }
 }
 

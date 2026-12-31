@@ -7,11 +7,16 @@ export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:$PA
 cd "$SRCROOT/../.."
 
 case "$PLATFORM_NAME" in
-  macosx) target=aarch64-apple-darwin; export MACOSX_DEPLOYMENT_TARGET ;;
-  iphoneos) target=aarch64-apple-ios; export IPHONEOS_DEPLOYMENT_TARGET ;;
-  iphonesimulator) target=aarch64-apple-ios-sim; export IPHONEOS_DEPLOYMENT_TARGET ;;
+  macosx) target=aarch64-apple-darwin ;;
+  iphoneos) target=aarch64-apple-ios ;;
+  iphonesimulator) target=aarch64-apple-ios-sim ;;
   *) echo "error: no Rust target for $PLATFORM_NAME"; exit 1 ;;
 esac
+
+# Both in every build, the other as in project.yml: some crates are compiled again whenever one of them is another than
+# before, which would be each time that the Mac and the phone take turns.
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
+export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-17.0}"
 
 profile=debug
 [ "$CONFIGURATION" = Debug ] || profile=release
@@ -29,8 +34,9 @@ library="$CARGO_TARGET_DIR/$target/$profile/libraindrop_ffi.a"
 cp "$library" "$BUILT_PRODUCTS_DIR/"
 
 out="$SRCROOT/Generated"
-new="$out/new"
-mkdir -p "$new"
+mkdir -p "$out"
+# The Mac's build and the phone's may run at once.
+new=$(mktemp -d)
 cargo run -q -p raindrop_bindgen -- generate "$library" \
   --language swift --no-format --out-dir "$new"
 # Only what changed, or Xcode compiles it again every time.

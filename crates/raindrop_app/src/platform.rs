@@ -1,6 +1,6 @@
 //! What only the system can do, which each UI implements in its own language.
 
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{collections::HashMap, panic, path::Path, sync::Arc};
 
 use futures_util::future::{BoxFuture, FutureExt};
 use log::{Level, LevelFilter, Log, Metadata, Record};
@@ -206,6 +206,12 @@ pub enum LogLevel {
 pub(crate) fn log_to(platform: Arc<dyn Platform>) {
     if log::set_boxed_logger(Box::new(SystemLog(platform))).is_ok() {
         log::set_max_level(LevelFilter::Info);
+        // An app's own output goes nowhere on most systems, and what a task panics with would be lost.
+        let before = panic::take_hook();
+        panic::set_hook(Box::new(move |why| {
+            before(why);
+            log::error!("{why}");
+        }));
     }
 }
 
