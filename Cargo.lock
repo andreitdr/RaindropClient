@@ -7004,6 +7004,7 @@ dependencies = [
  "livekit-api",
  "log",
  "rcgen",
+ "tempfile",
  "tokio",
  "tokio-rustls",
 ]

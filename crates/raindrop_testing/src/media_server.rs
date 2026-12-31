@@ -1,10 +1,13 @@
 //! A throwaway LiveKit server, and tokens for it.
 
 use std::{
-    net::{SocketAddr, TcpListener, TcpStream},
-    process::{Child, Command, Stdio},
+    fs::File,
+    net::{SocketAddr, TcpListener, UdpSocket},
+    process::{Child, Command},
     time::{Duration, Instant},
 };
+
+use tempfile::NamedTempFile;
 
 const KEY: &str = "devkey";
 const SECRET: &str = "a-secret-only-this-throwaway-test-server-knows";
@@ -16,6 +19,8 @@ pub struct MediaServer {
     process: Child,
     /// For signals, and for media over TCP and UDP.
     ports: [u16; 3],
+    /// Printed when a test fails, which may be where nobody can look.
+    log: NamedTempFile,
 }
 
 impl MediaServer {
@@ -32,16 +37,20 @@ impl MediaServer {
 
     fn start_on_some_ports() -> Option<Result<Self, &'static str>> {
         let ports = free_ports();
+        let log = NamedTempFile::new().expect("a file for its log");
         let mut server = Self {
-            process: run(ports)?,
+            process: run(ports, log.as_file())?,
             ports,
+            log,
         };
         Some(server.listens().map(|()| server))
     }
 
+    /// Goes by what it says, which it does once it has its ports. That something answers there proves nothing: it may be
+    /// another test's, which was quicker.
     fn listens(&mut self) -> Result<(), &'static str> {
         let deadline = Instant::now() + Duration::from_secs(10);
-        while TcpStream::connect(self.address()).is_err() {
+        while !self.said().contains("starting LiveKit server") {
             if !matches!(self.process.try_wait(), Ok(None)) {
                 return Err("it ended");
             }
@@ -53,6 +62,10 @@ impl MediaServer {
         Ok(())
     }
 
+    fn said(&self) -> String {
+        std::fs::read_to_string(self.log.path()).unwrap_or_else(|error| error.to_string())
+    }
+
     /// Everybody's connection is gone at once, and it knows nobody any more.
     pub fn stop(&mut self) {
         let _ = self.process.kill();
@@ -61,7 +74,9 @@ impl MediaServer {
 
     /// Where it was before.
     pub fn start_again(&mut self) {
-        self.process = run(self.ports).expect("it did before");
+        // Or it would count as started by what the last one said.
+        self.log = NamedTempFile::new().expect("a file for its log");
+        self.process = run(self.ports, self.log.as_file()).expect("it did before");
         self.listens().expect("the media server starts again");
     }
 
@@ -100,26 +115,34 @@ impl MediaServer {
 impl Drop for MediaServer {
     fn drop(&mut self) {
         self.stop();
+        if std::thread::panicking() {
+            eprintln!("livekit-server said:\n{}", self.said());
+        }
     }
 }
 
 /// `None` where it is not installed.
-fn run([port, tcp, udp]: [u16; 3]) -> Option<Child> {
+fn run([port, tcp, udp]: [u16; 3], log: &File) -> Option<Child> {
     // An Android emulator knows the computer that it runs on as 10.0.2.2.
     let address = std::env::var("RAINDROP_MEDIA_ADDRESS").unwrap_or_else(|_| "127.0.0.1".into());
     let config = format!(
         "port: {port}\nbind_addresses: [127.0.0.1]\nrtc:\n  tcp_port: {tcp}\n  udp_port: {udp}\n  use_external_ip: false\n  \
-         node_ip: {address}\n  enable_loopback_candidate: true\nkeys:\n  {KEY}: {SECRET}\nlogging:\n  level: warn\n"
+         node_ip: {address}\n  enable_loopback_candidate: true\nkeys:\n  {KEY}: {SECRET}\nlogging:\n  level: info\n"
     );
+    let writer = || log.try_clone().expect("another handle of its log");
     Command::new("livekit-server")
         .env("LIVEKIT_CONFIG", config)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(writer())
+        .stderr(writer())
         .spawn()
         .ok()
 }
 
+/// All held until each is found, so that no two are the same.
 fn free_ports() -> [u16; 3] {
-    let held = [0; 3].map(|_| TcpListener::bind("127.0.0.1:0").expect("a free port"));
-    held.map(|listener| listener.local_addr().expect("its address").port())
+    const ANY: &str = "127.0.0.1:0";
+    let held = [0; 2].map(|_| TcpListener::bind(ANY).expect("a free port"));
+    let [signals, tcp] = held.each_ref().map(TcpListener::local_addr);
+    let media = UdpSocket::bind(ANY).expect("a free port");
+    [signals, tcp, media.local_addr()].map(|address| address.expect("its address").port())
 }

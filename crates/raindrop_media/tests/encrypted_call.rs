@@ -231,6 +231,7 @@ async fn sees_the_picture(track: &RemoteTrack) -> bool {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn encrypted_calls() {
+    raindrop_testing::print_log();
     let Some(server) = MediaServer::start() else {
         eprintln!("skipped: livekit-server is not installed");
         return;
