@@ -4,8 +4,12 @@
 //! with its own, takes on any server it had not heard of, and writes the merged vault back if the copy was behind. So
 //! a server joined on the phone shows up on the laptop the next time the laptop reaches any server the two share.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 
+use parking_lot::Mutex;
 use raindrop_crypto::{
     DeviceIdentity,
     root::{RecoverySeed, RootSecret},
@@ -54,6 +58,9 @@ pub struct VaultKeeper {
     list: Arc<ServerList>,
     device: ThisDevice,
     vault: watch::Sender<Vault>,
+    /// Which servers' copies are being brought up to date, by the server's id. One at a time each: of two at once the one
+    /// that read the vault first may write it last, and what was changed in between would be gone from there.
+    syncing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 /// Those of its calls that are not `async` wait for the disk and the keystore, so they are not for a thread that draws.
@@ -74,6 +81,7 @@ impl VaultKeeper {
             list,
             device,
             vault: watch::Sender::new(vault.unwrap_or_default().with_recovery(None)),
+            syncing: Mutex::default(),
         }
     }
 
@@ -412,6 +420,13 @@ impl VaultKeeper {
             return Ok(false);
         };
 
+        let syncing = self
+            .syncing
+            .lock()
+            .entry(session.server.id.clone())
+            .or_default()
+            .clone();
+        let _turn = syncing.lock().await;
         let stored = session.api.get_identity_vault(GetIdentityVaultRequest {}).await?;
         // One sealed under a root this device does not hold is replaced.
         let opened = |sealed: &Vec<u8>| root.open_vault(&session.server_key, sealed).ok();
@@ -564,5 +579,49 @@ fn entry(server: &ServerProfile, fingerprint: &Fingerprint, identity_key: Vec<u8
         updated_at,
         account_id: Some(server.id.clone()),
         removed: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use raindrop_testing::RaindropServer;
+
+    use super::*;
+    use crate::{net::Lost, testing::Resident};
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn what_is_changed_while_the_vault_is_on_its_way_gets_there() {
+        let Some(server) = RaindropServer::start(&[]) else {
+            return;
+        };
+        let alice = Resident::join(&server, "alice").await;
+        let (session, vault) = (&alice.open.session, &alice.app.shared.vault);
+        vault.sync(session, true).await.unwrap();
+
+        // As when the app has only just started, and the person is quicker than its housekeeping.
+        vault.set_device_name("Before").unwrap();
+        session.api.faults.lose("put_identity_vault", Lost::Time);
+        let renaming = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            vault.set_device_name("After").unwrap();
+            vault.sync(session, false).await.unwrap();
+        };
+        let (housekeeping, ()) = tokio::join!(vault.sync(session, true), renaming);
+        housekeeping.unwrap();
+        assert_eq!(session.api.faults.left(), 0);
+
+        let stored = session
+            .api
+            .get_identity_vault(GetIdentityVaultRequest {})
+            .await
+            .unwrap();
+        let person = alice.app.shared.identity.current().unwrap();
+        let root = RootSecret::from_bytes(person.root.as_slice()).unwrap();
+        let there = root.open_vault(&session.server_key, &stored.vault.unwrap()).unwrap();
+        let there = Vault::from_bytes(&there, now_ms()).unwrap();
+        let names: Vec<_> = there.devices.values().map(|device| device.name.as_str()).collect();
+        assert_eq!(names, ["After"]);
     }
 }

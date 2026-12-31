@@ -58,6 +58,8 @@ pub(crate) enum Lost {
     Request,
     /// The server has done it, and nobody is told.
     Answer,
+    /// Only time: the server hears of it a while later.
+    Time,
 }
 
 #[cfg(test)]
@@ -72,12 +74,25 @@ impl Faults {
     }
 
     fn strike(&self, call: &'static str, lost: Lost) -> ApiResult<()> {
-        let mut faults = self.0.lock();
-        if faults.first() != Some(&(call, lost)) {
-            return Ok(());
+        if self.is_next(call, lost) {
+            return Err(crate::error::ApiError::network("lost in a test"));
         }
-        faults.remove(0);
-        Err(crate::error::ApiError::network("lost in a test"))
+        Ok(())
+    }
+
+    async fn hold_up(&self, call: &'static str) {
+        if self.is_next(call, Lost::Time) {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        }
+    }
+
+    fn is_next(&self, call: &'static str, lost: Lost) -> bool {
+        let mut faults = self.0.lock();
+        let is_next = faults.first() == Some(&(call, lost));
+        if is_next {
+            faults.remove(0);
+        }
+        is_next
     }
 }
 
@@ -89,7 +104,10 @@ macro_rules! calls {
                     let mut client = $module::$client::new(self.channel.transport()).max_decoding_message_size(MAX_MESSAGE);
                     let request = self.channel.request(message, self.token());
                     #[cfg(test)]
-                    self.faults.strike(stringify!($name), Lost::Request)?;
+                    {
+                        self.faults.strike(stringify!($name), Lost::Request)?;
+                        self.faults.hold_up(stringify!($name)).await;
+                    }
                     let answer = self.channel.call(client.$name(request)).await;
                     #[cfg(test)]
                     self.faults.strike(stringify!($name), Lost::Answer)?;

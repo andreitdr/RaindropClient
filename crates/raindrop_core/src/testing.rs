@@ -88,7 +88,7 @@ impl Member {
 
 /// Somebody with the whole app running, on one server.
 pub struct Resident {
-    app: Raindrop,
+    pub app: Raindrop,
     pub open: Arc<OpenServer>,
     pub folder: TempDir,
 }
