@@ -31,6 +31,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         volume.define(&name, value.as_deref());
     }
     let system = env::var("CARGO_CFG_TARGET_OS")?;
+    if system == "linux" {
+        // WebRTC brings its own C++ library there, in which even the types it is called with are laid out otherwise. The
+        // system's is left out altogether (see `link-cplusplus` in Cargo.toml).
+        volume.flag("-nostdinc++").cpp_link_stdlib(None);
+        for folder in [
+            "third_party/libc++/src/include",
+            "third_party/libc++abi/src/include",
+            "buildtools/third_party/libc++",
+        ] {
+            volume.flag("-isystem").flag(include.join(folder));
+        }
+    }
     // Elsewhere the app has its own.
     if matches!(system.as_str(), "windows" | "linux") {
         println!("cargo:rerun-if-changed=src/capture/camera.cc");

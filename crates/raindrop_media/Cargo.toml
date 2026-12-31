@@ -36,6 +36,11 @@ raindrop_video.workspace = true
 image.workspace = true
 raindrop_window_sound.workspace = true
 
+# Leaves the system's C++ library out, as WebRTC brings its own there. With both, an error was thrown by one and caught by
+# the other, which ends the program: hanging up at the wrong moment was enough.
+[target.'cfg(target_os = "linux")'.dependencies]
+link-cplusplus = { version = "1", features = ["nothing"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 # The version libwebrtc's own functions take.
 jni = "0.21"

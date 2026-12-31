@@ -184,6 +184,10 @@ itself. It asks the core for one, so the pin above holds for calls too.
 
 `crates/raindrop_core/tests/call_beside_the_store.rs` makes two calls while the store is busy in the same process.
 
+On Linux WebRTC also brings a C++ library of its own. The engine uses that one alone, for our C++ too, and leaves the
+system's out (`link-cplusplus` in its `Cargo.toml`). With both, an error that one throws is not caught by the other, and ends
+the program.
+
 The engine must not need a library that a system lacks. On Android its own C++ is linked in
 ([`.cargo/config.toml`](../.cargo/config.toml)), and the Gradle build stops when a library asks for one that neither
 Android nor the app has.

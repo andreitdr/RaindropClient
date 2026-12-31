@@ -1,5 +1,4 @@
-//! What WebRTC refuses comes back as an error. On Linux its C++ library is not the system's, and an error that is thrown
-//! by one and caught with the other would end the program.
+//! What WebRTC refuses comes back as an error, and does not end the program.
 
 use livekit::webrtc::{
     MediaType,
