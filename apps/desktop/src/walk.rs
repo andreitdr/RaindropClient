@@ -87,6 +87,14 @@ impl Walk {
         .await
     }
 
+    async fn is_gone(&self, text: &str) {
+        let started = std::time::Instant::now();
+        while self.is_there(text) {
+            assert!(started.elapsed() < SOON, "{text:?} is still there");
+            pause().await;
+        }
+    }
+
     fn is_there(&self, text: &str) -> bool {
         let says = |element: &ElementHandle| element.accessible_label().is_some_and(|label| label == text);
         self.all().iter().any(says)
@@ -775,6 +783,8 @@ async fn makes_it_their_own(walk: &Walk) {
         .await;
     // The one in the question, over the other.
     walk.presses("Delete").await;
+    // Until then nothing else that is pressed counts.
+    walk.is_gone("Light copy").await;
     walk.presses("Layout").await;
     walk.presses("Customize layout").await;
     walk.sees("Reset to default").await;
