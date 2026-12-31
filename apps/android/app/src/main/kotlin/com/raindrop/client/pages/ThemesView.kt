@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.Icon
@@ -21,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -38,6 +40,7 @@ import com.raindrop.client.R
 import com.raindrop.client.look.Corner
 import com.raindrop.client.look.Gap
 import com.raindrop.client.look.LocalColors
+import com.raindrop.client.look.SymbolButton
 import uniffi.raindrop_app.Paint
 import uniffi.raindrop_app.ThemeCard
 
@@ -50,7 +53,7 @@ internal fun ThemesView(themes: List<ThemeCard>, press: (String) -> Unit) {
             for (line in themes.chunked(columns)) {
                 // Each as high as the highest of its line.
                 Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(Gap.m)) {
-                    for (theme in line) ThemeCardView(theme, Modifier.weight(1f).fillMaxHeight()) { press(theme.id) }
+                    for (theme in line) ThemeCardView(theme, Modifier.weight(1f).fillMaxHeight(), press)
                     repeat(columns - line.size) { Box(Modifier.weight(1f)) }
                 }
             }
@@ -59,10 +62,10 @@ internal fun ThemesView(themes: List<ThemeCard>, press: (String) -> Unit) {
 }
 
 @Composable
-private fun ThemeCardView(theme: ThemeCard, modifier: Modifier, press: () -> Unit) {
+private fun ThemeCardView(theme: ThemeCard, modifier: Modifier, press: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val pressed = modifier.clip(Corner.card).selectable(theme.chosen, role = Role.RadioButton, onClick = press)
+    val pressed = modifier.clip(Corner.card).selectable(theme.chosen, role = Role.RadioButton) { press(theme.id) }
     Surface(pressed, Corner.card, LocalColors.current.raised, border = edge(theme.chosen)) {
         Column(Modifier.padding(Gap.s), Arrangement.spacedBy(Gap.s)) {
             val line = Modifier.border(edge(false), Corner.control)
@@ -71,13 +74,14 @@ private fun ThemeCardView(theme: ThemeCard, modifier: Modifier, press: () -> Uni
                     ThemeMiniature(paint, Modifier.fillMaxSize().clip(if (index == 0) RectangleShape else farSide))
                 }
             }
-            Row(Modifier.padding(start = Gap.xs).heightIn(min = 40.dp)) {
-                Column(Modifier.weight(1f)) {
+            Row(Modifier.padding(start = Gap.xs).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).align(Alignment.Top)) {
                     Text(theme.name, overflow = TextOverflow.Ellipsis, maxLines = 1, style = type.titleSmall)
                     theme.detail?.let {
                         Text(it, color = scheme.onSurfaceVariant, maxLines = 2, style = type.labelSmall)
                     }
                 }
+                for (button in theme.buttons) SymbolButton(button, Modifier.size(36.dp), 18.dp) { press(button.id) }
                 if (theme.chosen) Icon(painterResource(R.drawable.symbol_done), null, tint = scheme.primary)
             }
         }

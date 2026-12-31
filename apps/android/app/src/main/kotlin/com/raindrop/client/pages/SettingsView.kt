@@ -118,6 +118,8 @@ private fun SettingsSection(section: PageSection, screen: ScreenModel) {
         val themes = section.rows.firstOrNull() as? PageRow.Themes
         if (themes != null) {
             ThemesView(themes.themes, screen::press)
+            val place = Modifier.align(Alignment.End)
+            PageButtonView(themes.button, screen.page.busy, place) { screen.press(themes.button.id) }
         } else {
             Surface(Modifier.fillMaxWidth(), Corner.card, LocalColors.current.raised) {
                 Column {

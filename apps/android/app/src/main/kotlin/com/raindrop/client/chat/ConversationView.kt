@@ -45,9 +45,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raindrop.client.R
+import com.raindrop.client.calls.HeadTools
 import com.raindrop.client.core.ChatModel
 import com.raindrop.client.look.Corner
 import com.raindrop.client.look.Gap
+import com.raindrop.client.look.LocalApp
 import com.raindrop.client.look.SymbolButton
 import com.raindrop.client.look.place
 import com.raindrop.client.look.symbol
@@ -137,7 +139,7 @@ private fun Head(state: ChatState, openMenu: (() -> Unit)?, press: (String) -> U
                 Text(timer.label, color = scheme.primary, style = type.labelMedium)
             }
         }
-        for (button in state.buttons) SymbolButton(button) { press(button.id) }
+        HeadTools(LocalApp.current)
     }
 }
 

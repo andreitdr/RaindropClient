@@ -96,7 +96,7 @@ fun SidebarView(app: AppModel, server: ServerModel, modifier: Modifier = Modifie
             Icon(painterResource(PageIcon.SETTINGS.symbol), null, Modifier.size(18.dp), muted)
         }
         Box(Modifier.weight(1f)) { ListView(sidebar.list, server, app, close) }
-        app.call.value.bar?.let { CallBarView(it, app, Modifier.padding(start = Gap.s, top = Gap.s, end = Gap.s)) }
+        app.bars.value.call?.let { CallBarView(it, app, Modifier.padding(start = Gap.s, top = Gap.s, end = Gap.s)) }
         PersonPanel(sidebar.person, app) { server.view.press("profile") }
     }
 }
@@ -227,6 +227,6 @@ private fun PersonPanel(person: Person, app: AppModel, openProfile: () -> Unit) 
         PresentAvatar(person.avatar, true, opens.semantics { contentDescription = profile }.padding(6.dp))
         val style = MaterialTheme.typography.titleSmall
         Text(person.name, Modifier.weight(1f), overflow = TextOverflow.Ellipsis, maxLines = 1, style = style)
-        for (tool in app.call.value.personTools) ToolButton(tool, app)
+        for (tool in app.bars.value.person) ToolButton(tool, app)
     }
 }

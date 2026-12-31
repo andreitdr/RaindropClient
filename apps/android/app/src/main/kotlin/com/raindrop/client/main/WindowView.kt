@@ -63,7 +63,7 @@ fun WindowView(app: AppModel) = RaindropTheme(app) {
             onBack = { app.pages.lastOrNull()?.let(app::close) },
         ) { place ->
             NavEntry(place, if (place is ScreenModel) place.id.toLong() else 0) {
-                if (place is ScreenModel) OpenPage(place) { app.close(place) } else StageView(app)
+                if (place is ScreenModel) OpenPage(place, app) { app.close(place) } else StageView(app)
             }
         }
         for (dialog in app.dialogs) key(dialog.id.toLong()) { DialogView(dialog) { app.close(dialog) } }
@@ -85,7 +85,9 @@ private fun StageView(app: AppModel) = when (val stage = app.stage) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OpenPage(screen: ScreenModel, close: () -> Unit) {
+private fun OpenPage(screen: ScreenModel, app: AppModel, close: () -> Unit) {
+    // It has all of the window, and a head of its own.
+    if (screen.page.look == Look.LAYOUT) return LayoutEditor(screen, app, close)
     val ground = MaterialTheme.colorScheme.background
     Scaffold(
         topBar = {

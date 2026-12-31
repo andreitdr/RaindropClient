@@ -1,7 +1,6 @@
 package com.raindrop.client.main
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -27,8 +27,6 @@ import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -69,6 +67,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.raindrop.client.R
 import com.raindrop.client.calls.CallBarView
+import com.raindrop.client.calls.HeadTools
+import com.raindrop.client.calls.ToolButton
 import com.raindrop.client.calls.VoicePane
 import com.raindrop.client.chat.ConversationView
 import com.raindrop.client.core.AppModel
@@ -129,14 +129,24 @@ private fun Panes(app: AppModel, server: ServerModel?, panes: List<HomePane>, co
                 PaneKind.SERVERS -> ServerRail(app, wide)
                 PaneKind.CHANNELS -> server?.let { SidebarView(app, it, wide) {} }
                 PaneKind.MEMBERS -> server?.let { MembersView(it, wide) }
-                PaneKind.CONTENT -> {
-                    // The rounded sheet that the conversation is on.
-                    val place = Modifier.weight(1f).fillMaxHeight().padding(vertical = Gap.s)
-                    Surface(place.padding(end = Gap.s), Corner.sheet, content = content)
-                }
+                PaneKind.CONTENT -> Sheet(Modifier.weight(1f), content)
             }
         }
     }
+}
+
+/** The rounded sheet that the conversation is on. */
+@Composable
+private fun Sheet(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    Surface(modifier.fillMaxHeight().padding(top = Gap.s, end = Gap.s, bottom = Gap.s), Corner.sheet, content = content)
+
+/** One of a server's panes by itself. */
+@Composable
+fun PaneContent(kind: PaneKind, app: AppModel, server: ServerModel) = when (kind) {
+    PaneKind.SERVERS -> ServerRail(app, Modifier.fillMaxWidth())
+    PaneKind.CHANNELS -> SidebarView(app, server, Modifier.fillMaxWidth()) {}
+    PaneKind.MEMBERS -> MembersView(server, Modifier.fillMaxWidth())
+    PaneKind.CONTENT -> Sheet { MainPaneView(app, server, null) }
 }
 
 /** Only the conversation. The lists are pulled out from the left, and the members from the right. */
@@ -159,9 +169,9 @@ private fun NarrowServer(app: AppModel, server: ServerModel, layout: HomeLayout)
         WithMembers(app, server, layout) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.safeDrawingPadding()) {
-                    val call = app.call.value
+                    val bars = app.bars.value
                     // There is no other place for it here.
-                    call.bar?.let { CallBarView(it, app, tools = call.barTools) }
+                    bars.call?.let { CallBarView(it, app, tools = bars.narrow) }
                     MainPaneView(app, server) { scope.launch { drawer.open() } }
                 }
             }
@@ -230,9 +240,7 @@ private fun MainPaneView(app: AppModel, server: ServerModel, openMenu: (() -> Un
         Row(Modifier.height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             openMenu?.let { MenuButton(it) }
             Spacer(Modifier.weight(1f))
-            if (pane is MainPane.Nothing) {
-                for (button in pane.buttons) SymbolButton(button) { server.view.press(button.id) }
-            }
+            HeadTools(app)
         }
         HorizontalDivider()
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
@@ -252,7 +260,7 @@ fun MenuButton(press: () -> Unit) =
     SymbolButton(R.drawable.symbol_menu, stringResource(R.string.open_lists), press = press)
 
 @Composable
-private fun ServerRail(app: AppModel, modifier: Modifier) {
+fun ServerRail(app: AppModel, modifier: Modifier) {
     Column(
         modifier.fillMaxHeight().padding(vertical = Gap.m),
         Arrangement.spacedBy(Gap.m),
@@ -261,15 +269,10 @@ private fun ServerRail(app: AppModel, modifier: Modifier) {
         LazyColumn(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             items(app.home.value.rail, { it.id }) { ServerDrop(it, app) }
         }
-        RailButton(PageIcon.ADD, R.string.add_server, app.client::addServer)
-    }
-}
-
-@Composable
-private fun RailButton(icon: PageIcon, @StringRes label: Int, press: () -> Unit) {
-    val colors = IconButtonDefaults.iconButtonColors(LocalColors.current.raised, MaterialTheme.colorScheme.primary)
-    IconButton(press, Modifier.size(48.dp), colors = colors, shape = CircleShape) {
-        Icon(painterResource(icon.symbol), stringResource(label))
+        val around = Modifier.size(48.dp).background(LocalColors.current.raised, CircleShape)
+        for (tool in app.bars.value.rail) key(tool.id) {
+            Box(around, Alignment.Center) { ToolButton(tool, app, size = 24.dp, ink = MaterialTheme.colorScheme.primary) }
+        }
     }
 }
 

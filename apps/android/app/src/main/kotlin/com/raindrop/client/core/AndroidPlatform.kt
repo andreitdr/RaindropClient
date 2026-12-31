@@ -25,6 +25,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.raindrop.client.calls.CallService
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -67,6 +68,7 @@ class AndroidPlatform(private val context: Context) : Platform {
         // Kept out of backups: what is in it opens only with keys that never leave this device.
         folder = context.noBackupFilesDir.resolve("raindrop").apply { mkdirs() }.path,
         cache = context.cacheDir.resolve("raindrop").path,
+        showsCalls = true,
     )
 
     override fun readSecret(key: String) = secrets.read(key)
@@ -256,6 +258,8 @@ class AndroidPlatform(private val context: Context) : Platform {
 
     override suspend fun allowNotifications(): Boolean {
         if (Build.VERSION.SDK_INT >= 33) mayUse(Manifest.permission.POST_NOTIFICATIONS)
+        // What a call has said before that is lost.
+        ContextCompat.getMainExecutor(context).execute(CallService::refresh)
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 

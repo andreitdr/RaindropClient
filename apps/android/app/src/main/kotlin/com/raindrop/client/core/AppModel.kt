@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.raindrop.client.calls.AndroidCalls
+import com.raindrop.client.calls.CallService
 import uniffi.raindrop_app.ChatView
 import uniffi.raindrop_app.Client
 import uniffi.raindrop_app.Page
@@ -25,7 +26,10 @@ class AppModel(context: Context) {
     val client = Client.start(platform, AndroidCalls(context, platform), platform.host)
     private val window = Watched(client::window, client::subscribe)
     val home = Watched(client::home, client::subscribeHome)
-    val call = Watched(client::call, client::subscribeCall)
+    val bars = Watched(client::bars, client::subscribeBars)
+
+    /** What there is to know of the app while it is not on the screen. */
+    val outside = Watched(client::outside, client::subscribeOutside, CallService::refresh)
     private val speaking = Watched(client::speaking, client::subscribeSpeaking)
     private val models = mutableMapOf<ULong, ScreenModel>()
 
@@ -64,8 +68,8 @@ class AppModel(context: Context) {
     }
 
     fun close(screen: ScreenModel) {
-        if (screen.page.stays) return
-        closing += screen.id
+        // One that stays may still ask whether to go.
+        if (!screen.page.stays) closing += screen.id
         screen.screen.putAway()
     }
 
@@ -144,11 +148,17 @@ class ScreenModel(val screen: Screen, val id: ULong) {
 }
 
 val Page.fields: List<PageField>
-    get() = sections.flatMap { it.rows }.filterIsInstance<PageRow.Field>().map { it.field }
+    get() = sections.flatMap { it.rows }.mapNotNull {
+        when (it) {
+            is PageRow.Field -> it.field
+            is PageRow.Color -> it.field
+            else -> null
+        }
+    }
 
-/** Whether there is a code to look at first, which the keyboard would hide. */
-val Page.showsCode: Boolean
-    get() = sections.any { section -> section.rows.any { it is PageRow.Code } }
+/** Whether there is something to look at first, which the keyboard would hide. */
+val Page.isToLookAt: Boolean
+    get() = sections.any { section -> section.rows.any { it is PageRow.Code || it is PageRow.Theme } }
 
 val Page.texts: List<String>
     get() = sections.flatMap { it.rows }.filterIsInstance<PageRow.Text>().map { it.text }

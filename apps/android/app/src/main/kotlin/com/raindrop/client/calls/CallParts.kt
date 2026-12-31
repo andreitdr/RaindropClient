@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -91,18 +92,24 @@ fun MarksView(marks: List<CallMark>, modifier: Modifier = Modifier, size: Dp = 1
 
 /** A button that shows what is on or off, or under way. */
 @Composable
-fun ToolButton(tool: Tool, app: AppModel, modifier: Modifier = Modifier, size: Dp = 22.dp) {
+fun ToolButton(tool: Tool, app: AppModel, modifier: Modifier = Modifier, size: Dp = 22.dp, ink: Color? = null) {
     val scheme = MaterialTheme.colorScheme
     if (tool.isBusy) {
         Box(modifier.size(40.dp).semantics { contentDescription = tool.label }, Alignment.Center) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
     } else {
-        val tint = if (tool.isWrong) scheme.error else scheme.onSurfaceVariant
+        val tint = if (tool.isWrong) scheme.error else ink ?: scheme.onSurfaceVariant
         SymbolButton(tool.icon.symbol, tool.label, modifier.size(40.dp), tool.enabled, tint, size) {
             app.client.pressTool(tool.id)
         }
     }
+}
+
+/** At the end of a conversation's head. */
+@Composable
+fun HeadTools(app: AppModel) {
+    for (tool in app.bars.value.head) key(tool.id) { ToolButton(tool, app) }
 }
 
 /**

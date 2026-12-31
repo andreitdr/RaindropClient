@@ -4,7 +4,6 @@
 
     <!-- What a screen reader says of buttons that show only a symbol. -->
     <string name="add_files">Add files</string>
-    <string name="add_server">Add a server</string>
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="category_options">Category options</string>
@@ -42,9 +41,22 @@
     <string name="camera_back">Back camera</string>
     <string name="camera_other">Camera</string>
 
-    <string name="starting">Starting…</string>
+    <!-- Arranging the main view. -->
+    <string name="add_to_toolbar">Add to this toolbar</string>
+    <string name="drag_to_move">Drag to move %s</string>
+
+    <!-- The notification of a call. -->
     <string name="in_a_call">In a voice call</string>
     <string name="sharing_screen">Sharing your screen</string>
+    <string name="stop_sharing">Stop sharing</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="leave_call">Leave call</string>
+    <string name="call_muted">Muted</string>
+    <string name="call_deafened">Deafened</string>
+    <string name="call_reconnecting">Reconnecting…</string>
+
+    <string name="starting">Starting…</string>
 
     <!-- The kinds of notifications, in the system's settings. -->
     <string name="calls">Voice calls</string>

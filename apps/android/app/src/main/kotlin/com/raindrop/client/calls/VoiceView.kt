@@ -95,7 +95,7 @@ private val picture = Modifier.size(240.dp, 135.dp)
 fun VoicePane(voice: VoiceModel, app: AppModel, openMenu: (() -> Unit)?) {
     val state = voice.state.value
     Column(Modifier.fillMaxSize()) {
-        Head(state, voice, openMenu)
+        Head(state, app, openMenu)
         HorizontalDivider()
         state.ownShare?.let { OwnShareView(it, app, voice::press) }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { Content(state, voice, app) }
@@ -107,7 +107,7 @@ fun VoicePane(voice: VoiceModel, app: AppModel, openMenu: (() -> Unit)?) {
 }
 
 @Composable
-private fun Head(state: VoiceState, voice: VoiceModel, openMenu: (() -> Unit)?) {
+private fun Head(state: VoiceState, app: AppModel, openMenu: (() -> Unit)?) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.heightIn(min = 52.dp).padding(start = if (openMenu == null) Gap.l else 0.dp, end = Gap.xs),
@@ -122,7 +122,7 @@ private fun Head(state: VoiceState, voice: VoiceModel, openMenu: (() -> Unit)?) 
             Text(state.title, Modifier.semantics { heading() }, overflow = TextOverflow.Ellipsis, maxLines = 1, style = style)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for (counter in state.counters) Counter(counter) }
         }
-        for (button in state.buttons) SymbolButton(button) { voice.press(button.id) }
+        HeadTools(app)
     }
 }
 

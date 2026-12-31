@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- A call in the status bar, on the lock screen and wherever a phone's maker shows such things. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <application android:name=".RaindropApplication" android:allowBackup="false"
         android:dataExtractionRules="@xml/nothing_leaves" android:fullBackupContent="false"

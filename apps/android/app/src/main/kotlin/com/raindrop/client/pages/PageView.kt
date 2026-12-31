@@ -2,6 +2,7 @@ package com.raindrop.client.pages
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -148,6 +151,7 @@ private fun PageRow.kind(): String = when (this) {
     is PageRow.Choice -> "choice $id"
     is PageRow.Segments -> "segments $id"
     is PageRow.Slider -> "slider ${slider.id}"
+    is PageRow.Color -> "field ${field.id}"
     is PageRow.Link -> "link ${link.id}"
     is PageRow.Found -> "found ${found.id}"
     else -> javaClass.name
@@ -244,7 +248,16 @@ internal fun PageRowView(
             PageButtonView(row.notice.button, false) { screen.press(row.notice.button.id) }
         }
         is PageRow.Scanner -> ScannerView(row.without, whole) { screen.screen.write(row.id, it) }
-        is PageRow.Themes -> ThemesView(row.themes, screen::press)
+        is PageRow.Theme -> {
+            val around = whole.fillMaxWidth().height(200.dp).border(edge(false), Corner.control).clip(Corner.control)
+            ThemeMiniature(row.paint, around)
+        }
+        is PageRow.Color -> Row(whole, Arrangement.spacedBy(Gap.m), Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).background(Color(row.color.toInt()), CircleShape).border(edge(false), CircleShape))
+            PageFieldView(row.field, screen)
+        }
+        // Settings draw the first without a card around them, and the second has a page to itself.
+        is PageRow.Themes, is PageRow.Layout -> Unit
         is PageRow.Words -> WordsView(row.words)
         is PageRow.Code -> CodeView(row.text, row.qr)
         is PageRow.Number -> NumberView(row, whole)
