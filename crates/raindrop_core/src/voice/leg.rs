@@ -47,6 +47,9 @@ static JOINS: AtomicU64 = AtomicU64::new(1);
 const TO_CONNECT: Duration = Duration::from_secs(20);
 const TO_BE_ALLOWED: Duration = Duration::from_secs(5);
 
+/// How much later than its media server the server may say why a call is over.
+const TO_BE_TOLD: Duration = Duration::from_secs(1);
+
 /// How long a session that was just opened may take to set its encryption up.
 const TO_BE_SET_UP: Duration = Duration::from_secs(10);
 
@@ -261,8 +264,8 @@ impl Leg {
                         match why {
                             Left::HungUp => return End::HungUp,
                             Left::Replaced => return End::Over(Ended::Replaced),
-                            Left::Removed => return End::Over(Ended::Removed),
-                            Left::Ended => return End::Over(Ended::Over),
+                            Left::Removed => return self.why(&mut followed.updates, Ended::Removed).await,
+                            Left::Ended => return self.why(&mut followed.updates, Ended::Over).await,
                             // The engine has tried for long to get it back.
                             Left::Lost => return End::Lost,
                         }
@@ -299,6 +302,25 @@ impl Leg {
                 },
                 _ = rekeying.tick() => self.rekey_if_first().await,
             }
+        }
+    }
+
+    /// The media server only says that it is over. The server says why, and may be the later of the two.
+    async fn why(&self, updates: &mut Updates, otherwise: Ended) -> End {
+        let told = async {
+            while let Some(update) = updates.next().await {
+                let Update::Event(event) = update else { continue };
+                match self.hear(&event) {
+                    // It has noticed that this device is gone, and knows no more than that.
+                    None | Some(End::Over(Ended::Lost)) => {}
+                    Some(end) => return end,
+                }
+            }
+            End::Over(otherwise)
+        };
+        tokio::select! {
+            () = self.call.is_over() => End::HungUp,
+            told = timeout(TO_BE_TOLD, told) => told.unwrap_or(End::Over(otherwise)),
         }
     }
 

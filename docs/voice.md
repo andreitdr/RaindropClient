@@ -29,7 +29,8 @@ with a new key. It stays on the screen as *Reconnecting…*, and so does what th
 start that again from the background.
 
 **When somebody decided it**, it is not joined again, as they would decide the same: another device of theirs took it over,
-they were removed, the channel is gone, it is full. The person is told once.
+they were removed, the channel is gone, it is full. The person is told once. The media server only says that it is over, so
+the call waits up to a second for the server to say why.
 
 **Hanging up** lets go of the microphone, the camera and the screen at once, and then tells the server. Quitting the app
 does the same first, for a moment at most. A server notices five seconds after an app was killed.
