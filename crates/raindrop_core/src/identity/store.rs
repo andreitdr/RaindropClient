@@ -44,6 +44,11 @@ pub fn recovery_id(seed: &[u8; 32]) -> String {
     id_of("raindrop/recovery-id/v1\n", seed)
 }
 
+/// The same of a root, which says whose something is.
+pub fn root_id(root: &[u8; 32]) -> String {
+    id_of("raindrop/root-id/v1\n", root)
+}
+
 /// The same of an authenticator's secret.
 pub fn authenticator_id(secret: &[u8]) -> String {
     id_of("raindrop/authenticator-id/v1\n", secret)
@@ -144,6 +149,16 @@ impl IdentityStore {
 
     pub fn save_pin_lock(&self, sealed: Option<&[u8]>) -> Result<()> {
         self.0.set_bytes(PIN_LOCK, sealed)
+    }
+
+    /// Which of the person's devices this one syncs with, as [`SyncPeers`](crate::device_sync::peers::SyncPeers) wrote
+    /// it.
+    pub fn sync_peers(&self) -> Result<Option<Zeroizing<String>>> {
+        Ok(self.0.read(DEVICE_SYNC)?.map(Zeroizing::new))
+    }
+
+    pub fn save_sync_peers(&self, peers: &str) -> Result<()> {
+        self.0.write(DEVICE_SYNC, peers)
     }
 }
 

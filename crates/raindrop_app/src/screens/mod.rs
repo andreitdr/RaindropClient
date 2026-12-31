@@ -21,6 +21,7 @@ pub(crate) mod set_up_again;
 pub(crate) mod settings;
 pub(crate) mod signed_out;
 mod start;
+pub(crate) mod sync;
 mod welcome;
 mod words;
 

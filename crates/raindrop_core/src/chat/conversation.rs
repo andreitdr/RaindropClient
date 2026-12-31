@@ -11,7 +11,7 @@ use raindrop_proto::v1::{
     ChannelMessage, GetHistoryRequest, GetHistoryResponse, MessageUpdate, SendMessageRequest, server_event::Event,
 };
 use tokio::{
-    sync::{Notify, watch},
+    sync::{Notify, broadcast::error::RecvError, watch},
     time::{sleep, sleep_until},
 };
 
@@ -19,6 +19,7 @@ use super::{
     Body, ChatError, Message, Pending, Place, Result, Timeline, Update, UpdateKind, UpdateLog, typing::Writers,
 };
 use crate::{
+    device_sync::Arrival,
     error::ApiError,
     messages::{
         groups::{ChannelGroups, Opened, Sealed},
@@ -41,7 +42,6 @@ pub(super) struct Conversation {
     pub shown: watch::Sender<Reading<Arc<Timeline>>>,
     pub writers: watch::Sender<Vec<String>>,
     pub log: Mutex<UpdateLog>,
-    pub look_again: Notify,
     again: Notify,
     /// Messages that are shown and could not be read, or not all that was done to them.
     unread: Mutex<HashMap<String, ChannelMessage>>,
@@ -68,7 +68,6 @@ impl Conversation {
             shown: watch::Sender::new(Reading::Loading),
             writers: watch::Sender::default(),
             log: Mutex::default(),
-            look_again: Notify::new(),
             again: Notify::new(),
             unread: Mutex::default(),
             reacting: Mutex::default(),
@@ -128,6 +127,7 @@ impl Conversation {
         let mut groups = self.place.groups.clone();
         let mut writing = std::pin::pin!(self.follow_writers(for_writers));
         let mut identities = None;
+        let mut arrivals = self.place.shared.sync.arrivals();
         loop {
             let had_groups = groups.borrow_and_update().is_some();
             let ready = async {
@@ -148,7 +148,16 @@ impl Conversation {
                 tokio::select! {
                     () = &mut writing => return,
                     () = self.again.notified() => break,
-                    () = self.look_again.notified() => self.read_unread().await,
+                    arrival = arrivals.recv() => {
+                        let is_here = |arrival: Arrival| {
+                            let channels = arrival.channels.get(&self.place.session.server.id);
+                            channels.is_some_and(|channels| channels.contains(&self.channel))
+                        };
+                        // One that was missed may have been for here.
+                        if arrival.map_or_else(|error| matches!(error, RecvError::Lagged(_)), is_here) {
+                            self.read_unread().await;
+                        }
+                    }
                     true = accepted => self.read_unread().await,
                     // This device was only now set up.
                     Ok(()) = groups.changed(), if !had_groups => break,

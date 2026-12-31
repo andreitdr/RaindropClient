@@ -41,6 +41,8 @@ async fn two(settings: &[(&str, &str)]) -> Option<(RaindropServer, [Resident; 2]
         text: text.into(),
         ..Draft::default()
     };
+    // He reads only what is sent once he is in the channel's encryption.
+    until(chats[1].timeline(), |shown| shown.ready().map(drop)).await;
     chats[0].send(says("hello")).await.unwrap();
     said(&chats[1], "hello").await;
     chats[1].send(says("hi")).await.unwrap();

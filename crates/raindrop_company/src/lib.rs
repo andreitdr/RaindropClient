@@ -10,6 +10,7 @@ use raindrop_core::{
     app::{Host, Raindrop},
     channels::ChannelKind,
     chat::{Chat, Draft, Message, Timeline},
+    device_sync::finding::NoDiscovery,
     files::{OutgoingFile, Still, Stills},
     identity::vault::Vault,
     messages::mentions,
@@ -107,6 +108,7 @@ async fn join(server: &RaindropServer, folder: &TempDir) -> (Raindrop, Arc<OpenS
             name: "Laptop".into(),
         },
         stills: Arc::new(OwnStills),
+        discovery: Arc::new(NoDiscovery),
     };
     let app = Raindrop::start(host).expect("the app starts");
     let shared = &app.shared;

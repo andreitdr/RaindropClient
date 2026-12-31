@@ -31,6 +31,28 @@ pub fn day(at_ms: i64) -> String {
     local(at_ms).format("%B %-d, %Y").to_string()
 }
 
+/// "Jan 5, 2027".
+pub fn short_day(at_ms: i64) -> String {
+    local(at_ms).format("%b %-d, %Y").to_string()
+}
+
+pub fn now_ms() -> i64 {
+    Local::now().timestamp_millis()
+}
+
+/// "12,345".
+pub fn thousands(count: usize) -> String {
+    let digits = count.to_string();
+    let mut text = String::new();
+    for (place, digit) in digits.chars().enumerate() {
+        if place > 0 && (digits.len() - place).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 pub fn local(at_ms: i64) -> DateTime<Local> {
     DateTime::from_timestamp_millis(at_ms)
         .unwrap_or_default()
@@ -66,5 +88,17 @@ pub fn keep_label(days: KeepDays) -> String {
     match days.get() {
         365 => "1 year".into(),
         days => format!("{days} days"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_counts_are_in_groups_of_three() {
+        for (count, said) in [(0, "0"), (999, "999"), (1000, "1,000"), (1_234_567, "1,234,567")] {
+            assert_eq!(thousands(count), said);
+        }
     }
 }

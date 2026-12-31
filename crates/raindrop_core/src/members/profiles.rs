@@ -19,6 +19,7 @@ use raindrop_proto::v1::{
 use tokio::sync::{broadcast::error::RecvError, watch};
 
 use crate::{
+    device_sync::Arrival,
     error::{ApiError, ApiResult},
     files::on_white,
     messages::groups::{ChannelGroups, GroupEvent},
@@ -194,6 +195,7 @@ impl Profiles {
 impl State {
     async fn follow(self: Arc<Self>, mut groups: watch::Receiver<Option<Arc<ChannelGroups>>>, mut updates: Updates) {
         let mut identity = self.shared.identity.watch();
+        let mut arrivals = self.shared.sync.arrivals();
         let mut learned = groups.borrow_and_update().as_ref().map(|groups| groups.events());
         self.read_all().await;
         loop {
@@ -217,6 +219,13 @@ impl State {
                 Ok(()) = groups.changed() => {
                     learned = groups.borrow_and_update().as_ref().map(|groups| groups.events());
                     self.read_all().await;
+                }
+                // Another device of the person's had keys that this one had not.
+                arrival = arrivals.recv() => {
+                    let is_here = |arrival: Arrival| arrival.people.contains(&self.session.server.id);
+                    if arrival.map_or_else(|error| matches!(error, RecvError::Lagged(_)), is_here) {
+                        self.read_all().await;
+                    }
                 }
                 // Another identity has another key.
                 Ok(()) = identity.changed() => {

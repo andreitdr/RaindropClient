@@ -5,6 +5,7 @@ use std::{path::Path, sync::Arc};
 use futures_util::future::BoxFuture;
 use raindrop_core::{
     app::{Host, Raindrop, Removal, Removed},
+    device_sync::finding::NoDiscovery,
     files::{Still, Stills},
     identity::pairing::PairingPayload,
     net::{StreamStatus, Update},
@@ -110,6 +111,7 @@ fn start(folder: &TempDir, keystore: &Arc<dyn Keystore>) -> Raindrop {
         keystore: keystore.clone(),
         device,
         stills: Arc::new(NoStills),
+        discovery: Arc::new(NoDiscovery),
     };
     Raindrop::start(host).unwrap()
 }

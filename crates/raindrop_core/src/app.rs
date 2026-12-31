@@ -12,6 +12,7 @@ use parking_lot::Mutex;
 use tokio::{sync::watch, time::timeout};
 
 use crate::{
+    device_sync::{DeviceSync, finding::Discovery},
     files::{FileCache, Stills},
     identity::{AppLock, IdentityKeeper, IdentityStore, pairing::PairingPayload, vault::Vault},
     layout::Layouts,
@@ -62,6 +63,8 @@ pub struct Host {
     pub keystore: Arc<dyn Keystore>,
     pub device: ThisDevice,
     pub stills: Arc<dyn Stills>,
+    /// Finds the person's other devices on the network.
+    pub discovery: Arc<dyn Discovery>,
 }
 
 /// Everything goes on until this is dropped.
@@ -94,6 +97,7 @@ impl Raindrop {
             keystore,
             device,
             stills,
+            discovery,
         } = host;
         let folder = folder.as_path();
         std::fs::create_dir_all(folder).map_err(StoreError::from)?;
@@ -121,6 +125,14 @@ impl Raindrop {
             themes.clone(),
             layouts.clone(),
         );
+        let lock = AppLock::new(store);
+        let sync = DeviceSync::new(
+            identity.clone(),
+            vault.clone(),
+            list.clone(),
+            preferences.clone(),
+            discovery,
+        );
         let shared = Arc::new(Shared {
             pushes: Pushes::new(secrets.clone()),
             sessions: Sessions::new(list.clone(), secrets, identity.clone(), preferences.clone()),
@@ -129,6 +141,7 @@ impl Raindrop {
             files: FileCache::open(&cache),
             stills,
             follower: Arc::new(follower),
+            sync,
             older_words: watch::Sender::default(),
             preferences,
             identity,
@@ -151,9 +164,10 @@ impl Raindrop {
         tasks.spawn(servers.clone().keep_up());
         let pushing = servers.clone();
         tasks.spawn(shared.follower.clone().run(move || pushing.push_vault()));
+        tasks.spawn(shared.sync.clone().run(lock.watch()));
         Ok(Self {
             shared,
-            lock: AppLock::new(store),
+            lock,
             servers,
             tasks,
         })
@@ -179,6 +193,7 @@ impl Raindrop {
     /// Ends everything, for when the program does.
     pub fn quit(&self) {
         self.tasks.stop();
+        self.shared.sync.quit();
         self.servers.tasks.lock().clear();
         self.shared.list.close_stores();
         self.shared.files.forget_opened();
@@ -216,7 +231,7 @@ impl Raindrop {
     }
 
     /// Makes this device the person's, from what a device of theirs sent it. Its messages stay, and the servers it
-    /// has are signed in to again.
+    /// has are signed in to again. The history comes straight from the other device, once this one is unlocked.
     pub async fn take_pairing(&self, payload: PairingPayload) -> Result<()> {
         let identity = self.shared.identity.clone();
         blocking(move || identity.adopt(payload.identity)).await?;
@@ -224,7 +239,10 @@ impl Raindrop {
         for server in self.servers.running.borrow().values() {
             server.try_again();
         }
-        Ok(())
+        match payload.sync {
+            Some(invitation) => self.shared.sync.accept(invitation).await,
+            None => Ok(()),
+        }
     }
 
     /// Makes this device the person's, from what their recovery words opened. A device that has to wait out a lost

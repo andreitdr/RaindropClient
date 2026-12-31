@@ -283,6 +283,41 @@ impl VaultKeeper {
         Ok(())
     }
 
+    /// This device's vault for another of the person's devices that it talks to directly, with the seed of their
+    /// recovery words. `None` when the identity is no longer the one with `root`, under which the two met: the seed of
+    /// another is not for a device that may be what the identity was replaced because of.
+    pub async fn for_device(self: &Arc<Self>, root: &Secret) -> Result<Option<Vec<u8>>> {
+        let Some(vault) = self.merge(Vault::default(), root, None).await? else {
+            return Ok(None);
+        };
+        let written = self.person_with(root).map(|person| {
+            let time = person.recovery_updated_at_ms;
+            let recovery = (time > 0).then(|| (person.recovery_seed.clone(), time));
+            vault.with_recovery(recovery).to_bytes().to_vec()
+        });
+        Ok(written)
+    }
+
+    /// Merges the vault that another of the person's devices sent into this one's. Returns whether this device's now
+    /// says something that one does not. Nothing more is taken once the identity is not the one with `root` any more,
+    /// or `still` says that the two are to stop.
+    pub async fn take_from_device(
+        self: &Arc<Self>,
+        sent: &[u8],
+        root: &Secret,
+        still: impl Fn() -> bool,
+    ) -> Result<bool> {
+        let Some(theirs) = Vault::from_bytes(sent, now_ms()).filter(|_| still()) else {
+            return Ok(false);
+        };
+        let Some(merged) = self.merge(theirs, root, None).await?.filter(|_| still()) else {
+            return Ok(false);
+        };
+        self.adopt_servers(&merged, root).await?;
+        self.drop_replaced_authenticator(&merged, root).await?;
+        Ok(self.for_device(root).await?.is_some_and(|ours| ours != sent))
+    }
+
     /// Merges this device's vault with the copy the session's server holds, and brings both up to date. With
     /// `confirmed` the server has just agreed that this device is the account's.
     ///

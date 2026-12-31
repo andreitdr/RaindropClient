@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, ErrorKind, Write},
     net::{SocketAddr, TcpListener},
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
@@ -31,10 +31,18 @@ impl RaindropServer {
             eprintln!("skipped: run tool/test-server.sh first");
             return None;
         }
-        let port = TcpListener::bind("127.0.0.1:0").ok()?.local_addr().ok()?.port();
-        // The server keeps its settings beside itself, so each gets a copy of its own.
-        let folder = built.with_file_name(format!("test-server-{port}"));
-        fs::create_dir_all(folder.join("data")).expect("a folder for the server");
+        // The server keeps its settings beside itself, so each gets a copy of its own. Tests that run at once may be
+        // given the same free port, and the first to make its folder has it.
+        let (port, folder) = loop {
+            let port = TcpListener::bind("127.0.0.1:0").ok()?.local_addr().ok()?.port();
+            let folder = built.with_file_name(format!("test-server-{port}"));
+            match fs::create_dir(&folder) {
+                Ok(()) => break (port, folder),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                Err(error) => panic!("no folder for the server: {error}"),
+            }
+        };
+        fs::create_dir(folder.join("data")).expect("a folder for its data");
         for file in fs::read_dir(&built).expect("the built server").flatten() {
             if file.path().is_file() && file.file_name() != "raindrop.json" {
                 fs::hard_link(file.path(), folder.join(file.file_name())).expect("a link to the server's file");

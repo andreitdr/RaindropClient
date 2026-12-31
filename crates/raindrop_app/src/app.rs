@@ -31,7 +31,7 @@ use crate::{
     observe::{Listener, Subscription},
     page::{Button, Icon, Page},
     paint::{Avatar, Paint},
-    platform::{self, Host, Platform, System, SystemKeystore, SystemStills},
+    platform::{self, Host, Platform, System, SystemDiscovery, SystemKeystore, SystemStills},
     screen::{Screen, Ui},
     screens,
     shelf::Viewer,
@@ -99,6 +99,8 @@ pub struct App {
     members_wanted: watch::Sender<bool>,
     arrangement: watch::Sender<Arrangement>,
     front: watch::Sender<bool>,
+    /// A phone's app that the system may stop.
+    background: watch::Sender<bool>,
     /// The server and channel whose newest messages the person is looking at.
     reading: watch::Sender<Option<(String, String)>>,
     /// Members' pictures, by the names that avatars have for them.
@@ -162,6 +164,12 @@ impl App {
         {
             core.catch_up();
         }
+    }
+
+    /// Phones: whether the app is in the background, where the system may stop it at any moment. A moment under one of
+    /// the system's own sheets is not that.
+    pub fn set_in_background(&self, in_background: bool) {
+        self.background.send_replace(in_background);
     }
 
     /// Shows the member list where there is no room for it beside the conversation, or puts it away.
@@ -238,6 +246,7 @@ impl App {
             members_wanted: watch::Sender::default(),
             arrangement: watch::Sender::new(Layout::default().arrange(0., false)),
             front: watch::Sender::new(true),
+            background: watch::Sender::default(),
             reading: watch::Sender::default(),
             pictures: Mutex::default(),
             push_tokens: watch::Sender::default(),
@@ -251,10 +260,10 @@ impl App {
             running: OnceLock::new(),
         });
         let (screens, painting) = (screens::run(app.clone()), app.clone().keep_painted());
-        let arranging = app.clone().keep_arranged();
+        let (arranging, syncing) = (app.clone().keep_arranged(), app.clone().keep_syncing());
         let running = app
             .runtime
-            .spawn(async move { tokio::join!(screens, painting, arranging) });
+            .spawn(async move { tokio::join!(screens, painting, arranging, syncing) });
         let _ = app.running.set(running.abort_handle());
         app
     }
@@ -375,6 +384,21 @@ impl App {
         }
     }
 
+    /// A phone's app that is in the background does not meet the person's other devices.
+    async fn keep_syncing(self: Arc<Self>) {
+        let (mut window, mut background) = (self.window.subscribe(), self.background.subscribe());
+        let _ = window.wait_for(|window| !matches!(window.stage, Stage::Starting)).await;
+        let Some(core) = self.core.get() else {
+            return;
+        };
+        loop {
+            core.shared.sync.set_in_front(!*background.borrow_and_update());
+            if background.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
     /// The ids of the buttons at the end of a conversation's head.
     pub(crate) fn top_bar(&self) -> Vec<String> {
         self.layout().slot(layout::slots::TOP_BAR).to_vec()
@@ -463,6 +487,7 @@ impl App {
             keystore,
             device,
             stills: Arc::new(SystemStills(self.platform.clone())),
+            discovery: Arc::new(SystemDiscovery(self.platform.clone())),
         });
         let _ = self.core.set(core.map_err(|error| error.to_string())?);
         self.opened.notify_one();

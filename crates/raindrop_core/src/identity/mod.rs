@@ -10,4 +10,4 @@ pub mod vault;
 
 pub use app_lock::{AppLock, UnlockMethod, pin_problem};
 pub use keeper::{IdentityError, IdentityKeeper};
-pub use store::{ClientIdentity, IdentityStore, Secret, authenticator_id, recovery_id};
+pub use store::{ClientIdentity, IdentityStore, Secret, authenticator_id, recovery_id, root_id};

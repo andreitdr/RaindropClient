@@ -5,10 +5,11 @@ use std::fmt;
 use base64::{Engine, prelude::BASE64_STANDARD};
 use raindrop_crypto::pairing::{CODE_SECRET_LENGTH, COMMITMENT_LENGTH};
 use serde::{Deserialize, Serialize};
-use serde_json::value::RawValue;
+use serde_json::value::{RawValue, to_raw_value};
 use zeroize::Zeroizing;
 
 use super::{ClientIdentity, authenticator, vault::Vault};
+use crate::device_sync::Invitation;
 
 /// What a new device shows for a paired one to scan or type: `RDP2-<pairing id>-<commitment>-<code secret>`, the last
 /// two in base32.
@@ -73,9 +74,9 @@ fn from_base32(text: &str) -> Option<Vec<u8>> {
 pub struct PairingPayload {
     pub identity: ClientIdentity,
     pub vault: Vault,
-    /// How the new device gets the message history from the one that paired it (`SyncInvitation`), as JSON. `None`
-    /// when the person chose not to copy their messages.
-    pub sync: Option<Box<RawValue>>,
+    /// How the new device gets the message history from the one that paired it. `None` when the person chose not to
+    /// copy their messages.
+    pub sync: Option<Invitation>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -113,7 +114,7 @@ impl PairingPayload {
                 .map(|recipient| BASE64_STANDARD.encode(recipient)),
             authenticator: identity.authenticator.as_ref().map(|secret| text(secret)),
             vault: RawValue::from_string(self.vault.to_json()).unwrap_or_default(),
-            sync: self.sync.clone(),
+            sync: self.sync.as_ref().and_then(|sync| to_raw_value(sync).ok()),
         };
         Zeroizing::new(serde_json::to_vec(&written).unwrap_or_default())
     }
@@ -143,8 +144,8 @@ impl PairingPayload {
                 authenticator,
             },
             vault: Vault::from_bytes(read.vault.get().as_bytes(), now_ms)?,
-            // The identity is worth having without it, so what is wrong with it is for whoever reads it to find.
-            sync: read.sync,
+            // The identity is worth having without it.
+            sync: read.sync.and_then(|sync| serde_json::from_str(sync.get()).ok()),
         })
     }
 }
@@ -196,8 +197,14 @@ mod tests {
         assert_eq!(full.identity.recovery_recipient, Some([5; 32]));
         assert_eq!(full.identity.authenticator.unwrap()[..], [3; 20]);
         assert!(full.vault.servers.keys().eq(["a.example:5001"]));
-        assert!(full.sync.is_some());
+        let sync = full.sync.unwrap();
+        assert_eq!((sync.from.install_id.as_str(), sync.peers.len()), ("phone", 1));
         assert!(least.identity.recovery_recipient.is_none() && least.sync.is_none());
+
+        // One without a way to the history that can be read is as good as one that says none.
+        let start = samples[0].find("\"sync\":").unwrap();
+        let odd = format!("{}\"sync\":{{\"from\":5}}}}", &samples[0][..start]);
+        assert!(read(&odd).sync.is_none());
 
         for damaged in ["", "{}", r#"{"v":1}"#, &samples[1].replacen("\"v\":1", "\"v\":2", 1)] {
             assert!(

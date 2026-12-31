@@ -7,6 +7,7 @@ use tokio::sync::watch;
 
 use super::{Follower, ServerList, ServerSession, Sessions, VaultKeeper};
 use crate::{
+    device_sync::DeviceSync,
     files::{FileCache, Stills},
     identity::IdentityKeeper,
     layout::Layouts,
@@ -24,6 +25,7 @@ pub struct Shared {
     pub sessions: Sessions,
     pub vault: Arc<VaultKeeper>,
     pub follower: Arc<Follower>,
+    pub sync: Arc<DeviceSync>,
     pub themes: Arc<Themes>,
     pub settings: Settings,
     pub layouts: Arc<Layouts>,

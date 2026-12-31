@@ -9,6 +9,7 @@ use crate::{
     app::App,
     observe::Changes,
     page::{Button, Page},
+    screens::sync,
     wording::{day_and_time, keep_label},
 };
 
@@ -20,6 +21,11 @@ pub(crate) async fn run(app: Arc<App>) {
             let unknown = app.core().unknown_recoveries();
             if !unknown.is_empty() {
                 about_recoveries(&app, unknown).await;
+                continue;
+            }
+            let arriving = app.core().shared.sync.status().borrow().arriving.clone();
+            if let Some(from) = arriving {
+                sync::show_arriving(&app, &from).await;
                 continue;
             }
             if let Some(question) = next(&app).await {

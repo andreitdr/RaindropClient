@@ -31,7 +31,7 @@ pub const UNKNOWN_TIME: i64 = 1;
 
 /// `written` as a time another device wrote, or 0 when it cannot be one. Later than a day ahead it is nobody's: a
 /// thief could write one, and it would win every merge, with no later change ever newer.
-fn time_from(written: i64, now_ms: i64) -> i64 {
+pub fn time_from(written: i64, now_ms: i64) -> i64 {
     let latest = now_ms.saturating_add(MAX_AHEAD_MS);
     if (1..=latest).contains(&written) { written } else { 0 }
 }

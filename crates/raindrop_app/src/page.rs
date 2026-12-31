@@ -147,7 +147,7 @@ pub enum Row {
     Words {
         words: Vec<String>,
     },
-    /// Digits to compare with somebody else's, in lines of four groups.
+    /// Digits to compare with somebody else's, in lines of four groups. What says nothing takes no room.
     Number {
         label: String,
         digits: String,
@@ -172,6 +172,13 @@ pub enum Row {
     },
     Waiting {
         label: Option<String>,
+    },
+    /// How far something has got.
+    Progress {
+        /// What it is that gets there, for those who hear the page.
+        label: String,
+        /// From 0 to 1. `None` while nobody knows.
+        part: Option<f64>,
     },
     /// Something the person should do, on the tint of what wants them.
     Notice {

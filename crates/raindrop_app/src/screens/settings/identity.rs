@@ -12,8 +12,12 @@ use crate::{
     app::App,
     page::{Button, Icon, Link, Notice, Row, Section},
     screen::{Act, Ui},
-    screens::lock,
+    screens::{lock, sync},
 };
+
+/// Before the install id of the device that a button is about.
+const SYNC: &str = "sync ";
+const STOP_SYNC: &str = "stop syncing ";
 
 /// What can only be read from the disk and the keystore.
 pub struct Kept {
@@ -111,12 +115,24 @@ fn devices(app: &App, kept: &Kept) -> Section {
     let this = Link::about(icon_of(app.host().system.id()), name)
         .detail("This device")
         .button(Button::quiet("rename device", "Rename"));
-    let others = kept
-        .others
-        .iter()
-        .map(|device| Link::about(icon_of(&device.platform), &device.name));
+    let status = app.core().shared.sync.status().borrow().clone();
+    let others = kept.others.iter().map(|device| {
+        let (text, offers_sync) = sync::describe(app, &status, &device.install_id);
+        let link = Link::about(icon_of(&device.platform), &device.name).detail(text);
+        if offers_sync {
+            link.button(Button::quiet(&format!("{SYNC}{}", device.install_id), "Sync…"))
+        } else {
+            link
+        }
+    });
+    let unlisted = sync::unlisted(&status, &kept.others).into_iter().map(|peer| {
+        let stop = Button::quiet(&format!("{STOP_SYNC}{}", peer.install_id), "Stop syncing");
+        Link::about(Icon::Devices, sync::name_of(peer))
+            .detail("Not in your device list")
+            .button(stop)
+    });
     let pair = Link::to("pair", Icon::Pair, "Pair a device").detail("Enter or scan the code the new device shows");
-    let links = [this].into_iter().chain(others).chain([pair]);
+    let links = [this].into_iter().chain(others).chain(unlisted).chain([pair]);
     Section::of(links.map(Row::from)).headed("Your devices")
 }
 
@@ -179,6 +195,16 @@ pub async fn act(ui: &mut Ui, act: &Act) {
         return;
     };
     let app = ui.app();
+    if let Some(device) = id.strip_prefix(SYNC) {
+        let others = kept(&app).await.others;
+        if let Some(device) = others.into_iter().find(|other| other.install_id == device) {
+            sync::approve(&app, device).await;
+        }
+        return;
+    }
+    if let Some(device) = id.strip_prefix(STOP_SYNC) {
+        return sync::stop(ui, device).await;
+    }
     match id.as_str() {
         "rename device" => rename(ui).await,
         "pair" => pair_another::run(ui).await,

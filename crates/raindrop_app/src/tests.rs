@@ -17,11 +17,12 @@ use tempfile::TempDir;
 use tokio::{runtime::Handle, time::timeout};
 
 use crate::{
-    App, Button, Content, Host, LogLevel, Notification, Page, PickedFile, Platform, PlatformError, PushKey, PushToken,
-    Row, SavePlace, Screen, Span, Stage, System, VideoStill,
+    App, Button, Content, HeardServices, Host, LogLevel, NetworkService, Notification, Page, PickedFile, Platform,
+    PlatformError, PushKey, PushToken, Row, SavePlace, Screen, Span, Stage, System, VideoStill,
 };
 
 mod chat;
+mod devices;
 mod members;
 mod settings;
 
@@ -40,6 +41,8 @@ struct Machine {
     has_owner_check: AtomicBool,
     /// Whether the keystore refuses to be read.
     is_locked: AtomicBool,
+    /// While it looks for the person's other devices.
+    network: Mutex<Option<(NetworkService, Arc<HeardServices>)>>,
 }
 
 use std::sync::atomic::Ordering::Relaxed;
@@ -124,6 +127,20 @@ impl Platform for Machine {
 
     async fn video_still(&self, _: String) -> Option<VideoStill> {
         None
+    }
+
+    async fn start_discovery(
+        &self,
+        _: String,
+        own: NetworkService,
+        heard: Arc<HeardServices>,
+    ) -> Result<(), PlatformError> {
+        *self.network.lock() = Some((own, heard));
+        Ok(())
+    }
+
+    async fn stop_discovery(&self) {
+        *self.network.lock() = None;
     }
 
     fn log(&self, level: LogLevel, line: String) {
@@ -307,8 +324,16 @@ impl Device {
         self.app.open_servers().pop().expect("an open server")
     }
 
-    /// Pairs `other`, as the person does with a device in each hand.
+    /// Pairs `other`, as the person does with a device in each hand, without the messages this one holds.
     async fn pairs(&self, other: &Device, server: &RaindropServer) {
+        let screen = self.asks_to_pair(other, server).await;
+        screen.switch("history", false);
+        self.sees("read new messages and pair").await;
+        self.press("Pair").await;
+    }
+
+    /// Up to the question whether `other` is to be paired.
+    async fn asks_to_pair(&self, other: &Device, server: &RaindropServer) -> Arc<Screen> {
         other.write_address(server).await;
         other.press("Show pairing code").await;
         other.press("Copy code").await;
@@ -321,8 +346,27 @@ impl Device {
         for seen in ["https://example.com", &code] {
             scanner.write("code", seen.into());
         }
-        self.sees("Pair \"Laptop\"?").await;
-        self.press("Pair").await;
+        self.sees("read your past and new messages").await
+    }
+
+    /// The two are on one network, and this one hears of the other.
+    async fn hears_of(&self, other: &Device) {
+        let search = async {
+            loop {
+                let (here, there) = (
+                    self.machine.network.lock().clone(),
+                    other.machine.network.lock().clone(),
+                );
+                if let (Some((_, heard)), Some((service, _))) = (here, there) {
+                    return heard.found(NetworkService {
+                        addresses: vec!["127.0.0.1".into()],
+                        ..service
+                    });
+                }
+                pause().await;
+            }
+        };
+        timeout(SOON, search).await.expect("both look for each other");
     }
 
     fn rail(&self) -> Vec<String> {
@@ -422,6 +466,7 @@ fn said(page: &Page) -> Vec<String> {
                 }
                 Row::Scanner { without, .. } => said.push(without.clone()),
                 Row::Waiting { label } => said.extend(label.clone()),
+                Row::Progress { label, .. } => said.push(label.clone()),
                 Row::Mark { .. }
                 | Row::Picture { .. }
                 | Row::Buttons { .. }

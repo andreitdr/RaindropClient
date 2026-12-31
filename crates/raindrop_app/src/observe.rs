@@ -59,6 +59,7 @@ impl Changes {
             .and(shared.list.watch())
             .and(shared.older_words())
             .and(shared.preferences.watch())
+            .and(shared.sync.status())
             .and(shared.themes.watch())
             .and(shared.vault.watch())
             .and(core.servers());

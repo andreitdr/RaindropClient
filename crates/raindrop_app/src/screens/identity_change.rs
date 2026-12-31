@@ -73,6 +73,8 @@ async fn run(mut ui: Ui, open: Arc<OpenServer>, user: String) {
         return;
     }
     let accepted = ui.work(groups.accept_identity(&user, &change.presented_key)).await;
+    // What the person's other devices offered under this key was passed over, and comes in now.
+    ui.core().shared.sync.compare_again();
     ui.say(match accepted {
         Ok(()) => format!("You now trust {name}'s new key."),
         Err(error) => format!("Could not accept the new key: {error}"),

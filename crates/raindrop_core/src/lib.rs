@@ -3,6 +3,7 @@
 pub mod app;
 pub mod channels;
 pub mod chat;
+pub mod device_sync;
 pub mod error;
 pub mod files;
 pub mod identity;

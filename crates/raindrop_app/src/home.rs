@@ -363,6 +363,10 @@ async fn follow_standing(app: &Arc<App>, server: &Arc<Server>) {
             }
             Connection::Failed(_) | Connection::SignedOut(_) => {
                 app.show(Layer::Pane, |ui| signed_out::run(ui, server.clone())).await;
+                // It also ends when the server is taken off this device, and how it stands does not change by that.
+                if app.core().shared.list.get(server.id()).is_none() {
+                    return;
+                }
                 continue;
             }
         }

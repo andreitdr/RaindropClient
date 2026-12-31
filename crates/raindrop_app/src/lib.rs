@@ -27,8 +27,8 @@ pub use observe::{Listener, Subscription};
 pub use page::*;
 pub use paint::{Avatar, Paint};
 pub use platform::{
-    Host, LogLevel, Notification, PickedFile, Platform, PlatformError, PushKey, PushService, PushToken, SavePlace,
-    System, VideoStill,
+    HeardServices, Host, LogLevel, NetworkService, Notification, PickedFile, Platform, PlatformError, PushKey,
+    PushService, PushToken, SavePlace, System, VideoStill,
 };
 pub use qr::{Qr, read_qr};
 pub use screen::Screen;

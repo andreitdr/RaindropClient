@@ -10,6 +10,7 @@ use tokio::{sync::watch, time::timeout};
 
 use crate::{
     app::{Host, Raindrop},
+    device_sync::finding::NoDiscovery,
     files::{Still, Stills},
     identity::{IdentityKeeper, IdentityStore, vault::Vault},
     net::StreamStatus,
@@ -103,6 +104,7 @@ impl Resident {
                 name: "Laptop".into(),
             },
             stills: Arc::new(NoStills),
+            discovery: Arc::new(NoDiscovery),
         };
         let app = Raindrop::start(host).unwrap();
         let shared = &app.shared;

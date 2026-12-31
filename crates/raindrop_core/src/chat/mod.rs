@@ -173,12 +173,6 @@ impl Chat {
         self.conversation.start_over();
     }
 
-    /// Reads again, from what this device has, what could not be read before: another device of the person's has handed
-    /// messages over.
-    pub fn look_again(&self) {
-        self.conversation.look_again.notify_one();
-    }
-
     pub async fn load_older(&self) -> Result<()> {
         self.conversation.load_older().await
     }

@@ -1,10 +1,11 @@
 //! What only the system can do, which each UI implements in its own language.
 
-use std::{path::Path, sync::Arc};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 use futures_util::future::{BoxFuture, FutureExt};
 use log::{Level, LevelFilter, Log, Metadata, Record};
 use raindrop_core::{
+    device_sync::finding::{Announcement, Discovery, Heard, SERVICE, Service},
     files::{Still, Stills},
     storage::{Keystore, KeystoreError},
 };
@@ -69,8 +70,51 @@ pub trait Platform: Send + Sync {
     /// server is gone.
     fn keep_push_key(&self, server: String, key: Option<PushKey>);
 
+    /// Announces `own` on the local network as a service of the type `kind`, such as `_name._tcp`, and tells `heard` of
+    /// all there are of that type, this one included or not, until [`stop_discovery`](Self::stop_discovery). Fails when
+    /// the system has nothing of the kind, or does not let the app look.
+    async fn start_discovery(
+        &self,
+        kind: String,
+        own: NetworkService,
+        heard: Arc<HeardServices>,
+    ) -> Result<(), PlatformError>;
+    async fn stop_discovery(&self);
+
     /// One line for the system's log. Never anything the person wrote, nor a secret.
     fn log(&self, level: LogLevel, line: String);
+}
+
+/// A service on the local network, as DNS-SD has it.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct NetworkService {
+    pub name: String,
+    /// Its TXT record.
+    pub records: HashMap<String, String>,
+    /// Empty for the device's own. A link-local IPv6 address has the network interface it is good on after a `%`.
+    pub addresses: Vec<String>,
+    pub port: u16,
+}
+
+/// What the system tells of the services it finds.
+#[derive(uniffi::Object)]
+pub struct HeardServices(Heard);
+
+#[uniffi::export]
+impl HeardServices {
+    /// One is there, or something about it is another now. Only once its addresses are known.
+    pub fn found(&self, service: NetworkService) {
+        self.0.found(Service {
+            tag: service.records.get(TAG).cloned().unwrap_or_default(),
+            name: service.name,
+            addresses: service.addresses,
+            port: service.port,
+        });
+    }
+
+    pub fn lost(&self, name: &str) {
+        self.0.lost(name);
+    }
 }
 
 /// A file to send, wherever it came from.
@@ -215,6 +259,34 @@ impl System {
             Self::Windows => "Windows PC",
             Self::Linux => "Linux PC",
         }
+    }
+}
+
+/// What is in the TXT record of the person's devices: which version of this it is, and what tells them from others'.
+const VERSION: &str = "v";
+const TAG: &str = "t";
+
+/// The network, as the core knows it.
+pub(crate) struct SystemDiscovery(pub Arc<dyn Platform>);
+
+#[async_trait::async_trait]
+impl Discovery for SystemDiscovery {
+    async fn start(&self, own: Announcement, heard: Heard) -> Result<(), String> {
+        let records = [(VERSION, "1".to_owned()), (TAG, own.tag)];
+        let own = NetworkService {
+            name: own.name,
+            records: records.map(|(name, value)| (name.to_owned(), value)).into(),
+            addresses: Vec::new(),
+            port: own.port,
+        };
+        let started = self
+            .0
+            .start_discovery(SERVICE.into(), own, Arc::new(HeardServices(heard)));
+        started.await.map_err(|error| error.to_string())
+    }
+
+    async fn stop(&self) {
+        self.0.stop_discovery().await;
     }
 }
 
