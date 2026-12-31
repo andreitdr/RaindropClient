@@ -114,7 +114,7 @@ fn outside<T: Send>(act: impl FnOnce() -> T + Send) -> T {
 }
 
 fn write(chat: &ChatView, before: &str, after: &str) {
-    outside(|| chat.write(before.into(), after.into()));
+    outside(|| chat.write(chat.composer().version, before.into(), after.into()));
 }
 
 fn key(chat: &Arc<ChatView>, key: ComposerKey) -> bool {

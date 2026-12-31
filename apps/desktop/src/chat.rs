@@ -253,6 +253,7 @@ fn around(state: &ChatState) -> ChatData {
 fn place_to_write(composer: &Composer) -> ComposerData {
     let about = composer.about.as_ref();
     ComposerData {
+        version: format!("{}", composer.version).into(),
         example: (&*composer.example).into(),
         can_write: composer.can_write,
         can_send: composer.can_send,
@@ -472,10 +473,11 @@ pub fn listen(
         on_attach(chat) => chat.attach();
         on_remove_file(chat, id) => chat.remove_file(id.try_into().unwrap_or_default());
         on_send(chat) => chat.send();
-        on_write(chat, text, cursor) => {
+        on_write(chat, version, text, cursor) => {
+            let version = version.parse().unwrap_or_default();
             let at = usize::try_from(cursor).unwrap_or_default();
             let at = if text.is_char_boundary(at) { at } else { text.len() };
-            chat.write(text[..at].into(), text[at..].into());
+            chat.write(version, text[..at].into(), text[at..].into());
         };
         on_drop(chat, data) => {
             let files = data.file_paths().into_iter().flatten();

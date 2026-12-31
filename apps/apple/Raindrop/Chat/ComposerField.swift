@@ -8,7 +8,7 @@ struct ComposerField {
     let focus: UInt64
     @Binding var isFocused: Bool
     @Binding var isEmpty: Bool
-    let write: (_ before: String, _ after: String) -> Void
+    let write: (_ version: UInt64, _ before: String, _ after: String) -> Void
     /// Whether the key was for something else than to write.
     let press: (ComposerKey) -> Bool
     let send: () -> Void
@@ -53,7 +53,7 @@ struct ComposerField {
             if field.isEmpty != isEmpty { Task { self.field.isEmpty = isEmpty } }
             guard !isTakingOver else { return }
             let place = String.Index(utf16Offset: min(cursor, text.utf16.count), in: text)
-            field.write(String(text[..<place]), String(text[place...]))
+            field.write(version ?? field.composer.version, String(text[..<place]), String(text[place...]))
         }
 
         func tellFocus(_ isFocused: Bool) { Task { self.field.isFocused = isFocused } }

@@ -218,14 +218,14 @@ export component ComposerView inherits HorizontalLayout {
                             selection-foreground-color: Colors.ink;
                             accessible-role: text-input;
                             accessible-label: root.data.example;
-                            edited => { Chat.write(self.text, self.cursor-position-byte-offset); }
+                            edited => { Chat.write(root.data.version, self.text, self.cursor-position-byte-offset); }
                             cursor-position-changed(cursor) => {
                                 if (cursor.y + self.moved < 0px) {
                                     self.moved = -cursor.y;
                                 } else if (cursor.y + line.preferred-height + self.moved > view.height) {
                                     self.moved = view.height - cursor.y - line.preferred-height;
                                 }
-                                Chat.write(self.text, self.cursor-position-byte-offset);
+                                Chat.write(root.data.version, self.text, self.cursor-position-byte-offset);
                             }
                             key-pressed(event) => {
                                 if (event.text == Key.UpArrow) { return Chat.key(WriteKey.up) ? accept : reject; }

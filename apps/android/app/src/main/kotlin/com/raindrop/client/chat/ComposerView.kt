@@ -80,9 +80,11 @@ fun ComposerView(chat: ChatModel) {
     val isFocused by interactions.collectIsFocusedAsState()
     val scheme = MaterialTheme.colorScheme
     val ring = if (isFocused) scheme.primary else scheme.outlineVariant
+    // Of the text that the field took over last.
+    var version by remember { mutableStateOf(composer.version) }
     fun tell() {
         val cursor = state.selection.max
-        chat.chat.write(state.text.substring(0, cursor), state.text.substring(cursor))
+        chat.chat.write(version, state.text.substring(0, cursor), state.text.substring(cursor))
     }
     val send = {
         // What was typed right before counts too.
@@ -136,11 +138,15 @@ fun ComposerView(chat: ChatModel) {
     }
 
     LaunchedEffect(composer.version) {
-        val words = composer.before + composer.after
-        if (state.text.toString() != words || state.selection.max != composer.before.length) {
+        // What was typed a moment ago is not told of yet, and may change what is taken over.
+        tell()
+        val now = chat.chat.composer()
+        version = now.version
+        val words = now.before + now.after
+        if (state.text.toString() != words || state.selection.max != now.before.length) {
             state.edit {
                 replace(0, this.length, words)
-                selection = TextRange(composer.before.length)
+                selection = TextRange(now.before.length)
             }
         }
     }

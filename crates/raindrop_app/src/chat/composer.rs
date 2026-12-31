@@ -82,6 +82,7 @@ pub struct Draft {
     before: String,
     after: String,
     version: u64,
+    replaced: Option<Replaced>,
     files: Vec<(u64, OutgoingFile)>,
     about: Option<About>,
     /// What was being written when an edit began.
@@ -90,6 +91,17 @@ pub struct Draft {
     /// Where the "@" is whose offers were put away.
     dismissed: Option<usize>,
     chosen: usize,
+}
+
+/// What the field held before the core put something else in, such as nothing once a message is sent. A UI hears of that
+/// a moment later, and what is typed until then still belongs to the old text.
+#[derive(Clone, PartialEq)]
+struct Replaced {
+    version: u64,
+    before: String,
+    after: String,
+    /// What was put in its place, before the cursor.
+    by: String,
 }
 
 #[derive(Clone, PartialEq)]
@@ -104,10 +116,43 @@ impl Draft {
     }
 
     fn write(&mut self, text: String) {
-        self.before = text;
-        self.after.clear();
+        self.replace(text, String::new());
+    }
+
+    /// Puts something else into the field than what the person has typed.
+    fn replace(&mut self, before: String, after: String) {
+        self.replaced = Some(Replaced {
+            version: self.version,
+            by: before.clone(),
+            before: std::mem::replace(&mut self.before, before),
+            after: std::mem::replace(&mut self.after, after),
+        });
         self.version = next_id();
         self.dismissed = None;
+    }
+
+    /// What was typed into a field that still shows what was replaced goes on with what took its place.
+    fn write_late(&mut self, version: u64, before: &str, after: &str) -> bool {
+        let Some(replaced) = &self.replaced else {
+            return false;
+        };
+        let typed = before.strip_prefix(&*replaced.before);
+        let Some(typed) = typed.filter(|_| version == replaced.version && after == replaced.after) else {
+            return false;
+        };
+        let now = format!("{}{typed}", replaced.by);
+        if typed.is_empty() || now == self.before {
+            return false;
+        }
+        self.before = now;
+        self.version = next_id();
+        true
+    }
+
+    /// Once `sent` is on its way. What was typed after it meanwhile is the next message.
+    fn empty(&mut self, sent: &str) {
+        let now = self.text();
+        self.write(now.strip_prefix(sent).unwrap_or_default().to_owned());
     }
 
     /// What is written of a name, and where its "@" is.
@@ -134,12 +179,17 @@ impl Draft {
 
 #[uniffi::export]
 impl ChatView {
-    /// What is written now, before and after the cursor.
-    pub fn write(&self, before: String, after: String) {
+    /// What is written now, before and after the cursor. `version` is that of the [`Composer`] whose text the field took
+    /// over last.
+    pub fn write(&self, version: u64, before: String, after: String) {
         // The UI's own thread is not one that work is started from.
         let _on_it = self.app.runtime().enter();
         let mut is_new = false;
         self.draft.send_if_modified(|draft| {
+            if draft.version != version {
+                is_new = draft.write_late(version, &before, &after);
+                return is_new;
+            }
             if draft.before == before && draft.after == after {
                 return false;
             }
@@ -197,8 +247,7 @@ impl ChatView {
         if let Some(offer) = offer {
             self.draft.send_modify(|draft| {
                 let (before, after) = mentions::complete(&draft.before, &draft.after, &offer.username);
-                draft.write(before);
-                draft.after = after;
+                draft.replace(before, after);
             });
         }
     }
@@ -385,7 +434,8 @@ impl ChatView {
 
     async fn send_new(&self) {
         let draft = self.draft.borrow().clone();
-        let text = draft.text().trim().to_owned();
+        let written = draft.text();
+        let text = written.trim().to_owned();
         if (text.is_empty() && draft.files.is_empty()) || draft.is_sending || !self.composer.borrow().can_send {
             return;
         }
@@ -410,7 +460,7 @@ impl ChatView {
         // Files take their time, and the next message does not wait for them.
         let waits = outgoing.files.is_empty();
         self.draft.send_modify(|draft| {
-            draft.write(String::new());
+            draft.empty(&written);
             draft.about = None;
             draft.files.clear();
             draft.is_sending = waits;
@@ -459,5 +509,49 @@ fn draft_file(id: u64, file: &OutgoingFile) -> DraftFile {
         icon: icon(&file.name),
         label: format!("{} · {}", file.name, show_size(file.size)),
         picture: is_picture.then(|| file.path.to_string_lossy().into_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_typed_while_a_message_leaves_is_the_next_one() {
+        let mut draft = Draft {
+            before: "Soon.".into(),
+            ..Default::default()
+        };
+        let old = draft.version;
+        // Before the core has taken the message.
+        draft.before.push_str(" On");
+        draft.empty("Soon.");
+        assert_eq!(draft.text(), " On");
+
+        // After that, and before the field shows it.
+        assert!(draft.write_late(old, "Soon. On s", ""));
+        assert_eq!(draft.text(), " On s");
+        let version = draft.version;
+        assert!(draft.write_late(old, "Soon. On se", ""));
+        assert_eq!(draft.text(), " On se");
+        assert_ne!(draft.version, version, "the field has to take it over");
+        // Only the cursor, or a field that is older still.
+        assert!(!draft.write_late(old, "Soon. On se", ""));
+        assert!(!draft.write_late(old, "Soon.", ""));
+        assert!(!draft.write_late(old + 1, "Soon. On sec", ""));
+        assert_eq!(draft.text(), " On se");
+    }
+
+    #[test]
+    fn a_name_is_completed_while_somebody_types_on() {
+        let mut draft = Draft {
+            before: "Is @b".into(),
+            after: " there?".into(),
+            ..Default::default()
+        };
+        let old = draft.version;
+        draft.replace("Is @bob ".into(), " there?".into());
+        assert!(draft.write_late(old, "Is @b still", " there?"));
+        assert_eq!(draft.text(), "Is @bob  still there?");
     }
 }

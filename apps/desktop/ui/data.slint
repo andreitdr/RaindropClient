@@ -634,6 +634,8 @@ export struct OfferData {
 }
 
 export struct ComposerData {
+    /// Of the text that was put into the field last.
+    version: string,
     example: string,
     can-write: bool,
     can-send: bool,
@@ -672,8 +674,8 @@ export global Chat {
     callback show(file: string);
     callback save(file: string);
     callback close-viewer();
-    /// All that is written, and where the cursor is in it, in bytes.
-    callback write(text: string, cursor: int);
+    /// All that is written, and where the cursor is in it, in bytes. The version is that of the composer.
+    callback write(version: string, text: string, cursor: int);
     callback key(key: WriteKey) -> bool;
     callback pick-offer(id: string);
     callback cancel-about();

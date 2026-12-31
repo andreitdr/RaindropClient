@@ -232,8 +232,8 @@ private func talk(_ walk: Walk) async throws {
     try await walk.waits("the first message") { walk.message("The kettle is on.") != nil || walk.rows.count == 1 }
     try await walk.picture("server")
     let chat = try XCTUnwrap(walk.chat)
-    chat.write(before: "Hello! Is ", after: " there?")
-    chat.write(before: "Hello! Is @b", after: " there?")
+    chat.write(version: chat.composer().version, before: "Hello! Is ", after: " there?")
+    chat.write(version: chat.composer().version, before: "Hello! Is @b", after: " there?")
     try await walk.waits("an offer") { !chat.composer().offers.isEmpty }
     try await walk.picture("mention")
     chat.pickOffer(id: chat.composer().offers[0].id)
@@ -266,7 +266,7 @@ private func talk(_ walk: Walk) async throws {
     try await walk.sees("Report message?")
     try await walk.picture("report")
     try await walk.press("Cancel")
-    chat.write(before: "On second thought…", after: "")
+    chat.write(version: chat.composer().version, before: "On second thought…", after: "")
     chat.send()
     try await walk.waits("a message that is sent") { walk.message("On second thought…")?.message.actions.isEmpty == false }
     try chat.act(row: XCTUnwrap(walk.message("On second thought…")).id, action: "delete")

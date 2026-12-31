@@ -39,7 +39,7 @@ struct ComposerView: View {
                 }
                 ComposerField(
                     composer: composer, focus: chat.focus.value, isFocused: $isFocused, isEmpty: $isEmpty,
-                    write: { chat.chat.write(before: $0, after: $1) }, press: { chat.chat.key(key: $0) },
+                    write: { chat.chat.write(version: $0, before: $1, after: $2) }, press: { chat.chat.key(key: $0) },
                     send: { chat.chat.send() }
                 )
                 .overlay(alignment: .leading) {
