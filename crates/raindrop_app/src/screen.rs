@@ -197,7 +197,10 @@ impl Ui {
 
     /// Waits for anything the person does.
     pub async fn act(&mut self) -> Act {
-        self.screen.listening.store(true, Ordering::Relaxed);
+        // Not while a press waits behind what was typed before it: another one would count as well.
+        if !self.screen.listening.load(Ordering::Relaxed) && self.acts.is_empty() {
+            self.screen.listening.store(true, Ordering::Relaxed);
+        }
         match self.acts.recv().await {
             Some(act) => act,
             // The screen itself holds the other end.
