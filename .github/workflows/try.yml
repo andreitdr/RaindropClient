@@ -1,5 +1,5 @@
 name: Try
-# Temporary: one test on Linux, without the rest. Removed before the merge.
+# Temporary: what ends the call tests on Linux, seen by a debugger. Removed before the merge.
 on:
   push:
     branches: [feature/rust-client]
@@ -8,8 +8,14 @@ permissions:
   contents: read
 env:
   CARGO_PROFILE_DEV_DEBUG: "0"
+  LIVEKIT_VERSION: 1.14.1
 jobs:
   try:
+    strategy:
+      fail-fast: false
+      matrix:
+        library: [both, one]
+    name: ${{ matrix.library }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -20,17 +26,95 @@ jobs:
         with: { path: RaindropClient }
       - uses: actions/checkout@v4
         with: { repository: andreitdr/RaindropCrypto, ref: internal, path: RaindropCrypto }
+      - uses: actions/checkout@v4
+        with: { repository: andreitdr/RaindropServer, ref: internal, path: RaindropServer }
+      - uses: actions/checkout@v4
+        with: { repository: andreitdr/RaindropProto, ref: internal, path: RaindropProto }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: ./tool/test-server.sh
       - run: rustup toolchain install
       - run: ./tool/ci/linux-dependencies.sh && sudo apt-get install -y gdb
-      - run: cargo test --locked -p raindrop_media --test errors --no-run
+      - run: |
+          mkdir -p "$RUNNER_TEMP/livekit" && cd "$RUNNER_TEMP/livekit"
+          curl -fsSL "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz" | tar xz
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: One C++ library
+        if: matrix.library == 'one'
+        run: |
+          git apply <<'PATCH'
+          diff --git a/Cargo.lock b/Cargo.lock
+          index 792c2d6..0440034 100644
+          --- a/Cargo.lock
+          +++ b/Cargo.lock
+          @@ -6949,6 +6949,7 @@ dependencies = [
+            "getrandom 0.4.4",
+            "image",
+            "jni 0.21.1",
+          + "link-cplusplus",
+            "livekit",
+            "livekit-net",
+            "log",
+          diff --git a/crates/raindrop_media/Cargo.toml b/crates/raindrop_media/Cargo.toml
+          index 30fca08..b795ce6 100644
+          --- a/crates/raindrop_media/Cargo.toml
+          +++ b/crates/raindrop_media/Cargo.toml
+          @@ -36,6 +36,11 @@ raindrop_video.workspace = true
+           image.workspace = true
+           raindrop_window_sound.workspace = true
+           
+          +# WebRTC brings its own C++ library there. With the system's beside it an error would be thrown by one and looked for by the
+          +# other, which ends the program: closing a call while it connects was enough.
+          +[target.'cfg(target_os = "linux")'.dependencies]
+          +link-cplusplus = { version = "1", features = ["nothing"] }
+          +
+           [target.'cfg(target_os = "android")'.dependencies]
+           # The version libwebrtc's own functions take.
+           jni = "0.21"
+          diff --git a/crates/raindrop_media/build.rs b/crates/raindrop_media/build.rs
+          index 99c0419..9e440f0 100644
+          --- a/crates/raindrop_media/build.rs
+          +++ b/crates/raindrop_media/build.rs
+          @@ -31,6 +31,18 @@ fn main() -> Result<(), Box<dyn Error>> {
+                   volume.define(&name, value.as_deref());
+               }
+               let system = env::var("CARGO_CFG_TARGET_OS")?;
+          +    if system == "linux" {
+          +        // WebRTC brings its own C++ library there, in which even the types it is called with are laid out otherwise. The
+          +        // system's is left out altogether (see `link-cplusplus` in Cargo.toml).
+          +        volume.flag("-nostdinc++").cpp_link_stdlib(None);
+          +        for folder in [
+          +            "third_party/libc++/src/include",
+          +            "third_party/libc++abi/src/include",
+          +            "buildtools/third_party/libc++",
+          +        ] {
+          +            volume.flag("-isystem").flag(include.join(folder));
+          +        }
+          +    }
+               // Elsewhere the app has its own.
+               if matches!(system.as_str(), "windows" | "linux") {
+                   println!("cargo:rerun-if-changed=src/capture/camera.cc");
+          PATCH
+      - run: cargo build -p raindrop_media && cargo test -p raindrop_core --test app --no-run
       - name: Which C++ library
         run: |
-          test="$(ls -t target/debug/deps/errors-* | grep -v '\.d$' | head -1)"
-          echo "TEST=$test" >> "$GITHUB_ENV"
-          ldd "$test" | grep -iE "c\+\+|gcc|unwind" || true
-          nm "$test" | grep -E " __cxa_throw| __gxx_personality_v0| __cxa_begin_catch| _ZTISt9exception| __cxa_allocate_exception| _ZSt9terminatev| _Unwind_RaiseException" || true
+          engine=target/debug/libraindrop_media.so
+          readelf -d "$engine" | grep -E "NEEDED|SYMBOLIC"
+          nm "$engine" | grep -E " __cxa_throw| __gxx_personality_v0| __cxa_begin_catch| _ZTISt9exception| __cxa_allocate_exception| _ZSt9terminatev| _Unwind_RaiseException" || true
+          test="$(ls -t target/debug/deps/app-* | grep -v '\.d$' | head -1)"
+          echo "TEST=$PWD/$test" >> "$GITHUB_ENV"
+          readelf -d "$test" | grep NEEDED
       - name: Run
+        env:
+          RAINDROP_LOG: "1"
+        working-directory: RaindropClient/crates/raindrop_core
         run: |
           set +e
-          "$TEST" --nocapture; echo "ended with $?"
-          gdb -batch -ex run -ex bt -ex 'info sharedlibrary' --args "$TEST" --nocapture 2>&1 | tail -60
+          for try in 1 2 3 4; do
+            gdb -batch -ex 'set pagination off' -ex 'handle SIGPIPE nostop noprint pass' -ex 'handle SIGUSR1 nostop noprint pass' \
+              -ex run -ex 'echo \n=== HERE ===\n' -ex bt -ex 'info threads' --args "$TEST" > "$RUNNER_TEMP/$try.txt" 2>&1
+            echo "=== $try"
+            grep -E "^test |SIGABRT|SIGSEGV|exited" "$RUNNER_TEMP/$try.txt" | tail -25
+            sed -n '/=== HERE ===/,$p' "$RUNNER_TEMP/$try.txt" | cut -c1-300 | head -120
+            grep -B12 "received signal" "$RUNNER_TEMP/$try.txt" | cut -c1-300
+          done
