@@ -2,7 +2,7 @@
 
 use std::{
     fs::File,
-    net::{SocketAddr, TcpListener, UdpSocket},
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket},
     process::{Child, Command},
     time::{Duration, Instant},
 };
@@ -121,10 +121,26 @@ impl Drop for MediaServer {
     }
 }
 
+/// Where a client on this computer can send media to. On Windows that is not 127.0.0.1: WebRTC sends from the network's
+/// own address, and Windows lets nothing go from there to the loopback.
+fn reachable_address() -> IpAddr {
+    let loopback = Ipv4Addr::LOCALHOST.into();
+    if !cfg!(windows) {
+        return loopback;
+    }
+    // Nothing is sent by this: it only asks which way it would go. The address is one that nobody has.
+    let ask = || {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
+        socket.local_addr()
+    };
+    ask().map_or(loopback, |own| own.ip())
+}
+
 /// `None` where it is not installed.
 fn run([port, tcp, udp]: [u16; 3], log: &File) -> Option<Child> {
     // An Android emulator knows the computer that it runs on as 10.0.2.2.
-    let address = std::env::var("RAINDROP_MEDIA_ADDRESS").unwrap_or_else(|_| "127.0.0.1".into());
+    let address = std::env::var("RAINDROP_MEDIA_ADDRESS").unwrap_or_else(|_| reachable_address().to_string());
     let config = format!(
         "port: {port}\nbind_addresses: [127.0.0.1]\nrtc:\n  tcp_port: {tcp}\n  udp_port: {udp}\n  use_external_ip: false\n  \
          node_ip: {address}\n  enable_loopback_candidate: true\nkeys:\n  {KEY}: {SECRET}\nlogging:\n  level: info\n"
