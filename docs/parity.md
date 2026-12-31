@@ -172,7 +172,7 @@ Specified by [notifications](notifications.md).
 
 ## Calls
 
-Specified by [voice](voice.md), [mobile](mobile.md).
+Specified by [voice](voice.md), [platforms](platforms.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -218,7 +218,7 @@ Specified by [background-and-live-calls](background-and-live-calls.md).
 
 ## Look, layout and settings
 
-Specified by [theming](theming.md), [layout](layout.md), [settings](settings.md), [native-feel-per-platform](native-feel-per-platform.md).
+Specified by [theming](theming.md), [layout](layout.md), [settings](settings.md), [platforms](platforms.md).
 
 | Feature | Core | macOS | iOS | Android | Windows | Linux |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
