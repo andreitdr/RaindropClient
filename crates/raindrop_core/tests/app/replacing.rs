@@ -132,12 +132,15 @@ async fn the_owner_keeps_the_account_and_the_thief_loses_it() {
     let (laptop, tablet) = (Device::paired_with(&phone).await, Device::paired_with(&phone).await);
     laptop.ready(&id).await;
     tablet.ready(&id).await;
-    // Both write themselves into the one vault there is, so the first may have to do it again.
-    while phone.app.shared.vault.other_devices().unwrap().len() < 2 {
-        for device in [&laptop, &phone] {
-            device.ready(&id).await;
+    // All write themselves into the one vault there is, so whoever was overwritten has to do it again.
+    let known = async {
+        while phone.app.shared.vault.other_devices().unwrap().len() < 2 {
+            for device in [&laptop, &tablet, &phone] {
+                device.ready(&id).await;
+            }
         }
-    }
+    };
+    timeout(SOON, known).await.expect("the phone knows both");
     let user = open.session.user.user_id.clone();
 
     // Without an authenticator here: the laptop would have to wait for its next code, as the phone has just used one.

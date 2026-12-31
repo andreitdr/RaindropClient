@@ -244,6 +244,8 @@ jobs:
           # The call engine is a library of its own here too, beside another cryptography library.
           - { name: windows, os: windows-latest }
     runs-on: ${{ matrix.os }}
+    # Twice what the slower one takes, so that a test that hangs is not waited for all day.
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
