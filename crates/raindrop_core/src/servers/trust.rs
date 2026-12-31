@@ -67,34 +67,37 @@ pub async fn follow_certificate_change(
     let info = Api::anonymous(probe.clone())
         .get_server_info(GetServerInfoRequest {})
         .await?;
-    let presented = probe.pinner().presented();
-    let vouched = presented.filter(|presented| {
-        info.identity_key.as_ref() == Some(&pinned)
-            && info.tls_binding_signature.is_some()
-            && is_consistent(&info, presented)
-    });
-    let presented = vouched.ok_or_else(ApiError::certificate_mismatch)?;
+    let vouched = |presented: &Fingerprint| vouches(&pinned, &info, presented);
+    let presented = probe.pinner().presented().filter(vouched);
+    let presented = presented.ok_or_else(ApiError::certificate_mismatch)?;
     secrets.pin_fingerprint(server, &presented).map_err(keystore_failed)?;
     Ok(presented)
 }
 
-/// Pins the key of a server whose certificate is already trusted, when none is pinned yet.
-pub fn pin_identity_if_missing(
+/// Once a session is open. A certificate that the system trusts may have taken the pinned one's place, as after a renewal:
+/// the pin follows it if the server's own key signed it, so the old one is no longer accepted either.
+pub fn follow_renewal(
     server: &str,
+    server_key: &[u8],
     info: &GetServerInfoResponse,
-    presented: &Fingerprint,
+    pinner: &Pinner,
     secrets: &ServerSecrets,
 ) -> Result<(), KeystoreError> {
-    let Some(key) = &info.identity_key else {
-        return Ok(());
-    };
-    if secrets.identity_key(server)?.is_some()
-        || info.tls_binding_signature.is_none()
-        || !is_consistent(info, presented)
+    let is_new = |presented: &Fingerprint| pinner.pinned().as_ref() != Some(presented);
+    if let Some(presented) = pinner.presented().filter(is_new)
+        && vouches(server_key, info, &presented)
     {
-        return Ok(());
+        secrets.pin_fingerprint(server, &presented)?;
+        pinner.pin(presented);
     }
-    secrets.pin_identity_key(server, key)
+    Ok(())
+}
+
+/// Whether this is the server with that key, and `presented` is a certificate it signed.
+fn vouches(server_key: &[u8], info: &GetServerInfoResponse, presented: &Fingerprint) -> bool {
+    info.identity_key.as_deref() == Some(server_key)
+        && info.tls_binding_signature.is_some()
+        && is_consistent(info, presented)
 }
 
 fn keystore_failed(error: KeystoreError) -> ApiError {
@@ -103,9 +106,12 @@ fn keystore_failed(error: KeystoreError) -> ApiError {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use base64::{Engine, prelude::BASE64_STANDARD};
 
     use super::*;
+    use crate::storage::MemoryKeystore;
 
     // What a running RaindropServer said, so this is checked against what .NET really signs.
     const PRESENTED: &str = "b5f1c984e9bb012c0f7372a3501977145c5a3dcd224b1a7b984efad09f807975";
@@ -150,6 +156,29 @@ mod tests {
             malformed.identity_key = Some(key);
             assert!(!is_consistent(&malformed, &presented));
         }
+    }
+
+    #[test]
+    fn the_pin_follows_a_renewal_that_the_servers_own_key_signed() {
+        let (old, new) = (Fingerprint::parse(&"ab".repeat(32)), Fingerprint::parse(PRESENTED));
+        let key = info().identity_key.unwrap();
+        let follows = |info: &GetServerInfoResponse, key: &[u8]| {
+            let secrets = ServerSecrets::new(Arc::new(MemoryKeystore::default()));
+            let pinner = Pinner::new(Some(old.clone()));
+            assert!(pinner.check(new.clone(), true), "the system trusts it");
+            follow_renewal("home", key, info, &pinner, &secrets).unwrap();
+            let kept = secrets.fingerprint("home").unwrap();
+            assert_eq!(kept.is_some(), pinner.pinned().as_ref() == Some(&new));
+            kept == Some(new.clone())
+        };
+        assert!(follows(&info(), &key));
+
+        let mut other = key.clone();
+        other[20] ^= 1;
+        assert!(!follows(&info(), &other), "another server's certificate");
+        let mut unsigned = info();
+        unsigned.tls_binding_signature = None;
+        assert!(!follows(&unsigned, &key));
     }
 
     #[test]

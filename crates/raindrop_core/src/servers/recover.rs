@@ -97,7 +97,7 @@ impl FirstContact {
         let api = Api::anonymous(ServerChannel::new(host, port, None));
         let info = api.get_server_info(GetServerInfoRequest {}).await?;
         trust::check_first_contact(&info, api.channel().pinner())?;
-        let fingerprint = api.channel().pinner().presented();
+        let fingerprint = api.channel().pinner().pinned();
         let (Some(fingerprint), Some(server_key)) = (fingerprint, info.identity_key) else {
             return Err(ApiError::certificate_mismatch());
         };

@@ -71,7 +71,8 @@ pub struct Pinner {
 }
 
 impl Pinner {
-    /// Holds the server to `pinned`, or accepts and records any certificate when nothing is pinned yet.
+    /// Holds the server to `pinned`. When nothing is pinned yet it takes the first certificate it is shown, and holds the
+    /// server to that one.
     pub fn new(pinned: Option<Fingerprint>) -> Arc<Self> {
         Arc::new(Self {
             pinned: Mutex::new(pinned),
@@ -85,7 +86,12 @@ impl Pinner {
         Self::new(Some(Fingerprint::parse("")))
     }
 
-    /// The certificate last presented.
+    /// The certificate that the server is held to: the first one shown, when none was known before.
+    pub fn pinned(&self) -> Option<Fingerprint> {
+        self.pinned.lock().clone()
+    }
+
+    /// The certificate last presented, whether or not it was accepted.
     pub fn presented(&self) -> Option<Fingerprint> {
         self.presented.lock().clone()
     }
@@ -105,9 +111,10 @@ impl Pinner {
         *self.pinned.lock() = Some(fingerprint);
     }
 
-    fn check(&self, certificate: &CertificateDer<'_>, system_trusts: bool) -> bool {
-        let presented = Fingerprint::of(certificate);
-        let accepted = system_trusts || self.pinned.lock().as_ref().is_none_or(|pinned| *pinned == presented);
+    /// Whether a certificate that was `presented` is accepted.
+    pub(crate) fn check(&self, presented: Fingerprint, system_trusts: bool) -> bool {
+        let is_pinned = *self.pinned.lock().get_or_insert_with(|| presented.clone()) == presented;
+        let accepted = system_trusts || is_pinned;
         *self.presented.lock() = Some(presented);
         self.system_trusts.store(system_trusts, Ordering::Release);
         self.refused.store(!accepted, Ordering::Release);
@@ -207,7 +214,7 @@ impl ServerCertVerifier for Verifier {
         let trusted = self
             .system
             .verify_server_cert(certificate, intermediates, name, ocsp_response, now);
-        if self.pinner.check(certificate, trusted.is_ok()) {
+        if self.pinner.check(Fingerprint::of(certificate), trusted.is_ok()) {
             return Ok(ServerCertVerified::assertion());
         }
         Err(Error::InvalidCertificate(
@@ -312,7 +319,8 @@ mod tests {
 
         let first = Pinner::new(None);
         assert!(accepts(&first, &issued) && first.system_trusts());
-        let later = Pinner::new(first.presented());
+        assert!(!accepts(&first, &homemade), "also before the pin is kept anywhere");
+        let later = Pinner::new(first.pinned());
         assert!(!accepts(&later, &homemade) && later.refused());
         assert!(accepts(&later, &renewed) && !later.refused(), "its owner renewed it");
         assert!(accepts(&later, &issued));

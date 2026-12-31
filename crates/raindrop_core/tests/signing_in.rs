@@ -188,7 +188,7 @@ async fn a_renewed_certificate_is_followed_and_a_stranger_is_not() {
         let api = Api::anonymous(ServerChannel::new(host.as_str(), port, Some(pinned)));
         api.get_server_info(GetServerInfoRequest {}).await
     };
-    let info = ask(first.clone()).await.unwrap();
+    assert!(ask(first.clone()).await.is_ok());
 
     visit.server.renew_certificate();
     assert!(ask(first.clone()).await.unwrap_err().is_certificate_mismatch());
@@ -202,7 +202,7 @@ async fn a_renewed_certificate_is_followed_and_a_stranger_is_not() {
     assert_eq!(secrets.fingerprint("home").unwrap(), Some(first.clone()));
 
     secrets.forget("home").unwrap();
-    trust::pin_identity_if_missing("home", &info, &first, &secrets).unwrap();
+    secrets.pin_identity_key("home", &visit.key).unwrap();
     let renewed = follow().await.unwrap();
     assert_ne!(renewed, first);
     assert_eq!(secrets.fingerprint("home").unwrap(), Some(renewed.clone()));

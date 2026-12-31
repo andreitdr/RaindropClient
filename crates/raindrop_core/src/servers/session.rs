@@ -282,6 +282,14 @@ impl Sessions {
         server_key: &[u8],
         info: GetServerInfoResponse,
     ) -> Result<ServerSession> {
+        let (secrets, id, key) = (self.secrets.clone(), server.id.clone(), server_key.to_vec());
+        let (pinner, said) = (api.channel().pinner().clone(), info.clone());
+        let followed =
+            blocking(move || trust::follow_renewal(&id, &key, &said, &pinner, &secrets).map_err(StoreError::from));
+        if let Err(error) = followed.await {
+            // The certificate is a trusted one all the same, and the next session tries again.
+            log::warn!("a renewed certificate is not pinned: {error}");
+        }
         Ok(ServerSession {
             server: server.clone(),
             store: self.list.open_store(&server.id).await?,

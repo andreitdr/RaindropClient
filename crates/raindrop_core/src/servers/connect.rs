@@ -135,12 +135,8 @@ impl Connecting {
             port: channel.port(),
             name: name.unwrap_or(channel.host()).to_owned(),
         };
-        let fingerprint = channel
-            .pinner()
-            .presented()
-            .ok_or_else(ApiError::certificate_mismatch)?;
-        // The connection goes on as the session's, so from here it is held to what it was shown.
-        channel.pinner().pin(fingerprint.clone());
+        // The connection goes on as the session's, held to what it was shown first.
+        let fingerprint = channel.pinner().pinned().ok_or_else(ApiError::certificate_mismatch)?;
         let known = KnownServer {
             fingerprint,
             identity_key: self.server_key.clone(),
