@@ -69,3 +69,8 @@ app.*.map.json
 /apps/android/.kotlin/
 /apps/android/**/build/
 /apps/android/local.properties
+
+# The key that releases are signed with, and its passwords. Never to be committed.
+/apps/android/key.properties
+*.jks
+*.keystore

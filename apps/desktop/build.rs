@@ -6,12 +6,23 @@ const STACK: usize = 256 << 20;
 fn main() {
     // What Windows shows of a program: in its folder, in the task manager, and above its notifications.
     #[cfg(windows)]
-    winresource::WindowsResource::new()
-        .set_icon("raindrop.ico")
-        .set("ProductName", "Raindrop")
-        .set("FileDescription", "Raindrop")
-        .compile()
-        .expect("the program's icon and name");
+    {
+        println!("cargo::rerun-if-env-changed=RAINDROP_VERSION");
+        let version = std::env::var("RAINDROP_VERSION").or_else(|_| std::env::var("CARGO_PKG_VERSION"));
+        let version = version.expect("Cargo names one");
+        let mut parts = version.split('.').map(|part| part.parse::<u64>().unwrap_or_default());
+        let number = (0..4).fold(0, |number, _| number << 16 | parts.next().unwrap_or_default());
+        winresource::WindowsResource::new()
+            .set_icon("raindrop.ico")
+            .set("ProductName", "Raindrop")
+            .set("FileDescription", "Raindrop")
+            .set("ProductVersion", &version)
+            .set("FileVersion", &version)
+            .set_version_info(winresource::VersionInfo::PRODUCTVERSION, number)
+            .set_version_info(winresource::VersionInfo::FILEVERSION, number)
+            .compile()
+            .expect("the program's icon and name");
+    }
 
     let compiling = std::thread::Builder::new().stack_size(STACK).spawn(compile);
     compiling.expect("a thread").join().expect("the UI compiles");

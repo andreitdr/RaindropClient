@@ -1,13 +1,26 @@
 // The app is Apple silicon only on the Mac, and so is its simulator build.
 ARCHS = arm64
 
+// Who signs it for an iPhone. The Mac app is signed for the Mac alone, by nobody. Another team goes into
+// Push.local.xcconfig.
+DEVELOPMENT_TEAM[sdk=iphoneos*] = C25KY2B8VW
+
 #include "Push.xcconfig"
+
+// A release is told its own on the command line.
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
 
 SWIFT_VERSION = 6.0
 SWIFT_STRICT_CONCURRENCY = complete
 
 // Warnings are errors: a release cannot be published while any platform warns.
 SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
+
+// What nothing calls is left out, and a release leaves out the functions' names too, which Xcode by itself does only for
+// the App Store. That halves the app.
+DEAD_CODE_STRIPPING = YES
+DEPLOYMENT_POSTPROCESSING[config=Release] = YES
 
 ENABLE_USER_SCRIPT_SANDBOXING = NO
 CODE_SIGN_STYLE = Automatic

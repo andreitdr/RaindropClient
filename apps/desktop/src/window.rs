@@ -237,7 +237,12 @@ fn listen(ui: &MainWindow, app: &Arc<App>) {
         EventResult::Propagate
     });
     playback::listen(ui);
-    core.set_version(env!("CARGO_PKG_VERSION").into());
+    // A release is told its version, and any other build has the workspace's.
+    core.set_version(
+        option_env!("RAINDROP_VERSION")
+            .unwrap_or(env!("CARGO_PKG_VERSION"))
+            .into(),
+    );
     core.on_miniature(|paints, ratio| miniature::draw(paints.iter(), ratio));
     app.set_width(ui.get_room());
     let it = app.clone();

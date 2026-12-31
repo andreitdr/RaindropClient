@@ -1,8 +1,14 @@
 import java.io.ByteArrayOutputStream
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+/** The key that releases are signed with. Git ignores the file, and without it they are signed for this computer alone. */
+val releaseKey = Properties().apply {
+    rootProject.file("key.properties").takeIf { it.exists() }?.reader()?.use(::load)
 }
 
 android {
@@ -17,8 +23,9 @@ android {
         // The call's foreground service and notification channels need Android 8.
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // A release is told its own. Android takes no update whose code is not a higher one.
+        versionCode = providers.environmentVariable("RAINDROP_BUILD").orNull?.toInt() ?: 1
+        versionName = providers.environmentVariable("RAINDROP_VERSION").getOrElse("0.1.0")
         ndk {
             // No 32-bit x86: no current device or emulator needs it.
             abiFilters += rustTargets.keys
@@ -29,6 +36,18 @@ android {
                 .orElse(providers.environmentVariable("RAINDROP_FCM_${property.uppercase()}"))
             resValue("string", "fcm_$name", given.getOrElse(""))
         }
+    }
+
+    if (releaseKey.isNotEmpty()) {
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(releaseKey.getProperty("storeFile"))
+            storePassword = releaseKey.getProperty("storePassword")
+            keyAlias = releaseKey.getProperty("keyAlias")
+            keyPassword = releaseKey.getProperty("keyPassword")
+        }
+    }
+    buildTypes.named("release") {
+        signingConfig = signingConfigs.getByName(if (releaseKey.isEmpty) "debug" else "release")
     }
 
     buildFeatures {

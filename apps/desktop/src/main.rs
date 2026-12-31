@@ -29,6 +29,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     };
     let window = window::Window::open(platform::host()?, Arc::new(platform::ThisSystem), None)?;
+    slint::set_xdg_app_id(raindrop_system::DESKTOP_FILE)?;
     let _tray = window.stay(&only_one)?;
     window.run()?;
     Ok(())

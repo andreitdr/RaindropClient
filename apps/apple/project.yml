@@ -66,6 +66,8 @@ targets:
       path: Raindrop/Info.plist
       properties:
         CFBundleDisplayName: Raindrop
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -118,6 +120,8 @@ targets:
       properties:
         # To whoever uses it there is one Raindrop.
         CFBundleDisplayName: Raindrop
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
@@ -135,6 +139,8 @@ targets:
       properties:
         # What the system's own sheet calls it.
         CFBundleDisplayName: Raindrop
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
@@ -156,6 +162,8 @@ targets:
       path: RaindropLiveActivity/Info.plist
       properties:
         CFBundleDisplayName: Raindrop
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

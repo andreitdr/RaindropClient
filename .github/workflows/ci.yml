@@ -1,7 +1,8 @@
 name: CI/CD
 
-# On every push to main and internal, and by hand on any branch: build, then test. Releases are not made
-# here; tag them with release.sh in the Raindrop root folder, which triggers release.yml.
+# On every push to main and internal, and by hand on any branch: build, and test. release.yml runs this too, and gives it
+# a version: then what was built is packaged as well, so what is released is what was checked. Tag releases with
+# release.sh in the Raindrop root folder.
 
 # REQUIRED SETUP: the app compiles RaindropCrypto from the sibling folder. If that repo is private, add a
 # repository secret CRYPTO_REPO_TOKEN: a fine-grained personal access token with read-only "Contents" access to
@@ -10,7 +11,12 @@ name: CI/CD
 on:
   push:
     branches: [main, internal, feature/rust-client] # the last one only until the Rust client is merged
-  workflow_call: # also run as the first stage of release.yml
+  workflow_call: # by release.yml
+    inputs:
+      version:
+        description: The tag that is released, as v26.12.1 or v26.12.1-beta.2
+        type: string
+        required: true
   # By hand, on any branch (`gh workflow run ci.yml --ref <branch>`): proving a branch builds on every platform
   # before it reaches internal, without a full run for every push to every branch.
   workflow_dispatch:
@@ -19,6 +25,10 @@ on:
         description: >-
           RaindropCrypto branch, tag or commit to build against (empty: main for main, internal for any other branch).
           For a change that spans both repositories, run with the same branch name in each.
+        required: false
+        default: ""
+      version:
+        description: A version to package this as, such as v0.0.1, to try the packages. Nothing is released (empty, only build)
         required: false
         default: ""
 
@@ -50,11 +60,13 @@ jobs:
       fail-fast: false # one platform failing shouldn't hide the others' results
       matrix:
         include:
-          - { name: linux, os: ubuntu-latest }
+          # The oldest Ubuntu there is a runner of, on purpose: a program runs on the glibc it was linked with or a
+          # newer one, so this is what the packages run on.
+          - { name: linux, os: ubuntu-22.04 }
           # The Mac's Live Activity needs the macOS 27.3 SDK, which macos-latest does not have yet.
           - { name: macos, os: xcode-27, xcode: "27.3" }
-          - { name: windows, os: windows-latest }
-          - { name: windows-arm64, os: windows-11-arm }
+          - { name: windows, os: windows-latest, arch: x64 }
+          - { name: windows-arm64, os: windows-11-arm, arch: arm64 }
           - { name: android, os: ubuntu-latest }
           - { name: ios, os: xcode-27, xcode: "27.3" }
     runs-on: ${{ matrix.os }}
@@ -73,6 +85,21 @@ jobs:
           ref: ${{ env.CRYPTO_REF }}
           token: ${{ secrets.CRYPTO_REPO_TOKEN || github.token }}
           path: RaindropCrypto
+
+      # Apple, Windows and Android take only numbers, so a beta of 26.12.1 is that to them. Android takes no update whose
+      # own number is not a higher one.
+      - name: Version
+        if: inputs.version != ''
+        run: |
+          full="${VERSION#v}"
+          number="${full%-beta.*}"
+          IFS=. read -r year month patch <<< "$number"
+          { echo "PACKAGE_VERSION=$full"
+            echo "RAINDROP_VERSION=$number"
+            echo "RAINDROP_BUILD=$((year * 10000 + month * 100 + patch))"; } >> "$GITHUB_ENV"
+          mkdir dist
+        env:
+          VERSION: ${{ inputs.version }}
 
       # The exact version and targets of rust-toolchain.toml.
       - name: Rust
@@ -117,6 +144,25 @@ jobs:
           (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" > /dev/null
           cargo install --locked cargo-ndk --version 4.1.2
+      # With the publisher's key every release installs over the one before. Without it an app is signed with a key that
+      # this runner makes up, and has to be uninstalled first.
+      - name: Android signing key
+        if: matrix.name == 'android' && startsWith(github.ref, 'refs/tags/')
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the app is signed with a key that is thrown away."
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          { echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"; } > apps/android/key.properties
 
       # Warnings are errors, on every platform: a release cannot be published while anything warns. Each language's
       # own settings enforce it: Cargo.toml's lints, apps/apple/Config/Raindrop.xcconfig, and the Gradle file.
@@ -141,8 +187,52 @@ jobs:
             destination='generic/platform=iOS'
             signing=(CODE_SIGNING_ALLOWED=NO)
           fi
+          version=()
+          if [ -n "${RAINDROP_VERSION:-}" ]; then
+            version=(MARKETING_VERSION="$RAINDROP_VERSION" CURRENT_PROJECT_VERSION="$RAINDROP_BUILD")
+          fi
           xcodebuild -project Raindrop.xcodeproj -scheme Raindrop -configuration Release \
-            -destination "$destination" -derivedDataPath build "${signing[@]}" build
+            -destination "$destination" -derivedDataPath build ${signing[@]+"${signing[@]}"} \
+            ${version[@]+"${version[@]}"} build
+
+      - name: Package (Linux)
+        if: matrix.name == 'linux' && inputs.version != ''
+        run: |
+          sudo apt-get install -y libmpv-dev patchelf rpm
+          sudo gem install --no-document fpm
+          packaging/linux/bundle.sh target/release build/bundle
+          packaging/linux/build-packages.sh "$PACKAGE_VERSION" build/bundle dist
+      # A disk image with the app and a shortcut to drag it to.
+      - name: Package (macOS)
+        if: matrix.name == 'macos' && inputs.version != ''
+        run: |
+          mkdir build
+          # ditto keeps the signature whole.
+          ditto apps/apple/build/Build/Products/Release/Raindrop.app build/RaindropClient.app
+          ln -s /Applications build/Applications
+          hdiutil create -volname Raindrop -srcfolder build -ov -format UDZO "dist/RaindropClient-$PACKAGE_VERSION-macos.dmg"
+      # A PC may lack the Visual C++ runtime. Microsoft allows its libraries to be shipped beside a program.
+      - name: Package (Windows)
+        if: startsWith(matrix.name, 'windows') && inputs.version != ''
+        run: |
+          redist="/c/Program Files/Microsoft Visual Studio"
+          runtime="$(ls -d "$redist"/*/*/VC/Redist/MSVC/*/${{ matrix.arch }}/Microsoft.VC*.CRT | sort | tail -n 1)"
+          mkdir -p build/bundle
+          cp "$(cygpath -u "$CARGO_TARGET_DIR")"/release/{raindrop.exe,raindrop_media.dll} "$runtime"/*.dll build/bundle/
+          (cd build/bundle && 7z a -tzip "../../dist/RaindropClient-$PACKAGE_VERSION-windows-${{ matrix.arch }}.zip" .)
+      # One app for every phone, which a person can install by hand.
+      - name: Package (Android)
+        if: matrix.name == 'android' && inputs.version != ''
+        run: >-
+          cp apps/android/app/build/outputs/apk/release/app-release.apk
+          "dist/RaindropClient-$PACKAGE_VERSION-android.apk"
+      - uses: actions/upload-artifact@v4
+        if: matrix.name != 'ios' && inputs.version != ''
+        with:
+          name: package-${{ matrix.name }}
+          path: RaindropClient/dist/*
+          if-no-files-found: error
+          retention-days: 7
 
   test:
     name: Test (${{ matrix.name }})
@@ -236,8 +326,10 @@ jobs:
           mkdir -p "$RAINDROP_PICTURES"
           # The app's call engine, which the core's tests load.
           cargo build --locked -p raindrop_media --config crates/raindrop_media/windows.toml
-          cargo test --locked -p raindrop_media --config crates/raindrop_media/windows.toml
-          cargo test --locked --workspace --exclude raindrop_media --no-fail-fast
+          failed=0
+          cargo test --locked -p raindrop_media --config crates/raindrop_media/windows.toml --no-fail-fast || failed=1
+          cargo test --locked --workspace --exclude raindrop_media --no-fail-fast || failed=1
+          exit $failed
       # What the desktop app looks like there.
       - uses: actions/upload-artifact@v4
         if: always()

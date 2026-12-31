@@ -129,11 +129,10 @@ mod system {
     };
 
     use super::OPEN;
+    use crate::DESKTOP_FILE;
 
     const SERVICE: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
-    /// The app's desktop file, which its icon and its name come from.
-    const APP: &str = "com.raindrop.raindrop_client";
 
     /// Each that is shown, by the desktop's number for it: the server, the channel and the message.
     type Shown = HashMap<u32, [String; 3]>;
@@ -198,7 +197,7 @@ mod system {
         // The first is what opening the notification itself does.
         let actions = ["default", "Open"];
         let hints = HashMap::from([
-            ("desktop-entry", Value::from(APP)),
+            ("desktop-entry", Value::from(DESKTOP_FILE)),
             ("category", Value::from("im.received")),
         ]);
         let request = ("Raindrop", before, "", title, text, &actions[..], hints, -1i32);
