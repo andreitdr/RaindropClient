@@ -25,10 +25,17 @@ EXCLUDE+='|libharfbuzz|libfontconfig|libfreetype|libfribidi|libpixman-1|libpng16
 EXCLUDE+='|libpcre2-8|libpcre|libmount|libblkid|libuuid|libselinux|libsystemd|libdbus-1|libudev|libasound|libcap'
 EXCLUDE+='|libgcrypt|libgpg-error|libthai|libdatrie|libcom_err|libgssapi_krb5|libkrb5|libk5crypto|libkeyutils|libcups)(\.|-).*'
 
-# Resolve a library's name: the bundle first, then the system's linker cache.
+# Resolve a library's name: the bundle first, then where the file that needs it looks (PulseAudio keeps a part of itself
+# in a folder of its own), then the system's linker cache.
 resolve() {
-    local name="$1"
+    local name="$1" needed_by="${2:-}" folder
     if [ -e "$LIB/$name" ]; then echo "$LIB/$name"; return; fi
+    if [ -n "$needed_by" ]; then
+        local paths; paths="$(readelf -d "$needed_by" | sed -n 's/.*R\(UN\)*PATH.*\[\(.*\)\]/\2/p')"
+        for folder in ${paths//:/ }; do
+            if [ -e "$folder/$name" ]; then echo "$folder/$name"; return; fi
+        done
+    fi
     /sbin/ldconfig -p | awk -v n="$name" '$1 == n && /x86-64/ && !found { print $NF; found = 1 }'
 }
 
@@ -50,7 +57,7 @@ while [ "${#queue[@]}" -gt 0 ]; do
         [ -n "${SEEN[$need]:-}" ] && continue
         SEEN[$need]=1
         if [[ "$need" =~ $EXCLUDE ]]; then expected+=("$need"); continue; fi
-        path="$(resolve "$need")"
+        path="$(resolve "$need" "$file")"
         if [ -z "$path" ]; then
             echo "$need is missing, which $(basename "$file") needs" >&2
             exit 1
