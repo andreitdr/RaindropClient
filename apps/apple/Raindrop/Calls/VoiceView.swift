@@ -42,7 +42,7 @@ struct VoicePane: View {
                 }
             }
             Spacer(minLength: 0)
-            ForEach(state.buttons, id: \.id) { button in SymbolButton(button) { voice.press(button.id) } }
+            HeadTools()
         }
         .frame(minHeight: 52)
         .padding(.leading, openMenu == nil ? Gap.l : 0)

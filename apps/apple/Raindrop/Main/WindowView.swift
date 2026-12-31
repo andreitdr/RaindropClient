@@ -67,7 +67,14 @@ private struct OpenPage: View {
     }
 
     @ViewBuilder private var page: some View {
-        if screen.page.look == .settings { SettingsView(screen: screen) } else { PageView(screen: screen) }
+        switch screen.page.look {
+        case .settings: SettingsView(screen: screen)
+        case .layout:
+            if case let .layout(draft, rules) = screen.page.sections.first?.rows.first {
+                LayoutEditor(screen: screen, draft: draft, rules: rules)
+            }
+        default: PageView(screen: screen)
+        }
     }
 }
 

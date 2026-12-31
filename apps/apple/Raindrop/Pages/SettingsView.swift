@@ -29,7 +29,8 @@ struct SettingsView: View {
             // Another page starts at its top.
             .id(page.nav?.heading)
             .background(page.nav == nil ? colors.sidebar : colors.chat)
-            .clipShape(.rect(cornerRadius: page.nav == nil ? 0 : Corner.sheet))
+            // By itself it goes on under the edges of the screen.
+            .clipShape(page.nav == nil ? AnyShape(Rectangle().inset(by: -200)) : AnyShape(.rect(cornerRadius: Corner.sheet)))
             .padding([.bottom, .trailing], page.nav == nil ? 0 : Gap.s)
         }
         .background(colors.sidebar)
@@ -89,8 +90,10 @@ private struct SettingsSection: View {
             if let heading = section.heading {
                 Text(heading).type(.titleSmall).padding(.leading, Gap.xs).accessibilityAddTraits(.isHeader)
             }
-            if case let .themes(themes) = section.rows.first {
+            if case let .themes(themes, button) = section.rows.first {
                 ThemesView(themes: themes, press: screen.press)
+                PageButtonView(button: button, isBusy: screen.page.busy, fills: false) { screen.press(button.id) }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(section.rows.identified.enumerated()), id: \.element.id) { place, row in
@@ -123,6 +126,18 @@ private struct ThemesView: View {
                 Button { press(theme.id) } label: { card(theme) }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(theme.chosen ? .isSelected : [])
+                    .overlay(alignment: .bottomTrailing) {
+                        HStack(spacing: 0) {
+                            ForEach(theme.buttons, id: \.id) { button in
+                                SymbolButton(button, size: 13, room: 30) { press(button.id) }
+                            }
+                            if theme.chosen {
+                                Image(systemName: "checkmark").foregroundStyle(colors.accent).frame(width: 30, height: 30)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .padding(Gap.s)
+                    }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -139,17 +154,15 @@ private struct ThemesView: View {
             .clipShape(.rect(cornerRadius: Corner.control))
             .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(colors.hairline) }
             .accessibilityHidden(true)
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(theme.name).type(.titleSmall).lineLimit(1)
-                    if let detail = theme.detail {
-                        Text(detail).type(.labelSmall).foregroundStyle(colors.muted).lineLimit(2)
-                    }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(theme.name).type(.titleSmall).lineLimit(1)
+                if let detail = theme.detail {
+                    Text(detail).type(.labelSmall).foregroundStyle(colors.muted).lineLimit(2)
                 }
-                Spacer(minLength: 0)
-                if theme.chosen { Image(systemName: "checkmark").foregroundStyle(colors.accent) }
             }
             .padding(.leading, Gap.xs)
+            // Beside its buttons and its mark.
+            .padding(.trailing, 30 * CGFloat(theme.buttons.count + (theme.chosen ? 1 : 0)))
             .frame(minHeight: 40, alignment: .top)
         }
         .padding(Gap.s)

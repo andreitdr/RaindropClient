@@ -6,7 +6,7 @@ final class AppModel {
     let client: Client
     private let window: Watched<WindowState>
     let home: Watched<Home>
-    let call: Watched<CallView>
+    let bars: Watched<Bars>
     private let speaking: Watched<Speaking>
     /// The person has put these away, and the core has not heard of it yet.
     private var closing: Set<UInt64> = []
@@ -31,7 +31,7 @@ final class AppModel {
         self.client = client
         window = Watched(client.window, subscribe: client.subscribe)
         home = Watched(client.home, subscribe: client.subscribeHome)
-        call = Watched(client.call, subscribe: client.subscribeCall)
+        bars = Watched(client.bars, subscribe: client.subscribeBars)
         speaking = Watched(client.speaking, subscribe: client.subscribeSpeaking)
         appearance = SystemAppearance { client.setSystemDark(dark: $0) }
     }
@@ -74,8 +74,8 @@ final class AppModel {
     }
 
     func close(_ screen: ScreenModel) {
-        guard !screen.page.stays else { return }
-        closing.insert(screen.id)
+        // One that stays may still ask whether to go.
+        if !screen.page.stays { closing.insert(screen.id) }
         screen.screen.putAway()
     }
 

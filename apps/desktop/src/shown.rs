@@ -69,7 +69,17 @@ impl Shown {
                 }
             )
         };
-        let first = lines.iter().position(is_field);
+        // Of a theme it is the colors that there are to choose, and its name is a good one already.
+        let is_theme = lines.iter().any(|line| {
+            matches!(
+                line,
+                Line::Row {
+                    row: Row::Theme { .. },
+                    ..
+                }
+            )
+        });
+        let first = lines.iter().position(is_field).filter(|_| !is_theme);
         for (place, line) in lines.iter().enumerate() {
             if self.lines.get(place) == Some(line) {
                 continue;

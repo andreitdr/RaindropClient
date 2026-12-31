@@ -21,9 +21,14 @@ final class ApplePlatform: Platform {
         #if os(macOS)
         // Never the network's idea of it, which can take seconds to ask for.
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String?
-        return Host(system: .macos, name: name, folder: folder.path, cache: cache.path)
+        let hasLiveActivities = if #available(macOS 27.3, *) { true } else { false }
+        return Host(
+            system: .macos, name: name, folder: folder.path, cache: cache.path, showsCalls: hasLiveActivities
+        )
         #else
-        return Host(system: .ios, name: UIDevice.current.name, folder: folder.path, cache: cache.path)
+        return Host(
+            system: .ios, name: UIDevice.current.name, folder: folder.path, cache: cache.path, showsCalls: true
+        )
         #endif
     }
 

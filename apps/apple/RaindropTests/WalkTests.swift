@@ -1,3 +1,6 @@
+#if os(iOS)
+import ActivityKit
+#endif
 import AVFoundation
 import SwiftUI
 import XCTest
@@ -22,6 +25,7 @@ final class WalkTests: XCTestCase {
         try await walk.press("Dark")
         try await walk.picture("dark")
         try await walk.press("Match system")
+        try await makeItTheirOwn(walk)
         try await walk.press("Identity & devices")
         try await walk.sees("This is your only device.")
         try await walk.picture("identity")
@@ -66,6 +70,39 @@ extension WalkTests {
         try await begin(walk, at: address)
         try await call(walk)
     }
+}
+
+/// Another theme, and on a window with room for it another layout.
+@MainActor
+private func makeItTheirOwn(_ walk: Walk) async throws {
+    try await walk.press("New theme")
+    try await walk.write("Chat background", "FFE8D0")
+    try await walk.picture("new theme")
+    try await walk.press("Save")
+    // A copy of the one that the system's look asks for.
+    let copy = walk.app.paint.dark ? "Dark copy" : "Light copy"
+    try await walk.waits("the theme") { walk.top?.page().pressable[copy] != nil }
+    try await walk.picture("own theme")
+    try await walk.press("Delete")
+    try await walk.sees("This removes the theme from every device that shares this install.")
+    try await walk.press("Delete")
+    try await walk.waits("the theme gone") { walk.top?.page().pressable[copy] == nil }
+    #if os(macOS)
+    try await walk.press("Layout")
+    try await walk.press("Customize layout")
+    let editor = try await walk.page { $0.look == .layout }
+    try await walk.picture("layout editor")
+    editor.dropOnto(drag: "button voice.screen", onto: .after(pane: "content"))
+    editor.dropOnto(drag: "pane members", onto: .before(pane: "servers"))
+    try await walk.waits("another order") { editor.page().draft?.panes.first?.kind == .members }
+    try await walk.picture("layout changed")
+    try await walk.press("Save")
+    try await walk.sees("Using your own layout on every server.")
+    try await walk.press("Customize layout")
+    try await walk.press("Reset to default")
+    try await walk.press("Save")
+    try await walk.sees("Move, resize and hide panes and buttons in the main view.")
+    #endif
 }
 
 /// Somebody new comes to the server at this address.
@@ -117,10 +154,11 @@ private func call(_ walk: Walk) async throws {
     try await walk.picture("lounge")
     let voice = try XCTUnwrap(walk.voice)
     voice.press(id: "join")
-    try await walk.waits("the call") { walk.app.call.value.bar?.label == "Voice connected" }
+    try await walk.waits("the call") { walk.app.bars.value.call?.label == "Voice connected" }
     try await walk.waits("Bob's offer") { voice.state().cards.first?.isStarting == false }
     try await walk.waits("Bob's camera") { voice.state().tiles.contains { if case .camera = $0.look { true } else { false } } }
     try await walk.picture("in the call")
+    try await lookFromOutside(walk)
     try voice.press(id: XCTUnwrap(voice.state().cards[0].button).id)
     try await walk.waits("the share") { voice.state().stage != nil }
     try await Task.sleep(for: .seconds(2))
@@ -143,7 +181,7 @@ private func call(_ walk: Walk) async throws {
     try await Task.sleep(for: .seconds(2))
     try await walk.picture("camera")
     try await walk.press("Turn camera on")
-    try await walk.waits("herself") { walk.app.call.value.personTools.contains { $0.label == "Turn camera off" } }
+    try await walk.waits("herself") { walk.app.bars.value.person.contains { $0.label == "Turn camera off" } }
     try await Task.sleep(for: .seconds(1))
     try await walk.picture("cameras")
 
@@ -176,8 +214,56 @@ private func call(_ walk: Walk) async throws {
     try await walk.picture("voice settings")
     try await walk.goBack()
     walk.app.client.pressTool(id: "leave")
-    try await walk.waits("no call") { walk.app.call.value.bar == nil }
+    try await walk.waits("no call") { walk.app.bars.value.call == nil }
 }
+
+/// The call as it is seen without the window.
+@MainActor
+private func lookFromOutside(_ walk: Walk) async throws {
+    #if os(macOS)
+    let shell = MacShell()
+    shell.start(walk.app.client) {}
+    try await walk.waits("the call outside") { shell.outside?.call?.title == "In Lounge" }
+    XCTAssertTrue(shell.isInMenuBar)
+    XCTAssertFalse(shell.applicationShouldTerminateAfterLastWindowClosed(NSApp))
+    let call = try XCTUnwrap(shell.outside?.call)
+    XCTAssertEqual(call.place, "Home")
+    XCTAssertTrue(call.isEncrypted)
+    // Most Macs have no notch, so this one is made up.
+    let place = NotchPlace(screen: NSRect(x: 0, y: 0, width: 1512, height: 982), width: 185, height: 32)
+    let notch = NotchModel(call: call, place: place, press: { _ in }, open: {})
+    try walk.draw(NotchView(model: notch).frame(width: 420, height: 130), "notch")
+    notch.isLarge = true
+    try walk.draw(NotchView(model: notch).frame(width: 420, height: 130), "notch opened")
+    if shell.call != nil { try walk.draw(HStack { MenuBarLabel(shell: shell) }.padding(4), "menu bar") }
+    shell.press("voice.mute")
+    try await walk.waits("silence outside") { shell.outside?.call?.isHeard == false }
+    shell.press("voice.mute")
+    try await walk.waits("a voice outside") { shell.outside?.call?.isHeard == true }
+    #else
+    let outside = OutsideModel(walk.app.client)
+    try await walk.waits("the live activity") { outside.isCallShown }
+    XCTAssertEqual(shownOutside?.title, "In Lounge")
+    XCTAssertEqual(shownOutside?.isHeard, true)
+    CallActivityRelay.press?("voice.mute")
+    try await walk.waits("silence outside") { shownOutside?.isHeard == false }
+    CallActivityRelay.press?("voice.mute")
+    try await walk.waits("a voice outside") { shownOutside?.isHeard == true }
+    if let seconds = ProcessInfo.processInfo.environment["RAINDROP_TEST_HOLD"].flatMap(Double.init) {
+        // Time to look at it from outside.
+        let task = UIApplication.shared.beginBackgroundTask()
+        try await Task.sleep(for: .seconds(seconds))
+        UIApplication.shared.endBackgroundTask(task)
+    }
+    #endif
+}
+
+#if os(iOS)
+/// What the system was given of the call.
+private var shownOutside: CallActivityAttributes.ContentState? {
+    Activity<CallActivityAttributes>.activities.first { $0.activityState == .active }?.content.state
+}
+#endif
 
 /// Pairs the device that shows this code: `cargo run -p raindrop_company walk`, which starts over a little later.
 @MainActor
@@ -252,7 +338,7 @@ private func talk(_ walk: Walk) async throws {
     try await walk.waits("what was found") { search.page().rows.contains { if case .found = $0 { true } else { false } } }
     try await walk.picture("search")
     try await walk.press("Close")
-    chat.press(button: "pins")
+    walk.app.client.pressTool(id: "messages.pins")
     try await walk.sees("Pinned in #general")
     try await walk.picture("pins")
     try await walk.press("Close")
@@ -365,7 +451,7 @@ private final class Walk {
     deinit { try? FileManager.default.removeItem(at: folder) }
 
     /// What the person has to answer first.
-    private var top: Screen? {
+    var top: Screen? {
         if let dialog = app.dialogs.last { return dialog.screen }
         if let page = app.pages.last { return page.screen }
         if case let .cover(screen) = app.stage { return screen }
@@ -447,6 +533,21 @@ private final class Walk {
     }
 
     /// The window, and the sheet over it if there is one, once what moves has come to rest.
+    #if os(macOS)
+    /// A picture of a view that is in no window of the app's.
+    func draw(_ look: some View, _ name: String) throws {
+        guard let pictures else { return }
+        let view = NSHostingView(rootView: look)
+        view.frame.size = view.fittingSize
+        view.layoutSubtreeIfNeeded()
+        guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: image)
+        step += 1
+        let file = pictures.appending(path: String(format: "%02d-%@.png", step, name))
+        try image.representation(using: .png, properties: [:])?.write(to: file)
+    }
+    #endif
+
     func picture(_ name: String) async throws {
         guard let pictures else { return }
         #if os(iOS)
@@ -498,6 +599,11 @@ private func drawFeeds(in view: NSView, on image: NSBitmapImageRep) {
 private extension Page {
     var rows: [PageRow] { sections.flatMap(\.rows) }
 
+    var draft: LayoutDraft? {
+        for case let .layout(draft, _) in rows { return draft }
+        return nil
+    }
+
     /// The words on it, without those that can be pressed.
     var said: [String] {
         [title] + sections.compactMap(\.heading) + [error].compactMap(\.self) + rows.flatMap { row -> [String] in
@@ -519,7 +625,9 @@ private extension Page {
             case let .buttons(buttons): found += buttons.map { ($0.label, $0.id) }
             case let .notice(notice): found.append((notice.button.label, notice.button.id))
             case let .found(message): if let button = message.button { found.append((button.label, button.id)) }
-            case let .themes(themes): found += themes.map { ($0.name, $0.id) }
+            case let .themes(themes, button):
+                found += themes.map { ($0.name, $0.id) } + themes.flatMap(\.buttons).map { ($0.label, $0.id) }
+                found.append((button.label, button.id))
             case let .sources(sources): found += sources.map { ($0.name, $0.id) }
             case let .link(link):
                 if link.opens { found.append((link.label, link.id)) }

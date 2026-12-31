@@ -47,9 +47,7 @@ struct ConversationView: View {
         #if os(macOS)
         .background {
             // Everywhere else this is what the keys are for already.
-            if let search = state.buttons.first(where: { $0.id == "search" }) {
-                Button(search.label) { press(search.id) }.keyboardShortcut("f").hidden()
-            }
+            Button("Search messages") { press("search") }.keyboardShortcut("f").hidden()
         }
         #endif
     }
@@ -138,7 +136,7 @@ private struct Head: View {
                 .help(timer.hint)
                 .accessibilityLabel(timer.hint)
             }
-            ForEach(state.buttons, id: \.id) { button in SymbolButton(button) { press(button.id) } }
+            HeadTools()
         }
         .padding(.trailing, Gap.s)
         .frame(height: 52)

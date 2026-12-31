@@ -9,6 +9,8 @@ import UIKit
 final class Notifications: NSObject, UNUserNotificationCenterDelegate, Sendable {
     static let shared = Notifications()
     @MainActor private var open: ((NotificationPlace) -> Void)?
+    /// Macs: shows the window, which may be closed.
+    @MainActor var bringBack: () -> Void = {}
 
     /// Before the app has finished starting, so that it hears of the notification that started it.
     @MainActor func start(open: @escaping (NotificationPlace) -> Void) {
@@ -61,10 +63,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate, Sendable 
         done()
         guard let place else { return }
         Task { @MainActor in
-            #if os(macOS)
-            NSApp.activate()
-            NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
-            #endif
+            bringBack()
             open?(place)
         }
     }

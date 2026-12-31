@@ -44,19 +44,45 @@ private struct Panes<Content: View>: View {
                 case .servers: ServerRail().frame(width: width(pane))
                 case .channels: if let server { SidebarView(server: server) {}.frame(width: width(pane)) }
                 case .members: if let server { MembersView(server: server).frame(width: width(pane)) }
-                case .content:
-                    // The rounded sheet that the conversation is on.
-                    content
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(colors.chat)
-                        .clipShape(.rect(cornerRadius: Corner.sheet))
-                        .padding([.vertical, .trailing], Gap.s)
+                case .content: content.onSheet()
                 }
             }
         }
     }
 
     private func width(_ pane: HomePane) -> CGFloat? { pane.width.map { CGFloat($0) } }
+}
+
+private extension View {
+    /// The rounded sheet that the conversation is on.
+    func onSheet() -> some View { modifier(Sheet()) }
+}
+
+private struct Sheet: ViewModifier {
+    @Environment(\.colors) private var colors
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(colors.chat)
+            .clipShape(.rect(cornerRadius: Corner.sheet))
+            .padding([.vertical, .trailing], Gap.s)
+    }
+}
+
+/// One of a server's panes by itself.
+struct PaneContent: View {
+    let kind: PaneKind
+    let server: ServerModel
+
+    var body: some View {
+        switch kind {
+        case .servers: ServerRail()
+        case .channels: SidebarView(server: server) {}
+        case .content: MainPaneView(server: server, openMenu: nil).onSheet()
+        case .members: MembersView(server: server)
+        }
+    }
 }
 
 /// Only the conversation. The lists are pulled out from the left, and the members from the right.
@@ -72,7 +98,7 @@ private struct NarrowServer: View {
     var body: some View {
         VStack(spacing: 0) {
             // There is no other place for it here.
-            if let bar = app.call.value.bar { CallBarView(bar: bar, tools: app.call.value.barTools) }
+            if let call = app.bars.value.call { CallBarView(bar: call, tools: app.bars.value.narrow) }
             MainPaneView(server: server) { withAnimation(.settle) { hasListsOut = true } }
         }
             .frame(maxWidth: .infinity)
@@ -167,9 +193,9 @@ private struct MainPaneView: View {
     var body: some View {
         switch server.main.value {
         case .waiting:
-            empty([]) { ProgressView() }
-        case let .nothing(text, buttons):
-            empty(buttons) {
+            empty { ProgressView() }
+        case let .nothing(text):
+            empty {
                 Text(text).type(.body).foregroundStyle(colors.muted).multilineTextAlignment(.center).padding(32)
             }
         case let .chat(chat):
@@ -181,12 +207,12 @@ private struct MainPaneView: View {
         }
     }
 
-    private func empty(_ buttons: [PageButton], @ViewBuilder _ content: () -> some View) -> some View {
+    private func empty(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 if let openMenu { MenuButton(press: openMenu) }
                 Spacer(minLength: 0)
-                ForEach(buttons, id: \.id) { button in SymbolButton(button) { server.view.press(button: button.id) } }
+                HeadTools()
             }
             .frame(minHeight: 52)
             .padding(.trailing, Gap.xs)
@@ -209,7 +235,7 @@ struct Hairline: View {
     var body: some View { Rectangle().fill(colors.hairline).frame(height: 1) }
 }
 
-private struct ServerRail: View {
+struct ServerRail: View {
     @Environment(AppModel.self) private var app
     @Environment(\.colors) private var colors
 
@@ -223,16 +249,11 @@ private struct ServerRail: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.never)
-            Button { app.client.addServer() } label: {
-                Image(systemName: PageIcon.add.symbol)
-                    .imageScale(.large)
-                    .frame(width: 48, height: 48)
+            ForEach(app.bars.value.rail, id: \.id) { tool in
+                ToolButton(tool: tool, size: 18, room: 48)
+                    .environment(\.symbolInk, colors.accent)
                     .background(colors.raised, in: .circle)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(colors.accent)
-            .help("Add a server")
-            .accessibilityLabel("Add a server")
         }
         .padding(.vertical, Gap.m)
         .frame(maxWidth: .infinity)

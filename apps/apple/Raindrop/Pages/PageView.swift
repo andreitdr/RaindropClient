@@ -5,6 +5,7 @@ struct PageView: View {
     let screen: ScreenModel
     @Environment(\.colors) private var colors
     @FocusState private var focus: String?
+    @State private var height: CGFloat = 0
 
     var body: some View {
         let page = screen.page
@@ -23,11 +24,14 @@ struct PageView: View {
             .frame(maxWidth: 420)
             .padding(Gap.xl)
             .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical, alignment: .center) { height, _ in height }
+            // In the middle where all of it fits, and otherwise from its top.
+            .frame(minHeight: height)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .background(page.look == .pane ? colors.chat : colors.sidebar)
+        // Under the keyboard too, whose corners are round.
+        .background { (page.look == .pane ? colors.chat : colors.sidebar).ignoresSafeArea() }
         .foregroundStyle(colors.ink)
         .disabled(page.busy)
         .focusesFirstField(of: page, $focus)
@@ -64,6 +68,7 @@ extension [PageRow] {
             case let .choice(id, _, _, _, _): "choice \(id)"
             case let .segments(id, _, _, _, _): "segments \(id)"
             case let .slider(slider): "slider \(slider.id)"
+            case let .color(_, field): "field \(field.id)"
             case let .link(link): "link \(link.id)"
             case .mark: "mark"
             case .heading: "heading"
@@ -83,6 +88,8 @@ extension [PageRow] {
             case .themes: "themes"
             case .preview: "preview"
             case .sources: "sources"
+            case .theme: "theme"
+            case .layout: "layout"
             }
             counts[kind, default: 0] += 1
             return ("\(kind) \(counts[kind, default: 0])", row)
@@ -203,8 +210,19 @@ struct PageRowView: View {
                 Spacer(minLength: 0)
                 PageButtonView(button: notice.button, isBusy: false, fills: false) { screen.press(notice.button.id) }
             }
-        case .themes:
-            // Only settings have these, which draw them without a card around them.
+        case let .theme(paint):
+            ThemeMiniature(paint: paint)
+                .frame(height: 200)
+                .clipShape(.rect(cornerRadius: Corner.control))
+                .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(colors.hairline) }
+                .accessibilityHidden(true)
+        case let .color(color, field):
+            HStack(spacing: Gap.m) {
+                Circle().fill(Color(argb: color)).overlay { Circle().strokeBorder(colors.hairline) }.frame(width: 32, height: 32)
+                PageFieldView(field: field, screen: screen, focus: focus)
+            }
+        case .themes, .layout:
+            // Settings draw the first without a card around them, and the second has a page to itself.
             EmptyView()
         }
     }

@@ -136,6 +136,7 @@ extension View {
             // The keyboard would hide what there is to look at first.
             if page.showsCode { return }
             #endif
+            if page.showsTheme { return }
             if let first = fields.first, focus.wrappedValue.map(fields.contains) != true { focus.wrappedValue = first }
         }
     }
@@ -146,7 +147,17 @@ extension Page {
         sections.flatMap(\.rows).contains { if case .code = $0 { true } else { false } }
     }
 
+    /// What there is to choose are the colors, and the name is a good one already.
+    var showsTheme: Bool {
+        sections.flatMap(\.rows).contains { if case .theme = $0 { true } else { false } }
+    }
+
     var fields: [PageField] {
-        sections.flatMap(\.rows).compactMap { if case let .field(field) = $0 { field } else { nil } }
+        sections.flatMap(\.rows).compactMap {
+            switch $0 {
+            case let .field(field), let .color(_, field): field
+            default: nil
+            }
+        }
     }
 }

@@ -13,7 +13,7 @@ struct SidebarView: View {
         VStack(spacing: 0) {
             title(sidebar.title, reports: sidebar.reports)
             list(sidebar.list).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            if let bar = app.call.value.bar { CallBarView(bar: bar).padding([.horizontal, .top], Gap.s) }
+            if let call = app.bars.value.call { CallBarView(bar: call).padding([.horizontal, .top], Gap.s) }
             PersonPanel(person: sidebar.person) { server.view.press(button: "profile") }
         }
         .background(colors.sidebar)
@@ -226,7 +226,7 @@ private struct PersonPanel: View {
             Text(person.name).type(.titleSmall).lineLimit(1)
             Spacer(minLength: 0)
             HStack(spacing: 0) {
-                ForEach(app.call.value.personTools, id: \.id) { ToolButton(tool: $0, room: toolRoom) }
+                ForEach(app.bars.value.person, id: \.id) { ToolButton(tool: $0, room: toolRoom) }
             }
         }
         .padding(.leading, Gap.l)

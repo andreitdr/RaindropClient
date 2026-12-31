@@ -72,6 +72,7 @@ struct ToolButton: View {
     var room: CGFloat?
     @Environment(AppModel.self) private var app
     @Environment(\.colors) private var colors
+    @Environment(\.symbolInk) private var ink
 
     var body: some View {
         if tool.isBusy {
@@ -80,9 +81,18 @@ struct ToolButton: View {
             SymbolButton(symbol: tool.icon.symbol, label: tool.label, size: size, room: room) {
                 app.client.pressTool(id: tool.id)
             }
-            .environment(\.symbolInk, tool.isWrong ? colors.error : nil)
+            .environment(\.symbolInk, tool.isWrong ? colors.error : ink)
             .disabled(!tool.enabled)
         }
+    }
+}
+
+/// At the end of a conversation's head.
+struct HeadTools: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        HStack(spacing: 0) { ForEach(app.bars.value.head, id: \.id) { ToolButton(tool: $0) } }
     }
 }
 
