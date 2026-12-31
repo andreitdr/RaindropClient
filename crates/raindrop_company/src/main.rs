@@ -1,5 +1,6 @@
 //! A server to try the apps with, empty at every start, where Bob is: `cargo run -p raindrop_company`. It goes on until
-//! this is ended, and settings are given as `name=value`.
+//! this is ended, and settings are given as `name=value`. With `call` instead of those, Bob and somebody else sit in a
+//! call, which needs `livekit-server`.
 //!
 //! `cargo run -p raindrop_company phone 127.0.0.1:5001` is another device for whoever tries an app on that server. It
 //! prints the code to pair it with, and says what it hears of the others over the network. A line with `yes` has it let
@@ -145,7 +146,12 @@ async fn main() {
         };
     }
     let settings: Vec<_> = given.iter().filter_map(|setting| setting.split_once('=')).collect();
-    if let Some(company) = Company::start(&settings).await {
+    let company = if given == ["call"] {
+        Company::in_a_call().await
+    } else {
+        Company::start(&settings).await
+    };
+    if let Some(company) = company {
         println!("{}", company.address());
         // The server ends with this, but not if this is killed.
         #[cfg(unix)]

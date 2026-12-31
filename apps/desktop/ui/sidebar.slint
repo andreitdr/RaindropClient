@@ -1,5 +1,7 @@
-import { Channels, Core, LineData, LineKind, SidebarData, SidebarState, Symbol } from "data.slint";
-import { ActionButton, MenuArea, Pressable, SymbolButton } from "controls.slint";
+import {
+    CallData, CallTone, Calls, Channels, LineData, LineKind, SidebarData, SidebarState, Symbol,
+} from "data.slint";
+import { ActionButton, MarksView, MenuArea, Pressable, Ripple, SymbolButton, ToolButton } from "controls.slint";
 import { AvatarView, BodySmall, Colors, Corner, Gap, Label, Place, Strong, SymbolView } from "look.slint";
 import { ScrollView, Spinner } from "std-widgets.slint";
 
@@ -142,10 +144,131 @@ component ChannelLine inherits HorizontalLayout {
     }
 }
 
+/// Somebody in the call of the channel above.
+component CallerLine inherits HorizontalLayout {
+    in property <LineData> data;
+    padding-left: 36px;
+    padding-right: Gap.m;
+    opacity: root.data.caller.is-connected ? 1 : 0.55;
+    Pressable {
+        name: root.data.caller.name;
+        enabled: !root.data.caller.is-you;
+        border-radius: Corner.small;
+        pressed => { Calls.open-caller(root.data.caller.id); }
+        HorizontalLayout {
+            padding-left: Gap.xs;
+            padding-right: Gap.xs;
+            spacing: Gap.s;
+            VerticalLayout {
+                alignment: center;
+                Ripple {
+                    width: 20px;
+                    height: 20px;
+                    reach: 3px;
+                    active: Calls.speaks(root.data.caller.id, Calls.speaking);
+                    AvatarView {
+                        data: root.data.caller.avatar;
+                        size: 20px;
+                    }
+                }
+            }
+            Label {
+                text: root.data.caller.name;
+                font-size: 13px;
+                color: Colors.muted;
+                wrap: no-wrap;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            MarksView {
+                marks: root.data.caller.marks;
+                size: 14px;
+            }
+        }
+    }
+}
+
+/// The call that this device is in, whichever server it is on.
+export component CallBar inherits Rectangle {
+    in property <CallData> data;
+    /// In a narrow window it is one line, with what the person panel has otherwise.
+    in property <bool> is-compact;
+    background: root.is-compact ? Colors.raised : Colors.chat;
+    border-radius: root.is-compact ? 0px : Corner.control;
+
+    pure function ink(tone: CallTone) -> color {
+        return tone == CallTone.good ? Colors.online : tone == CallTone.waiting ? Colors.attention : Colors.muted;
+    }
+
+    HorizontalLayout {
+        padding: root.is-compact ? 2px : Gap.s;
+        padding-left: Gap.m;
+        padding-right: Gap.xs;
+        spacing: Gap.s;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: Gap.xs;
+                Strong {
+                    text: root.data.label;
+                    color: root.ink(root.data.tone);
+                    font-size: 12.5px;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 14px;
+                        height: 14px;
+                        SymbolView {
+                            width: 14px;
+                            height: 14px;
+                            symbol: root.data.lock;
+                            colorize: root.ink(root.data.lock-tone);
+                            accessible-role: image;
+                            accessible-label: root.data.lock-label;
+                        }
+                        Tooltip { text: @markdown("\{root.data.lock-label}"); }
+                    }
+                }
+                if root.is-compact: BodySmall {
+                    text: root.data.place;
+                    color: Colors.muted;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if !root.is-compact: Rectangle { horizontal-stretch: 1; }
+            }
+            if !root.is-compact: BodySmall {
+                text: root.data.place;
+                color: Colors.muted;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+        if root.is-compact: HorizontalLayout {
+            for tool in root.data.bar-tools: ToolButton {
+                data: tool;
+                size: 18px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            ToolButton { data: root.data.hang-up; }
+        }
+    }
+}
+
 /// A server's channels, under its name and above the person's own.
 export component SidebarView inherits Rectangle {
     in property <SidebarData> data;
     in property <[LineData]> lines;
+    in property <CallData> call;
     /// Something was opened, so whatever this covers it with can go.
     callback opened();
     background: Colors.sidebar;
@@ -226,8 +349,9 @@ export component SidebarView inherits Rectangle {
                     for line in root.lines: ChannelTarget {
                         data: line;
                         enabled: root.data.can-drag && line.takes-channels;
-                        height: line.kind == LineKind.section ? 38px : 36px;
+                        height: line.kind == LineKind.section ? 38px : line.kind == LineKind.caller ? 28px : 36px;
                         if line.kind == LineKind.section: SectionLine { data: line; }
+                        if line.kind == LineKind.caller: CallerLine { data: line; }
                         if line.kind == LineKind.channel: ChannelLine {
                             data: line;
                             moves: root.data.can-drag && line.takes-channels;
@@ -245,6 +369,12 @@ export component SidebarView inherits Rectangle {
                     }
                 }
             }
+        }
+        if root.call.is-on: HorizontalLayout {
+            padding: Gap.s;
+            padding-top: Gap.xs;
+            padding-bottom: 0px;
+            CallBar { data: root.call; }
         }
         HorizontalLayout {
             padding: Gap.s;
@@ -281,10 +411,11 @@ export component SidebarView inherits Rectangle {
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
-            SymbolButton {
-                symbol: Symbol.settings;
-                name: "User settings";
-                pressed => { Core.open-settings(); }
+            HorizontalLayout {
+                for tool in root.call.person-tools: ToolButton {
+                    data: tool;
+                    width: 34px;
+                }
             }
         }
     }

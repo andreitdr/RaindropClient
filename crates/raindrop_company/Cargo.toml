@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 raindrop_core.workspace = true
 raindrop_discovery.workspace = true
+raindrop_media.workspace = true
+raindrop_media_api.workspace = true
 raindrop_testing.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true

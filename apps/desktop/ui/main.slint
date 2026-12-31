@@ -1,16 +1,18 @@
 import {
-    ButtonData, ButtonLook, Channels, Chat, ChatData, ChatRowData, ComposerData, Core, HomeContent, LineData, MainKind,
-    MemberData, MembersData, PageData, PageLook, PaneData, Pictures, Playback, RailData, SidebarData, Stage, Symbol,
+    ButtonData, ButtonLook, CallData, Calls, Channels, Chat, ChatData, ChatRowData, ComposerData, Core, Feeds,
+    HomeContent, LineData, MainKind, MemberData, MembersData, PageData, PageLook, PaneData, Pictures, Playback, RailData,
+    SidebarData, Stage, Symbol, VoiceData,
 } from "data.slint";
 import { SymbolButton } from "controls.slint";
 import { Colors, Corner, Gap, Label, Place } from "look.slint";
 import { DialogView, PageView, PanelView } from "page.slint";
 import { PictureViewer, VideoViewer } from "viewer.slint";
+import { FullShareView } from "voice.slint";
 import { HomeView } from "home.slint";
 import { SettingsView } from "settings.slint";
 import { Palette, Spinner } from "std-widgets.slint";
 
-export { Channels, Chat, Colors, Core, Pictures, Playback }
+export { Calls, Channels, Chat, Colors, Core, Feeds, Pictures, Playback }
 
 /// Everything there is: the stage, the pages over it, and the dialogs over those.
 export component MainWindow inherits Window {
@@ -45,6 +47,12 @@ export component MainWindow inherits Window {
     /// A picture over everything, if it has a path.
     in property <string> viewer;
     in property <string> viewer-name;
+    in property <VoiceData> voice;
+    in property <CallData> call;
+    /// Somebody's screen in the same way.
+    in property <bool> has-full-share;
+    in property <string> full-share-feed;
+    in property <string> full-share-text;
 
     /// Presses the main button of a page.
     pure function main-of(page: PageData) -> string {
@@ -115,7 +123,10 @@ export component MainWindow inherits Window {
         turn: root.turn;
         aim: root.aim;
         is-behind: root.is-behind;
-        is-covered: root.dialogs.length > 0 || root.pages.length > 0 || root.viewer != "" || Playback.whole != "";
+        is-covered: root.dialogs.length > 0 || root.pages.length > 0 || root.viewer != "" || Playback.whole != ""
+            || root.has-full-share;
+        voice: root.voice;
+        call: root.call;
         done => { root.go-on(root.pane); }
     }
 
@@ -175,6 +186,10 @@ export component MainWindow inherits Window {
         name: root.viewer-name;
     }
     if Playback.whole != "": VideoViewer { }
+    if root.has-full-share: FullShareView {
+        feed: root.full-share-feed;
+        text: root.full-share-text;
+    }
 
     // A few words at the foot of the window that go by themselves.
     if root.notice != "": Rectangle {

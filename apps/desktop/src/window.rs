@@ -2,7 +2,7 @@
 
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     rc::Rc,
     sync::{
         Arc,
@@ -12,8 +12,8 @@ use std::{
 };
 
 use raindrop_app::{
-    App, Content, HomeLayout, Host, Listener, MainPane, PaneKind as CorePane, RailServer, Row, Screen,
-    Stage as CoreStage, Subscription, Viewer,
+    App, CallSystem, Content, FullShare, HomeLayout, Host, Listener, MainPane, PaneKind as CorePane, Preview,
+    RailServer, Row, Screen, Stage as CoreStage, Subscription, Viewer,
 };
 use slint::{
     ComponentHandle, Model, SharedString, Timer, VecModel, Weak,
@@ -22,12 +22,14 @@ use slint::{
 
 use crate::{
     Chat, Core, HomeContent, MainWindow, PageData, PaneData, PaneKind, RailData, Stage, chat,
-    convert::{list, option, paint},
+    convert::{list, option, paint, text},
+    feeds::{self, Drawn},
     miniature, pictures,
     platform::{Desktop, System},
     playback,
     server::{self, OpenServer},
     shown::Shown,
+    voice::{self, Anywhere},
 };
 
 pub struct Window {
@@ -48,6 +50,8 @@ struct State {
     rail: Vec<RailServer>,
     layout: Option<HomeLayout>,
     server: Option<OpenServer>,
+    call: Anywhere,
+    feeds: Drawn,
     notice: u64,
     _subscriptions: [Arc<Subscription>; 2],
 }
@@ -76,21 +80,28 @@ impl Listener for Changes {
 }
 
 impl Window {
-    pub fn open(host: Host, system: Arc<dyn System>) -> Result<Self, slint::PlatformError> {
+    /// `calls` takes the place of the call engine's own cameras and screens, for tests.
+    pub fn open(
+        host: Host,
+        system: Arc<dyn System>,
+        calls: Option<Arc<dyn CallSystem>>,
+    ) -> Result<Self, slint::PlatformError> {
         let ui = MainWindow::new()?;
-        let app = App::start(Arc::new(Desktop::new(ui.as_weak(), &host, system)), host);
+        let app = App::start(Arc::new(Desktop::new(ui.as_weak(), &host, system)), calls, host);
         let changes = Arc::new(Changes(AtomicBool::new(false)));
         let state = State {
             _subscriptions: [app.subscribe(changes.clone()), app.subscribe_home(changes.clone())],
             app: app.clone(),
             ui: ui.as_weak(),
-            changes,
             open: HashMap::new(),
             pages: Rc::default(),
             dialogs: Rc::default(),
             rail: Vec::new(),
             layout: None,
             server: None,
+            call: Anywhere::new(&ui, &app, changes.clone()),
+            feeds: Drawn::new(&ui, app.clone()),
+            changes,
             notice: 0,
         };
         ui.set_pages(state.pages.clone().into());
@@ -104,6 +115,7 @@ impl Window {
 
     pub fn run(&self) -> Result<(), slint::PlatformError> {
         let done = self.ui.run();
+        self.app.leave_call();
         self.app.quit();
         done
     }
@@ -148,6 +160,13 @@ fn listen(ui: &MainWindow, app: &Arc<App>) {
     });
 
     let it = app.clone();
+    core.on_slide(move |page, id, value| {
+        if let Some(screen) = find(&it, &page) {
+            screen.slide(&id, value.into());
+        }
+    });
+
+    let it = app.clone();
     core.on_select_server(move |id| it.clone().select_server(id.into()));
     let it = app.clone();
     core.on_pick_from_server_menu(move |server, item| it.clone().pick_from_server_menu(server.into(), item.into()));
@@ -161,6 +180,18 @@ fn listen(ui: &MainWindow, app: &Arc<App>) {
         _ => None,
     };
     server::listen(ui, server.clone());
+    let find_voice = server.clone();
+    let voice = move || match find_voice()?.main() {
+        MainPane::Voice { voice } => Some(voice),
+        _ => None,
+    };
+    let find_server = server.clone();
+    voice::listen(ui, app, voice, move |id| {
+        if let Some(server) = find_server() {
+            server.open_caller(id.into());
+        }
+    });
+    feeds::listen(ui);
     let chat = move || match server()?.main() {
         MainPane::Chat { chat } => Some(chat),
         _ => None,
@@ -303,6 +334,30 @@ impl State {
         } else {
             self.server = None;
         }
+        self.call.refresh(&ui, &self.app);
+        ui.set_has_full_share(window.full_share.is_some());
+        let full = window.full_share.unwrap_or(FullShare {
+            feed: None,
+            text: String::new(),
+        });
+        ui.set_full_share_feed(text(full.feed.map(|feed| feed.to_string())));
+        ui.set_full_share_text(full.text.into());
+
+        let previews = window.dialogs.iter().filter_map(|screen| {
+            let page = self.open.get(&screen.id())?.page();
+            let mut rows = page.sections.iter().flat_map(|section| &section.rows);
+            rows.find_map(|row| match row {
+                Row::Preview {
+                    view: Preview::Live { feed, .. },
+                } => Some(*feed),
+                _ => None,
+            })
+        });
+        let mut feeds: BTreeSet<_> = previews.chain(full.feed).collect();
+        if let Some(voice) = self.server.as_ref().and_then(|server| server.voice.as_ref()) {
+            feeds.extend(voice.feeds());
+        }
+        self.feeds.show(feeds);
         self.open.retain(|id, _| seen.contains(id));
 
         let notice = window.notice.as_ref().map_or(0, |notice| notice.id);

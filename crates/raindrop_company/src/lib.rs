@@ -1,6 +1,7 @@
 //! A server with Bob on it, who has made a few channels, and who has a lot to say to whoever writes in the first of
 //! them. The three UIs are looked at with him.
 
+mod call;
 mod files;
 
 use std::{collections::HashSet, net::SocketAddr, path::Path, sync::Arc, time::Duration};
@@ -27,13 +28,15 @@ use raindrop_core::{
     storage::MemoryKeystore,
     voice::CallHost,
 };
-use raindrop_testing::{RaindropServer, SOON};
+use raindrop_testing::{MediaServer, RaindropServer, SOON};
 use tempfile::TempDir;
 use tokio::{
     sync::watch,
     task::JoinHandle,
     time::{sleep, timeout},
 };
+
+pub use call::{Scene, WINDOW, paint};
 
 /// What Bob ends with, so that whoever waits for him knows that he is done.
 pub const LAST_WORDS: &str = "Say something back whenever you like.";
@@ -44,6 +47,8 @@ pub struct Company {
     talking: JoinHandle<()>,
     _app: Arc<Raindrop>,
     _folder: TempDir,
+    /// Whoever else is in the call, and what carries it.
+    _call: Option<(Raindrop, TempDir, MediaServer)>,
 }
 
 impl Drop for Company {
@@ -55,6 +60,18 @@ impl Drop for Company {
 impl Company {
     /// `None` without the server that `tool/test-server.sh` builds.
     pub async fn start(settings: &[(&str, &str)]) -> Option<Self> {
+        Self::gather(settings, None).await
+    }
+
+    /// The same, with Bob and somebody else in a call. `None` also without `livekit-server`.
+    pub async fn in_a_call() -> Option<Self> {
+        let media = MediaServer::start()?;
+        let settings = media.settings();
+        let settings: Vec<_> = settings.iter().map(|(name, value)| (*name, value.as_str())).collect();
+        Self::gather(&settings, Some(media)).await
+    }
+
+    async fn gather(settings: &[(&str, &str)], media: Option<MediaServer>) -> Option<Self> {
         // Off unless the owner says so, and there is more to see with them.
         let settings: Vec<_> = [("notifications.enabled", "true")]
             .iter()
@@ -63,15 +80,24 @@ impl Company {
             .collect();
         let server = RaindropServer::start(&settings)?;
         let folder = tempfile::tempdir().expect("a folder");
-        let app = start(&folder, "linux", "Laptop", Arc::new(NoDiscovery));
+        let app = Arc::new(start(&folder, "linux", "Laptop", Arc::new(NoDiscovery), call::host()));
         let open = join(&app, server.address(), "bob").await;
         let general = furnish(&open).await;
+        let call = match media {
+            Some(media) => {
+                call::sit(app.clone(), open.clone()).await;
+                let (listener, folder) = call::listen(server.address()).await;
+                Some((listener, folder, media))
+            }
+            None => None,
+        };
         let talking = tokio::spawn(talk(open, general, folder.path().to_owned()));
         Some(Self {
             server,
             talking,
-            _app: Arc::new(app),
+            _app: app,
             _folder: folder,
+            _call: call,
         })
     }
 
@@ -121,7 +147,7 @@ pub struct OtherDevice {
 /// returns is dropped.
 pub async fn settle(server: SocketAddr, username: &str, discovery: Arc<dyn Discovery>) -> (Raindrop, TempDir) {
     let folder = tempfile::tempdir().expect("a folder");
-    let app = start(&folder, "macos", "Desk", discovery);
+    let app = start(&folder, "macos", "Desk", discovery, CallHost::silent());
     let open = join(&app, server, username).await;
     app.lock.unlock();
     let general = until(open.channels().list().watch(), |list| {
@@ -145,7 +171,8 @@ impl OtherDevice {
     pub async fn ask(server: SocketAddr, discovery: Option<Arc<dyn Discovery>>) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         let is_here = discovery.is_none();
-        let app = start(&folder, "ios", "Phone", discovery.unwrap_or(Arc::new(NoDiscovery)));
+        let discovery = discovery.unwrap_or(Arc::new(NoDiscovery));
+        let app = start(&folder, "ios", "Phone", discovery, CallHost::silent());
         let api = Api::anonymous(ServerChannel::new("127.0.0.1", server.port(), None));
         let asking = Asking::start(api, "Phone", "ios").await.expect("the server answers");
         Self {
@@ -189,7 +216,7 @@ impl OtherDevice {
     }
 }
 
-fn start(folder: &TempDir, platform: &str, name: &str, discovery: Arc<dyn Discovery>) -> Raindrop {
+fn start(folder: &TempDir, platform: &str, name: &str, discovery: Arc<dyn Discovery>, calls: CallHost) -> Raindrop {
     let host = Host {
         folder: folder.path().join("data"),
         cache: folder.path().join("cache"),
@@ -201,7 +228,7 @@ fn start(folder: &TempDir, platform: &str, name: &str, discovery: Arc<dyn Discov
         stills: Arc::new(OwnStills),
         discovery,
         cloud: None,
-        calls: CallHost::silent(),
+        calls,
     };
     Raindrop::start(host).expect("the app starts")
 }

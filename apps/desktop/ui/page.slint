@@ -1,11 +1,55 @@
-import { ButtonData, Core, PageData, PageLook, RowData, RowKind, Symbol, Tone } from "data.slint";
 import {
-    ActionButton, FieldView, Labelled, MenuArea, Pressable, SwitchView, SymbolButton,
+    ButtonData, Core, PageData, PageLook, PreviewState, RowData, RowKind, SourceData, Symbol, Tone,
+} from "data.slint";
+import {
+    ActionButton, FeedView, FieldView, Labelled, MenuArea, Pressable, SegmentsView, SliderView, SwitchView,
+    SymbolButton,
 } from "controls.slint";
 import { AvatarView, BodyLarge, BodySmall, Colors, Corner, Gap, Hairline, Label, Place, Strong, SymbolView } from "look.slint";
 import { DropMark, FallingDrop } from "drop.slint";
 import { FilesView } from "files.slint";
 import { ProgressIndicator, ScrollView, Spinner } from "std-widgets.slint";
+
+/// A screen or a window, as it looks right now.
+component SourceView inherits Pressable {
+    in property <SourceData> data;
+    name: root.data.name;
+    border-radius: Corner.control;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.data.chosen;
+    VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+        Rectangle {
+            height: 104px;
+            border-radius: Corner.small;
+            background: Colors.rail;
+            clip: true;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.data.picture;
+                image-fit: contain;
+            }
+            if root.data.picture.width == 0: SymbolView {
+                symbol: root.data.symbol;
+                colorize: Colors.muted;
+            }
+        }
+        BodySmall {
+            text: root.data.name;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    Rectangle {
+        border-radius: Corner.control;
+        border-width: root.data.chosen ? 2px : 1px;
+        border-color: root.data.chosen ? Colors.accent : Colors.outline;
+    }
+}
 
 export component RowView inherits VerticalLayout {
     in property <RowData> data;
@@ -14,7 +58,7 @@ export component RowView inherits VerticalLayout {
     in property <bool> centered;
     /// The space inside a row that can be pressed.
     in property <length> inset: 0px;
-    /// How wide it can be, for files.
+    /// How wide it can be, for files and for screens.
     in property <length> room: 360px;
     callback done();
 
@@ -73,7 +117,7 @@ export component RowView inherits VerticalLayout {
         }
     }
     if root.data.kind == RowKind.choice: choice := Pressable {
-        name: root.data.text + ": " + root.data.options[root.data.chosen];
+        name: root.data.text + ": " + root.data.options[root.data.chosen].label;
         enabled: !root.busy;
         border-radius: Corner.control;
         pressed => { options.show(); }
@@ -88,7 +132,7 @@ export component RowView inherits VerticalLayout {
                 horizontal-stretch: 1;
             }
             Label {
-                text: root.data.options[root.data.chosen];
+                text: root.data.options[root.data.chosen].label;
                 color: Colors.accent;
                 font-weight: 500;
                 vertical-alignment: center;
@@ -106,14 +150,16 @@ export component RowView inherits VerticalLayout {
                 VerticalLayout {
                     padding: 6px;
                     for option[place] in root.data.options: Pressable {
-                        name: option;
+                        name: option.label;
+                        enabled: option.enabled;
+                        opacity: option.enabled ? 1 : 0.5;
                         border-radius: Corner.small;
                         background: place == root.data.chosen ? Colors.tint : transparent;
                         pressed => { Core.choose(root.page, root.data.id, place); }
                         HorizontalLayout {
                             padding: Gap.s;
                             Label {
-                                text: option;
+                                text: option.label;
                                 color: place == root.data.chosen ? Colors.on-tint : Colors.ink;
                             }
                         }
@@ -394,6 +440,101 @@ export component RowView inherits VerticalLayout {
         files: root.data.files;
         room: root.room;
     }
+    if root.data.kind == RowKind.segments: SegmentsView {
+        accessible-role: groupbox;
+        accessible-label: root.data.text;
+        segments: root.data.segments;
+        chosen: root.data.chosen;
+        enabled: root.data.enabled && !root.busy;
+        choose(place) => { Core.choose(root.page, root.data.id, place); }
+    }
+    if root.data.kind == RowKind.slider: VerticalLayout {
+        HorizontalLayout {
+            spacing: Gap.s;
+            if root.data.symbol != Symbol.none: VerticalLayout {
+                alignment: center;
+                SymbolView {
+                    width: 18px;
+                    height: 18px;
+                    symbol: root.data.symbol;
+                    colorize: Colors.muted;
+                }
+            }
+            BodyLarge {
+                text: root.data.text;
+                horizontal-stretch: 1;
+            }
+            Label {
+                text: root.data.value;
+                color: Colors.muted;
+                vertical-alignment: center;
+            }
+        }
+        SliderView {
+            name: root.data.text;
+            value: root.data.level;
+            most: root.data.most;
+            step: root.data.step;
+            enabled: !root.busy;
+            moved(value) => { Core.slide(root.page, root.data.id, value); }
+        }
+    }
+    if root.data.kind == RowKind.preview: view := Rectangle {
+        height: self.width * 9 / 16;
+        border-radius: Corner.card;
+        background: Colors.field;
+        clip: true;
+        if root.data.preview == PreviewState.waiting: Spinner { indeterminate: true; }
+        if root.data.preview == PreviewState.live: FeedView {
+            width: view.width;
+            height: view.height;
+            feed: root.data.feed;
+            is-mirrored: root.data.is-mirrored;
+            name: "Your camera";
+        }
+        if root.data.preview == PreviewState.failed: VerticalLayout {
+            alignment: center;
+            padding: Gap.l;
+            spacing: Gap.xs;
+            HorizontalLayout {
+                alignment: center;
+                SymbolView {
+                    symbol: Symbol.video-off;
+                    colorize: Colors.error;
+                }
+            }
+            Label {
+                text: root.data.text;
+                horizontal-alignment: center;
+            }
+            BodySmall {
+                text: root.data.detail;
+                color: Colors.muted;
+                horizontal-alignment: center;
+            }
+        }
+    }
+    if root.data.kind == RowKind.sources: sources := VerticalLayout {
+        property <int> columns: max(1, floor(root.room / 200px));
+        spacing: Gap.m;
+        for line in Math.ceil(root.data.sources.length / sources.columns): HorizontalLayout {
+            spacing: Gap.m;
+            for column in sources.columns: Rectangle {
+                property <int> place: line * sources.columns + column;
+                // Equal parts, whatever is in them.
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                height: 140px;
+                if self.place < root.data.sources.length: SourceView {
+                    width: 100%;
+                    height: 100%;
+                    data: root.data.sources[place];
+                    pressed => { Core.press(root.page, root.data.sources[place].id); }
+                }
+            }
+        }
+    }
     if root.data.kind == RowKind.waiting: HorizontalLayout {
         alignment: root.centered || root.data.text == "" ? center : start;
         spacing: Gap.m;
@@ -471,7 +612,7 @@ component PlaceChoice inherits HorizontalLayout {
             padding: 3px;
             spacing: 3px;
             for option[place] in root.data.options: Pressable {
-                name: option;
+                name: option.label;
                 horizontal-stretch: 1;
                 min-width: 0px;
                 preferred-width: 0px;
@@ -481,7 +622,7 @@ component PlaceChoice inherits HorizontalLayout {
                 pressed => { Core.choose(root.page, root.data.id, place); }
                 Label {
                     width: 100%;
-                    text: option;
+                    text: option.label;
                     font-weight: 500;
                     wrap: no-wrap;
                     overflow: elide;
@@ -497,6 +638,7 @@ component PlaceChoice inherits HorizontalLayout {
 /// The rows of a page, and what went wrong.
 export component PageRows inherits VerticalLayout {
     in property <PageData> page;
+    in property <length> room: 360px;
     /// The return key, in any field.
     callback done();
     spacing: Gap.l;
@@ -506,6 +648,7 @@ export component PageRows inherits VerticalLayout {
         page: root.page.id;
         busy: root.page.busy;
         centered: root.page.look == PageLook.cover;
+        room: root.room;
         done => { root.done(); }
     }
     if root.page.error != "": Label {
@@ -555,6 +698,7 @@ export component PageView inherits Rectangle {
 export component DialogView inherits Rectangle {
     in property <PageData> page;
     property <bool> can-leave: !root.page.stays && !root.page.busy;
+    property <bool> is-wide: root.page.look == PageLook.picker;
     callback done();
 
     background: black.with-alpha(0.45);
@@ -583,7 +727,7 @@ export component DialogView inherits Rectangle {
         }
 
         Rectangle {
-            width: min(480px, root.width - 2 * Gap.l);
+            width: min(root.is-wide ? 720px : 480px, root.width - 2 * Gap.l);
             height: min(root.height - 2 * Gap.l, content.preferred-height);
             background: Colors.raised;
             border-radius: Corner.sheet;
@@ -607,6 +751,7 @@ export component DialogView inherits Rectangle {
                         alignment: start;
                         rows := PageRows {
                             page: root.page;
+                            room: root.is-wide ? min(720px, root.width - 2 * Gap.l) - 2 * Gap.xl : 360px;
                             done => { root.done(); }
                         }
                     }

@@ -182,7 +182,7 @@ impl Default for VoiceFoot {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct FullShare {
     pub feed: Option<u64>,
-    /// In its place as long as there is none.
+    /// What it is, or in its place as long as there is none.
     pub text: String,
 }
 
@@ -387,7 +387,10 @@ impl VoiceView {
                     break;
                 }
                 was_there |= feed.is_some();
-                let text = format!("Waiting for {name}'s screen…");
+                let text = match feed {
+                    Some(_) => format!("{name}'s screen"),
+                    None => format!("Waiting for {name}'s screen…"),
+                };
                 view.app.show_full(Some(FullShare { feed, text }));
                 let closed = window.wait_for(|window| window.full_share.is_none());
                 tokio::select! {

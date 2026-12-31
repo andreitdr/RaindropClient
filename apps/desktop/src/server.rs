@@ -7,7 +7,7 @@ use slint::{ComponentHandle, DataTransfer, ModelRc, SharedString, VecModel};
 
 use crate::{
     ButtonData, Channels, LineData, LineKind, MainKind, MainWindow, MemberData, MembersData, MenuData, SidebarData,
-    SidebarState, chat::OpenChat, convert::list,
+    SidebarState, chat::OpenChat, convert::list, voice::OpenVoice,
 };
 
 /// Before the id of a channel that is dragged, so that no other text is taken for one.
@@ -20,6 +20,7 @@ pub struct OpenServer {
     members: Option<MemberList>,
     member_lines: Rc<VecModel<MemberData>>,
     pub chat: Option<OpenChat>,
+    pub voice: Option<OpenVoice>,
     listener: Arc<dyn Listener>,
     _subscriptions: [Arc<Subscription>; 3],
 }
@@ -42,6 +43,7 @@ impl OpenServer {
             members: None,
             member_lines,
             chat: None,
+            voice: None,
             listener,
         }
     }
@@ -60,7 +62,21 @@ impl OpenServer {
             take_over(&self.member_lines, member_lines(&members), PartialEq::eq);
             self.members = Some(members);
         }
-        match self.view.main() {
+        let main = self.view.main();
+        if !matches!(main, MainPane::Voice { .. }) {
+            self.voice = None;
+        }
+        match main {
+            MainPane::Voice { voice } => {
+                self.chat = None;
+                if self.voice.as_ref().is_none_or(|open| open.view.id() != voice.id()) {
+                    self.voice = Some(OpenVoice::new(voice, self.listener.clone()));
+                }
+                if let Some(voice) = &mut self.voice {
+                    voice.refresh(ui);
+                }
+                ui.set_main(MainKind::Voice);
+            }
             MainPane::Chat { chat } => {
                 if self.chat.as_ref().is_none_or(|open| open.view.id() != chat.id()) {
                     self.chat = Some(OpenChat::new(ui, chat, self.listener.clone()));
@@ -103,11 +119,14 @@ fn take_over<T: Clone + 'static>(model: &VecModel<T>, lines: Vec<T>, is_same: im
 fn is_same(a: &LineData, b: &LineData) -> bool {
     use slint::Model;
     let menu = |line: &LineData| line.menu.iter().collect::<Vec<_>>();
-    let rest = |line: &LineData| LineData {
-        menu: ModelRc::default(),
-        ..line.clone()
+    let marks = |line: &LineData| line.caller.marks.iter().collect::<Vec<_>>();
+    let rest = |line: &LineData| {
+        let mut rest = line.clone();
+        rest.menu = ModelRc::default();
+        rest.caller.marks = ModelRc::default();
+        rest
     };
-    menu(a) == menu(b) && rest(a) == rest(b)
+    menu(a) == menu(b) && marks(a) == marks(b) && rest(a) == rest(b)
 }
 
 fn around(sidebar: &Sidebar) -> SidebarData {
@@ -165,19 +184,26 @@ fn lines(shown: &SidebarList) -> Vec<LineData> {
             takes_channels: section.takes_channels,
             ..LineData::default()
         });
-        lines.extend(section.channels.iter().map(|channel| LineData {
-            kind: LineKind::Channel,
-            id: (&*channel.id).into(),
-            title: (&*channel.title).into(),
-            symbol: channel.icon.into(),
-            selected: channel.selected,
-            unread: channel.unread,
-            muted: channel.muted,
-            menu: list(channel.menu.iter().cloned().map(MenuData::from)),
-            section: (&*section.id).into(),
-            takes_channels: section.takes_channels,
-            ..LineData::default()
-        }));
+        for channel in &section.channels {
+            lines.push(LineData {
+                kind: LineKind::Channel,
+                id: (&*channel.id).into(),
+                title: (&*channel.title).into(),
+                symbol: channel.icon.into(),
+                selected: channel.selected,
+                unread: channel.unread,
+                muted: channel.muted,
+                menu: list(channel.menu.iter().cloned().map(MenuData::from)),
+                section: (&*section.id).into(),
+                takes_channels: section.takes_channels,
+                ..LineData::default()
+            });
+            lines.extend(channel.callers.iter().map(|caller| LineData {
+                kind: LineKind::Caller,
+                caller: caller.clone().into(),
+                ..LineData::default()
+            }));
+        }
     }
     lines
 }

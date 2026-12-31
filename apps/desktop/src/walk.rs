@@ -5,14 +5,22 @@
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
     time::{Duration, SystemTime},
 };
 
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery, TestingBackend, TestingBackendOptions};
-use raindrop_app::{Host, System};
-use raindrop_company::{Company, LAST_WORDS, OtherDevice};
+use parking_lot::Mutex;
+use raindrop_app::{
+    CallFilm, CallSystem, CameraWish, Host, PictureFormat, PicturePlane, PlatformError, ScreenWish, System,
+    SystemCamera, SystemScreen,
+};
+use raindrop_company::{Company, LAST_WORDS, OtherDevice, Scene};
 use raindrop_core::identity::authenticator;
+use raindrop_media_api::Size;
 use raindrop_testing::{SOON, secret_of};
 use slint::{
     ComponentHandle, LogicalPosition, LogicalSize, SharedString,
@@ -101,6 +109,52 @@ impl Walk {
         };
         self.finds(label, is_it).await.invoke_accessible_default_action();
         pause().await;
+    }
+
+    /// Presses the one that is on top of others with the same name.
+    async fn presses_last(&self, label: &str) {
+        let is_it = |element: &ElementHandle| {
+            element.accessible_role() == Some(AccessibleRole::Button)
+                && element.accessible_label().is_some_and(|it| it == label)
+                && element.accessible_enabled() != Some(false)
+        };
+        self.finds(label, |element| is_it(element)).await;
+        let all = self.all();
+        let last = all.iter().rfind(|element| is_it(element)).unwrap();
+        last.invoke_accessible_default_action();
+        pause().await;
+    }
+
+    /// Waits until the picture with this name shows something: a camera, or a screen.
+    async fn is_drawn(&self, label: &str) {
+        let place = self
+            .finds(label, |element| {
+                element.accessible_role() == Some(AccessibleRole::Image)
+                    && element.accessible_label().is_some_and(|it| it == label)
+            })
+            .await;
+        let (from, size) = (place.absolute_position(), place.size());
+        let started = std::time::Instant::now();
+        loop {
+            let pixels = self.ui.window().take_snapshot().expect("a picture");
+            let scale = self.ui.window().scale_factor();
+            // One colour all over is no picture yet.
+            let at = |across: f32, down: f32| {
+                let x = ((from.x + size.width * across) * scale) as usize;
+                let y = ((from.y + size.height * down) * scale) as usize;
+                pixels.as_slice()[y * pixels.width() as usize + x]
+            };
+            let points = [(0.5, 0.45), (0.1, 0.1), (0.9, 0.5), (0.3, 0.8), (0.62, 0.3)];
+            let first = at(points[0].0, points[0].1);
+            if points.iter().any(|(across, down)| at(*across, *down) != first) {
+                return;
+            }
+            if started.elapsed() > SOON {
+                self.picture("not drawn");
+                panic!("nothing is drawn in {label:?}");
+            }
+            pause().await;
+        }
     }
 
     /// Presses one of several, and waits until it is the one.
@@ -215,19 +269,28 @@ impl Walk {
     }
 }
 
-/// One test, because there can be only one event loop.
-#[test]
-fn a_new_person_joins_a_server() {
-    let company = tokio::runtime::Runtime::new().unwrap();
-    let Some(bob) = company.block_on(Company::start(&[])) else {
-        return;
-    };
-    let phone = company.block_on(OtherDevice::ask(bob.address(), None));
-    let code = phone.code();
-    company.spawn(async move {
-        phone.is_paired().await;
-        std::future::pending::<()>().await;
-    });
+/// Which of the walks a process is for.
+const WALK: &str = "RAINDROP_WALK";
+
+/// Takes a walk in a process of its own, as there can be only one event loop in each. `name` is the test's.
+fn apart(name: &str, walk: impl FnOnce()) {
+    if std::env::var(WALK).is_ok_and(|walk| walk == name) {
+        return walk();
+    }
+    let itself = std::env::current_exe().unwrap();
+    let test = format!("{}::{name}", module_path!().split_once("::").unwrap().1);
+    let done = std::process::Command::new(itself)
+        .args(["--exact", &test, "--nocapture"])
+        .env(WALK, name)
+        .output()
+        .unwrap();
+    let said = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    println!("{}{}", said(&done.stdout), said(&done.stderr));
+    assert!(done.status.success(), "the walk did not come to its end");
+}
+
+/// Opens the window, and has `go` use it.
+fn walk<F: Future<Output = ()> + 'static>(name: &str, go: impl FnOnce(Walk) -> F) {
     let options = TestingBackendOptions {
         threading: true,
         renderer_name: Some("skia".into()),
@@ -241,25 +304,230 @@ fn a_new_person_joins_a_server() {
         name: Some("Laptop".into()),
         folder: folder.path().to_str().unwrap().into(),
         cache: folder.path().join("cache").to_str().unwrap().into(),
+        is_silent: true,
     };
-    let window = Window::open(host, Arc::new(FakeSystem::default())).unwrap();
+    let painted = Arc::<Painted>::default();
+    let window = Window::open(host, Arc::new(FakeSystem::default()), Some(painted)).unwrap();
+    let pictures = std::env::var_os("RAINDROP_PICTURES").map(|folder| PathBuf::from(folder).join(name));
+    if let Some(folder) = &pictures {
+        std::fs::create_dir_all(folder).unwrap();
+    }
     let walk = Walk {
         ui: window.ui().clone_strong(),
-        pictures: std::env::var_os("RAINDROP_PICTURES").map(PathBuf::from),
+        pictures,
         step: Cell::new(0),
         pointer_on: RefCell::default(),
     };
     walk.ui.window().set_size(LogicalSize::new(1100., 720.));
     let done = std::rc::Rc::new(Cell::new(false));
     let finished = done.clone();
+    let going = go(walk);
     slint::spawn_local(async move {
-        go(&walk, bob.address().port(), &code).await;
+        going.await;
         finished.set(true);
         slint::quit_event_loop().unwrap();
     })
     .unwrap();
     window.run().unwrap();
     assert!(done.get(), "the window closed before the end");
+}
+
+#[test]
+fn a_new_person_joins_a_server() {
+    apart("a_new_person_joins_a_server", || {
+        let company = tokio::runtime::Runtime::new().unwrap();
+        let Some(bob) = company.block_on(Company::start(&[])) else {
+            return;
+        };
+        let phone = company.block_on(OtherDevice::ask(bob.address(), None));
+        let code = phone.code();
+        company.spawn(async move {
+            phone.is_paired().await;
+            std::future::pending::<()>().await;
+        });
+        walk(
+            "first",
+            |walk| async move { go(&walk, bob.address().port(), &code).await },
+        );
+    });
+}
+
+#[test]
+fn a_person_joins_a_call() {
+    apart("a_person_joins_a_call", || {
+        let company = tokio::runtime::Runtime::new().unwrap();
+        let Some(bob) = company.block_on(Company::in_a_call()) else {
+            eprintln!("skipped: a server or livekit-server is missing");
+            return;
+        };
+        walk("call", |walk| async move { call(&walk, bob.address().port()).await });
+    });
+}
+
+/// The person's own camera and screen, painted.
+#[derive(Default)]
+struct Painted {
+    camera: Mutex<Option<Arc<AtomicBool>>>,
+}
+
+/// Films until the flag this returns is raised.
+fn film(size: Size, film: Arc<CallFilm>) -> Arc<AtomicBool> {
+    let is_over = Arc::<AtomicBool>::default();
+    let ending = is_over.clone();
+    std::thread::spawn(move || {
+        while !ending.load(Relaxed) {
+            let picture = raindrop_company::paint(Scene::Camera, size);
+            let plane = PicturePlane {
+                address: picture.as_ptr() as u64,
+                stride: size.width * 4,
+            };
+            film.take(size.width, size.height, PictureFormat::Rgba, &[plane]);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
+    is_over
+}
+
+#[async_trait::async_trait]
+impl CallSystem for Painted {
+    async fn cameras(&self) -> Vec<SystemCamera> {
+        vec![SystemCamera {
+            id: "1".into(),
+            name: "Built-in camera".into(),
+            is_front: true,
+        }]
+    }
+
+    async fn start_camera(&self, wanted: CameraWish, to: Arc<CallFilm>) -> Result<(), PlatformError> {
+        self.stop_camera().await;
+        let (width, height) = (wanted.width, wanted.height);
+        *self.camera.lock() = Some(film(Size { width, height }, to));
+        Ok(())
+    }
+
+    async fn stop_camera(&self) {
+        if let Some(filming) = self.camera.lock().take() {
+            filming.store(true, Relaxed);
+        }
+    }
+
+    async fn screens(&self) -> Result<Option<Vec<SystemScreen>>, PlatformError> {
+        let size = Size {
+            width: 320,
+            height: 180,
+        };
+        let picture = |scene| {
+            let mut png = Vec::new();
+            let mut encoder = png::Encoder::new(&mut png, size.width, size.height);
+            encoder.set_color(png::ColorType::Rgba);
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(&raindrop_company::paint(scene, size)).unwrap();
+            writer.finish().unwrap();
+            png
+        };
+        let screen = |id: &str, name: &str, is_window, picture| SystemScreen {
+            id: id.into(),
+            name: name.into(),
+            is_window,
+            picture,
+        };
+        Ok(Some(vec![
+            screen("1", "Screen 1", false, Some(picture(Scene::Screen))),
+            screen("2", "Holiday pictures", true, Some(picture(Scene::Camera))),
+            screen("3", "Notes, and a name that is longer than its tile", true, None),
+        ]))
+    }
+
+    async fn prepare_screen(&self) -> bool {
+        true
+    }
+
+    async fn start_screen(&self, wanted: ScreenWish, to: Arc<CallFilm>) -> Result<(), PlatformError> {
+        let (width, height) = (wanted.width, wanted.height);
+        film(Size { width, height }, to);
+        Ok(())
+    }
+
+    async fn stop_screen(&self) {}
+
+    fn begin_sound(&self, _: bool) {}
+
+    fn end_sound(&self) {}
+}
+
+/// Comes into Bob's call, looks at him and at what he shows, and is seen.
+async fn call(walk: &Walk, port: u16) {
+    walk.presses("I'm new to Raindrop").await;
+    saves_words(walk).await;
+    walk.types("PIN", "246810").await;
+    walk.types("PIN again", "246810").await;
+    walk.presses("Set PIN").await;
+    joins(walk, port).await;
+
+    walk.presses("Lounge").await;
+    walk.sees("Join voice").await;
+    walk.sees("cleo").await;
+    walk.shows("lounge").await;
+    walk.presses("Join voice").await;
+    walk.sees("ada (you)").await;
+    walk.sees("Voice connected").await;
+    walk.sees("bob is sharing a window, with its sound").await;
+    walk.shows("in the call").await;
+
+    walk.presses("Watch").await;
+    walk.sees("Full view").await;
+    walk.is_drawn("bob is sharing a window, with its sound").await;
+    walk.shows("a share").await;
+    walk.presses("Full view").await;
+    walk.sees("Close (Esc)").await;
+    walk.is_drawn("bob's screen").await;
+    walk.shows("full view").await;
+    walk.key(Key::Escape.into());
+    walk.presses("Stop watching").await;
+
+    walk.presses("Turn camera on").await;
+    walk.is_drawn("Your camera").await;
+    walk.shows("camera").await;
+    walk.presses_last("Turn camera on").await;
+    walk.is_drawn("ada (you)").await;
+    walk.is_drawn("bob").await;
+    walk.shows("cameras").await;
+
+    walk.presses("Share your screen").await;
+    walk.sees("A whole screen is shared without sound.").await;
+    walk.presses("Windows").await;
+    walk.chooses("Holiday pictures").await;
+    walk.shows("what to share").await;
+    walk.presses("Share").await;
+    walk.sees("You're sharing “Holiday pictures”").await;
+    walk.shows("sharing").await;
+    walk.presses_last("Stop sharing").await;
+    walk.presses("Turn camera off").await;
+
+    walk.presses("bob").await;
+    walk.sees("Hide camera").await;
+    walk.shows("bob's menu").await;
+    walk.presses("Close").await;
+    walk.presses("Deafen").await;
+    walk.sees("Deafened").await;
+    walk.presses("general").await;
+    walk.shows("elsewhere").await;
+    walk.ui.window().set_size(LogicalSize::new(560., 720.));
+    walk.sees("Voice connected").await;
+    walk.shows("narrow").await;
+    walk.presses("Servers and channels").await;
+    walk.shows("narrow list").await;
+    walk.ui.window().set_size(LogicalSize::new(1100., 720.));
+    walk.presses("Undeafen").await;
+
+    walk.presses("User settings").await;
+    walk.presses("Voice & video").await;
+    walk.sees("Noise suppression").await;
+    walk.shows("voice settings").await;
+    walk.presses("Back").await;
+    walk.presses("Disconnect").await;
+    walk.presses("Lounge").await;
+    walk.sees("Join voice").await;
 }
 
 async fn go(walk: &Walk, port: u16, code: &str) {
@@ -274,23 +542,7 @@ async fn go(walk: &Walk, port: u16, code: &str) {
     walk.shows("pin").await;
     walk.presses("Set PIN").await;
 
-    walk.sees("Raindrop servers are self-hosted").await;
-    walk.shows("connect").await;
-    walk.presses("Connect").await;
-    walk.sees("Required").await;
-    walk.types("Host", "127.0.0.1").await;
-    walk.clears("Port").await;
-    walk.types("Port", &port.to_string()).await;
-    walk.types("Nickname (optional)", "Home").await;
-    walk.shows("address").await;
-    // The return key goes on, as the main button does.
-    walk.key(Key::Return.into());
-    walk.sees("Join this server").await;
-    walk.types("Username", "ada").await;
-    walk.shows("join").await;
-    walk.key(Key::Return.into());
-    walk.finds("Home", |element| element.accessible_item_selected() == Some(true))
-        .await;
+    joins(walk, port).await;
     talk(walk).await;
 
     walk.presses("User settings").await;
@@ -413,6 +665,26 @@ async fn is_robbed(walk: &Walk, words: &[String]) {
     walk.shows("replaced").await;
     walk.presses("Done").await;
     walk.sees("This is your only device.").await;
+}
+
+async fn joins(walk: &Walk, port: u16) {
+    walk.sees("Raindrop servers are self-hosted").await;
+    walk.shows("connect").await;
+    walk.presses("Connect").await;
+    walk.sees("Required").await;
+    walk.types("Host", "127.0.0.1").await;
+    walk.clears("Port").await;
+    walk.types("Port", &port.to_string()).await;
+    walk.types("Nickname (optional)", "Home").await;
+    walk.shows("address").await;
+    // The return key goes on, as the main button does.
+    walk.key(Key::Return.into());
+    walk.sees("Join this server").await;
+    walk.types("Username", "ada").await;
+    walk.shows("join").await;
+    walk.key(Key::Return.into());
+    walk.finds("Home", |element| element.accessible_item_selected() == Some(true))
+        .await;
 }
 
 /// Says hello to Bob, who has a lot to say.

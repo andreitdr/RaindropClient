@@ -44,6 +44,10 @@ impl Shown {
         shown
     }
 
+    pub fn page(&self) -> &Page {
+        &self.page
+    }
+
     pub fn data(&self) -> PageData {
         self.data.clone()
     }

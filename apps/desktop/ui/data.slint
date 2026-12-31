@@ -128,6 +128,8 @@ export struct MenuData {
     symbol: Symbol,
     enabled: bool,
     apart: bool,
+    /// Whether it is the one of several that counts now.
+    chosen: bool,
 }
 
 export enum FieldKind { plain, exact, number, secret, search, lines, paragraph }
@@ -155,7 +157,29 @@ export enum RowKind {
     person,
     picture,
     files,
+    segments,
+    slider,
+    preview,
+    sources,
 }
+
+/// One of a few that are all in sight.
+export struct SegmentData {
+    symbol: Symbol,
+    label: string,
+}
+
+/// A screen or a window to share.
+export struct SourceData {
+    id: string,
+    name: string,
+    symbol: Symbol,
+    picture: image,
+    chosen: bool,
+}
+
+/// What the person's own camera is doing.
+export enum PreviewState { waiting, failed, live }
 
 /// The colours of a theme that its small picture is drawn in.
 export struct PaintData {
@@ -209,6 +233,11 @@ export struct FileData {
     can-save: bool,
 }
 
+export struct ChoiceData {
+    label: string,
+    enabled: bool,
+}
+
 /// One row of any kind. Each uses what it needs.
 export struct RowData {
     kind: RowKind,
@@ -239,8 +268,21 @@ export struct RowData {
     part: float,
 
     // A choice.
-    options: [string],
+    options: [ChoiceData],
     chosen: int,
+    segments: [SegmentData],
+
+    // A slider: where it is, how far it goes, and in what steps.
+    level: float,
+    most: float,
+    step: float,
+
+    // The person's own camera.
+    preview: PreviewState,
+    feed: string,
+    is-mirrored: bool,
+
+    sources: [SourceData],
 
     // A link.
     symbol: Symbol,
@@ -270,7 +312,7 @@ export struct NavData {
     chosen: bool,
 }
 
-export enum PageLook { cover, card, pane, settings, dialog, panel }
+export enum PageLook { cover, card, pane, settings, dialog, picker, panel }
 
 export struct PageData {
     id: string,
@@ -313,7 +355,145 @@ export enum HomeContent { waiting, pane, server }
 
 export enum SidebarState { waiting, failed, empty, channels }
 
-export enum LineKind { section, channel }
+export enum LineKind { section, channel, caller }
+
+/// Something about somebody in a call.
+export struct MarkData {
+    symbol: Symbol,
+    label: string,
+    is-wrong: bool,
+}
+
+export struct CallerData {
+    id: string,
+    name: string,
+    avatar: AvatarData,
+    is-connected: bool,
+    is-you: bool,
+    marks: [MarkData],
+}
+
+/// A button without words.
+export struct ToolData {
+    id: string,
+    symbol: Symbol,
+    label: string,
+    enabled: bool,
+    is-wrong: bool,
+    is-busy: bool,
+}
+
+export enum CallTone { good, waiting, muted }
+
+/// The call, wherever the person is.
+export struct CallData {
+    is-on: bool,
+    label: string,
+    tone: CallTone,
+    place: string,
+    lock: Symbol,
+    lock-tone: CallTone,
+    lock-label: string,
+    hang-up: ToolData,
+    person-tools: [ToolData],
+    bar-tools: [ToolData],
+}
+
+export enum TileLook { avatar, camera, hidden }
+
+/// Somebody in the call, large.
+export struct TileData {
+    caller: CallerData,
+    name: string,
+    look: TileLook,
+    feed: string,
+    is-mirrored: bool,
+    /// Why their camera is not shown.
+    symbol: Symbol,
+    text: string,
+    is-wrong: bool,
+    button: ButtonData,
+}
+
+export struct CounterData {
+    symbol: Symbol,
+    text: string,
+    label: string,
+}
+
+export struct BannerData {
+    text: string,
+    /// Without a label when there is none.
+    button: ButtonData,
+}
+
+/// A share that is not shown.
+export struct CardData {
+    symbol: Symbol,
+    text: string,
+    is-starting: bool,
+    problem: string,
+    button: ButtonData,
+}
+
+/// The share that is looked at.
+export struct StageData {
+    member: string,
+    text: string,
+    feed: string,
+    has-sound: bool,
+    sound-symbol: Symbol,
+    sound-label: string,
+    volume: float,
+    most: float,
+    volume-shown: string,
+    quality: [MenuData],
+    quality-symbol: Symbol,
+    quality-label: string,
+    buttons: [ButtonData],
+}
+
+export struct SmallShareData {
+    member: string,
+    name: string,
+    feed: string,
+}
+
+/// What the person shares themselves.
+export struct OwnShareData {
+    text: string,
+    detail: string,
+    feed: string,
+    fold: ButtonData,
+    quality: ButtonData,
+    stop: ButtonData,
+}
+
+/// What a voice channel shows in the place of a conversation.
+export struct VoiceData {
+    title: string,
+    counters: [CounterData],
+    buttons: [ButtonData],
+    has-own-share: bool,
+    own-share: OwnShareData,
+    nobody: string,
+    has-stage: bool,
+    stage: StageData,
+    others: [SmallShareData],
+    cards: [CardData],
+    tiles: [TileData],
+    banners: [BannerData],
+    is-in-call: bool,
+    /// The way in.
+    join: ButtonData,
+    is-joining: bool,
+    join-text: string,
+    join-problem: string,
+    /// What to do in it.
+    is-waiting: bool,
+    tools: [ToolData],
+    leave: ToolData,
+}
 
 /// One line of the channel list.
 export struct LineData {
@@ -330,6 +510,8 @@ export struct LineData {
     /// The section it is in, and whether a channel can be put there.
     section: string,
     takes-channels: bool,
+    /// Somebody in the call of the channel above.
+    caller: CallerData,
 }
 
 export struct SidebarData {
@@ -364,7 +546,7 @@ export struct MembersData {
     button: ButtonData,
 }
 
-export enum MainKind { waiting, nothing, chat }
+export enum MainKind { waiting, nothing, chat, voice }
 
 export struct NoticeData {
     symbol: Symbol,
@@ -505,6 +687,32 @@ export global Chat {
     in property <[string]> emoji;
 }
 
+/// And everything in calls through here.
+export global Calls {
+    /// A button of the view, or a member brought forward.
+    callback press(button: string);
+    /// One that works wherever the person is.
+    callback use(tool: string);
+    callback pick(member: string, item: string);
+    callback set-volume(member: string, volume: float);
+    /// How the person hears and sees somebody.
+    callback open-caller(id: string);
+    callback close-full();
+
+    /// Changes whenever somebody else speaks.
+    in property <int> speaking;
+    pure callback speaks(id: string, turn: int) -> bool;
+}
+
+/// Cameras and screens, each by its number.
+export global Feeds {
+    /// Changes whenever there is another picture.
+    in property <int> turn;
+    pure callback picture(feed: string, turn: int) -> image;
+    /// It is drawn as large as this, which decides how good a version of it is asked for.
+    callback sized(feed: string, width: length, height: length);
+}
+
 /// Pictures from the disk, which are read apart from the thread that draws.
 export global Pictures {
     /// Changes whenever another is here.
@@ -553,6 +761,7 @@ export global Core {
     callback write(page: string, id: string, text: string);
     callback switch(page: string, id: string, on: bool);
     callback choose(page: string, id: string, option: int);
+    callback slide(page: string, id: string, value: float);
     callback put-away(page: string);
     callback select-server(id: string);
     callback pick-from-server-menu(server: string, item: string);

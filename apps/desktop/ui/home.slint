@@ -1,6 +1,6 @@
 import {
-    ButtonData, Channels, ChatData, ChatRowData, ComposerData, Core, HomeContent, LineData, MainKind, MemberData,
-    MembersData, PageData, PaneData, PaneKind, RailData, SidebarData, Symbol,
+    ButtonData, CallData, Channels, ChatData, ChatRowData, ComposerData, Core, HomeContent, LineData, MainKind, MemberData,
+    MembersData, PageData, PaneData, PaneKind, RailData, SidebarData, Symbol, VoiceData,
 } from "data.slint";
 import { MenuArea, SymbolButton } from "controls.slint";
 import { Colors, Corner, Gap, Hairline, Label, Motion, Place, SymbolView } from "look.slint";
@@ -8,7 +8,8 @@ import { ChatView } from "chat.slint";
 import { DropShape } from "drop.slint";
 import { MembersView } from "members.slint";
 import { PageView } from "page.slint";
-import { SidebarView } from "sidebar.slint";
+import { CallBar, SidebarView } from "sidebar.slint";
+import { VoiceView } from "voice.slint";
 import { Spinner } from "std-widgets.slint";
 
 /// A circle for a server, drawn up into the app's drop while it is the one that is open.
@@ -163,6 +164,8 @@ component ContentView inherits Rectangle {
     in property <bool> is-behind;
     in property <bool> is-covered;
     in property <bool> is-narrow;
+    in property <VoiceData> voice;
+    in property <CallData> call;
     callback done();
     callback menu();
     background: Colors.chat;
@@ -174,7 +177,26 @@ component ContentView inherits Rectangle {
         page: root.pane;
         done => { root.done(); }
     }
+    // Under the bar of a call that goes on, where there is no other place for it.
+    property <length> top: root.is-narrow && root.call.is-on ? 44px : 0px;
+    if root.top > 0px: CallBar {
+        y: 0px;
+        width: root.width;
+        height: root.top;
+        is-compact: true;
+        data: root.call;
+    }
+    if root.content == HomeContent.server && root.main == MainKind.voice: VoiceView {
+        y: root.top;
+        height: root.height - root.top;
+        data: root.voice;
+        has-menu: root.is-narrow;
+        is-covered: root.is-covered;
+        menu => { root.menu(); }
+    }
     if root.content == HomeContent.server && root.main == MainKind.chat: ChatView {
+        y: root.top;
+        height: root.height - root.top;
         data: root.chat;
         rows: root.rows;
         composer: root.composer;
@@ -189,7 +211,9 @@ component ContentView inherits Rectangle {
         is-covered: root.is-covered;
         menu => { root.menu(); }
     }
-    if root.content == HomeContent.server && root.main != MainKind.chat: VerticalLayout {
+    if root.content == HomeContent.server && root.main != MainKind.chat && root.main != MainKind.voice: VerticalLayout {
+        y: root.top;
+        height: root.height - root.top;
         HorizontalLayout {
             height: 52px;
             padding: Gap.s;
@@ -246,6 +270,8 @@ export component HomeView inherits Rectangle {
     in property <int> aim;
     in property <bool> is-behind;
     in property <bool> is-covered;
+    in property <VoiceData> voice;
+    in property <CallData> call;
     callback done();
 
     property <bool> has-lists: root.content == HomeContent.server;
@@ -272,6 +298,7 @@ export component HomeView inherits Rectangle {
                 height: 100%;
                 data: root.sidebar;
                 lines: root.lines;
+                call: root.call;
             }
             if pane.kind == PaneKind.members && root.has-lists: MembersView {
                 width: 100%;
@@ -300,6 +327,8 @@ export component HomeView inherits Rectangle {
                 aim: root.aim;
                 is-behind: root.is-behind;
                 is-covered: root.is-covered;
+                voice: root.voice;
+                call: root.call;
                 done => { root.done(); }
             }
         }
@@ -325,6 +354,8 @@ export component HomeView inherits Rectangle {
             aim: root.aim;
             is-behind: root.is-behind;
             is-covered: root.is-covered || root.is-open || root.has-members-out;
+            voice: root.voice;
+            call: root.call;
             menu => { root.is-open = true; }
         }
         // What is under an open drawer waits.
@@ -349,6 +380,7 @@ export component HomeView inherits Rectangle {
             SidebarView {
                 data: root.sidebar;
                 lines: root.lines;
+                call: root.call;
                 horizontal-stretch: 1;
                 opened => { root.is-open = false; }
             }

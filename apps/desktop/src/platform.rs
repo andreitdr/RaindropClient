@@ -47,6 +47,7 @@ pub fn host() -> io::Result<Host> {
         name: name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()),
         folder: made(folder)?,
         cache: made(cache)?,
+        is_silent: false,
     })
 }
 

@@ -1,4 +1,6 @@
-import { ButtonData, ButtonLook, FieldKind, MenuData, RowData, Symbol } from "data.slint";
+import {
+    ButtonData, ButtonLook, Calls, Feeds, FieldKind, MarkData, MenuData, RowData, SegmentData, Symbol, ToolData,
+} from "data.slint";
 import { BodyLarge, BodySmall, Colors, Corner, Gap, Label, Motion, SymbolView, Symbols } from "look.slint";
 import { Spinner } from "std-widgets.slint";
 
@@ -261,6 +263,243 @@ export component SwitchView inherits Rectangle {
     }
 }
 
+/// A button that shows what is on or off, or under way.
+export component ToolButton inherits SymbolButton {
+    in property <ToolData> data;
+    symbol: root.data.is-busy ? Symbol.none : root.data.symbol;
+    name: root.data.label;
+    enabled: root.data.enabled;
+    ink: root.data.is-wrong ? Colors.error : Colors.muted;
+    opacity: root.data.enabled || root.data.is-busy ? 1 : 0.5;
+    pressed => { Calls.use(root.data.id); }
+    if root.data.is-busy: Spinner {
+        width: root.size;
+        height: root.size;
+        indeterminate: true;
+    }
+}
+
+/// Anything between nothing and the most, in steps.
+export component SliderView inherits Rectangle {
+    in property <string> name;
+    in property <float> value;
+    in property <float> most: 1;
+    in property <float> step: 0.05;
+    in property <bool> enabled: true;
+    callback moved(value: float);
+    property <float> shown: touch.pressed ? root.held : root.value;
+    property <float> held;
+    property <length> reach: root.width - 16px;
+
+    function at(value: float) -> float {
+        return max(0, min(root.most, Math.round(value / root.step) * root.step));
+    }
+    function go(value: float) {
+        if (root.at(value) != root.held) {
+            root.held = root.at(value);
+            root.moved(root.held);
+        }
+    }
+
+    height: 28px;
+    min-width: 80px;
+    accessible-role: slider;
+    accessible-label: root.name;
+    accessible-value: root.shown;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.most;
+    accessible-value-step: root.step;
+    accessible-action-increment => {
+        root.held = root.value;
+        root.go(root.value + root.step);
+    }
+    accessible-action-decrement => {
+        root.held = root.value;
+        root.go(root.value - root.step);
+    }
+    accessible-action-set-value(value) => {
+        root.held = root.value;
+        root.go(value.to-float());
+    }
+
+    Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        background: Colors.outline;
+        Rectangle {
+            x: 0px;
+            width: 8px + root.reach * root.shown / root.most;
+            border-radius: 2px;
+            background: Colors.accent;
+        }
+    }
+    Rectangle {
+        x: root.reach * root.shown / root.most;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Colors.accent;
+        border-width: keys.has-focus ? 2px : 0px;
+        border-color: Colors.ink;
+    }
+    keys := FocusScope {
+        focus-on-click: false;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            root.held = root.value;
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.go(root.value + root.step);
+                return accept;
+            }
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.go(root.value - root.step);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        function follow() { root.go((self.mouse-x - 8px) / root.reach * root.most); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.held = root.value;
+                self.follow();
+            }
+        }
+        moved => { self.follow(); }
+    }
+}
+
+/// One of a few, side by side.
+export component SegmentsView inherits Rectangle {
+    in property <[SegmentData]> segments;
+    in property <int> chosen;
+    in property <bool> enabled: true;
+    callback choose(place: int);
+    min-height: 34px;
+    background: Colors.field;
+    border-radius: Corner.control;
+    opacity: root.enabled ? 1 : 0.5;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 3px;
+        for segment[place] in root.segments: Pressable {
+            name: segment.label;
+            enabled: root.enabled;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            border-radius: Corner.small + 1px;
+            background: place == root.chosen ? Colors.chat : transparent;
+            accessible-item-selected: place == root.chosen;
+            pressed => { root.choose(place); }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                if segment.symbol != Symbol.none: VerticalLayout {
+                    alignment: center;
+                    SymbolView {
+                        width: 16px;
+                        height: 16px;
+                        symbol: segment.symbol;
+                        colorize: place == root.chosen ? Colors.ink : Colors.muted;
+                    }
+                }
+                Label {
+                    text: segment.label;
+                    font-weight: 500;
+                    wrap: no-wrap;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}
+
+/// Rings that spread from somebody who speaks: a voice, and nothing else.
+export component Ripple inherits Rectangle {
+    in property <bool> active;
+    in property <length> reach: 10px;
+    /// That of what it is around.
+    in property <length> corner: root.width / 2;
+    @children
+    for start in root.active ? [0.0, 0.5] : []: Rectangle {
+        property <float> turn: Math.mod(animation-tick() / 1600ms + start, 1);
+        property <length> out: 1px + self.turn * root.reach;
+        x: -self.out;
+        y: -self.out;
+        width: root.width + 2 * self.out;
+        height: root.height + 2 * self.out;
+        border-radius: root.corner + self.out;
+        border-width: 2px;
+        border-color: Colors.online.with-alpha((1 - self.turn) * 0.6);
+    }
+    // Always there meanwhile, so that it is seen at a glance.
+    if root.active: Rectangle {
+        x: -1px;
+        y: -1px;
+        width: root.width + 2px;
+        height: root.height + 2px;
+        border-radius: root.corner + 1px;
+        border-width: 2px;
+        border-color: Colors.online;
+    }
+}
+
+/// A camera or a screen.
+export component FeedView inherits Rectangle {
+    in property <string> feed;
+    in property <bool> is-mirrored;
+    in property <ImageFit> fit: cover;
+    in property <string> name;
+    clip: true;
+    property <length> across: root.width;
+    property <length> down: root.height;
+    function tell() {
+        if (root.width > 0px && root.height > 0px) { Feeds.sized(root.feed, root.width, root.height); }
+    }
+    init => { root.tell(); }
+    changed across => { root.tell(); }
+    changed down => { root.tell(); }
+    changed feed => { root.tell(); }
+    Image {
+        width: 100%;
+        height: 100%;
+        source: Feeds.picture(root.feed, Feeds.turn);
+        image-fit: root.fit;
+        transform-scale-x: root.is-mirrored ? -1 : 1;
+        accessible-role: image;
+        accessible-label: root.name;
+    }
+}
+
+/// What there is to know about somebody in a call.
+export component MarksView inherits HorizontalLayout {
+    in property <[MarkData]> marks;
+    in property <length> size: 16px;
+    in property <color> ink: Colors.muted;
+    spacing: 2px;
+    for mark in root.marks: VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: root.size;
+            height: root.size;
+            SymbolView {
+                width: root.size;
+                height: root.size;
+                symbol: mark.symbol;
+                colorize: mark.is-wrong ? Colors.error : root.ink;
+                accessible-role: image;
+                accessible-label: mark.label;
+            }
+            Tooltip { text: @markdown("\{mark.label}"); }
+        }
+    }
+}
+
 /// The entries of a menu, for a right click on what is inside or for `open`.
 export component MenuArea inherits ContextMenuArea {
     in property <[MenuData]> items;
@@ -271,6 +510,8 @@ export component MenuArea inherits ContextMenuArea {
             title: item.label;
             icon: Symbols.drawing(item.symbol);
             enabled: item.enabled;
+            checkable: item.chosen;
+            checked: item.chosen;
             activated => { root.picked(item.id); }
         }
     }

@@ -2,13 +2,13 @@
 
 use raindrop_app::{
     Avatar, Button, ButtonStyle, Choice, Field, FieldKind as CoreFieldKind, Icon, Link, Look, Mark, MenuItem, Nav,
-    Page, Paint, Qr, RailServer, Row, ThemeCard, Tone as CoreTone,
+    Page, Paint, Preview, Qr, RailServer, Row, ThemeCard, Tone as CoreTone,
 };
 use slint::{Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 
 use crate::{
-    AvatarData, ButtonData, ButtonLook, Colors, FieldKind, MainWindow, MenuData, NavData, NavKind, PageLook, PaintData,
-    RailData, RowData, RowKind, Symbol, ThemeData, Tone,
+    AvatarData, ButtonData, ButtonLook, ChoiceData, Colors, FieldKind, MainWindow, MenuData, NavData, NavKind,
+    PageLook, PaintData, PreviewState, RailData, RowData, RowKind, SegmentData, SourceData, Symbol, ThemeData, Tone,
     chat::{file, styled},
 };
 
@@ -158,6 +158,7 @@ impl From<MenuItem> for MenuData {
             symbol: item.icon.into(),
             enabled: item.enabled,
             apart: item.apart,
+            chosen: item.chosen,
         }
     }
 }
@@ -185,6 +186,7 @@ impl From<Look> for PageLook {
             Look::Settings => Self::Settings,
             Look::Dialog | Look::Question => Self::Dialog,
             Look::Panel => Self::Panel,
+            Look::Picker => Self::Picker,
         }
     }
 }
@@ -280,8 +282,64 @@ impl From<Row> for RowData {
                 id: id.into(),
                 detail: text(detail),
                 chosen: place_of(&options, &chosen),
-                options: list(options.into_iter().map(|option| option.label.into())),
+                options: list(options.into_iter().map(|option| ChoiceData {
+                    label: option.label.into(),
+                    enabled: option.enabled,
+                })),
                 ..plain(RowKind::Choice, label)
+            },
+            Row::Segments {
+                id,
+                label,
+                options,
+                chosen,
+                enabled,
+            } => Self {
+                id: id.into(),
+                chosen: options
+                    .iter()
+                    .position(|option| option.id == chosen)
+                    .and_then(|place| place.try_into().ok())
+                    .unwrap_or(-1),
+                segments: list(options.into_iter().map(|option| SegmentData {
+                    symbol: option.icon.into(),
+                    label: option.label.into(),
+                })),
+                enabled,
+                ..plain(RowKind::Segments, label)
+            },
+            Row::Slider { slider } => Self {
+                id: slider.id.into(),
+                symbol: symbol(slider.icon),
+                level: slider.value as f32,
+                most: slider.most as f32,
+                step: slider.step as f32,
+                value: slider.shown.into(),
+                ..plain(RowKind::Slider, slider.label)
+            },
+            Row::Preview { view } => match view {
+                Preview::Waiting => plain(RowKind::Preview, String::new()),
+                Preview::Failed { text, detail } => Self {
+                    preview: PreviewState::Failed,
+                    detail: detail.into(),
+                    ..plain(RowKind::Preview, text)
+                },
+                Preview::Live { feed, is_mirrored } => Self {
+                    preview: PreviewState::Live,
+                    feed: feed.to_string().into(),
+                    is_mirrored,
+                    ..plain(RowKind::Preview, String::new())
+                },
+            },
+            Row::Sources { sources } => Self {
+                sources: list(sources.into_iter().map(|source| SourceData {
+                    id: source.id.into(),
+                    name: source.name.into(),
+                    symbol: source.icon.into(),
+                    picture: source.picture.as_deref().map(small).unwrap_or_default(),
+                    chosen: source.chosen,
+                })),
+                ..plain(RowKind::Sources, String::new())
             },
             Row::Link { link } => link.into(),
             Row::Person { avatar, name, about } => Self {
@@ -436,8 +494,19 @@ pub fn option(page: &Page, choice: &str, place: usize) -> Option<String> {
     let mut rows = page.sections.iter().flat_map(|section| &section.rows);
     rows.find_map(|row| match row {
         Row::Choice { id, options, .. } if id == choice => options.get(place).map(|option| option.id.clone()),
+        Row::Segments { id, options, .. } if id == choice => options.get(place).map(|option| option.id.clone()),
         _ => None,
     })
+}
+
+/// How a screen or a window looks right now.
+fn small(encoded: &[u8]) -> Image {
+    let Ok(picture) = image::load_from_memory(encoded) else {
+        return Image::default();
+    };
+    let picture = picture.into_rgba8();
+    let pixels = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(picture.as_raw(), picture.width(), picture.height());
+    Image::from_rgba8(pixels)
 }
 
 /// A pixel for each square, which the UI enlarges.
