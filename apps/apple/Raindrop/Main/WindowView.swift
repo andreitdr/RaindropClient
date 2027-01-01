@@ -22,7 +22,7 @@ struct WindowView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { app.client.setWidth(width: Float($0)) }
         .environment(\.colors, colors)
         .tint(colors.accent)
-        .preferredColorScheme(app.paint.dark ? .dark : .light)
+        .drawn(in: app.paint)
         #if os(macOS)
         .toolbarBackground(colors.sidebar, for: .windowToolbar)
         .frame(minWidth: 400, minHeight: 480)

@@ -189,7 +189,7 @@ private struct MessageList: View {
         .sheet(item: $held) { held in
             ActionsSheet(held: held, chat: chat)
                 .environment(\.colors, colors)
-                .preferredColorScheme(colors.paint.dark ? .dark : .light)
+                .drawn(in: colors.paint)
         }
         #endif
     }

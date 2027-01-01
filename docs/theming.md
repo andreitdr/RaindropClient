@@ -72,5 +72,9 @@ surface, and body text 7 to 1. The tests check that with odd accents too, and ag
 arrives in the vault can replace one. *Match system* picks light or dark by the system. Deleting the theme in use goes back
 to that.
 
+**On an iPhone the theme is set on the window**, and not with SwiftUI's `preferredColorScheme`. That changes the whole scene,
+which is where the app reads what the system has, so *Match system* would match the app itself
+([`Brightness.swift`](../apps/apple/Raindrop/Look/Brightness.swift)).
+
 They are made in the [settings](settings.md#appearance). A drawing of the main view at the top of the page shows every change
 at once, and a colour that is no colour yet changes nothing.

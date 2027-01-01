@@ -21,7 +21,7 @@ private struct DialogLayer: ViewModifier {
                     .modifier(DialogLayer(dialogs: dialogs.dropFirst()))
                     .environment(\.colors, colors)
                     .environment(app)
-                    .preferredColorScheme(colors.paint.dark ? .dark : .light)
+                    .drawn(in: colors.paint)
             }
             .alert(
                 first?.page.title ?? "",
