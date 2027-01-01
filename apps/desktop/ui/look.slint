@@ -1,0 +1,240 @@
+import { AvatarData, Pictures, Symbol } from "data.slint";
+import "../../../assets/fonts/Commissioner.ttf";
+import "../../../assets/fonts/CommissionerFlair-Bold.ttf";
+
+/// The theme's colours. What they are for is in `raindrop_core::look`.
+export global Colors {
+    in property <bool> dark;
+    in property <color> lamp;
+    in property <color> rail;
+    in property <color> sidebar;
+    in property <color> chat;
+    in property <color> raised;
+    in property <color> online;
+    in property <color> ink;
+    in property <color> muted;
+    in property <color> accent;
+    in property <color> on-accent;
+    in property <color> tint;
+    in property <color> on-tint;
+    in property <color> error;
+    in property <color> on-error;
+    in property <color> field;
+    in property <color> outline;
+    in property <color> hairline;
+    in property <color> on-ink;
+    in property <color> attention;
+    in property <color> attention-tint;
+    in property <color> error-tint;
+    /// Half way from the sheet to what is raised.
+    in property <color> between;
+}
+
+/// The app's spacing steps. Anything that needs a gap takes one of these.
+export global Gap {
+    out property <length> xs: 4px;
+    out property <length> s: 8px;
+    out property <length> m: 12px;
+    out property <length> l: 16px;
+    out property <length> xl: 24px;
+}
+
+/// Corner radii, by what a thing is: the larger the surface, the rounder it is, so nested corners stay concentric.
+export global Corner {
+    /// The conversation's sheet and dialogs.
+    out property <length> sheet: 18px;
+    /// Cards, menus and tiles.
+    out property <length> card: 14px;
+    /// Buttons, fields and rows that can be selected.
+    out property <length> control: 10px;
+    /// Small things inside a control.
+    out property <length> small: 6px;
+}
+
+export global Motion {
+    /// Something answering the pointer.
+    out property <duration> quick: 140ms;
+    /// Something changing its shape or place.
+    out property <duration> settle: 240ms;
+}
+
+/// Seven sizes on a scale of about 1.18, and three weights: 400 to read, 500 for controls, 700 for names.
+export component Label inherits Text {
+    color: Colors.ink;
+    font-size: 14px;
+    font-weight: 400;
+    wrap: word-wrap;
+}
+
+export component BodyLarge inherits Label {
+    font-size: 15px;
+}
+
+export component BodySmall inherits Label {
+    font-size: 12.5px;
+}
+
+export component Strong inherits Label {
+    font-weight: 700;
+}
+
+/// The flared cut of the typeface, for the names of places: a server, a channel, a page. Everything else is in the
+/// plain cut, so a flare always says "this is where you are".
+export component Place inherits Label {
+    font-family: "Commissioner Flair";
+    font-weight: 700;
+    font-size: 23px;
+    letter-spacing: -0.2px;
+}
+
+export global Symbols {
+    /// Its drawing, in black: it is coloured where it is shown.
+    public pure function drawing(symbol: Symbol) -> image {
+        if (symbol == Symbol.account) { return @image-url("../../../assets/symbols/account.svg"); }
+        if (symbol == Symbol.add) { return @image-url("../../../assets/symbols/add.svg"); }
+        if (symbol == Symbol.archive) { return @image-url("../../../assets/symbols/archive.svg"); }
+        if (symbol == Symbol.attach) { return @image-url("../../../assets/symbols/attach.svg"); }
+        if (symbol == Symbol.back) { return @image-url("../../../assets/symbols/back.svg"); }
+        if (symbol == Symbol.block) { return @image-url("../../../assets/symbols/block.svg"); }
+        if (symbol == Symbol.blur) { return @image-url("../../../assets/symbols/blur.svg"); }
+        if (symbol == Symbol.call) { return @image-url("../../../assets/symbols/call.svg"); }
+        if (symbol == Symbol.camera) { return @image-url("../../../assets/symbols/camera.svg"); }
+        if (symbol == Symbol.channel) { return @image-url("../../../assets/symbols/channel.svg"); }
+        if (symbol == Symbol.check) { return @image-url("../../../assets/symbols/check.svg"); }
+        if (symbol == Symbol.close) { return @image-url("../../../assets/symbols/close.svg"); }
+        if (symbol == Symbol.cloud) { return @image-url("../../../assets/symbols/cloud.svg"); }
+        if (symbol == Symbol.code) { return @image-url("../../../assets/symbols/code.svg"); }
+        if (symbol == Symbol.computer) { return @image-url("../../../assets/symbols/computer.svg"); }
+        if (symbol == Symbol.copy) { return @image-url("../../../assets/symbols/copy.svg"); }
+        if (symbol == Symbol.dark) { return @image-url("../../../assets/symbols/dark.svg"); }
+        if (symbol == Symbol.data-saver) { return @image-url("../../../assets/symbols/data_saver.svg"); }
+        if (symbol == Symbol.delete) { return @image-url("../../../assets/symbols/delete.svg"); }
+        if (symbol == Symbol.devices) { return @image-url("../../../assets/symbols/devices.svg"); }
+        if (symbol == Symbol.direct) { return @image-url("../../../assets/symbols/direct.svg"); }
+        if (symbol == Symbol.document) { return @image-url("../../../assets/symbols/document.svg"); }
+        if (symbol == Symbol.done) { return @image-url("../../../assets/symbols/done.svg"); }
+        if (symbol == Symbol.down) { return @image-url("../../../assets/symbols/down.svg"); }
+        if (symbol == Symbol.earpiece) { return @image-url("../../../assets/symbols/earpiece.svg"); }
+        if (symbol == Symbol.edit) { return @image-url("../../../assets/symbols/edit.svg"); }
+        if (symbol == Symbol.error) { return @image-url("../../../assets/symbols/error.svg"); }
+        if (symbol == Symbol.file) { return @image-url("../../../assets/symbols/file.svg"); }
+        if (symbol == Symbol.flag) { return @image-url("../../../assets/symbols/flag.svg"); }
+        if (symbol == Symbol.fold) { return @image-url("../../../assets/symbols/fold.svg"); }
+        if (symbol == Symbol.folder) { return @image-url("../../../assets/symbols/folder.svg"); }
+        if (symbol == Symbol.full-view) { return @image-url("../../../assets/symbols/full_view.svg"); }
+        if (symbol == Symbol.hang-up) { return @image-url("../../../assets/symbols/hang_up.svg"); }
+        if (symbol == Symbol.headset) { return @image-url("../../../assets/symbols/headset.svg"); }
+        if (symbol == Symbol.headset-off) { return @image-url("../../../assets/symbols/headset_off.svg"); }
+        if (symbol == Symbol.image) { return @image-url("../../../assets/symbols/image.svg"); }
+        if (symbol == Symbol.info) { return @image-url("../../../assets/symbols/info.svg"); }
+        if (symbol == Symbol.key) { return @image-url("../../../assets/symbols/key.svg"); }
+        if (symbol == Symbol.key-off) { return @image-url("../../../assets/symbols/key_off.svg"); }
+        if (symbol == Symbol.layout) { return @image-url("../../../assets/symbols/layout.svg"); }
+        if (symbol == Symbol.leave) { return @image-url("../../../assets/symbols/leave.svg"); }
+        if (symbol == Symbol.light) { return @image-url("../../../assets/symbols/light.svg"); }
+        if (symbol == Symbol.lock) { return @image-url("../../../assets/symbols/lock.svg"); }
+        if (symbol == Symbol.lock-waiting) { return @image-url("../../../assets/symbols/lock_waiting.svg"); }
+        if (symbol == Symbol.lost-device) { return @image-url("../../../assets/symbols/lost_device.svg"); }
+        if (symbol == Symbol.mark-read) { return @image-url("../../../assets/symbols/mark_read.svg"); }
+        if (symbol == Symbol.movie) { return @image-url("../../../assets/symbols/movie.svg"); }
+        if (symbol == Symbol.mute) { return @image-url("../../../assets/symbols/mute.svg"); }
+        if (symbol == Symbol.new-folder) { return @image-url("../../../assets/symbols/new_folder.svg"); }
+        if (symbol == Symbol.newest) { return @image-url("../../../assets/symbols/newest.svg"); }
+        if (symbol == Symbol.pair) { return @image-url("../../../assets/symbols/pair.svg"); }
+        if (symbol == Symbol.palette) { return @image-url("../../../assets/symbols/palette.svg"); }
+        if (symbol == Symbol.pause) { return @image-url("../../../assets/symbols/pause.svg"); }
+        if (symbol == Symbol.pdf) { return @image-url("../../../assets/symbols/pdf.svg"); }
+        if (symbol == Symbol.phone) { return @image-url("../../../assets/symbols/phone.svg"); }
+        if (symbol == Symbol.pin) { return @image-url("../../../assets/symbols/pin.svg"); }
+        if (symbol == Symbol.pinned) { return @image-url("../../../assets/symbols/pinned.svg"); }
+        if (symbol == Symbol.play) { return @image-url("../../../assets/symbols/play.svg"); }
+        if (symbol == Symbol.quality) { return @image-url("../../../assets/symbols/quality.svg"); }
+        if (symbol == Symbol.react) { return @image-url("../../../assets/symbols/react.svg"); }
+        if (symbol == Symbol.remove) { return @image-url("../../../assets/symbols/remove.svg"); }
+        if (symbol == Symbol.renew) { return @image-url("../../../assets/symbols/renew.svg"); }
+        if (symbol == Symbol.reply) { return @image-url("../../../assets/symbols/reply.svg"); }
+        if (symbol == Symbol.save) { return @image-url("../../../assets/symbols/save.svg"); }
+        if (symbol == Symbol.scan) { return @image-url("../../../assets/symbols/scan.svg"); }
+        if (symbol == Symbol.search) { return @image-url("../../../assets/symbols/search.svg"); }
+        if (symbol == Symbol.send) { return @image-url("../../../assets/symbols/send.svg"); }
+        if (symbol == Symbol.server) { return @image-url("../../../assets/symbols/server.svg"); }
+        if (symbol == Symbol.settings) { return @image-url("../../../assets/symbols/settings.svg"); }
+        if (symbol == Symbol.share-screen) { return @image-url("../../../assets/symbols/share_screen.svg"); }
+        if (symbol == Symbol.shield) { return @image-url("../../../assets/symbols/shield.svg"); }
+        if (symbol == Symbol.silenced) { return @image-url("../../../assets/symbols/silenced.svg"); }
+        if (symbol == Symbol.slides) { return @image-url("../../../assets/symbols/slides.svg"); }
+        if (symbol == Symbol.sound) { return @image-url("../../../assets/symbols/sound.svg"); }
+        if (symbol == Symbol.sound-off) { return @image-url("../../../assets/symbols/sound_off.svg"); }
+        if (symbol == Symbol.speaker) { return @image-url("../../../assets/symbols/speaker.svg"); }
+        if (symbol == Symbol.speech) { return @image-url("../../../assets/symbols/speech.svg"); }
+        if (symbol == Symbol.stop-sharing) { return @image-url("../../../assets/symbols/stop_sharing.svg"); }
+        if (symbol == Symbol.table) { return @image-url("../../../assets/symbols/table.svg"); }
+        if (symbol == Symbol.timer) { return @image-url("../../../assets/symbols/timer.svg"); }
+        if (symbol == Symbol.topic) { return @image-url("../../../assets/symbols/topic.svg"); }
+        if (symbol == Symbol.tune) { return @image-url("../../../assets/symbols/tune.svg"); }
+        if (symbol == Symbol.unfold) { return @image-url("../../../assets/symbols/unfold.svg"); }
+        if (symbol == Symbol.unknown) { return @image-url("../../../assets/symbols/unknown.svg"); }
+        if (symbol == Symbol.unlocked) { return @image-url("../../../assets/symbols/unlocked.svg"); }
+        if (symbol == Symbol.unmute) { return @image-url("../../../assets/symbols/unmute.svg"); }
+        if (symbol == Symbol.untrusted) { return @image-url("../../../assets/symbols/untrusted.svg"); }
+        if (symbol == Symbol.up) { return @image-url("../../../assets/symbols/up.svg"); }
+        if (symbol == Symbol.video) { return @image-url("../../../assets/symbols/video.svg"); }
+        if (symbol == Symbol.video-off) { return @image-url("../../../assets/symbols/video_off.svg"); }
+        if (symbol == Symbol.voice) { return @image-url("../../../assets/symbols/voice.svg"); }
+        if (symbol == Symbol.voice-off) { return @image-url("../../../assets/symbols/voice_off.svg"); }
+        if (symbol == Symbol.warning) { return @image-url("../../../assets/symbols/warning.svg"); }
+        if (symbol == Symbol.forward) { return @image-url("../../../assets/symbols/forward.svg"); }
+        if (symbol == Symbol.drag) { return @image-url("../../../assets/symbols/drag.svg"); }
+        if (symbol == Symbol.menu) { return @image-url("../../../assets/symbols/menu.svg"); }
+        if (symbol == Symbol.more) { return @image-url("../../../assets/symbols/more.svg"); }
+        if (symbol == Symbol.more-across) { return @image-url("../../../assets/symbols/more_across.svg"); }
+        if (symbol == Symbol.cloud-off) { return @image-url("../../../assets/symbols/cloud_off.svg"); }
+        if (symbol == Symbol.play-circle) { return @image-url("../../../assets/symbols/play_circle.svg"); }
+        if (symbol == Symbol.add-member) { return @image-url("../../../assets/symbols/add_member.svg"); }
+        if (symbol == Symbol.hidden) { return @image-url("../../../assets/symbols/hidden.svg"); }
+        if (symbol == Symbol.members) { return @image-url("../../../assets/symbols/members.svg"); }
+        if (symbol == Symbol.owner) { return @image-url("../../../assets/symbols/owner.svg"); }
+        if (symbol == Symbol.shown) { return @image-url("../../../assets/symbols/shown.svg"); }
+        if (symbol == Symbol.full-screen) { return @image-url("../../../assets/symbols/full_screen.svg"); }
+        if (symbol == Symbol.no-full-screen) { return @image-url("../../../assets/symbols/no_full_screen.svg"); }
+        if (symbol == Symbol.window) { return @image-url("../../../assets/symbols/window.svg"); }
+        return @image-url("");
+    }
+}
+
+export component SymbolView inherits Image {
+    in property <Symbol> symbol;
+    source: Symbols.drawing(root.symbol);
+    colorize: Colors.ink;
+    width: 20px;
+    height: 20px;
+}
+
+/// What stands for a member.
+export component AvatarView inherits Rectangle {
+    in property <AvatarData> data;
+    in property <length> size: 36px;
+    in property <color> tone: root.data.tone;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: root.data.picture != "" ? transparent : root.tone;
+    clip: true;
+    if root.data.picture != "": Image {
+        width: 100%;
+        height: 100%;
+        source: Pictures.portrait(root.data.picture);
+    }
+    if root.data.picture == "": Text {
+        text: root.data.initial;
+        color: white;
+        font-size: root.size * 0.42;
+        font-weight: 700;
+        accessible-role: none;
+    }
+}
+
+export component Hairline inherits Rectangle {
+    height: 1px;
+    background: Colors.hairline;
+}

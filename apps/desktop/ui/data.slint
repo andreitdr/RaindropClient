@@ -1,0 +1,844 @@
+// What the core describes, in Slint's own types. `src/convert.rs` fills these in.
+
+/// The name of a drawing in assets/symbols.
+export enum Symbol {
+    dark,
+    light,
+    none,
+    account,
+    add,
+    add-member,
+    archive,
+    attach,
+    back,
+    block,
+    blur,
+    call,
+    camera,
+    channel,
+    check,
+    close,
+    cloud,
+    code,
+    computer,
+    copy,
+    data-saver,
+    delete,
+    devices,
+    direct,
+    document,
+    done,
+    down,
+    earpiece,
+    edit,
+    error,
+    file,
+    flag,
+    fold,
+    folder,
+    full-view,
+    hang-up,
+    headset,
+    headset-off,
+    hidden,
+    image,
+    info,
+    key,
+    key-off,
+    layout,
+    leave,
+    lock,
+    lock-waiting,
+    lost-device,
+    mark-read,
+    members,
+    movie,
+    mute,
+    new-folder,
+    newest,
+    owner,
+    pair,
+    palette,
+    pause,
+    pdf,
+    phone,
+    pin,
+    pinned,
+    play,
+    quality,
+    react,
+    remove,
+    renew,
+    reply,
+    save,
+    scan,
+    search,
+    send,
+    server,
+    settings,
+    share-screen,
+    shield,
+    shown,
+    silenced,
+    slides,
+    sound,
+    sound-off,
+    speaker,
+    speech,
+    stop-sharing,
+    table,
+    timer,
+    topic,
+    tune,
+    unfold,
+    unknown,
+    unlocked,
+    unmute,
+    untrusted,
+    up,
+    video,
+    video-off,
+    voice,
+    voice-off,
+    warning,
+    forward,
+    menu,
+    more,
+    drag,
+    more-across,
+    cloud-off,
+    play-circle,
+    full-screen,
+    no-full-screen,
+    window,
+}
+
+export enum Tone { normal, muted, error }
+
+export enum ButtonLook { main, outlined, quiet, danger, quiet-danger }
+
+export struct ButtonData {
+    id: string,
+    label: string,
+    symbol: Symbol,
+    look: ButtonLook,
+    enabled: bool,
+}
+
+export struct MenuData {
+    id: string,
+    label: string,
+    symbol: Symbol,
+    enabled: bool,
+    apart: bool,
+    /// Whether it is the one of several that counts now.
+    chosen: bool,
+}
+
+export enum FieldKind { plain, exact, number, secret, search, lines, paragraph }
+
+export enum RowKind {
+    /// The name of the rows that follow.
+    section,
+    falling-drop,
+    drop,
+    heading,
+    text,
+    field,
+    switch,
+    choice,
+    link,
+    buttons,
+    words,
+    theme,
+    /// The field for a colour, which is in `tint`.
+    color,
+    code,
+    number,
+    found,
+    waiting,
+    progress,
+    notice,
+    themes,
+    person,
+    picture,
+    files,
+    segments,
+    slider,
+    preview,
+    sources,
+}
+
+/// One of a few that are all in sight.
+export struct SegmentData {
+    symbol: Symbol,
+    label: string,
+}
+
+/// A screen or a window to share.
+export struct SourceData {
+    id: string,
+    name: string,
+    symbol: Symbol,
+    picture: image,
+    chosen: bool,
+}
+
+/// What the person's own camera is doing.
+export enum PreviewState { waiting, failed, live }
+
+/// The colours of a theme that its small picture is drawn in.
+export struct PaintData {
+    rail: color,
+    sidebar: color,
+    chat: color,
+    raised: color,
+    online: color,
+    lamp: color,
+    ink: color,
+    muted: color,
+    accent: color,
+}
+
+export struct ThemeData {
+    id: string,
+    name: string,
+    detail: string,
+    paints: [PaintData],
+    chosen: bool,
+    buttons: [ButtonData],
+}
+
+/// What stands for a member.
+export struct AvatarData {
+    initial: string,
+    tone: color,
+    /// Asks for the picture that takes the letter's place, if there is one.
+    picture: string,
+}
+
+export enum FileLook { card, sending, image, video, sound }
+
+export enum FileState { waiting, loading, ready, failed }
+
+export struct FileData {
+    id: string,
+    symbol: Symbol,
+    name: string,
+    look: FileLook,
+    width: length,
+    height: length,
+    state: FileState,
+    /// From 0 to 1, or less than that when it is not known.
+    progress: float,
+    path: string,
+    problem: string,
+    detail: string,
+    warning: string,
+    thumbnail: string,
+    seconds: float,
+    can-save: bool,
+}
+
+export struct ChoiceData {
+    label: string,
+    enabled: bool,
+}
+
+/// One row of any kind. Each uses what it needs.
+export struct RowData {
+    kind: RowKind,
+    id: string,
+    /// What it says, or its name.
+    text: string,
+    detail: string,
+    tone: Tone,
+    enabled: bool,
+    /// Whether it is the first or the last of its section, whose card it draws a part of.
+    starts: bool,
+    ends: bool,
+    /// Whether it begins a section, by a heading or without one.
+    apart: bool,
+
+    // A field.
+    field-kind: FieldKind,
+    value: string,
+    version: int,
+    example: string,
+    is-wrong: bool,
+    is-first: bool,
+
+    // A switch.
+    on: bool,
+
+    // How far something has got, from 0 to 1. Below that while nobody knows.
+    part: float,
+
+    // A choice.
+    options: [ChoiceData],
+    chosen: int,
+    segments: [SegmentData],
+
+    // A slider: where it is, how far it goes, and in what steps.
+    level: float,
+    most: float,
+    step: float,
+
+    // The person's own camera.
+    preview: PreviewState,
+    feed: string,
+    is-mirrored: bool,
+
+    sources: [SourceData],
+
+    // A link.
+    symbol: Symbol,
+    opens: bool,
+    danger: bool,
+    menu: [MenuData],
+
+    buttons: [ButtonData],
+    words: [string],
+    // Words that are not all drawn in one way, for what was found.
+    styled: styled-text,
+    picture: image,
+    themes: [ThemeData],
+    // One theme, large.
+    paints: [PaintData],
+    tint: color,
+    // A member, or the person themselves.
+    avatar: AvatarData,
+    files: [FileData],
+}
+
+export enum NavKind { heading, entry, nothing }
+
+/// One line of the list beside settings.
+export struct NavData {
+    kind: NavKind,
+    id: string,
+    label: string,
+    symbol: Symbol,
+    chosen: bool,
+}
+
+export enum PageLook { cover, card, pane, settings, dialog, picker, panel, layout }
+
+export enum PaneKind { servers, channels, content, members }
+
+/// A button in the layout editor. `drag` says what it is to whatever it is dropped on.
+export struct DraftButtonData {
+    drag: string,
+    symbol: Symbol,
+    label: string,
+}
+
+/// A pane in the layout editor.
+export struct DraftPaneData {
+    kind: PaneKind,
+    id: string,
+    label: string,
+    width: float,
+    drag: string,
+    hide: ButtonData,
+    /// The edge that it is resized at: the left one is -1, the right one 1, and 0 is neither.
+    grip: int,
+    resize: string,
+    /// Its toolbar, if it has one.
+    slot: string,
+    buttons: [DraftButtonData],
+}
+
+export struct DraftRowData {
+    buttons: [DraftButtonData],
+}
+
+export struct LayoutData {
+    panes: [DraftPaneData],
+    hidden: [ButtonData],
+    /// Every button there is, as many beside each other as fit in the narrowest window that this is for.
+    rows: [DraftRowData],
+    hint: string,
+}
+
+export struct PageData {
+    id: string,
+    look: PageLook,
+    title: string,
+    /// What the chosen one in the list is called, and the list. Both empty where there is no room for one.
+    nav-heading: string,
+    nav: [NavData],
+    rows: [RowData],
+    error: string,
+    actions: [ButtonData],
+    /// Whether it begins with words to look for.
+    searches: bool,
+    stays: bool,
+    busy: bool,
+    draft: LayoutData,
+}
+
+export struct RailData {
+    id: string,
+    name: string,
+    initial: string,
+    selected: bool,
+    unread: bool,
+    muted: bool,
+    menu: [MenuData],
+}
+
+/// One of the main view's panes.
+export struct PaneData {
+    kind: PaneKind,
+    /// Nothing for the one that takes what the others leave.
+    width: length,
+}
+
+export enum Stage { starting, cover, home }
+
+export enum HomeContent { waiting, pane, server }
+
+export enum SidebarState { waiting, failed, empty, channels }
+
+export enum LineKind { section, channel, caller }
+
+/// Something about somebody in a call.
+export struct MarkData {
+    symbol: Symbol,
+    label: string,
+    is-wrong: bool,
+}
+
+export struct CallerData {
+    id: string,
+    name: string,
+    avatar: AvatarData,
+    is-connected: bool,
+    is-you: bool,
+    marks: [MarkData],
+}
+
+/// A button without words.
+export struct ToolData {
+    id: string,
+    symbol: Symbol,
+    label: string,
+    enabled: bool,
+    is-wrong: bool,
+    is-busy: bool,
+}
+
+export enum CallTone { good, waiting, muted }
+
+/// The call, wherever the person is.
+export struct CallData {
+    is-on: bool,
+    label: string,
+    tone: CallTone,
+    place: string,
+    lock: Symbol,
+    lock-tone: CallTone,
+    lock-label: string,
+    hang-up: ToolData,
+    bar-tools: [ToolData],
+    // The toolbars of the main view.
+    rail-tools: [ToolData],
+    person-tools: [ToolData],
+    head-tools: [ToolData],
+}
+
+export enum TileLook { avatar, camera, hidden }
+
+/// Somebody in the call, large.
+export struct TileData {
+    caller: CallerData,
+    name: string,
+    look: TileLook,
+    feed: string,
+    is-mirrored: bool,
+    /// Why their camera is not shown.
+    symbol: Symbol,
+    text: string,
+    is-wrong: bool,
+    button: ButtonData,
+}
+
+export struct CounterData {
+    symbol: Symbol,
+    text: string,
+    label: string,
+}
+
+export struct BannerData {
+    text: string,
+    /// Without a label when there is none.
+    button: ButtonData,
+}
+
+/// A share that is not shown.
+export struct CardData {
+    symbol: Symbol,
+    text: string,
+    is-starting: bool,
+    problem: string,
+    button: ButtonData,
+}
+
+/// The share that is looked at.
+export struct StageData {
+    member: string,
+    text: string,
+    feed: string,
+    has-sound: bool,
+    sound-symbol: Symbol,
+    sound-label: string,
+    volume: float,
+    most: float,
+    volume-shown: string,
+    quality: [MenuData],
+    quality-symbol: Symbol,
+    quality-label: string,
+    buttons: [ButtonData],
+}
+
+export struct SmallShareData {
+    member: string,
+    name: string,
+    feed: string,
+}
+
+/// What the person shares themselves.
+export struct OwnShareData {
+    text: string,
+    detail: string,
+    feed: string,
+    fold: ButtonData,
+    quality: ButtonData,
+    stop: ButtonData,
+}
+
+/// What a voice channel shows in the place of a conversation.
+export struct VoiceData {
+    title: string,
+    counters: [CounterData],
+    has-own-share: bool,
+    own-share: OwnShareData,
+    nobody: string,
+    has-stage: bool,
+    stage: StageData,
+    others: [SmallShareData],
+    cards: [CardData],
+    tiles: [TileData],
+    banners: [BannerData],
+    is-in-call: bool,
+    /// The way in.
+    join: ButtonData,
+    is-joining: bool,
+    join-text: string,
+    join-problem: string,
+    /// What to do in it.
+    is-waiting: bool,
+    tools: [ToolData],
+    leave: ToolData,
+}
+
+/// One line of the channel list.
+export struct LineData {
+    kind: LineKind,
+    id: string,
+    title: string,
+    symbol: Symbol,
+    selected: bool,
+    unread: bool,
+    muted: bool,
+    menu: [MenuData],
+    /// At the end of a heading. It has none when it is without a label.
+    button: ButtonData,
+    /// The section it is in, and whether a channel can be put there.
+    section: string,
+    takes-channels: bool,
+    /// Somebody in the call of the channel above.
+    caller: CallerData,
+}
+
+export struct SidebarData {
+    title: string,
+    state: SidebarState,
+    /// In place of the channels.
+    text: string,
+    /// With that, or below the channels.
+    buttons: [ButtonData],
+    can-drag: bool,
+    person: string,
+    avatar: AvatarData,
+    /// How many reports wait, and the same in words.
+    reports: string,
+    reports-hint: string,
+}
+
+/// One line of the member list: a heading when it has a title, and otherwise a member.
+export struct MemberData {
+    title: string,
+    count: int,
+    id: string,
+    name: string,
+    avatar: AvatarData,
+    is-online: bool,
+    is-you: bool,
+}
+
+export struct MembersData {
+    state: SidebarState,
+    text: string,
+    button: ButtonData,
+}
+
+export enum MainKind { waiting, nothing, chat, voice }
+
+export struct NoticeData {
+    symbol: Symbol,
+    text: string,
+    button: ButtonData,
+}
+
+export enum BodyKind { waiting, failed, empty, rows }
+
+/// What is around the messages.
+export struct ChatData {
+    symbol: Symbol,
+    title: string,
+    topic: string,
+    timer: string,
+    timer-hint: string,
+    timer-changes: bool,
+    notices: [NoticeData],
+    body: BodyKind,
+    body-title: string,
+    body-text: string,
+    /// Without a label when there is none.
+    body-button: ButtonData,
+    to-present: ButtonData,
+    typing: string,
+}
+
+export struct ReactionData {
+    emoji: string,
+    count: int,
+    names: string,
+    mine: bool,
+}
+
+export enum ChatRowKind { day, more, message }
+
+/// One row of a conversation.
+export struct ChatRowData {
+    kind: ChatRowKind,
+    id: string,
+    /// Of a day, or of a button that reads more.
+    text: string,
+    busy: bool,
+
+    goes-on: bool,
+    author: string,
+    avatar: AvatarData,
+    time: string,
+    sending: bool,
+    failure: string,
+    failure-buttons: [ButtonData],
+    mentions-you: bool,
+    highlighted: bool,
+    reply: string,
+    reply-author: string,
+    reply-text: string,
+    said: styled-text,
+    /// What is said, for a screen reader.
+    words: string,
+    note: string,
+    note-symbol: Symbol,
+    note-wrong: bool,
+    note-button: ButtonData,
+    not-encrypted: string,
+    pinned: bool,
+    edited: bool,
+    files: [FileData],
+    reactions: [ReactionData],
+    can-react: bool,
+    actions: [MenuData],
+}
+
+export struct DraftData {
+    id: int,
+    symbol: Symbol,
+    label: string,
+    picture: string,
+}
+
+export struct OfferData {
+    id: string,
+    name: string,
+    online: bool,
+}
+
+export struct ComposerData {
+    /// Of the text that was put into the field last.
+    version: string,
+    example: string,
+    can-write: bool,
+    can-send: bool,
+    about: string,
+    about-symbol: Symbol,
+    editing: bool,
+    files: [DraftData],
+    can-attach: bool,
+    offers: [OfferData],
+    chosen: int,
+}
+
+/// A key that may mean something else than to write.
+export enum WriteKey { up, down, enter, tab, escape }
+
+/// Everything that is done to the channels goes through here to the core.
+export global Channels {
+    callback open(id: string);
+    callback press(button: string);
+    callback pick(about: string, item: string);
+    callback open-member(id: string);
+    /// A channel on its way to another place in the list.
+    pure callback payload(id: string) -> data-transfer;
+    pure callback is-channel(data: data-transfer) -> bool;
+    callback put(data: data-transfer, section: string, before: string);
+}
+
+/// And everything in a conversation through here.
+export global Chat {
+    /// The row to go on from when an older page has come in above it, once for each turn.
+    in property <int> kept;
+    in property <int> kept-turn;
+    callback press(button: string);
+    callback act(row: string, action: string);
+    callback react(row: string, emoji: string);
+    callback go-to(message: string);
+    callback scrolled(is-at-end: bool);
+    callback load(file: string);
+    callback show(file: string);
+    callback save(file: string);
+    callback close-viewer();
+    /// All that is written, and where the cursor is in it, in bytes. The version is that of the composer.
+    callback write(version: string, text: string, cursor: int);
+    callback key(key: WriteKey) -> bool;
+    callback pick-offer(id: string);
+    callback cancel-about();
+    callback attach();
+    callback remove-file(id: int);
+    callback send();
+    pure callback has-files(data: data-transfer) -> bool;
+    callback drop(data: data-transfer);
+
+    /// Every reaction there is.
+    in property <[string]> emoji;
+}
+
+/// And everything in calls through here.
+export global Calls {
+    /// A button of the view, or a member brought forward.
+    callback press(button: string);
+    /// One that works wherever the person is.
+    callback use(tool: string);
+    callback pick(member: string, item: string);
+    callback set-volume(member: string, volume: float);
+    /// How the person hears and sees somebody.
+    callback open-caller(id: string);
+    callback close-full();
+
+    /// Changes whenever somebody else speaks.
+    in property <int> speaking;
+    pure callback speaks(id: string, turn: int) -> bool;
+}
+
+/// Cameras and screens, each by its number.
+export global Feeds {
+    /// Changes whenever there is another picture.
+    in property <int> turn;
+    pure callback picture(feed: string, turn: int) -> image;
+    /// It is drawn as large as this, which decides how good a version of it is asked for.
+    callback sized(feed: string, width: length, height: length);
+}
+
+/// Pictures from the disk, which are read apart from the thread that draws.
+export global Pictures {
+    /// Changes whenever another is here.
+    in property <int> ready;
+    /// No longer than `edge`, in pixels. One that moves is the one of this moment.
+    pure callback read(path: string, edge: int, ready: int, now: duration) -> image;
+    pure callback moves(path: string, ready: int) -> bool;
+    pure callback thumbnail(id: string) -> image;
+    /// A member's own.
+    pure callback portrait(id: string) -> image;
+}
+
+/// A sound or a video that is played, or none.
+export struct PlayedData {
+    open: bool,
+    failed: bool,
+    playing: bool,
+    /// From nothing to one.
+    done: float,
+    /// Where it is, and how long it is. Empty until that is known.
+    clock: string,
+}
+
+/// Sounds and videos, each by the id of its file.
+export global Playback {
+    /// Changes whenever something about one of them does, or another picture is there.
+    in property <int> turn;
+    /// The video that has the whole screen, if any.
+    in-out property <string> whole;
+    pure callback about(id: string, turn: int) -> PlayedData;
+    pure callback picture(id: string, turn: int) -> image;
+    /// Has it play as soon as it is here.
+    callback want(id: string);
+    /// It is on the disk. One that is wanted plays.
+    callback here(id: string, path: string, is-seen: bool);
+    callback toggle(id: string);
+    /// To this part of it.
+    callback seek(id: string, to: float);
+    /// Gives it the whole screen, or with no id takes that away.
+    callback fill(id: string);
+}
+
+/// Everything the window does goes through here to the core.
+/// What is dragged in the layout editor, and where it may go.
+export global Layouts {
+    pure callback payload(drag: string) -> data-transfer;
+    /// `onto` is "before" or "after" a pane, "at" a place in a toolbar, or the "tray".
+    callback takes(page: string, data: data-transfer, onto: string, id: string, index: int) -> bool;
+    callback drop(page: string, data: data-transfer, onto: string, id: string, index: int);
+    callback finished();
+    /// How much smaller the panes are than they will be, so that all of them are in sight.
+    pure callback scale(panes: [DraftPaneData], width: float) -> float;
+    pure callback panes(panes: [DraftPaneData], scale: float) -> [PaneData];
+    /// Of what was last over something: whether it is a pane, and what the tray says to it.
+    in property <bool> drags-pane;
+    in property <string> hint;
+    in property <bool> is-refused;
+}
+
+export global Core {
+    /// The app's own, as `26.12.1`.
+    in property <string> version;
+    callback press(page: string, id: string);
+    callback write(page: string, id: string, text: string);
+    callback switch(page: string, id: string, on: bool);
+    callback choose(page: string, id: string, option: int);
+    callback slide(page: string, id: string, value: float);
+    callback put-away(page: string);
+    callback select-server(id: string);
+    callback pick-from-server-menu(server: string, item: string);
+    /// Shows the member list, or puts it away.
+    callback show-members(shown: bool);
+    /// How wide the window is.
+    callback resized(width: float);
+    /// The main view in a theme's colours, small, `ratio` times as wide as high.
+    pure callback miniature(paints: [PaintData], ratio: float) -> image;
+}

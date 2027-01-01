@@ -1,0 +1,238 @@
+import {
+    ButtonLook, CallData, Calls, Channels, Chat, ChatData, ChatRowData, ComposerData, Core, Feeds,
+    HomeContent, LayoutData, Layouts, LineData, MainKind, MemberData, MembersData, PageData, PageLook, PaneData, Pictures, Playback, RailData,
+    SidebarData, Stage, Symbol, VoiceData,
+} from "data.slint";
+import { SymbolButton } from "controls.slint";
+import { Colors, Corner, Gap, Label, Place } from "look.slint";
+import { DialogView, PageView, PanelView } from "page.slint";
+import { PictureViewer, VideoViewer } from "viewer.slint";
+import { FullShareView } from "voice.slint";
+import { HomeView } from "home.slint";
+import { LayoutEditor } from "layout.slint";
+import { SettingsView } from "settings.slint";
+import { Palette, Spinner } from "std-widgets.slint";
+
+export { Calls, Channels, Chat, Colors, Core, Feeds, Layouts, Pictures, Playback }
+export { Tray } from "tray.slint";
+
+/// Everything there is: the stage, the pages over it, and the dialogs over those.
+export component MainWindow inherits Window {
+    in property <Stage> stage;
+    in property <PageData> cover;
+    in property <[PageData]> pages;
+    in property <[PageData]> dialogs;
+    in property <string> notice;
+    in property <[RailData]> rail;
+    in property <HomeContent> content;
+    in property <PageData> pane;
+    in property <[PaneData]> panes;
+    in property <bool> is-narrow;
+    in property <bool> has-members-out;
+    in property <SidebarData> sidebar;
+    in property <[LineData]> lines;
+    in property <MembersData> members;
+    in property <[MemberData]> member-lines;
+    in property <MainKind> main;
+    in property <string> nothing;
+    in property <ChatData> chat;
+    in property <[ChatRowData]> rows;
+    in property <ComposerData> composer;
+    in property <string> written;
+    in property <int> cursor;
+    in property <int> version;
+    in property <int> focus-turn;
+    in property <int> turn;
+    in property <int> aim;
+    in property <bool> is-behind;
+    /// A picture over everything, if it has a path.
+    in property <string> viewer;
+    in property <string> viewer-name;
+    in property <VoiceData> voice;
+    in property <CallData> call;
+    /// Somebody's screen in the same way.
+    in property <bool> has-full-share;
+    in property <string> full-share-feed;
+    in property <string> full-share-text;
+
+    /// Presses the main button of a page.
+    pure function main-of(page: PageData) -> string {
+        return page.actions[0].look == ButtonLook.main ? page.actions[0].id
+            : page.actions[1].look == ButtonLook.main ? page.actions[1].id
+            : "";
+    }
+    function go-on(page: PageData) {
+        if (root.main-of(page) != "" && !page.busy) { Core.press(page.id, root.main-of(page)); }
+    }
+
+    /// Puts words on the clipboard, which only a field can.
+    public function copy(text: string) {
+        clipboard.text = text;
+        clipboard.select-all();
+        clipboard.copy();
+        clipboard.text = "";
+    }
+
+    title: "Raindrop";
+    icon: @image-url("../../../assets/icon/icon_rounded.svg");
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    min-width: 400px;
+    min-height: 480px;
+    background: Colors.sidebar;
+    default-font-family: "Commissioner";
+    default-font-size: 14px;
+
+    out property <float> room: root.width / 1px;
+    changed room => { Core.resized(root.room); }
+
+    property <bool> dark: Colors.dark;
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+
+    clipboard := TextInput {
+        visible: false;
+        width: 0px;
+        height: 0px;
+    }
+
+    if root.stage == Stage.starting: Spinner { indeterminate: true; }
+    if root.stage == Stage.cover && root.pages.length == 0: PageView {
+        page: root.cover;
+        done => { root.go-on(root.cover); }
+    }
+    // The layout editor is over the main view, which is how it would be.
+    property <bool> is-editing: root.stage == Stage.home && root.pages[root.pages.length - 1].look == PageLook.layout;
+    property <LayoutData> draft: root.pages[root.pages.length - 1].draft;
+    property <length> editing-top;
+    property <length> editing-bottom;
+    property <float> editing-scale: Layouts.scale(root.draft.panes, root.width / 1px);
+    if root.stage == Stage.home && (root.pages.length == 0 || root.is-editing): HomeView {
+        y: root.is-editing ? root.editing-top : 0px;
+        height: root.height - (root.is-editing ? root.editing-top + root.editing-bottom : 0px);
+        rail: root.rail;
+        content: root.content;
+        pane: root.pane;
+        panes: root.is-editing ? Layouts.panes(root.draft.panes, root.editing-scale) : root.panes;
+        is-narrow: root.is-narrow && !root.is-editing;
+        has-members-out: root.has-members-out;
+        sidebar: root.sidebar;
+        lines: root.lines;
+        members: root.members;
+        member-lines: root.member-lines;
+        main: root.main;
+        nothing: root.nothing;
+        chat: root.chat;
+        rows: root.rows;
+        composer: root.composer;
+        written: root.written;
+        cursor: root.cursor;
+        version: root.version;
+        focus-turn: root.focus-turn;
+        turn: root.turn;
+        aim: root.aim;
+        is-behind: root.is-behind;
+        is-covered: root.dialogs.length > 0 || root.pages.length > 0 || root.viewer != "" || Playback.whole != ""
+            || root.has-full-share;
+        voice: root.voice;
+        call: root.call;
+        done => { root.go-on(root.pane); }
+    }
+
+    // Only the last one is seen.
+    for page[place] in root.pages: Rectangle {
+        if place == root.pages.length - 1 && page.look == PageLook.layout: FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    Core.put-away(page.id);
+                    return accept;
+                }
+                return reject;
+            }
+            editor := LayoutEditor {
+                page: page;
+                scale: root.editing-scale;
+                init => {
+                    root.editing-top = self.top;
+                    root.editing-bottom = self.bottom;
+                }
+                changed bottom => { root.editing-bottom = self.bottom; }
+            }
+        }
+        if place == root.pages.length - 1 && page.look != PageLook.layout: FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Escape || (event.text == Key.LeftArrow && event.modifiers.alt)) {
+                    Core.put-away(page.id);
+                    return accept;
+                }
+                return reject;
+            }
+
+            VerticalLayout {
+                HorizontalLayout {
+                    height: 52px;
+                    padding: Gap.s;
+                    spacing: Gap.s;
+                    SymbolButton {
+                        symbol: Symbol.back;
+                        name: "Back";
+                        ink: Colors.ink;
+                        pressed => { Core.put-away(page.id); }
+                    }
+                    Place {
+                        text: page.title;
+                        font-size: 19px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+                if page.look == PageLook.settings: SettingsView {
+                    page: page;
+                    vertical-stretch: 1;
+                    done => { root.go-on(page); }
+                }
+                if page.look != PageLook.settings: PageView {
+                    page: page;
+                    vertical-stretch: 1;
+                    done => { root.go-on(page); }
+                }
+            }
+        }
+    }
+
+    for dialog in root.dialogs: Rectangle {
+        if dialog.look != PageLook.panel: DialogView {
+            page: dialog;
+            done => { root.go-on(dialog); }
+        }
+        if dialog.look == PageLook.panel: PanelView { page: dialog; }
+    }
+
+    if root.viewer != "": PictureViewer {
+        path: root.viewer;
+        name: root.viewer-name;
+    }
+    if Playback.whole != "": VideoViewer { }
+    if root.has-full-share: FullShareView {
+        feed: root.full-share-feed;
+        text: root.full-share-text;
+    }
+
+    // A few words at the foot of the window that go by themselves.
+    if root.notice != "": Rectangle {
+        y: root.height - self.height - Gap.l;
+        width: min(480px, root.width - 2 * Gap.l, words.preferred-width);
+        height: words.preferred-height;
+        background: Colors.ink;
+        border-radius: Corner.control;
+        words := HorizontalLayout {
+            padding: Gap.m;
+            padding-left: Gap.l;
+            padding-right: Gap.l;
+            Label {
+                text: root.notice;
+                color: Colors.on-ink;
+                accessible-role: text;
+            }
+        }
+    }
+}

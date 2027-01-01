@@ -1,0 +1,265 @@
+import { Chat, ComposerData, Symbol, WriteKey } from "data.slint";
+import { Pressable, SymbolButton } from "controls.slint";
+import { BodySmall, Colors, Corner, Gap, Label, SymbolView } from "look.slint";
+import { DiskPicture } from "files.slint";
+
+/// Where a message is written, with what goes along with it.
+export component ComposerView inherits HorizontalLayout {
+    in property <ComposerData> data;
+    /// What is written, and where its cursor is, in bytes. The place to write takes it over with each new version.
+    in property <string> written;
+    in property <int> cursor;
+    in property <int> version;
+    in property <int> focus-turn;
+    property <bool> is-ready: root.data.can-send && (input.text != "" || root.data.files.length > 0);
+    padding: Gap.m;
+    padding-top: 0px;
+
+    function take-over() {
+        input.text = root.written;
+        input.set-selection-offsets(root.cursor, root.cursor);
+    }
+    changed version => { root.take-over(); }
+    public function take-focus() { input.focus(); }
+    changed focus-turn => { input.focus(); }
+    init => { root.take-over(); }
+
+    Rectangle {
+        background: Colors.raised;
+        border-radius: Corner.card;
+        border-width: input.has-focus ? 1.5px : 1px;
+        border-color: input.has-focus ? Colors.accent : Colors.hairline;
+
+        VerticalLayout {
+            padding: Gap.xs;
+            padding-left: 6px;
+            padding-right: 6px;
+            // Members whose name goes on from what is written.
+            for offer[place] in root.data.offers: Pressable {
+                name: offer.name;
+                height: 34px;
+                border-radius: Corner.control;
+                background: place == root.data.chosen ? Colors.accent.with-alpha(0.12) : transparent;
+                accessible-item-selected: place == root.data.chosen;
+                pressed => { Chat.pick-offer(offer.id); }
+                HorizontalLayout {
+                    padding-left: Gap.s;
+                    padding-right: Gap.s;
+                    spacing: Gap.s;
+                    VerticalLayout {
+                        alignment: center;
+                        SymbolView {
+                            width: 16px;
+                            height: 16px;
+                            symbol: Symbol.direct;
+                            colorize: Colors.muted;
+                        }
+                    }
+                    Label {
+                        text: offer.name;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        accessible-role: none;
+                    }
+                    if offer.online: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: Colors.online;
+                            accessible-role: image;
+                            accessible-label: "Online";
+                        }
+                    }
+                }
+            }
+            if root.data.about != "": HorizontalLayout {
+                padding-left: Gap.s;
+                padding-top: Gap.xs;
+                spacing: Gap.s;
+                VerticalLayout {
+                    alignment: center;
+                    SymbolView {
+                        width: 16px;
+                        height: 16px;
+                        symbol: root.data.about-symbol;
+                        colorize: Colors.accent;
+                    }
+                }
+                BodySmall {
+                    text: root.data.about;
+                    color: Colors.muted;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                SymbolButton {
+                    width: 28px;
+                    height: 28px;
+                    size: 16px;
+                    symbol: Symbol.close;
+                    name: "Cancel";
+                    pressed => { Chat.cancel-about(); }
+                }
+            }
+            if root.data.files.length > 0: VerticalLayout {
+                padding-top: Gap.s;
+                FlexboxLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for file in root.data.files: Rectangle {
+                        height: 34px;
+                        max-width: 320px;
+                        border-radius: Corner.control;
+                        border-width: 1px;
+                        border-color: Colors.hairline;
+                        HorizontalLayout {
+                            padding-left: Gap.s;
+                            padding-right: 2px;
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                if file.picture != "": Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: Corner.small;
+                                    clip: true;
+                                    DiskPicture {
+                                        width: 100%;
+                                        height: 100%;
+                                        image-fit: cover;
+                                        path: file.picture;
+                                        edge: 96;
+                                    }
+                                }
+                                if file.picture == "": SymbolView {
+                                    width: 18px;
+                                    height: 18px;
+                                    symbol: file.symbol;
+                                    colorize: Colors.muted;
+                                }
+                            }
+                            BodySmall {
+                                text: file.label;
+                                wrap: no-wrap;
+                                overflow: elide;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                SymbolButton {
+                                    width: 24px;
+                                    height: 24px;
+                                    size: 14px;
+                                    symbol: Symbol.close;
+                                    name: "Remove";
+                                    pressed => { Chat.remove-file(file.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                if root.data.can-attach && !root.data.editing: VerticalLayout {
+                    alignment: end;
+                    padding-bottom: 2px;
+                    SymbolButton {
+                        symbol: Symbol.attach;
+                        name: "Add files";
+                        pressed => { Chat.attach(); }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    padding: Gap.s;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    view := Rectangle {
+                        clip: true;
+                        // Up to five lines, and then it scrolls.
+                        height: min(input.preferred-height, 5 * line.preferred-height);
+                        TouchArea {
+                            mouse-cursor: text;
+                            clicked => { input.focus(); }
+                            scroll-event(event) => {
+                                input.moved = min(0px, max(view.height - input.height, input.moved + event.delta-y));
+                                return accept;
+                            }
+                        }
+                        line := Label {
+                            x: 0px;
+                            width: parent.width;
+                            text: root.data.example;
+                            color: Colors.muted;
+                            visible: input.text == "";
+                            wrap: no-wrap;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+                        input := TextInput {
+                            property <length> moved;
+                            x: 0px;
+                            y: min(0px, max(view.height - self.height, self.moved));
+                            width: view.width;
+                            height: self.preferred-height;
+                            enabled: root.data.can-write;
+                            single-line: false;
+                            wrap: word-wrap;
+                            color: Colors.ink;
+                            font-size: 14px;
+                            selection-background-color: Colors.accent.with-alpha(0.3);
+                            selection-foreground-color: Colors.ink;
+                            accessible-role: text-input;
+                            accessible-label: root.data.example;
+                            edited => { Chat.write(root.data.version, self.text, self.cursor-position-byte-offset); }
+                            cursor-position-changed(cursor) => {
+                                if (cursor.y + self.moved < 0px) {
+                                    self.moved = -cursor.y;
+                                } else if (cursor.y + line.preferred-height + self.moved > view.height) {
+                                    self.moved = view.height - cursor.y - line.preferred-height;
+                                }
+                                Chat.write(root.data.version, self.text, self.cursor-position-byte-offset);
+                            }
+                            key-pressed(event) => {
+                                if (event.text == Key.UpArrow) { return Chat.key(WriteKey.up) ? accept : reject; }
+                                if (event.text == Key.DownArrow) { return Chat.key(WriteKey.down) ? accept : reject; }
+                                if (event.text == Key.Tab) { return Chat.key(WriteKey.tab) ? accept : reject; }
+                                if (event.text == Key.Escape) { return Chat.key(WriteKey.escape) ? accept : reject; }
+                                if (event.text == Key.Return && !event.modifiers.shift) {
+                                    if (!Chat.key(WriteKey.enter)) { Chat.send(); }
+                                    return accept;
+                                }
+                                return reject;
+                            }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    padding-bottom: 2px;
+                    Pressable {
+                        name: root.data.editing ? "Save" : "Send";
+                        enabled: root.data.can-send;
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 18px;
+                        background: root.is-ready ? Colors.accent : transparent;
+                        pressed => { Chat.send(); }
+                        SymbolView {
+                            symbol: root.data.editing ? Symbol.done : Symbol.send;
+                            colorize: root.is-ready ? Colors.on-accent : Colors.muted;
+                        }
+                        Tooltip { text: @markdown("\{parent.name}"); }
+                    }
+                }
+            }
+        }
+    }
+}

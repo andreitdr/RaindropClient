@@ -1,0 +1,369 @@
+import { ButtonLook, Core, NavData, NavKind, PageData, RowData, RowKind, Symbol, ThemeData } from "data.slint";
+import { ActionButton, Pressable, SymbolButton } from "controls.slint";
+import { BodySmall, Colors, Corner, Gap, Label, Place, Strong, SymbolView } from "look.slint";
+import { DropMark } from "drop.slint";
+import { RowView } from "page.slint";
+import { AboutSlint, ScrollView } from "std-widgets.slint";
+
+component NavLine inherits VerticalLayout {
+    in property <NavData> data;
+    callback pressed();
+
+    if root.data.kind == NavKind.heading: HorizontalLayout {
+        padding: Gap.m;
+        padding-top: Gap.l;
+        padding-bottom: 6px;
+        Strong {
+            text: root.data.label;
+            accessible-role: text;
+        }
+    }
+    if root.data.kind == NavKind.nothing: HorizontalLayout {
+        padding: Gap.m;
+        padding-top: Gap.s;
+        padding-bottom: Gap.s;
+        BodySmall {
+            text: root.data.label;
+            color: Colors.muted;
+        }
+    }
+    if root.data.kind == NavKind.entry: Pressable {
+        name: root.data.label;
+        min-height: 36px;
+        border-radius: Corner.control;
+        background: root.data.chosen ? Colors.chat : transparent;
+        accessible-item-selected: root.data.chosen;
+        pressed => { root.pressed(); }
+        HorizontalLayout {
+            padding-left: Gap.m;
+            padding-right: Gap.m;
+            spacing: Gap.m;
+            VerticalLayout {
+                alignment: center;
+                SymbolView {
+                    symbol: root.data.symbol;
+                    colorize: Colors.muted;
+                }
+            }
+            Label {
+                text: root.data.label;
+                color: root.data.chosen ? Colors.ink : Colors.muted;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component ThemeView inherits Pressable {
+    in property <ThemeData> data;
+    callback pressed-button(id: string);
+    name: root.data.name;
+    border-radius: Corner.card;
+    background: Colors.raised;
+    // With room for two lines of detail.
+    min-height: 180px;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.data.chosen;
+
+    VerticalLayout {
+        padding: Gap.s;
+        spacing: Gap.s;
+        frame := Rectangle {
+            height: 104px;
+            border-radius: Corner.control;
+            clip: true;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: Core.miniature(root.data.paints, frame.width / frame.height);
+                accessible-role: none;
+            }
+            Rectangle {
+                border-radius: Corner.control;
+                border-width: 1px;
+                border-color: Colors.hairline;
+            }
+        }
+        HorizontalLayout {
+            padding-left: Gap.xs;
+            min-height: 40px;
+            VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Strong {
+                    text: root.data.name;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                if root.data.detail != "": BodySmall {
+                    text: root.data.detail;
+                    font-size: 11.5px;
+                    color: Colors.muted;
+                }
+            }
+            for button in root.data.buttons: VerticalLayout {
+                alignment: start;
+                SymbolButton {
+                    width: 30px;
+                    height: 30px;
+                    size: 16px;
+                    symbol: button.symbol;
+                    name: button.label;
+                    pressed => { root.pressed-button(button.id); }
+                }
+            }
+            if root.data.chosen: VerticalLayout {
+                alignment: start;
+                SymbolView {
+                    symbol: Symbol.done;
+                    colorize: Colors.accent;
+                }
+            }
+        }
+    }
+    Rectangle {
+        border-radius: Corner.card;
+        border-width: root.data.chosen ? 2px : 1px;
+        border-color: root.data.chosen ? Colors.accent : Colors.hairline;
+    }
+}
+
+/// One row, on its part of the card that its section is.
+component SettingsRow inherits VerticalLayout {
+    in property <RowData> data;
+    in property <string> page;
+    in property <bool> busy;
+    in property <bool> is-first;
+    /// How wide the row is, as themes are up to four beside each other.
+    in property <length> room;
+    callback done();
+    property <bool> is-pressed: root.data.kind == RowKind.link || root.data.kind == RowKind.switch
+        || root.data.kind == RowKind.choice;
+    property <int> columns: min(4, max(1, floor(root.room / 200px)));
+
+    padding-top: root.data.apart && !root.is-first ? Gap.l : 0px;
+
+    if root.data.kind == RowKind.section: HorizontalLayout {
+        padding-left: Gap.xs;
+        padding-bottom: Gap.s;
+        Strong {
+            text: root.data.text;
+            accessible-role: text;
+        }
+    }
+    if root.data.kind == RowKind.themes: VerticalLayout {
+        spacing: Gap.m;
+        for line in Math.ceil(root.data.themes.length / root.columns): HorizontalLayout {
+            spacing: Gap.m;
+            for column in root.columns: Rectangle {
+                property <int> place: line * root.columns + column;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                min-height: 180px;
+                if self.place < root.data.themes.length: ThemeView {
+                    width: 100%;
+                    height: 100%;
+                    data: root.data.themes[place];
+                    enabled: !root.busy;
+                    pressed => { Core.press(root.page, self.data.id); }
+                    pressed-button(id) => { Core.press(root.page, id); }
+                }
+            }
+        }
+        for button in root.data.buttons: HorizontalLayout {
+            alignment: end;
+            ActionButton {
+                data: button;
+                busy: root.busy;
+                pressed => { Core.press(root.page, button.id); }
+            }
+        }
+    }
+    if root.data.kind != RowKind.section && root.data.kind != RowKind.themes: Rectangle {
+        background: root.data.kind == RowKind.notice ? Colors.attention-tint : Colors.raised;
+        border-top-left-radius: root.data.starts ? Corner.card : 0px;
+        border-top-right-radius: self.border-top-left-radius;
+        border-bottom-left-radius: root.data.ends ? Corner.card : 0px;
+        border-bottom-right-radius: self.border-bottom-left-radius;
+        min-height: 52px;
+
+        HorizontalLayout {
+            padding: root.is-pressed ? Gap.s : Gap.l;
+            padding-top: root.is-pressed ? 6px : Gap.m;
+            padding-bottom: self.padding-top;
+            RowView {
+                data: root.data;
+                page: root.page;
+                busy: root.busy;
+                inset: Gap.s;
+                room: root.room - 2 * Gap.l;
+                done => { root.done(); }
+            }
+        }
+        if !root.data.starts: Rectangle {
+            y: 0px;
+            height: 1px;
+            background: Colors.hairline;
+        }
+    }
+}
+
+/// What this is, and what it is drawn with, which Slint asks for in return.
+component AboutView inherits Rectangle {
+    callback done();
+
+    background: black.with-alpha(0.45);
+    accessible-role: groupbox;
+    accessible-label: "About Raindrop";
+
+    // A press beside it puts it away.
+    TouchArea {
+        clicked => { root.done(); }
+        scroll-event(event) => { accept }
+    }
+
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape || event.text == Key.Return) {
+                root.done();
+                return accept;
+            }
+            return reject;
+        }
+
+        Rectangle {
+            width: min(360px, root.width - 2 * Gap.l);
+            height: content.preferred-height;
+            background: Colors.raised;
+            border-radius: Corner.sheet;
+            drop-shadow-blur: 32px;
+            drop-shadow-color: black.with-alpha(0.3);
+
+            TouchArea { }
+
+            content := VerticalLayout {
+                padding: Gap.xl;
+                spacing: Gap.m;
+                HorizontalLayout {
+                    alignment: center;
+                    DropMark { }
+                }
+                Place {
+                    text: "Raindrop";
+                    horizontal-alignment: center;
+                }
+                BodySmall {
+                    text: "Version " + Core.version;
+                    color: Colors.muted;
+                    horizontal-alignment: center;
+                }
+                AboutSlint { }
+                HorizontalLayout {
+                    alignment: end;
+                    ActionButton {
+                        data: { label: "Close", symbol: Symbol.none, look: ButtonLook.quiet, enabled: true };
+                        pressed => { root.done(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component AboutButton inherits HorizontalLayout {
+    callback pressed();
+    alignment: center;
+    padding-top: Gap.l;
+
+    ActionButton {
+        data: { label: "About Raindrop", symbol: Symbol.none, look: ButtonLook.quiet, enabled: true };
+        pressed => { root.pressed(); }
+    }
+}
+
+/// Sections to scroll through, each a card, and beside them the list they are chosen from where there is room.
+export component SettingsView inherits Rectangle {
+    in property <PageData> page;
+    callback done();
+    property <bool> has-nav: root.page.nav.length > 0;
+    property <length> beside: root.has-nav ? 240px : 0px;
+    property <bool> is-about;
+
+    if root.has-nav: ScrollView {
+        x: 0px;
+        y: 0px;
+        width: root.beside;
+        height: root.height;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, lines.preferred-height);
+        lines := VerticalLayout {
+            alignment: start;
+            padding: Gap.s;
+            spacing: 2px;
+            for line in root.page.nav: NavLine {
+                data: line;
+                pressed => { Core.press(root.page.id, line.id); }
+            }
+            AboutButton {
+                pressed => { root.is-about = true; }
+            }
+        }
+    }
+
+    sheet := Rectangle {
+        x: root.beside;
+        y: 0px;
+        width: root.width - root.beside - (root.has-nav ? Gap.s : 0px);
+        height: root.height - (root.has-nav ? Gap.s : 0px);
+        background: root.has-nav ? Colors.chat : transparent;
+        border-radius: root.has-nav ? Corner.sheet : 0px;
+        clip: true;
+        property <length> room: min(720px, self.width - 2 * Gap.l);
+        property <string> heading: root.page.nav-heading;
+        // Another page starts at its top.
+        changed heading => { scroll.content-y = 0px; }
+
+        scroll := ScrollView {
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, column.preferred-height);
+            column := HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    width: sheet.room;
+                    alignment: start;
+                    padding-top: root.has-nav ? Gap.xl : Gap.s;
+                    padding-bottom: Gap.xl;
+                    if root.has-nav: HorizontalLayout {
+                        padding-left: Gap.xs;
+                        padding-bottom: Gap.l;
+                        Place { text: root.page.nav-heading; }
+                    }
+                    for row[place] in root.page.rows: SettingsRow {
+                        data: row;
+                        page: root.page.id;
+                        busy: root.page.busy;
+                        is-first: place == 0;
+                        room: sheet.room;
+                        done => { root.done(); }
+                    }
+                    if !root.has-nav: AboutButton {
+                        pressed => { root.is-about = true; }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.is-about: AboutView {
+        width: root.width;
+        height: root.height;
+        done => { root.is-about = false; }
+    }
+}

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Raindrop</string>
+
+    <!-- What a screen reader says of buttons that show only a symbol. -->
+    <string name="add_files">Add files</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="category_options">Category options</string>
+    <string name="close">Close</string>
+    <string name="direct_message">Direct message</string>
+    <string name="edited">(edited)</string>
+    <string name="edited_hint">Shows what it said before</string>
+    <string name="loading">Loading</string>
+    <string name="message_actions">Message actions</string>
+    <string name="more">More</string>
+    <string name="more_reactions">More reactions</string>
+    <string name="muted">muted</string>
+    <string name="offline">Offline</string>
+    <string name="online">Online</string>
+    <string name="open_lists">Servers and channels</string>
+    <string name="pause">Pause</string>
+    <string name="pinned">Pinned</string>
+    <string name="play">Play</string>
+    <string name="position">Position</string>
+    <string name="qr_code">QR code</string>
+    <string name="react_with">React with %s</string>
+    <string name="remove">Remove</string>
+    <string name="save">Save</string>
+    <string name="send">Send</string>
+    <string name="server_settings">Server settings</string>
+    <string name="speaking">speaking</string>
+    <string name="topic">Topic: %s</string>
+    <string name="unread">unread</string>
+    <string name="you">you</string>
+    <string name="your_camera">Your camera</string>
+    <string name="your_profile">Your profile</string>
+
+    <!-- Android has no names for the cameras. -->
+    <string name="camera_front">Front camera</string>
+    <string name="camera_back">Back camera</string>
+    <string name="camera_other">Camera</string>
+
+    <!-- Arranging the main view. -->
+    <string name="add_to_toolbar">Add to this toolbar</string>
+    <string name="drag_to_move">Drag to move %s</string>
+
+    <!-- The notification of a call. -->
+    <string name="in_a_call">In a voice call</string>
+    <string name="sharing_screen">Sharing your screen</string>
+    <string name="stop_sharing">Stop sharing</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="leave_call">Leave call</string>
+    <string name="call_muted">Muted</string>
+    <string name="call_deafened">Deafened</string>
+    <string name="call_reconnecting">Reconnecting…</string>
+
+    <string name="starting">Starting…</string>
+
+    <!-- The kinds of notifications, in the system's settings. -->
+    <string name="calls">Voice calls</string>
+    <string name="calls_hint">Shown while you are in a voice call, so the call keeps running when Raindrop is not on screen</string>
+    <string name="messages">Messages</string>
+    <string name="messages_hint">New messages in channels you have not muted</string>
+</resources>

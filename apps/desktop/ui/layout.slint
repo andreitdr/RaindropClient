@@ -1,0 +1,363 @@
+import { ActionButton, SymbolButton } from "controls.slint";
+import { ButtonLook, Core, DraftButtonData, DraftPaneData, Layouts, PageData, PaneKind, Symbol } from "data.slint";
+import { BodySmall, Colors, Corner, Gap, Label, Strong, SymbolView } from "look.slint";
+
+/// A button as something to drag.
+component Chip inherits Rectangle {
+    in property <DraftButtonData> data;
+    in property <bool> has-label;
+    height: 32px;
+    min-width: 32px;
+    border-radius: 16px;
+    background: Colors.tint;
+    opacity: area.dragging ? 0.3 : 1;
+    accessible-role: button;
+    accessible-label: root.data.label;
+    area := DragArea {
+        allow-move: true;
+        drag-finished(_) => { Layouts.finished(); }
+        data: Layouts.payload(root.data.drag);
+        HorizontalLayout {
+            padding-left: root.has-label ? Gap.m : 7px;
+            padding-right: root.has-label ? Gap.m : 7px;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                SymbolView {
+                    width: 18px;
+                    height: 18px;
+                    symbol: root.data.symbol;
+                    colorize: Colors.on-tint;
+                }
+            }
+            if root.has-label: Label {
+                text: root.data.label;
+                color: Colors.on-tint;
+                wrap: no-wrap;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+    }
+    if !root.has-label: TouchArea {
+        mouse-cursor: grab;
+        enabled: false;
+        Tooltip { text: @markdown("\{root.data.label}"); }
+    }
+}
+
+/// Takes what is dropped at a place in a toolbar.
+component Gapped inherits DropArea {
+    in property <string> page;
+    in property <string> slot;
+    in property <int> index;
+    in property <bool> is-column;
+    can-drop(event) => {
+        return Layouts.takes(root.page, event.data, "at", root.slot, root.index) ? DragAction.move : DragAction.none;
+    }
+    dropped(event) => {
+        Layouts.drop(root.page, event.data, "at", root.slot, root.index);
+        return DragAction.move;
+    }
+    @children
+    if root.has-drag: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.is-column ? root.width : 3px;
+        height: root.is-column ? 3px : root.height;
+        background: Colors.accent;
+    }
+}
+
+/// The end of a toolbar, and all of an empty one, which would not be seen otherwise.
+component End inherits Gapped {
+    in property <DraftPaneData> pane;
+    property <bool> is-empty: root.pane.buttons.length == 0;
+    slot: root.pane.slot;
+    index: root.pane.buttons.length;
+    width: root.is-column || root.is-empty ? 36px : 18px;
+    height: root.is-column && !root.is-empty ? 18px : 32px;
+    if root.is-empty: SymbolView {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        symbol: Symbol.add;
+        colorize: Colors.accent;
+    }
+}
+
+/// A toolbar, over the one that it will be.
+component SlotView inherits Rectangle {
+    in property <string> page;
+    in property <DraftPaneData> pane;
+    in property <bool> is-column;
+    // What is in it only when something is so does not make it larger.
+    property <int> count: root.pane.buttons.length;
+    width: root.is-column ? 46px : root.count * 38px + (root.count == 0 ? 36px : 18px) + 8px;
+    height: root.is-column ? root.count * 38px + (root.count == 0 ? 32px : 18px) + 8px : 40px;
+    background: Colors.raised;
+    border-radius: Corner.control;
+    border-width: 1px;
+    border-color: Colors.accent.with-alpha(0.5);
+    if root.is-column: VerticalLayout {
+        padding: 4px;
+        for button[index] in root.pane.buttons: Gapped {
+            page: root.page;
+            slot: root.pane.slot;
+            index: index;
+            is-column: true;
+            height: 38px;
+            width: 100%;
+            Chip {
+                y: 3px;
+                x: (parent.width - 32px) / 2;
+                width: 32px;
+                data: button;
+            }
+        }
+        End { page: root.page; pane: root.pane; is-column: true; }
+    }
+    if !root.is-column: HorizontalLayout {
+        padding: 4px;
+        for button[index] in root.pane.buttons: Gapped {
+            page: root.page;
+            slot: root.pane.slot;
+            index: index;
+            width: 38px;
+            height: 32px;
+            Chip {
+                x: 3px;
+                width: 32px;
+                data: button;
+            }
+        }
+        End { page: root.page; pane: root.pane; }
+    }
+}
+
+/// What lies over a pane of the view: nothing in it can be used, and all of it can be moved.
+component PaneCover inherits Rectangle {
+    in property <string> page;
+    in property <DraftPaneData> pane;
+    /// How much smaller the panes are than they will be.
+    in property <float> scale;
+    property <bool> is-small: root.pane.width > 0 && root.pane.width * root.scale < 150;
+
+    // Whatever is below waits.
+    TouchArea {
+        scroll-event(event) => { accept }
+    }
+    drop := DropArea {
+        property <bool> is-after;
+        can-drop(event) => {
+            self.is-after = event.position.x > self.width / 2;
+            return Layouts.takes(root.page, event.data, self.is-after ? "after" : "before", root.pane.id, 0)
+                ? DragAction.move : DragAction.none;
+        }
+        dropped(event) => {
+            Layouts.drop(root.page, event.data, self.is-after ? "after" : "before", root.pane.id, 0);
+            return DragAction.move;
+        }
+        Rectangle {
+            background: Colors.accent.with-alpha(drop.has-drag ? 0.18 : 0.04);
+            border-width: 1.5px;
+            border-color: Colors.accent.with-alpha(0.45);
+        }
+        // A pane goes beside this one, and a button into its toolbar.
+        if drop.has-drag && Layouts.drags-pane: Rectangle {
+            x: drop.is-after ? parent.width - 4px : 0px;
+            width: 4px;
+            background: Colors.accent;
+        }
+        if drop.has-drag && !Layouts.drags-pane: Rectangle {
+            y: parent.height / 2 + 32px;
+            width: added.preferred-width + 20px;
+            height: 28px;
+            border-radius: 14px;
+            background: Colors.accent;
+            added := Label {
+                text: "Add to this toolbar";
+                color: Colors.on-accent;
+                font-size: 12.5px;
+                wrap: no-wrap;
+            }
+        }
+        handle := Rectangle {
+            width: held.preferred-width;
+            height: 36px;
+            border-radius: 18px;
+            background: Colors.tint;
+            opacity: grip.dragging ? 0.3 : 1;
+            accessible-role: groupbox;
+            accessible-label: "Drag to move " + root.pane.label;
+            grip := DragArea {
+                allow-move: true;
+                drag-finished(_) => { Layouts.finished(); }
+                data: Layouts.payload(root.pane.drag);
+                held := HorizontalLayout {
+                    padding-left: Gap.s;
+                    padding-right: Gap.s;
+                    spacing: Gap.xs;
+                    VerticalLayout {
+                        alignment: center;
+                        SymbolView {
+                            width: 18px;
+                            height: 18px;
+                            symbol: Symbol.drag;
+                            colorize: Colors.on-tint;
+                        }
+                    }
+                    if !root.is-small: Strong {
+                        text: root.pane.label;
+                        color: Colors.on-tint;
+                        wrap: no-wrap;
+                        vertical-alignment: center;
+                    }
+                    if root.pane.hide.id != "": VerticalLayout {
+                        alignment: center;
+                        SymbolButton {
+                            width: 28px;
+                            height: 28px;
+                            size: 16px;
+                            ink: Colors.on-tint;
+                            symbol: root.pane.hide.symbol;
+                            name: root.pane.hide.label;
+                            pressed => { Core.press(root.page, root.pane.hide.id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.pane.grip != 0: edge := TouchArea {
+        property <length> began;
+        property <float> wide;
+        x: root.pane.grip > 0 ? root.width - self.width : 0px;
+        width: 12px;
+        mouse-cursor: ew-resize;
+        // From where it began, so that going past the end and back ends where the pointer is.
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                self.began = self.absolute-position.x + self.mouse-x;
+                self.wide = root.pane.width;
+            }
+        }
+        moved => {
+            Core.slide(root.page, root.pane.resize, self.wide
+                + (self.absolute-position.x + self.mouse-x - self.began) / 1px / root.scale * root.pane.grip);
+        }
+        Rectangle {
+            width: 4px;
+            height: 48px;
+            border-radius: 2px;
+            background: Colors.accent;
+        }
+    }
+    // Where the toolbars of the panes are.
+    if root.pane.slot != "": SlotView {
+        x: root.pane.kind == PaneKind.servers ? (parent.width - self.width) / 2
+            : parent.width - self.width - Gap.xs - (root.pane.kind == PaneKind.content ? Gap.s : 0px);
+        y: root.pane.kind == PaneKind.content ? Gap.s + 6px : parent.height - self.height - Gap.s;
+        page: root.page;
+        pane: root.pane;
+        is-column: root.pane.kind == PaneKind.servers;
+    }
+}
+
+/// Over the main view as it would be: handles on its panes, and under it every button there is.
+export component LayoutEditor inherits Rectangle {
+    in property <PageData> page;
+    in property <float> scale: 1;
+    out property <length> top: 52px;
+    out property <length> bottom: tray.height;
+
+    head := Rectangle {
+        y: 0px;
+        height: root.top;
+        background: Colors.sidebar;
+        HorizontalLayout {
+            padding: Gap.s;
+            spacing: Gap.s;
+            SymbolButton {
+                symbol: Symbol.close;
+                name: "Cancel";
+                ink: Colors.ink;
+                pressed => { Core.put-away(root.page.id); }
+            }
+            Strong {
+                text: root.page.title;
+                font-size: 19px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            // What most people came for is at the end.
+            for button in root.page.actions: HorizontalLayout {
+                horizontal-stretch: 0;
+                if button.look != ButtonLook.main: ActionButton {
+                    data: button;
+                    pressed => { Core.press(root.page.id, button.id); }
+                }
+            }
+            for button in root.page.actions: HorizontalLayout {
+                horizontal-stretch: 0;
+                if button.look == ButtonLook.main: ActionButton {
+                    data: button;
+                    pressed => { Core.press(root.page.id, button.id); }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        y: root.top;
+        height: root.height - root.top - root.bottom;
+        for pane in root.page.draft.panes: PaneCover {
+            property <bool> is-content: pane.kind == PaneKind.content;
+            min-width: self.is-content ? 200px : pane.width * 1px * root.scale;
+            max-width: self.is-content ? 100000px : pane.width * 1px * root.scale;
+            horizontal-stretch: self.is-content ? 1 : 0;
+            page: root.page.id;
+            pane: pane;
+            scale: root.scale;
+        }
+    }
+
+    tray := DropArea {
+        property <string> hint: self.has-drag || Layouts.is-refused ? Layouts.hint : root.page.draft.hint;
+        y: root.height - self.height;
+        height: rows.preferred-height;
+        can-drop(event) => {
+            return Layouts.takes(root.page.id, event.data, "tray", "", 0) ? DragAction.move : DragAction.none;
+        }
+        dropped(event) => {
+            Layouts.drop(root.page.id, event.data, "tray", "", 0);
+            return DragAction.move;
+        }
+        Rectangle { background: tray.has-drag ? Colors.tint : Colors.raised; }
+        rows := VerticalLayout {
+            width: tray.width;
+            padding: Gap.m;
+            padding-left: Gap.l;
+            padding-right: Gap.l;
+            spacing: 10px;
+            BodySmall {
+                text: tray.hint;
+                color: Layouts.is-refused ? Colors.error : Colors.muted;
+                accessible-live-region: polite;
+            }
+            for row[line] in root.page.draft.rows: HorizontalLayout {
+                alignment: start;
+                spacing: Gap.s;
+                for button in line == 0 ? root.page.draft.hidden : []: ActionButton {
+                    data: button;
+                    pressed => { Core.press(root.page.id, button.id); }
+                }
+                for button in row.buttons: Chip {
+                    data: button;
+                    has-label: true;
+                }
+            }
+        }
+    }
+}

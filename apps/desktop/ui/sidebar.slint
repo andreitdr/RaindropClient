@@ -1,0 +1,422 @@
+import {
+    CallData, CallTone, Calls, Channels, LineData, LineKind, SidebarData, SidebarState, Symbol,
+} from "data.slint";
+import { ActionButton, MarksView, MenuArea, Pressable, Ripple, SymbolButton, ToolButton } from "controls.slint";
+import { AvatarView, BodySmall, Colors, Corner, Gap, Label, Place, Strong, SymbolView } from "look.slint";
+import { ScrollView, Spinner } from "std-widgets.slint";
+
+/// A line over what a channel would go before, and the channel on its way.
+component ChannelTarget inherits DropArea {
+    in property <LineData> data;
+    can-drop(event) => {
+        return Channels.is-channel(event.data) ? DragAction.move : DragAction.none;
+    }
+    dropped(event) => {
+        Channels.put(event.data, root.data.section, root.data.kind == LineKind.channel ? root.data.id : "");
+        return DragAction.move;
+    }
+    @children
+    if root.has-drag: Rectangle {
+        y: 0px;
+        height: 2px;
+        background: Colors.accent;
+    }
+}
+
+component SectionLine inherits HorizontalLayout {
+    in property <LineData> data;
+    padding-left: Gap.l;
+    padding-right: Gap.s;
+    padding-top: Gap.s;
+    Strong {
+        text: root.data.title;
+        color: Colors.muted;
+        font-size: 12.5px;
+        wrap: no-wrap;
+        overflow: elide;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        min-height: 28px;
+    }
+    if root.data.button.label != "": SymbolButton {
+        width: 28px;
+        height: 28px;
+        size: 18px;
+        symbol: root.data.button.symbol;
+        name: root.data.button.label;
+        pressed => { Channels.press(root.data.button.id); }
+    }
+    if root.data.menu.length > 0: area := MenuArea {
+        width: 28px;
+        items: root.data.menu;
+        picked(item) => { Channels.pick(root.data.id, item); }
+        SymbolButton {
+            width: 28px;
+            height: 28px;
+            size: 18px;
+            symbol: Symbol.more-across;
+            name: "Category options";
+            pressed => { area.show({ x: 0px, y: self.height }); }
+        }
+    }
+}
+
+component ChannelLine inherits HorizontalLayout {
+    in property <LineData> data;
+    /// Whether it can be dragged to another place.
+    in property <bool> moves;
+    callback opened();
+    padding-left: Gap.s;
+    padding-right: Gap.s;
+    padding-top: 1px;
+    padding-bottom: 1px;
+
+    area := MenuArea {
+        items: root.data.menu;
+        enabled: root.data.menu.length > 0;
+        picked(item) => { Channels.pick(root.data.id, item); }
+        min-height: 34px;
+
+        line := Pressable {
+            name: root.data.title + (root.data.unread ? ", unread" : "") + (root.data.muted ? ", muted" : "");
+            border-radius: Corner.control;
+            background: root.data.selected ? Colors.chat : transparent;
+            accessible-item-selected: root.data.selected;
+            pressed => {
+                Channels.open(root.data.id);
+                root.opened();
+            }
+            DragArea {
+                enabled: root.moves;
+                allow-move: true;
+                data: Channels.payload(root.data.id);
+                HorizontalLayout {
+                    padding-left: Gap.s;
+                    padding-right: Gap.s;
+                    spacing: Gap.s;
+                    SymbolView {
+                        y: (parent.height - self.height) / 2;
+                        width: 18px;
+                        height: 18px;
+                        symbol: root.data.symbol;
+                        colorize: root.data.selected ? Colors.accent : Colors.muted;
+                    }
+                    Label {
+                        text: root.data.title;
+                        color: root.data.selected || root.data.unread ? Colors.ink : Colors.muted;
+                        opacity: root.data.muted && !root.data.selected ? 0.6 : 1;
+                        font-weight: root.data.selected || root.data.unread ? 700 : 500;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        accessible-role: none;
+                    }
+                    // Under the button that comes with the pointer.
+                    if root.data.muted: SymbolView {
+                        y: (parent.height - self.height) / 2;
+                        width: 14px;
+                        height: 14px;
+                        symbol: Symbol.mute;
+                        colorize: Colors.muted;
+                        opacity: line.has-hover ? 0 : 1;
+                    }
+                    if root.data.unread: Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Colors.lamp;
+                        opacity: line.has-hover ? 0 : 1;
+                    }
+                }
+            }
+            if root.data.menu.length > 0 && line.has-hover: SymbolButton {
+                x: parent.width - self.width - Gap.xs;
+                width: 28px;
+                height: 28px;
+                size: 18px;
+                symbol: Symbol.more-across;
+                name: "Channel options";
+                pressed => { area.show({ x: self.x, y: self.y + self.height }); }
+            }
+        }
+    }
+}
+
+/// Somebody in the call of the channel above.
+component CallerLine inherits HorizontalLayout {
+    in property <LineData> data;
+    padding-left: 36px;
+    padding-right: Gap.m;
+    opacity: root.data.caller.is-connected ? 1 : 0.55;
+    Pressable {
+        name: root.data.caller.name;
+        enabled: !root.data.caller.is-you;
+        border-radius: Corner.small;
+        pressed => { Calls.open-caller(root.data.caller.id); }
+        HorizontalLayout {
+            padding-left: Gap.xs;
+            padding-right: Gap.xs;
+            spacing: Gap.s;
+            VerticalLayout {
+                alignment: center;
+                Ripple {
+                    width: 20px;
+                    height: 20px;
+                    reach: 3px;
+                    active: Calls.speaks(root.data.caller.id, Calls.speaking);
+                    AvatarView {
+                        data: root.data.caller.avatar;
+                        size: 20px;
+                    }
+                }
+            }
+            Label {
+                text: root.data.caller.name;
+                font-size: 13px;
+                color: Colors.muted;
+                wrap: no-wrap;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            MarksView {
+                marks: root.data.caller.marks;
+                size: 14px;
+            }
+        }
+    }
+}
+
+/// The call that this device is in, whichever server it is on.
+export component CallBar inherits Rectangle {
+    in property <CallData> data;
+    /// In a narrow window it is one line, with what the person panel has otherwise.
+    in property <bool> is-compact;
+    background: root.is-compact ? Colors.raised : Colors.chat;
+    border-radius: root.is-compact ? 0px : Corner.control;
+
+    pure function ink(tone: CallTone) -> color {
+        return tone == CallTone.good ? Colors.online : tone == CallTone.waiting ? Colors.attention : Colors.muted;
+    }
+
+    HorizontalLayout {
+        padding: root.is-compact ? 2px : Gap.s;
+        padding-left: Gap.m;
+        padding-right: Gap.xs;
+        spacing: Gap.s;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: Gap.xs;
+                Strong {
+                    text: root.data.label;
+                    color: root.ink(root.data.tone);
+                    font-size: 12.5px;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 14px;
+                        height: 14px;
+                        SymbolView {
+                            width: 14px;
+                            height: 14px;
+                            symbol: root.data.lock;
+                            colorize: root.ink(root.data.lock-tone);
+                            accessible-role: image;
+                            accessible-label: root.data.lock-label;
+                        }
+                        Tooltip { text: @markdown("\{root.data.lock-label}"); }
+                    }
+                }
+                if root.is-compact: BodySmall {
+                    text: root.data.place;
+                    color: Colors.muted;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if !root.is-compact: Rectangle { horizontal-stretch: 1; }
+            }
+            if !root.is-compact: BodySmall {
+                text: root.data.place;
+                color: Colors.muted;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+        if root.is-compact: HorizontalLayout {
+            for tool in root.data.bar-tools: ToolButton {
+                data: tool;
+                size: 18px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            ToolButton { data: root.data.hang-up; }
+        }
+    }
+}
+
+/// A server's channels, under its name and above the person's own.
+export component SidebarView inherits Rectangle {
+    in property <SidebarData> data;
+    in property <[LineData]> lines;
+    in property <CallData> call;
+    /// Something was opened, so whatever this covers it with can go.
+    callback opened();
+    background: Colors.sidebar;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding: Gap.s;
+            padding-bottom: 0px;
+            Pressable {
+                name: root.data.title + ", server settings";
+                border-radius: Corner.control;
+                pressed => { Channels.press("settings"); }
+                HorizontalLayout {
+                    padding: Gap.s;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: Gap.s;
+                    Place {
+                        text: root.data.title;
+                        font-size: 19px;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        accessible-role: none;
+                    }
+                    if root.data.reports != "": HorizontalLayout {
+                        spacing: Gap.xs;
+                        VerticalLayout {
+                            alignment: center;
+                            SymbolView {
+                                width: 16px;
+                                height: 16px;
+                                symbol: Symbol.flag;
+                                colorize: Colors.muted;
+                            }
+                        }
+                        BodySmall {
+                            text: root.data.reports;
+                            color: Colors.muted;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            accessible-label: root.data.reports-hint;
+                        }
+                    }
+                    SymbolView {
+                        y: (parent.height - self.height) / 2;
+                        width: 18px;
+                        height: 18px;
+                        symbol: Symbol.settings;
+                        colorize: Colors.muted;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if root.data.state == SidebarState.waiting: Spinner { indeterminate: true; }
+            if root.data.state == SidebarState.failed || root.data.state == SidebarState.empty: VerticalLayout {
+                alignment: root.data.state == SidebarState.failed ? center : start;
+                padding: Gap.l;
+                spacing: Gap.s;
+                BodySmall {
+                    text: root.data.text;
+                    color: root.data.state == SidebarState.failed ? Colors.error : Colors.muted;
+                }
+                for button in root.data.buttons: ActionButton {
+                    data: button;
+                    pressed => { Channels.press(button.id); }
+                }
+            }
+            if root.data.state == SidebarState.channels: ScrollView {
+                content-width: self.visible-width;
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    alignment: start;
+                    padding-bottom: Gap.m;
+                    for line in root.lines: ChannelTarget {
+                        data: line;
+                        enabled: root.data.can-drag && line.takes-channels;
+                        height: line.kind == LineKind.section ? 38px : line.kind == LineKind.caller ? 28px : 36px;
+                        if line.kind == LineKind.section: SectionLine { data: line; }
+                        if line.kind == LineKind.caller: CallerLine { data: line; }
+                        if line.kind == LineKind.channel: ChannelLine {
+                            data: line;
+                            moves: root.data.can-drag && line.takes-channels;
+                            opened => { root.opened(); }
+                        }
+                    }
+                    for button in root.data.buttons: HorizontalLayout {
+                        alignment: start;
+                        padding: Gap.s;
+                        padding-bottom: 0px;
+                        ActionButton {
+                            data: button;
+                            pressed => { Channels.press(button.id); }
+                        }
+                    }
+                }
+            }
+        }
+        if root.call.is-on: HorizontalLayout {
+            padding: Gap.s;
+            padding-top: Gap.xs;
+            padding-bottom: 0px;
+            CallBar { data: root.call; }
+        }
+        HorizontalLayout {
+            padding: Gap.s;
+            padding-left: Gap.l;
+            spacing: Gap.s;
+            VerticalLayout {
+                alignment: center;
+                Pressable {
+                    name: "Your profile";
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 16px;
+                    pressed => { Channels.press("profile"); }
+                    AvatarView {
+                        data: root.data.avatar;
+                        size: 32px;
+                    }
+                    Rectangle {
+                        x: parent.width - self.width;
+                        y: parent.height - self.height;
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        background: Colors.online;
+                        border-width: 2px;
+                        border-color: Colors.sidebar;
+                    }
+                }
+            }
+            Strong {
+                text: root.data.person;
+                wrap: no-wrap;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            HorizontalLayout {
+                for tool in root.call.person-tools: ToolButton {
+                    data: tool;
+                    width: 34px;
+                }
+            }
+        }
+    }
+}

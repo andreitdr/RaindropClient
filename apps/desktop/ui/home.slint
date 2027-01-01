@@ -1,0 +1,383 @@
+import {
+    ButtonData, CallData, Channels, ChatData, ChatRowData, ComposerData, Core, HomeContent, LineData, MainKind, MemberData,
+    MembersData, PageData, PaneData, PaneKind, RailData, SidebarData, Symbol, VoiceData,
+} from "data.slint";
+import { MenuArea, SymbolButton, ToolButton } from "controls.slint";
+import { Colors, Corner, Gap, Hairline, Label, Motion, Place, SymbolView } from "look.slint";
+import { ChatView } from "chat.slint";
+import { DropShape } from "drop.slint";
+import { MembersView } from "members.slint";
+import { PageView } from "page.slint";
+import { CallBar, SidebarView } from "sidebar.slint";
+import { VoiceView } from "voice.slint";
+import { Spinner } from "std-widgets.slint";
+
+/// A circle for a server, drawn up into the app's drop while it is the one that is open.
+component ServerDrop inherits Rectangle {
+    in property <RailData> data;
+    property <float> amount: root.data.selected ? 1 : 0;
+    animate amount { duration: Motion.settle; easing: ease-out; }
+    width: 56px;
+    height: 60px;
+
+    accessible-role: button;
+    accessible-label: root.data.name;
+    accessible-item-selected: root.data.selected;
+    accessible-action-default => { Core.select-server(root.data.id); }
+
+    MenuArea {
+        items: root.data.menu;
+        picked(item) => { Core.pick-from-server-menu(root.data.id, item); }
+
+        keys := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if (event.text == " " || event.text == Key.Return) {
+                    Core.select-server(root.data.id);
+                    return accept;
+                }
+                return reject;
+            }
+
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Core.select-server(root.data.id); }
+
+                DropShape {
+                    width: 56px;
+                    height: 56px;
+                    y: 2px;
+                    amount: root.amount;
+                    fill: Colors.raised.mix(Colors.accent, 1 - root.amount);
+                    // A width of nothing would still be drawn as a hairline.
+                    stroke: keys.has-focus ? Colors.ink : transparent;
+                    stroke-width: 2px;
+                }
+
+                Place {
+                    text: root.data.initial;
+                    font-size: 19px;
+                    color: root.data.selected ? Colors.on-accent : Colors.ink;
+                    // A drop is heavier at the bottom, so its letter sits lower than a circle's.
+                    y: (parent.height - self.height) / 2 + 5px * root.amount;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+
+    // Something is unread, at the edge of the window.
+    if root.data.unread: Rectangle {
+        x: -10px;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: Colors.lamp;
+    }
+    if root.data.muted: Rectangle {
+        x: root.width - self.width - 2px;
+        y: root.height - self.height - 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: Colors.rail;
+        SymbolView {
+            width: 12px;
+            height: 12px;
+            symbol: Symbol.mute;
+            colorize: Colors.muted;
+        }
+    }
+
+    if touch.has-hover: tip := Rectangle {
+        x: root.width + Gap.s;
+        width: words.preferred-width + 20px;
+        height: 28px;
+        background: Colors.ink;
+        border-radius: Corner.small;
+        words := Text {
+            text: root.data.name + (root.data.muted ? " (muted)" : "");
+            font-size: 12.5px;
+            color: Colors.on-ink;
+        }
+    }
+}
+
+/// The rail of servers.
+component Rail inherits Rectangle {
+    in property <[RailData]> rail;
+    in property <CallData> call;
+    width: 76px;
+    background: Colors.rail;
+    VerticalLayout {
+        padding-top: Gap.s;
+        padding-bottom: Gap.m;
+        spacing: Gap.m;
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: start;
+            for server in root.rail: HorizontalLayout {
+                alignment: center;
+                ServerDrop { data: server; }
+            }
+        }
+        for tool in root.call.rail-tools: HorizontalLayout {
+            alignment: center;
+            ToolButton {
+                width: 48px;
+                height: 48px;
+                border-radius: 24px;
+                background: Colors.raised;
+                ink: tool.is-wrong ? Colors.error : Colors.accent;
+                data: tool;
+            }
+        }
+    }
+}
+
+/// The conversation that is open, or what is in its place.
+component ContentView inherits Rectangle {
+    in property <HomeContent> content;
+    in property <PageData> pane;
+    in property <MainKind> main;
+    in property <string> nothing;
+    in property <ChatData> chat;
+    in property <[ChatRowData]> rows;
+    in property <ComposerData> composer;
+    in property <string> written;
+    in property <int> cursor;
+    in property <int> version;
+    in property <int> focus-turn;
+    in property <int> turn;
+    in property <int> aim;
+    in property <bool> is-behind;
+    in property <bool> is-covered;
+    in property <bool> is-narrow;
+    in property <VoiceData> voice;
+    in property <CallData> call;
+    callback done();
+    callback menu();
+    background: Colors.chat;
+    border-radius: root.is-narrow ? 0px : Corner.sheet;
+    clip: true;
+
+    if root.content == HomeContent.waiting: Spinner { indeterminate: true; }
+    if root.content == HomeContent.pane: PageView {
+        page: root.pane;
+        done => { root.done(); }
+    }
+    // Under the bar of a call that goes on, where there is no other place for it.
+    property <length> top: root.is-narrow && root.call.is-on ? 44px : 0px;
+    if root.top > 0px: CallBar {
+        y: 0px;
+        width: root.width;
+        height: root.top;
+        is-compact: true;
+        data: root.call;
+    }
+    if root.content == HomeContent.server && root.main == MainKind.voice: VoiceView {
+        y: root.top;
+        height: root.height - root.top;
+        data: root.voice;
+        tools: root.call.head-tools;
+        has-menu: root.is-narrow;
+        is-covered: root.is-covered;
+        menu => { root.menu(); }
+    }
+    if root.content == HomeContent.server && root.main == MainKind.chat: ChatView {
+        y: root.top;
+        height: root.height - root.top;
+        data: root.chat;
+        tools: root.call.head-tools;
+        rows: root.rows;
+        composer: root.composer;
+        written: root.written;
+        cursor: root.cursor;
+        version: root.version;
+        focus-turn: root.focus-turn;
+        turn: root.turn;
+        aim: root.aim;
+        is-behind: root.is-behind;
+        has-menu: root.is-narrow;
+        is-covered: root.is-covered;
+        menu => { root.menu(); }
+    }
+    if root.content == HomeContent.server && root.main != MainKind.chat && root.main != MainKind.voice: VerticalLayout {
+        y: root.top;
+        height: root.height - root.top;
+        HorizontalLayout {
+            height: 52px;
+            padding: Gap.s;
+            if root.is-narrow: SymbolButton {
+                symbol: Symbol.menu;
+                name: "Servers and channels";
+                pressed => { root.menu(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            for tool in root.call.head-tools: ToolButton { data: tool; }
+        }
+        Hairline { }
+        Rectangle {
+            vertical-stretch: 1;
+            if root.main == MainKind.waiting: Spinner { indeterminate: true; }
+            if root.main == MainKind.nothing: Label {
+                width: parent.width - 64px;
+                text: root.nothing;
+                color: Colors.muted;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+/// The main view's panes, side by side. In a narrow window there is only the conversation, and the others are pulled
+/// out over it: the servers and channels from the left, and the members from the right.
+export component HomeView inherits Rectangle {
+    in property <[PaneData]> panes;
+    in property <bool> is-narrow;
+    in property <bool> has-members-out;
+    in property <[RailData]> rail;
+    in property <SidebarData> sidebar;
+    in property <[LineData]> lines;
+    in property <MembersData> members;
+    in property <[MemberData]> member-lines;
+    in property <HomeContent> content;
+    in property <PageData> pane;
+    in property <MainKind> main;
+    in property <string> nothing;
+    in property <ChatData> chat;
+    in property <[ChatRowData]> rows;
+    in property <ComposerData> composer;
+    in property <string> written;
+    in property <int> cursor;
+    in property <int> version;
+    in property <int> focus-turn;
+    in property <int> turn;
+    in property <int> aim;
+    in property <bool> is-behind;
+    in property <bool> is-covered;
+    in property <VoiceData> voice;
+    in property <CallData> call;
+    callback done();
+
+    property <bool> has-lists: root.content == HomeContent.server;
+    /// Where there is no server to look into, the list of them is always there.
+    property <bool> is-one: root.is-narrow && root.has-lists;
+    property <bool> is-open;
+    background: root.is-one ? Colors.chat : Colors.rail;
+
+    if !root.is-one: HorizontalLayout {
+        for pane in root.panes: Rectangle {
+            property <bool> is-shown: pane.kind == PaneKind.servers || pane.kind == PaneKind.content || root.has-lists;
+            property <bool> is-content: pane.kind == PaneKind.content;
+            min-width: !self.is-shown ? 0px : self.is-content ? 200px : pane.width;
+            max-width: !self.is-shown ? 0px : self.is-content ? 100000px : pane.width;
+            horizontal-stretch: self.is-content ? 1 : 0;
+            // The names of the servers reach over what is beside them.
+            z: pane.kind == PaneKind.servers ? 1 : 0;
+            if pane.kind == PaneKind.servers: Rail {
+                rail: root.rail;
+                call: root.call;
+                height: 100%;
+            }
+            if pane.kind == PaneKind.channels && root.has-lists: SidebarView {
+                width: 100%;
+                height: 100%;
+                data: root.sidebar;
+                lines: root.lines;
+                call: root.call;
+            }
+            if pane.kind == PaneKind.members && root.has-lists: MembersView {
+                width: 100%;
+                height: 100%;
+                data: root.members;
+                lines: root.member-lines;
+            }
+            if self.is-content: ContentView {
+                x: 0px;
+                y: Gap.s;
+                width: parent.width - Gap.s;
+                height: parent.height - 2 * Gap.s;
+                content: root.content;
+                pane: root.pane;
+                main: root.main;
+                nothing: root.nothing;
+                chat: root.chat;
+                rows: root.rows;
+                composer: root.composer;
+                written: root.written;
+                cursor: root.cursor;
+                version: root.version;
+                focus-turn: root.focus-turn;
+                turn: root.turn;
+                aim: root.aim;
+                is-behind: root.is-behind;
+                is-covered: root.is-covered;
+                voice: root.voice;
+                call: root.call;
+                done => { root.done(); }
+            }
+        }
+    }
+
+    if root.is-one: Rectangle {
+        ContentView {
+            width: 100%;
+            height: 100%;
+            is-narrow: true;
+            content: root.content;
+            main: root.main;
+            nothing: root.nothing;
+            chat: root.chat;
+            rows: root.rows;
+            composer: root.composer;
+            written: root.written;
+            cursor: root.cursor;
+            version: root.version;
+            focus-turn: root.focus-turn;
+            turn: root.turn;
+            aim: root.aim;
+            is-behind: root.is-behind;
+            is-covered: root.is-covered || root.is-open || root.has-members-out;
+            voice: root.voice;
+            call: root.call;
+            menu => { root.is-open = true; }
+        }
+        // What is under an open drawer waits.
+        Rectangle {
+            property <bool> is-dimmed: root.is-open || root.has-members-out;
+            background: black.with-alpha(self.is-dimmed ? 0.45 : 0);
+            animate background { duration: Motion.settle; }
+            if self.is-dimmed: TouchArea {
+                clicked => {
+                    root.is-open = false;
+                    Core.show-members(false);
+                }
+                scroll-event(event) => { accept }
+            }
+        }
+        HorizontalLayout {
+            x: root.is-open ? 0px : -self.width;
+            width: min(76px + 300px, root.width - 56px);
+            visible: self.x > -self.width;
+            animate x { duration: Motion.settle; easing: ease-out; }
+            Rail { rail: root.rail; call: root.call; }
+            SidebarView {
+                data: root.sidebar;
+                lines: root.lines;
+                call: root.call;
+                horizontal-stretch: 1;
+                opened => { root.is-open = false; }
+            }
+        }
+        MembersView {
+            x: root.has-members-out ? root.width - self.width : root.width;
+            width: min(320px, root.width * 0.85);
+            height: 100%;
+            visible: self.x < root.width;
+            animate x { duration: Motion.settle; easing: ease-out; }
+            data: root.members;
+            lines: root.member-lines;
+        }
+    }
+}

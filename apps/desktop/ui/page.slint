@@ -1,0 +1,913 @@
+import {
+    ButtonData, Core, PageData, PageLook, PreviewState, RowData, RowKind, SourceData, Symbol, Tone,
+} from "data.slint";
+import {
+    ActionButton, FeedView, FieldView, Labelled, MenuArea, Pressable, SegmentsView, SliderView, SwitchView,
+    SymbolButton,
+} from "controls.slint";
+import { AvatarView, BodyLarge, BodySmall, Colors, Corner, Gap, Hairline, Label, Place, Strong, SymbolView } from "look.slint";
+import { DropMark, FallingDrop } from "drop.slint";
+import { FilesView } from "files.slint";
+import { ProgressIndicator, ScrollView, Spinner } from "std-widgets.slint";
+
+/// A screen or a window, as it looks right now.
+component SourceView inherits Pressable {
+    in property <SourceData> data;
+    name: root.data.name;
+    border-radius: Corner.control;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.data.chosen;
+    VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+        Rectangle {
+            height: 104px;
+            border-radius: Corner.small;
+            background: Colors.rail;
+            clip: true;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.data.picture;
+                image-fit: contain;
+            }
+            if root.data.picture.width == 0: SymbolView {
+                symbol: root.data.symbol;
+                colorize: Colors.muted;
+            }
+        }
+        BodySmall {
+            text: root.data.name;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    Rectangle {
+        border-radius: Corner.control;
+        border-width: root.data.chosen ? 2px : 1px;
+        border-color: root.data.chosen ? Colors.accent : Colors.outline;
+    }
+}
+
+export component RowView inherits VerticalLayout {
+    in property <RowData> data;
+    in property <string> page;
+    in property <bool> busy;
+    in property <bool> centered;
+    /// The space inside a row that can be pressed.
+    in property <length> inset: 0px;
+    /// How wide it can be, for files and for screens.
+    in property <length> room: 360px;
+    callback done();
+
+    property <TextHorizontalAlignment> align: root.centered ? center : left;
+
+    if root.data.kind == RowKind.section: Strong {
+        text: root.data.text;
+        accessible-role: text;
+    }
+    if root.data.kind == RowKind.falling-drop: HorizontalLayout {
+        alignment: center;
+        FallingDrop { }
+    }
+    if root.data.kind == RowKind.drop: HorizontalLayout {
+        alignment: center;
+        DropMark { }
+    }
+    if root.data.kind == RowKind.heading: Place {
+        text: root.data.text;
+        horizontal-alignment: root.align;
+    }
+    if root.data.kind == RowKind.text: Label {
+        text: root.data.text;
+        horizontal-alignment: root.align;
+        color: root.data.tone == Tone.muted ? Colors.muted : root.data.tone == Tone.error ? Colors.error : Colors.ink;
+    }
+    if root.data.kind == RowKind.field: FieldView {
+        data: root.data;
+        enabled: !root.busy;
+        typed(text) => { Core.write(root.page, root.data.id, text); }
+        done => { root.done(); }
+    }
+    if root.data.kind == RowKind.switch: Pressable {
+        name: root.data.text;
+        enabled: !root.busy && root.data.enabled;
+        opacity: root.data.enabled ? 1 : 0.5;
+        border-radius: Corner.control;
+        accessible-role: switch;
+        accessible-checkable: true;
+        accessible-checked: root.data.on;
+        pressed => { Core.switch(root.page, root.data.id, !root.data.on); }
+        HorizontalLayout {
+            spacing: Gap.l;
+            padding: root.inset;
+            padding-top: Gap.xs;
+            padding-bottom: Gap.xs;
+            Labelled {
+                text: root.data.text;
+                detail: root.data.detail;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                SwitchView { on: root.data.on; }
+            }
+        }
+    }
+    if root.data.kind == RowKind.choice: choice := Pressable {
+        name: root.data.text + ": " + root.data.options[root.data.chosen].label;
+        enabled: !root.busy;
+        border-radius: Corner.control;
+        pressed => { options.show(); }
+        HorizontalLayout {
+            spacing: Gap.l;
+            padding: root.inset;
+            padding-top: Gap.xs;
+            padding-bottom: Gap.xs;
+            Labelled {
+                text: root.data.text;
+                detail: root.data.detail;
+                horizontal-stretch: 1;
+            }
+            Label {
+                text: root.data.options[root.data.chosen].label;
+                color: Colors.accent;
+                font-weight: 500;
+                vertical-alignment: center;
+            }
+        }
+        options := PopupWindow {
+            x: choice.width - self.width;
+            y: choice.height;
+            width: 240px;
+            Rectangle {
+                background: Colors.raised;
+                border-radius: Corner.card;
+                border-width: 1px;
+                border-color: Colors.hairline;
+                VerticalLayout {
+                    padding: 6px;
+                    for option[place] in root.data.options: Pressable {
+                        name: option.label;
+                        enabled: option.enabled;
+                        opacity: option.enabled ? 1 : 0.5;
+                        border-radius: Corner.small;
+                        background: place == root.data.chosen ? Colors.tint : transparent;
+                        pressed => { Core.choose(root.page, root.data.id, place); }
+                        HorizontalLayout {
+                            padding: Gap.s;
+                            Label {
+                                text: option.label;
+                                color: place == root.data.chosen ? Colors.on-tint : Colors.ink;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.data.kind == RowKind.link: HorizontalLayout {
+        spacing: Gap.s;
+        holder := Rectangle {
+            horizontal-stretch: 1;
+            // As tall as what is in it, which a menu's area does not pass on.
+            min-height: area.min-height;
+            area := MenuArea {
+                items: root.data.menu;
+                enabled: root.data.menu.length > 0 && !root.busy;
+                picked(id) => { Core.press(root.page, id); }
+
+                Pressable {
+                    name: root.data.text;
+                    enabled: root.data.opens && root.data.enabled && !root.busy;
+                    border-radius: Corner.control;
+                    opacity: root.data.enabled ? 1 : 0.5;
+                    pressed => { Core.press(root.page, root.data.id); }
+                    HorizontalLayout {
+                        spacing: Gap.l;
+                        padding: Gap.s;
+                        if root.data.symbol != Symbol.none: VerticalLayout {
+                            alignment: center;
+                            SymbolView {
+                                symbol: root.data.symbol;
+                                colorize: root.data.danger ? Colors.error : Colors.muted;
+                            }
+                        }
+                        Labelled {
+                            text: root.data.text;
+                            detail: root.data.detail;
+                            ink: root.data.danger ? Colors.error : Colors.ink;
+                            horizontal-stretch: 1;
+                        }
+                        if root.data.opens && root.data.menu.length == 0 && root.data.buttons.length == 0: VerticalLayout {
+                            alignment: center;
+                            SymbolView {
+                                symbol: Symbol.forward;
+                                colorize: Colors.muted;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if root.data.menu.length > 0: VerticalLayout {
+            alignment: center;
+            SymbolButton {
+                name: "More";
+                symbol: Symbol.more;
+                enabled: !root.busy;
+                pressed => { area.show({ x: holder.width, y: holder.height }); }
+            }
+        }
+        for button in root.data.buttons: VerticalLayout {
+            alignment: center;
+            ActionButton {
+                data: button;
+                busy: root.busy;
+                pressed => { Core.press(root.page, button.id); }
+            }
+        }
+    }
+    if root.data.kind == RowKind.notice: HorizontalLayout {
+        spacing: Gap.l;
+        VerticalLayout {
+            alignment: center;
+            SymbolView {
+                symbol: root.data.symbol;
+                colorize: Colors.attention;
+            }
+        }
+        Label {
+            text: root.data.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        for button in root.data.buttons: VerticalLayout {
+            alignment: center;
+            ActionButton {
+                data: button;
+                busy: root.busy;
+                pressed => { Core.press(root.page, button.id); }
+            }
+        }
+    }
+    if root.data.kind == RowKind.buttons: HorizontalLayout {
+        alignment: start;
+        spacing: Gap.s;
+        for button in root.data.buttons: ActionButton {
+            data: button;
+            busy: root.busy;
+            pressed => { Core.press(root.page, button.id); }
+        }
+    }
+    if root.data.kind == RowKind.words: Rectangle {
+        background: Colors.field;
+        border-radius: Corner.card;
+        // Three columns of eight, read across.
+        VerticalLayout {
+            padding: Gap.m;
+            spacing: Gap.s;
+            for line in Math.ceil(root.data.words.length / 3): HorizontalLayout {
+                for column in 3: Rectangle {
+                    property <int> place: line * 3 + column;
+                    // Equal parts, whatever the words in them.
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    HorizontalLayout {
+                        spacing: Gap.xs;
+                        BodySmall {
+                            width: 20px;
+                            text: place + 1;
+                            color: Colors.muted;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                        Label {
+                            text: root.data.words[place];
+                            font-weight: 500;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.data.kind == RowKind.code: VerticalLayout {
+        spacing: Gap.l;
+        if root.data.picture.width > 0: HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 232px;
+                height: 232px;
+                background: white;
+                border-radius: Corner.card;
+                Image {
+                    width: 200px;
+                    height: 200px;
+                    source: root.data.picture;
+                    image-rendering: pixelated;
+                    accessible-role: image;
+                    accessible-label: "QR code";
+                }
+            }
+        }
+        // To be selected as well as read.
+        TextInput {
+            accessible-label: "Key";
+            text: root.data.text;
+            read-only: true;
+            single-line: false;
+            wrap: char-wrap;
+            horizontal-alignment: center;
+            font-family: Platform.os == OperatingSystemType.windows ? "Consolas" : "monospace";
+            font-size: 15px;
+            color: Colors.ink;
+            selection-background-color: Colors.accent.with-alpha(0.3);
+            selection-foreground-color: Colors.ink;
+        }
+    }
+    if root.data.kind == RowKind.theme: sample := Rectangle {
+        height: 200px;
+        border-radius: Corner.control;
+        clip: true;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: Core.miniature(root.data.paints, 2.1);
+            image-fit: cover;
+            accessible-role: none;
+        }
+        Rectangle {
+            border-radius: Corner.control;
+            border-width: 1px;
+            border-color: Colors.hairline;
+        }
+    }
+    if root.data.kind == RowKind.color: HorizontalLayout {
+        spacing: Gap.m;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: root.data.tint;
+                border-width: 1px;
+                border-color: Colors.hairline;
+            }
+        }
+        FieldView {
+            horizontal-stretch: 1;
+            data: root.data;
+            enabled: !root.busy;
+            typed(text) => { Core.write(root.page, root.data.id, text); }
+            done => { root.done(); }
+        }
+    }
+    if root.data.kind == RowKind.progress: ProgressIndicator {
+        accessible-label: root.data.text;
+        progress: root.data.part;
+        indeterminate: root.data.part < 0;
+    }
+    if root.data.kind == RowKind.number: VerticalLayout {
+        spacing: Gap.xs;
+        if root.data.text != "": BodySmall {
+            text: root.data.text;
+            color: Colors.muted;
+            font-weight: 500;
+        }
+        // To be read out as well as copied.
+        TextInput {
+            text: root.data.value;
+            read-only: true;
+            single-line: false;
+            font-family: Platform.os == OperatingSystemType.windows ? "Consolas" : "monospace";
+            font-size: 15px;
+            font-weight: root.data.on ? 700 : 400;
+            color: Colors.ink;
+            selection-background-color: Colors.accent.with-alpha(0.3);
+            selection-foreground-color: Colors.ink;
+        }
+        if root.data.detail != "": BodySmall {
+            text: root.data.detail;
+            color: Colors.muted;
+        }
+    }
+    if root.data.kind == RowKind.found: HorizontalLayout {
+        spacing: Gap.s;
+        Pressable {
+            name: root.data.value;
+            enabled: root.data.id != "";
+            border-radius: Corner.small;
+            horizontal-stretch: 1;
+            pressed => { Core.press(root.page, root.data.id); }
+            VerticalLayout {
+                padding: Gap.xs;
+                spacing: 2px;
+                if root.data.text != "": HorizontalLayout {
+                    spacing: Gap.s;
+                    Strong {
+                        text: root.data.text;
+                        wrap: no-wrap;
+                    }
+                    BodySmall {
+                        text: root.data.detail;
+                        color: Colors.muted;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+                StyledText {
+                    text: root.data.styled;
+                    default-color: Colors.ink;
+                    default-font-size: 14px;
+                    max-lines: root.data.text != "" ? 3 : 0;
+                }
+                if root.data.text == "": BodySmall {
+                    text: root.data.detail;
+                    color: Colors.muted;
+                }
+            }
+        }
+        for button in root.data.buttons: VerticalLayout {
+            alignment: center;
+            SymbolButton {
+                size: 16px;
+                symbol: button.symbol;
+                name: button.label;
+                pressed => { Core.press(root.page, button.id); }
+            }
+        }
+    }
+    if root.data.kind == RowKind.person: HorizontalLayout {
+        spacing: Gap.m;
+        VerticalLayout {
+            alignment: center;
+            AvatarView {
+                data: root.data.avatar;
+                size: 56px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Strong {
+                text: root.data.text;
+                font-size: 19px;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+            if root.data.detail != "": Label {
+                text: root.data.detail;
+                color: Colors.muted;
+            }
+        }
+    }
+    if root.data.kind == RowKind.picture: HorizontalLayout {
+        alignment: center;
+        AvatarView {
+            data: root.data.avatar;
+            size: 96px;
+        }
+    }
+    if root.data.kind == RowKind.files: FilesView {
+        files: root.data.files;
+        room: root.room;
+    }
+    if root.data.kind == RowKind.segments: SegmentsView {
+        accessible-role: groupbox;
+        accessible-label: root.data.text;
+        segments: root.data.segments;
+        chosen: root.data.chosen;
+        enabled: root.data.enabled && !root.busy;
+        choose(place) => { Core.choose(root.page, root.data.id, place); }
+    }
+    if root.data.kind == RowKind.slider: VerticalLayout {
+        HorizontalLayout {
+            spacing: Gap.s;
+            if root.data.symbol != Symbol.none: VerticalLayout {
+                alignment: center;
+                SymbolView {
+                    width: 18px;
+                    height: 18px;
+                    symbol: root.data.symbol;
+                    colorize: Colors.muted;
+                }
+            }
+            BodyLarge {
+                text: root.data.text;
+                horizontal-stretch: 1;
+            }
+            Label {
+                text: root.data.value;
+                color: Colors.muted;
+                vertical-alignment: center;
+            }
+        }
+        SliderView {
+            name: root.data.text;
+            value: root.data.level;
+            most: root.data.most;
+            step: root.data.step;
+            enabled: !root.busy;
+            moved(value) => { Core.slide(root.page, root.data.id, value); }
+        }
+    }
+    if root.data.kind == RowKind.preview: view := Rectangle {
+        height: self.width * 9 / 16;
+        border-radius: Corner.card;
+        background: Colors.field;
+        clip: true;
+        if root.data.preview == PreviewState.waiting: Spinner { indeterminate: true; }
+        if root.data.preview == PreviewState.live: FeedView {
+            width: view.width;
+            height: view.height;
+            feed: root.data.feed;
+            is-mirrored: root.data.is-mirrored;
+            name: "Your camera";
+        }
+        if root.data.preview == PreviewState.failed: VerticalLayout {
+            alignment: center;
+            padding: Gap.l;
+            spacing: Gap.xs;
+            HorizontalLayout {
+                alignment: center;
+                SymbolView {
+                    symbol: Symbol.video-off;
+                    colorize: Colors.error;
+                }
+            }
+            Label {
+                text: root.data.text;
+                horizontal-alignment: center;
+            }
+            BodySmall {
+                text: root.data.detail;
+                color: Colors.muted;
+                horizontal-alignment: center;
+            }
+        }
+    }
+    if root.data.kind == RowKind.sources: sources := VerticalLayout {
+        property <int> columns: max(1, floor(root.room / 200px));
+        spacing: Gap.m;
+        for line in Math.ceil(root.data.sources.length / sources.columns): HorizontalLayout {
+            spacing: Gap.m;
+            for column in sources.columns: Rectangle {
+                property <int> place: line * sources.columns + column;
+                // Equal parts, whatever is in them.
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                height: 140px;
+                if self.place < root.data.sources.length: SourceView {
+                    width: 100%;
+                    height: 100%;
+                    data: root.data.sources[place];
+                    pressed => { Core.press(root.page, root.data.sources[place].id); }
+                }
+            }
+        }
+    }
+    if root.data.kind == RowKind.waiting: HorizontalLayout {
+        alignment: root.centered || root.data.text == "" ? center : start;
+        spacing: Gap.m;
+        VerticalLayout {
+            alignment: center;
+            Spinner {
+                width: 18px;
+                height: 18px;
+                indeterminate: true;
+            }
+        }
+        if root.data.text != "": Label {
+            text: root.data.text;
+            color: Colors.muted;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Words to look for, at the head of what is found.
+component SearchView inherits HorizontalLayout {
+    in property <RowData> data;
+    in property <string> page;
+    property <bool> is-it: root.data.kind == RowKind.field;
+    horizontal-stretch: root.is-it ? 1 : 0;
+    spacing: root.is-it ? Gap.m : 0px;
+    if root.is-it: VerticalLayout {
+        alignment: center;
+        SymbolView {
+            symbol: Symbol.search;
+            colorize: Colors.muted;
+        }
+    }
+    if root.is-it: Rectangle {
+        min-height: 36px;
+        horizontal-stretch: 1;
+        clip: true;
+        if input.text == "": BodyLarge {
+            x: 0px;
+            text: root.data.example;
+            color: Colors.muted;
+            accessible-role: none;
+        }
+        input := TextInput {
+            width: 100%;
+            height: 100%;
+            vertical-alignment: center;
+            color: Colors.ink;
+            font-size: 15px;
+            selection-background-color: Colors.accent.with-alpha(0.3);
+            selection-foreground-color: Colors.ink;
+            accessible-role: text-input;
+            accessible-label: root.data.text;
+            edited => { Core.write(root.page, root.data.id, self.text); }
+            init => { self.focus(); }
+        }
+    }
+}
+
+/// One of a few, side by side.
+component PlaceChoice inherits HorizontalLayout {
+    in property <RowData> data;
+    in property <string> page;
+    property <bool> is-it: root.data.kind == RowKind.choice;
+    // What has nothing in it would take all the room there is.
+    max-height: root.is-it ? self.preferred-height : 0px;
+    padding-left: root.is-it ? Gap.l : 0px;
+    padding-right: self.padding-left;
+    padding-bottom: root.is-it ? Gap.m : 0px;
+    if root.is-it: Rectangle {
+        height: 34px;
+        background: Colors.field;
+        border-radius: Corner.control;
+        HorizontalLayout {
+            padding: 3px;
+            spacing: 3px;
+            for option[place] in root.data.options: Pressable {
+                name: option.label;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                border-radius: Corner.small + 1px;
+                background: place == root.data.chosen ? Colors.chat : transparent;
+                accessible-item-selected: place == root.data.chosen;
+                pressed => { Core.choose(root.page, root.data.id, place); }
+                Label {
+                    width: 100%;
+                    text: option.label;
+                    font-weight: 500;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}
+
+/// The rows of a page, and what went wrong.
+export component PageRows inherits VerticalLayout {
+    in property <PageData> page;
+    in property <length> room: 360px;
+    /// The return key, in any field.
+    callback done();
+    spacing: Gap.l;
+
+    for row in root.page.rows: RowView {
+        data: row;
+        page: root.page.id;
+        busy: root.page.busy;
+        centered: root.page.look == PageLook.cover;
+        room: root.room;
+        done => { root.done(); }
+    }
+    if root.page.error != "": Label {
+        text: root.page.error;
+        color: Colors.error;
+        horizontal-alignment: root.page.look == PageLook.cover ? center : left;
+        accessible-role: text;
+    }
+}
+
+/// Draws a page the core describes. Every screen without a drawing of its own goes through here.
+export component PageView inherits Rectangle {
+    in property <PageData> page;
+    callback done();
+
+    ScrollView {
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, column.preferred-height);
+
+        VerticalLayout {
+            alignment: center;
+            column := HorizontalLayout {
+                alignment: center;
+                padding: Gap.xl;
+                VerticalLayout {
+                    width: min(420px, root.width - 2 * Gap.xl);
+                    spacing: Gap.xl;
+                    PageRows {
+                        page: root.page;
+                        done => { root.done(); }
+                    }
+                    if root.page.actions.length > 0: VerticalLayout {
+                        spacing: Gap.s;
+                        for button in root.page.actions: ActionButton {
+                            data: button;
+                            busy: root.page.busy;
+                            pressed => { Core.press(root.page.id, button.id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A page over everything else: what it is about, its rows, and its buttons at the foot.
+export component DialogView inherits Rectangle {
+    in property <PageData> page;
+    property <bool> can-leave: !root.page.stays && !root.page.busy;
+    property <bool> is-wide: root.page.look == PageLook.picker;
+    callback done();
+
+    background: black.with-alpha(0.45);
+    accessible-role: groupbox;
+    accessible-label: root.page.title;
+
+    // Nothing under it can be pressed, and a press beside it puts it away.
+    TouchArea {
+        clicked => {
+            if (root.can-leave) { Core.put-away(root.page.id); }
+        }
+        scroll-event(event) => { accept }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.can-leave) {
+                Core.put-away(root.page.id);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.done();
+                return accept;
+            }
+            return reject;
+        }
+
+        Rectangle {
+            width: min(root.is-wide ? 720px : 480px, root.width - 2 * Gap.l);
+            height: min(root.height - 2 * Gap.l, content.preferred-height);
+            background: Colors.raised;
+            border-radius: Corner.sheet;
+            drop-shadow-blur: 32px;
+            drop-shadow-color: black.with-alpha(0.3);
+
+            TouchArea { }
+
+            content := VerticalLayout {
+                padding: Gap.xl;
+                // Each keeps its own distance there, so that the scroll bar is beside the text and not over it.
+                padding-right: 0px;
+                spacing: Gap.l;
+                if root.page.title != "": HorizontalLayout {
+                    padding-right: Gap.xl;
+                    Strong {
+                        text: root.page.title;
+                        font-size: 19px;
+                    }
+                }
+                ScrollView {
+                    preferred-height: rows.preferred-height;
+                    content-width: self.visible-width;
+                    content-height: rows.preferred-height;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-right: Gap.xl;
+                        rows := PageRows {
+                            page: root.page;
+                            room: root.is-wide ? min(720px, root.width - 2 * Gap.l) - 2 * Gap.xl : 360px;
+                            done => { root.done(); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    padding-right: Gap.xl;
+                    spacing: Gap.s;
+                    // What most people came for is at the end.
+                    for place in root.page.actions.length: ActionButton {
+                        property <ButtonData> button: root.page.actions[root.page.actions.length - 1 - place];
+                        data: self.button;
+                        busy: root.page.busy;
+                        pressed => { Core.press(root.page.id, self.button.id); }
+                    }
+                }
+            }
+        }
+    }
+
+    init => { keys.focus(); }
+}
+
+/// A tall list, over everything else. What there is to write or choose stays above it. The whole of a narrow window.
+export component PanelView inherits Rectangle {
+    in property <PageData> page;
+    property <bool> is-whole: root.width < 680px;
+    background: black.with-alpha(0.45);
+    accessible-role: groupbox;
+    accessible-label: root.page.title;
+
+    TouchArea {
+        clicked => { Core.put-away(root.page.id); }
+        scroll-event(event) => { accept }
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                Core.put-away(root.page.id);
+                return accept;
+            }
+            return reject;
+        }
+
+        Rectangle {
+            y: root.is-whole ? 0px : 64px;
+            width: root.is-whole ? root.width : 600px;
+            height: root.is-whole ? root.height : min(640px, root.height - 88px);
+            background: Colors.raised;
+            border-radius: root.is-whole ? 0px : Corner.sheet;
+            drop-shadow-blur: 32px;
+            drop-shadow-color: black.with-alpha(0.3);
+
+            TouchArea { }
+
+            VerticalLayout {
+                HorizontalLayout {
+                    height: 52px;
+                    padding: Gap.s;
+                    padding-left: Gap.l;
+                    spacing: Gap.s;
+                    if !root.page.searches: Strong {
+                        text: root.page.title;
+                        font-size: 19px;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        min-height: 36px;
+                    }
+                    for row in root.page.rows: SearchView {
+                        data: row;
+                        page: root.page.id;
+                    }
+                    for button in root.page.actions: SymbolButton {
+                        symbol: Symbol.close;
+                        name: button.label;
+                        pressed => { Core.press(root.page.id, button.id); }
+                    }
+                }
+                for row in root.page.rows: PlaceChoice {
+                    data: row;
+                    page: root.page.id;
+                }
+                Hairline { }
+                ScrollView {
+                    vertical-stretch: 1;
+                    content-width: self.visible-width;
+                    content-height: list.preferred-height;
+                    VerticalLayout {
+                        alignment: start;
+                        list := VerticalLayout {
+                            padding: Gap.l;
+                            padding-top: Gap.xs;
+                            for row in root.page.rows: VerticalLayout {
+                                property <bool> is-above: row.kind == RowKind.choice || row.kind == RowKind.field;
+                                padding-top: self.is-above ? 0px : Gap.m;
+                                if !self.is-above: RowView {
+                                    data: row;
+                                    page: root.page.id;
+                                    busy: root.page.busy;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    init => {
+        if (!root.page.searches) { keys.focus(); }
+    }
+}

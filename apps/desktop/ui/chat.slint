@@ -1,0 +1,703 @@
+import {
+    BodyKind, Chat, ChatData, ChatRowData, ChatRowKind, ComposerData, MenuData, NoticeData, ReactionData,
+    Symbol, ToolData,
+} from "data.slint";
+import { ActionButton, Pressable, SymbolButton, ToolButton } from "controls.slint";
+import { AvatarView, BodyLarge, BodySmall, Colors, Corner, Gap, Hairline, Label, Motion, Place, Strong, SymbolView } from "look.slint";
+import { FilesView } from "files.slint";
+import { ComposerView } from "composer.slint";
+import { ListView, ScrollView, Spinner } from "std-widgets.slint";
+
+/// A button of the bar over a message.
+component BarButton inherits SymbolButton {
+    width: 30px;
+    height: 24px;
+    size: 16px;
+    border-radius: Corner.small;
+}
+
+component Reaction inherits Pressable {
+    in property <ReactionData> data;
+    name: root.data.emoji + ", " + root.data.count + ": " + root.data.names;
+    accessible-item-selected: root.data.mine;
+    border-radius: self.height / 2;
+    background: root.data.mine ? Colors.tint : Colors.between;
+    height: 28px;
+    HorizontalLayout {
+        padding-left: Gap.s;
+        padding-right: Gap.s;
+        spacing: Gap.xs;
+        Text {
+            text: root.data.emoji;
+            font-size: 15px;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        BodySmall {
+            text: root.data.count;
+            font-weight: 500;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    Rectangle {
+        border-radius: self.height / 2;
+        border-width: 1px;
+        border-color: root.data.mine ? Colors.accent : Colors.hairline;
+    }
+    Tooltip { text: @markdown("\{root.data.names}"); }
+}
+
+/// The pin, and the way to what a message said before.
+component Marks inherits HorizontalLayout {
+    in property <ChatRowData> data;
+    spacing: 6px;
+    alignment: start;
+    if root.data.pinned: VerticalLayout {
+        alignment: center;
+        SymbolView {
+            width: 13px;
+            height: 13px;
+            symbol: Symbol.pinned;
+            colorize: Colors.muted;
+            accessible-role: image;
+            accessible-label: "Pinned";
+        }
+    }
+    if root.data.edited: Pressable {
+        name: "(edited), shows what it said before";
+        border-radius: Corner.small;
+        pressed => { Chat.act(root.data.id, "edits"); }
+        HorizontalLayout {
+            BodySmall {
+                font-size: 11.5px;
+                text: "(edited)";
+                color: Colors.muted;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+    }
+}
+
+component MessageRow inherits TouchArea {
+    in property <ChatRowData> data;
+    in property <length> room;
+    property <bool> is-active: root.has-hover || picker.is-open;
+
+    HorizontalLayout {
+        padding-left: Gap.s;
+        padding-right: Gap.s;
+        Rectangle {
+            border-radius: Corner.control;
+            background: root.data.highlighted ? Colors.accent.with-alpha(0.2)
+                : root.data.mentions-you ? Colors.lamp.with-alpha(0.13)
+                : Colors.ink.with-alpha(root.is-active ? 0.04 : 0);
+            opacity: root.data.sending ? 0.55 : 1;
+            animate background { duration: Motion.settle; }
+
+            HorizontalLayout {
+                padding-left: Gap.s;
+                padding-right: Gap.s;
+                padding-top: root.data.goes-on ? 3px : Gap.s;
+                padding-bottom: 3px;
+                spacing: Gap.m;
+                VerticalLayout {
+                    alignment: start;
+                    width: 36px;
+                    if !root.data.goes-on: AvatarView {
+                        data: root.data.avatar;
+                        tone: root.data.failure != "" ? Colors.error : root.data.avatar.tone;
+                    }
+                    if root.data.goes-on: BodySmall {
+                        font-size: 11.5px;
+                        text: root.data.time;
+                        color: Colors.muted;
+                        opacity: root.is-active ? 1 : 0;
+                        horizontal-alignment: right;
+                        wrap: no-wrap;
+                        accessible-role: none;
+                    }
+                }
+                VerticalLayout {
+                    max-width: 760px;
+                    horizontal-stretch: 1;
+                    if root.data.reply != "": Pressable {
+                        name: "Goes to the message this replies to: " + root.data.reply-text;
+                        border-radius: Corner.small;
+                        pressed => { Chat.go-to(root.data.reply); }
+                        HorizontalLayout {
+                            padding-top: 2px;
+                            padding-bottom: 2px;
+                            spacing: Gap.xs;
+                            VerticalLayout {
+                                alignment: center;
+                                SymbolView {
+                                    width: 14px;
+                                    height: 14px;
+                                    symbol: Symbol.reply;
+                                    colorize: Colors.muted;
+                                }
+                            }
+                            if root.data.reply-author != "": Strong {
+                                text: root.data.reply-author;
+                                color: Colors.muted;
+                                font-size: 12.5px;
+                                wrap: no-wrap;
+                                accessible-role: none;
+                            }
+                            BodySmall {
+                                text: root.data.reply-text;
+                                color: Colors.muted;
+                                wrap: no-wrap;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                    if !root.data.goes-on: HorizontalLayout {
+                        spacing: 6px;
+                        padding-bottom: 1px;
+                        Strong {
+                            text: root.data.author;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                        BodySmall {
+                            font-size: 11.5px;
+                            text: root.data.time;
+                            color: Colors.muted;
+                            wrap: no-wrap;
+                            vertical-alignment: center;
+                        }
+                        Marks {
+                            data: root.data;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    if root.data.note != "": HorizontalLayout {
+                        spacing: Gap.xs;
+                        if root.data.note-symbol != Symbol.none: VerticalLayout {
+                            alignment: center;
+                            SymbolView {
+                                width: 14px;
+                                height: 14px;
+                                symbol: root.data.note-symbol;
+                                colorize: root.data.note-wrong ? Colors.error : Colors.muted;
+                            }
+                        }
+                        Label {
+                            text: root.data.note;
+                            color: Colors.muted;
+                            font-italic: true;
+                            vertical-alignment: center;
+                            horizontal-stretch: root.data.note-button.label == "" ? 1 : 0;
+                        }
+                        if root.data.note-button.label != "": HorizontalLayout {
+                            alignment: start;
+                            horizontal-stretch: 1;
+                            ActionButton {
+                                data: root.data.note-button;
+                                pressed => { Chat.act(root.data.id, self.data.id); }
+                            }
+                        }
+                    }
+                    if root.data.note == "" && root.data.words != "": HorizontalLayout {
+                        spacing: 6px;
+                        StyledText {
+                            text: root.data.said;
+                            default-color: Colors.ink;
+                            default-font-size: 14px;
+                            selectable: true;
+                            selection-background-color: Colors.accent.with-alpha(0.3);
+                            selection-foreground-color: Colors.ink;
+                            horizontal-stretch: 1;
+                            accessible-role: text;
+                            accessible-label: root.data.words;
+                        }
+                        if root.data.not-encrypted != "": VerticalLayout {
+                            alignment: start;
+                            padding-top: 3px;
+                            Rectangle {
+                                width: 14px;
+                                height: 14px;
+                                SymbolView {
+                                    width: 14px;
+                                    height: 14px;
+                                    symbol: Symbol.unlocked;
+                                    colorize: Colors.muted;
+                                    accessible-role: image;
+                                    accessible-label: root.data.not-encrypted;
+                                }
+                                Tooltip { text: @markdown("\{root.data.not-encrypted}"); }
+                            }
+                        }
+                    }
+                    if root.data.goes-on && (root.data.pinned || root.data.edited): Marks {
+                        data: root.data;
+                        padding-top: 2px;
+                    }
+                    if root.data.files.length > 0: VerticalLayout {
+                        padding-top: 6px;
+                        FilesView {
+                            files: root.data.files;
+                            room: min(760px, root.room - 36px - 4 * Gap.s - Gap.m);
+                        }
+                    }
+                    // A flexbox forgets its own padding when it says how high it is.
+                    if root.data.reactions.length > 0: VerticalLayout {
+                        padding-top: 5px;
+                        padding-bottom: 2px;
+                        FlexboxLayout {
+                            spacing: Gap.xs;
+                            alignment: start;
+                            for reaction in root.data.reactions: Reaction {
+                                // The flexbox does not see the one it sets itself.
+                                min-height: 28px;
+                                data: reaction;
+                                enabled: root.data.can-react;
+                                pressed => { Chat.react(root.data.id, reaction.emoji); }
+                            }
+                        }
+                    }
+                    if root.data.failure != "": HorizontalLayout {
+                        alignment: start;
+                        BodySmall {
+                            text: root.data.failure;
+                            color: Colors.error;
+                            vertical-alignment: center;
+                        }
+                        for button in root.data.failure-buttons: ActionButton {
+                            data: button;
+                            pressed => { Chat.act(root.data.id, button.id); }
+                        }
+                    }
+                }
+                // What is beside the words where the window is wide.
+                Rectangle { horizontal-stretch: 0; }
+            }
+        }
+    }
+
+    if root.is-active && (root.data.can-react || root.data.actions.length > 0): Rectangle {
+        x: root.width - self.width - Gap.s;
+        y: 0px;
+        width: bar.preferred-width;
+        height: 26px;
+        background: Colors.raised;
+        border-radius: Corner.small + 1px;
+        border-width: 1px;
+        border-color: Colors.hairline;
+        bar := HorizontalLayout {
+            padding: 1px;
+            if root.data.can-react: BarButton {
+                symbol: Symbol.react;
+                name: "React";
+                pressed => { picker.show(); }
+            }
+            for action in root.data.actions: BarButton {
+                symbol: action.symbol;
+                name: action.label;
+                pressed => { Chat.act(root.data.id, action.id); }
+            }
+        }
+    }
+
+    picker := PopupWindow {
+        x: root.width - self.width - Gap.s;
+        y: 28px;
+        width: 316px;
+        height: 264px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Colors.raised;
+            border-radius: Corner.card;
+            border-width: 1px;
+            border-color: Colors.hairline;
+            ScrollView {
+                x: Gap.xs;
+                y: Gap.xs;
+                width: parent.width - 2 * Gap.xs;
+                height: parent.height - 2 * Gap.xs;
+                content-width: self.visible-width;
+                content-height: grid.preferred-height;
+                grid := VerticalLayout {
+                    alignment: start;
+                    for line in Math.ceil(Chat.emoji.length / 7): HorizontalLayout {
+                        alignment: start;
+                        for place in 7: Pressable {
+                            property <string> emoji: Chat.emoji[line * 7 + place];
+                            width: 42px;
+                            height: 42px;
+                            border-radius: Corner.control;
+                            enabled: self.emoji != "";
+                            name: "React with " + self.emoji;
+                            pressed => {
+                                Chat.react(root.data.id, self.emoji);
+                                picker.close();
+                            }
+                            Text {
+                                text: parent.emoji;
+                                font-size: 22px;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component RowView inherits VerticalLayout {
+    in property <ChatRowData> data;
+    in property <length> room;
+    if root.data.kind == ChatRowKind.day: HorizontalLayout {
+        padding-left: 64px;
+        padding-top: 18px;
+        padding-right: Gap.l;
+        padding-bottom: Gap.xs;
+        spacing: Gap.m;
+        BodySmall {
+            text: root.data.text;
+            color: Colors.muted;
+            font-weight: 500;
+            wrap: no-wrap;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Hairline { }
+        }
+    }
+    if root.data.kind == ChatRowKind.more: HorizontalLayout {
+        alignment: center;
+        min-height: 44px;
+        if root.data.busy: VerticalLayout {
+            alignment: center;
+            Spinner {
+                width: 20px;
+                height: 20px;
+                indeterminate: true;
+            }
+        }
+        if !root.data.busy: VerticalLayout {
+            alignment: center;
+            ActionButton {
+                data: { id: root.data.id, label: root.data.text, symbol: Symbol.none, look: quiet, enabled: true };
+                pressed => { Chat.act(root.data.id, root.data.id); }
+            }
+        }
+    }
+    if root.data.kind == ChatRowKind.message: MessageRow {
+        data: root.data;
+        room: root.room;
+    }
+}
+
+component Head inherits HorizontalLayout {
+    in property <ChatData> data;
+    in property <[ToolData]> tools;
+    in property <bool> has-menu;
+    callback menu();
+    height: 52px;
+    padding-right: Gap.s;
+    if root.has-menu: VerticalLayout {
+        alignment: center;
+        padding-left: Gap.xs;
+        SymbolButton {
+            symbol: Symbol.menu;
+            name: "Servers and channels";
+            pressed => { root.menu(); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        padding-left: Gap.m;
+        padding-right: 6px;
+        SymbolView {
+            symbol: root.data.symbol;
+            colorize: Colors.muted;
+        }
+    }
+    Place {
+        text: root.data.title;
+        font-size: 19px;
+        wrap: no-wrap;
+        overflow: elide;
+        vertical-alignment: center;
+        max-width: root.width * 0.5;
+        accessible-role: text;
+    }
+    if root.data.topic != "": VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        padding-left: Gap.xs;
+        Pressable {
+            name: "Topic: " + root.data.topic;
+            border-radius: Corner.small;
+            pressed => { Chat.press("topic"); }
+            HorizontalLayout {
+                padding: 6px;
+                padding-left: Gap.s;
+                spacing: 10px;
+                Rectangle {
+                    width: 1px;
+                    background: Colors.muted.with-alpha(0.4);
+                }
+                BodySmall {
+                    text: root.data.topic;
+                    color: Colors.muted;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+    if root.data.topic == "": Rectangle { horizontal-stretch: 1; }
+    if root.data.timer != "": VerticalLayout {
+        alignment: center;
+        Pressable {
+            name: root.data.timer-hint;
+            enabled: root.data.timer-changes;
+            border-radius: Corner.control;
+            pressed => { Chat.press("timer"); }
+            HorizontalLayout {
+                padding: 6px;
+                spacing: Gap.xs;
+                SymbolView {
+                    width: 16px;
+                    height: 16px;
+                    symbol: Symbol.timer;
+                    colorize: Colors.accent;
+                }
+                BodySmall {
+                    text: root.data.timer;
+                    color: Colors.accent;
+                    font-weight: 500;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+            }
+            Tooltip { text: @markdown("\{root.data.timer-hint}"); }
+        }
+    }
+    for tool in root.tools: VerticalLayout {
+        alignment: center;
+        ToolButton { data: tool; }
+    }
+}
+
+/// Somebody's key changed, on the colour of what is wrong.
+component NoticeRow inherits Rectangle {
+    in property <NoticeData> data;
+    background: Colors.error-tint;
+    HorizontalLayout {
+        padding: Gap.s;
+        padding-left: Gap.l;
+        spacing: Gap.m;
+        VerticalLayout {
+            alignment: center;
+            SymbolView {
+                symbol: root.data.symbol;
+                colorize: Colors.error;
+            }
+        }
+        Label {
+            text: root.data.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            ActionButton {
+                data: root.data.button;
+                pressed => { Chat.press(root.data.button.id); }
+            }
+        }
+    }
+}
+
+/// A channel's conversation: its head, the messages, and the place to write.
+export component ChatView inherits Rectangle {
+    in property <ChatData> data;
+    in property <[ToolData]> tools;
+    in property <[ChatRowData]> rows;
+    in property <ComposerData> composer;
+    /// What is written, with the cursor's place in it, to be taken over with each new version.
+    in property <string> written;
+    in property <int> cursor;
+    in property <int> version;
+    /// Changes when the place to write is to take the keyboard.
+    in property <int> focus-turn;
+    /// Where the list is to scroll, once for each turn: to a row, or to the newest end.
+    in property <int> turn;
+    in property <int> aim;
+    /// Below the rows there is more to read, and not the present.
+    in property <bool> is-behind;
+    in property <bool> has-menu;
+    /// Something else is in front of it, and has the keyboard.
+    in property <bool> is-covered;
+    callback menu();
+    background: Colors.chat;
+    changed is-covered => {
+        if (!root.is-covered) { writing.take-focus(); }
+    }
+    init => {
+        if (!root.is-covered) { writing.take-focus(); }
+    }
+
+    FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == "f" && event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift) {
+                Chat.press("search");
+                return accept;
+            }
+            return reject;
+        }
+        VerticalLayout {
+            Head {
+                data: root.data;
+                tools: root.tools;
+                has-menu: root.has-menu;
+                menu => { root.menu(); }
+            }
+            Hairline { }
+            for notice in root.data.notices: NoticeRow { data: notice; }
+            Rectangle {
+                vertical-stretch: 1;
+                if root.data.body == BodyKind.waiting: Spinner { indeterminate: true; }
+                if root.data.body == BodyKind.failed: VerticalLayout {
+                    alignment: center;
+                    padding: 32px;
+                    spacing: Gap.m;
+                    HorizontalLayout {
+                        alignment: center;
+                        SymbolView {
+                            width: 40px;
+                            height: 40px;
+                            symbol: Symbol.cloud-off;
+                            colorize: Colors.error;
+                        }
+                    }
+                    Label {
+                        text: root.data.body-text;
+                        color: Colors.muted;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        ActionButton {
+                            data: root.data.body-button;
+                            pressed => { Chat.press(self.data.id); }
+                        }
+                    }
+                }
+                if root.data.body == BodyKind.empty: VerticalLayout {
+                    alignment: end;
+                    padding: Gap.xl;
+                    spacing: Gap.s;
+                    Place { text: root.data.body-title; }
+                    BodyLarge {
+                        text: root.data.body-text;
+                        color: Colors.muted;
+                    }
+                }
+                if root.data.body == BodyKind.rows: list := ListView {
+                    // Whether the newest message is in view, and so stays there.
+                    property <bool> at-end: true;
+                    property <int> turn: root.turn;
+                    property <bool> is-near-end: self.content-y + self.content-height <= self.visible-height + 120px;
+
+                    function stay-at-end() {
+                        if (self.at-end && !root.is-behind) {
+                            self.ensure-row-visible(root.rows.length - 1, ScrollBehavior.instant);
+                        }
+                    }
+                    function reach() {
+                        self.at-end = root.aim < 0;
+                        self.ensure-row-visible(root.aim < 0 ? root.rows.length - 1 : root.aim, ScrollBehavior.instant);
+                    }
+
+                    // The list keeps its place by itself, but for what comes in above the first row there is.
+                    property <int> kept-turn: Chat.kept-turn;
+                    changed kept-turn => {
+                        if (self.content-y > -120px) {
+                            // A row goes to the top edge only from above it.
+                            self.content-y = -1000000px;
+                            self.ensure-row-visible(Chat.kept, ScrollBehavior.instant);
+                        }
+                    }
+
+                    // Only what the person does moves it away from there.
+                    scrolled => {
+                        self.at-end = self.content-y + self.content-height <= self.visible-height + 1px;
+                        Chat.scrolled(self.is-near-end);
+                    }
+                    changed visible-height => { self.stay-at-end(); }
+                    changed content-height => { self.stay-at-end(); }
+                    changed turn => { self.reach(); }
+                    init => {
+                        if (root.aim >= 0) { self.reach(); } else { self.stay-at-end(); }
+                    }
+
+                    for row in root.rows: RowView {
+                        data: row;
+                        room: list.visible-width;
+                    }
+                }
+                if root.data.to-present.label != "": Rectangle {
+                    y: parent.height - self.height - Gap.m;
+                    width: present.preferred-width;
+                    height: present.preferred-height;
+                    background: Colors.raised;
+                    border-radius: Corner.control;
+                    present := ActionButton {
+                        data: root.data.to-present;
+                        pressed => { Chat.press(self.data.id); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 20px;
+                padding-left: Gap.xl;
+                BodySmall {
+                    font-size: 11.5px;
+                    text: root.data.typing;
+                    color: Colors.muted;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+            }
+            writing := ComposerView {
+                data: root.composer;
+                written: root.written;
+                cursor: root.cursor;
+                version: root.version;
+                focus-turn: root.focus-turn;
+            }
+        }
+    }
+
+    drop := DropArea {
+        enabled: root.composer.can-attach;
+        can-drop(event) => {
+            return Chat.has-files(event.data) ? DragAction.copy : DragAction.none;
+        }
+        dropped(event) => {
+            Chat.drop(event.data);
+            return DragAction.copy;
+        }
+        if self.has-drag: Rectangle {
+            background: Colors.accent.with-alpha(0.12);
+            Strong {
+                text: "Drop to add to your message";
+                font-size: 16px;
+            }
+        }
+    }
+}

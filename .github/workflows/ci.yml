@@ -1,26 +1,34 @@
 name: CI/CD
 
-# On every push to main and internal, and by hand on any branch: build, then test. Releases are not made
-# here; tag them with release.sh in the Raindrop root folder, which triggers release.yml.
+# On every push to main and internal, and by hand on any branch: build, and test. release.yml runs this too, and gives it
+# a version: then what was built is packaged as well, so what is released is what was checked. Tag releases with
+# release.sh in the Raindrop root folder.
 
-# REQUIRED SETUP: the app compiles the Rust crypto core from the sibling RaindropCrypto repo
-# (the fixed ../../../RaindropCrypto path in native/raindrop_crypto_builder/hook/build.dart). If that repo is
-# private, add a repository secret CRYPTO_REPO_TOKEN: a fine-grained personal access token with
-# read-only "Contents" access to andreitdr/RaindropCrypto. The default GITHUB_TOKEN cannot read
-# other repositories.
+# REQUIRED SETUP: the app compiles RaindropCrypto from the sibling folder. If that repo is private, add a
+# repository secret CRYPTO_REPO_TOKEN: a fine-grained personal access token with read-only "Contents" access to
+# andreitdr/RaindropCrypto. The default GITHUB_TOKEN cannot read other repositories.
 
 on:
   push:
     branches: [main, internal]
-  workflow_call: # also run as the first stage of release.yml
-  # By hand, on any branch (`gh workflow run ci.yml --ref <branch>`): proving a branch builds on
-  # every platform before it reaches main, without a full run for every push to every branch.
+  workflow_call: # by release.yml
+    inputs:
+      version:
+        description: The tag that is released, as v26.12.1 or v26.12.1-beta.2
+        type: string
+        required: true
+  # By hand, on any branch (`gh workflow run ci.yml --ref <branch>`): proving a branch builds on every platform
+  # before it reaches internal, without a full run for every push to every branch.
   workflow_dispatch:
     inputs:
       crypto_ref:
         description: >-
           RaindropCrypto branch, tag or commit to build against (empty: main for main, internal for any other branch).
           For a change that spans both repositories, run with the same branch name in each.
+        required: false
+        default: ""
+      version:
+        description: A version to package this as, such as v0.0.1, to try the packages. Nothing is released (empty, only build)
         required: false
         default: ""
 
@@ -34,11 +42,16 @@ permissions:
 
 env:
   CRYPTO_REPO: andreitdr/RaindropCrypto
-  # The Flutter release the app is developed and checked with. Pinned, not "latest stable", so a new
-  # Flutter cannot fail a build nobody changed: 3.50 deprecated importing package:flutter/material.dart
-  # and package:flutter/cupertino.dart, and `flutter analyze` treats those 45 deprecations as fatal.
-  # Move this together with the reference machine's Flutter, and fix what the new one reports first.
-  FLUTTER_VERSION: "3.47.2"
+  # The tests use a real server, so the server's part of a change that spans repositories lands first.
+  SERVER_REPO: andreitdr/RaindropServer
+  PROTO_REPO: andreitdr/RaindropProto
+  SERVER_REF: ${{ ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
+  CRYPTO_REF: ${{ inputs.crypto_ref || ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
+  CARGO_TERM_COLOR: always
+  # Debug information is most of a build's size, and nobody debugs on a runner.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  # The media server the call tests run against: the version the reference machine has.
+  LIVEKIT_VERSION: 1.14.1
 
 jobs:
   build:
@@ -47,17 +60,15 @@ jobs:
       fail-fast: false # one platform failing shouldn't hide the others' results
       matrix:
         include:
-          - { name: linux, os: ubuntu-latest }
-          # The Mac's Live Activity extension needs the macOS 27.3 SDK, which macos-latest does not have yet.
-          - { name: macos, os: xcode-27, xcode: '27.3' }
-          - { name: windows, os: windows-latest }
-          # Native ARM64 Windows: Flutter builds for the machine it runs on, so it needs an ARM64 runner.
-          - { name: windows-arm64, os: windows-11-arm, target: windows }
-          # The mobile targets. Android builds on Linux (the runner image ships the SDK);
-          # iOS needs a Mac. Neither is set up on the reference dev machine, so CI is where
-          # these two are actually proven — see RaindropClient/docs/mobile.md.
+          # The oldest Ubuntu there is a runner of, on purpose: a program runs on the glibc it was linked with or a
+          # newer one, so this is what the packages run on.
+          - { name: linux, os: ubuntu-22.04 }
+          # The Mac's Live Activity needs the macOS 27.3 SDK, which macos-latest does not have yet.
+          - { name: macos, os: xcode-27, xcode: "27.3" }
+          - { name: windows, os: windows-latest, arch: x64 }
+          - { name: windows-arm64, os: windows-11-arm, arch: arm64 }
           - { name: android, os: ubuntu-latest }
-          - { name: ios, os: macos-latest, xcode: latest-stable }
+          - { name: ios, os: xcode-27, xcode: "27.3" }
     runs-on: ${{ matrix.os }}
     # The workspace mirrors the local layout: <workspace>/RaindropClient next to <workspace>/RaindropCrypto.
     defaults:
@@ -71,191 +82,173 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ env.CRYPTO_REPO }}
-          ref: ${{ inputs.crypto_ref || ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
+          ref: ${{ env.CRYPTO_REF }}
           token: ${{ secrets.CRYPTO_REPO_TOKEN || github.token }}
           path: RaindropCrypto
 
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: subosito/flutter-action@v2
-        if: matrix.name != 'windows-arm64'
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      # subosito/flutter-action only installs x64 Flutter on Windows (subosito/flutter-action#345), so
-      # the ARM64 job clones the release tag; its first run downloads the arm64 engine and Dart SDK.
-      - name: Flutter (Windows ARM64)
-        if: matrix.name == 'windows-arm64'
+      # Apple, Windows and Android take only numbers, so a beta of 26.12.1 is that to them. Android takes no update whose
+      # own number is not a higher one.
+      - name: Version
+        if: inputs.version != ''
         run: |
-          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
-          cygpath -w "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/flutter/bin/flutter" --version
+          full="${VERSION#v}"
+          number="${full%-beta.*}"
+          IFS=. read -r year month patch <<< "$number"
+          { echo "PACKAGE_VERSION=$full"
+            echo "RAINDROP_VERSION=$number"
+            echo "RAINDROP_BUILD=$((year * 10000 + month * 100 + patch))"; } >> "$GITHUB_ENV"
+          mkdir dist
+        env:
+          VERSION: ${{ inputs.version }}
 
-      # The camera-effects plugin's Package.swift uses swift-tools-version 6.2 (for
-      # treatAllWarnings), so the Apple jobs need an Xcode at least that new, not the image's default.
+      # The exact version and targets of rust-toolchain.toml.
+      - name: Rust
+        run: rustup toolchain install
+
+      - name: Linux build dependencies
+        if: matrix.name == 'linux'
+        run: ./tool/ci/linux-dependencies.sh
+      - name: Windows build dependencies (Perl)
+        if: startsWith(matrix.name, 'windows')
+        uses: shogo82148/actions-setup-perl@v1
+        with:
+          distribution: strawberry
+      - name: Windows build dependencies (NASM)
+        if: matrix.name == 'windows'
+        uses: ilammy/setup-nasm@v1
+      - name: Windows build dependencies (settings)
+        if: startsWith(matrix.name, 'windows')
+        run: ./tool/ci/windows-settings.sh
+
       - uses: maxim-lobanov/setup-xcode@v1
         if: matrix.name == 'macos' || matrix.name == 'ios'
         with:
           xcode-version: ${{ matrix.xcode }}
-
-      - name: Linux desktop build dependencies
-        if: matrix.name == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libmpv-dev libpulse-dev
-
-      # Android builds the Rust crypto core once per ABI with the NDK, so the toolchain needs
-      # the matching Rust targets and the NDK version Flutter pins (flutter.ndkVersion, which
-      # android/app/build.gradle.kts uses). The runner image has the SDK and a JDK already.
-      - name: Android build dependencies
-        if: matrix.name == 'android'
-        run: |
-          # Accepting the licences lets the Android Gradle Plugin fetch the NDK version
-          # Flutter pins by itself, rather than this file having to name a version that
-          # would then have to be kept in step with the SDK.
-          # `yes` fails with "Broken pipe" once sdkmanager stops reading, and the step's shell runs
-          # with pipefail, so that alone failed the job. Only sdkmanager's own result counts.
-          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-
-      # The Android build compiles the Rust core three times (one per ABI), each a release build with
-      # fat LTO and one codegen unit, with OpenSSL and SQLCipher from source — next to the NDK, Gradle
-      # and Flutter's own AOT builds. On a stock runner that ran out of room partway through the first
-      # ABI and the runner was shut down. So: delete the big toolchains this job never uses (never the
-      # Android SDK or Java), and add swap on the runner's spare /mnt disk. Both are best-effort.
-      - name: Make room for the Android build
-        if: matrix.name == 'android'
-        run: |
-          echo "Before:"; df -h / /mnt 2>/dev/null; free -h
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
-            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell || true
-          sudo docker image prune --all --force > /dev/null 2>&1 || true
-          if sudo fallocate -l 8G /mnt/raindrop.swap 2>/dev/null; then
-            sudo chmod 600 /mnt/raindrop.swap
-            sudo mkswap /mnt/raindrop.swap > /dev/null && sudo swapon /mnt/raindrop.swap || echo "Could not enable the extra swap."
-          else
-            echo "No room on /mnt for extra swap; going on without it."
-          fi
-          echo "After:"; df -h / /mnt 2>/dev/null; free -h
+      - name: XcodeGen
+        if: matrix.name == 'macos' || matrix.name == 'ios'
+        run: brew install xcodegen
 
       - uses: actions/setup-java@v4
         if: matrix.name == 'android'
         with:
           distribution: temurin
-          java-version: '17'
-
-      # The project signs with the developer's own Apple Development certificate, which CI doesn't have.
-      # Switch to ad-hoc signing on this runner only (the checkout is discarded afterwards).
-      - name: Use ad-hoc code signing
-        if: matrix.name == 'macos'
-        run: |
-          perl -pi -e '
-            s/"CODE_SIGN_IDENTITY\[sdk=macosx\*\]" = "Apple Development";/"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";/;
-            s/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/;
-            s/ProvisioningStyle = Automatic;/ProvisioningStyle = Manual;/;
-            s/DEVELOPMENT_TEAM = [A-Z0-9]+;/DEVELOPMENT_TEAM = "";/;
-          ' macos/Runner.xcodeproj/project.pbxproj
-          grep -c 'Apple Development' macos/Runner.xcodeproj/project.pbxproj && exit 1 || true
-          # Xcode 27.3 refuses to sign ad hoc with a keychain-access-groups entitlement, even an empty one
-          # ("requires a provisioning profile").
-          for f in macos/Runner/*.entitlements; do
-            /usr/libexec/PlistBuddy -c 'Delete :keychain-access-groups' "$f"
-          done
-          # Without a team, macOS refuses the app the data protection keychain (error -34018), so this
-          # build keeps its secrets in the login keychain (lib/core/storage/login_keychain.dart).
-          echo "SIGNING_DEFINES=--dart-define=RAINDROP_LOGIN_KEYCHAIN=true" >> "$GITHUB_ENV"
-
-      # rusqlite's bundled SQLCipher compiles OpenSSL from source, which needs a full Perl and (on x64)
-      # NASM. Strawberry Perl is x64 only; the ARM64 runner runs it under Windows' x64 emulation.
-      # The Perl on the Windows runner's PATH is Git's cut-down one and fails ("perl reported failure").
-      - name: Windows OpenSSL build tools
-        if: startsWith(matrix.name, 'windows')
-        uses: shogo82148/actions-setup-perl@v1
-        with:
-          distribution: strawberry
-      - name: Install NASM
-        if: matrix.name == 'windows'
-        uses: ilammy/setup-nasm@v1
-
-      # Git Bash (the shell used by these steps) puts Git's own cut-down, Cygwin-built perl ahead of
-      # Strawberry Perl on PATH, and OpenSSL's Configure fails with it (missing Locale::Maketext::Simple).
-      # Put Strawberry Perl first on PATH for the build: PATH is what reaches the Rust build hook, which
-      # sees only a short list of variables (so OPENSSL_SRC_PERL would not).
-      - name: Use Strawberry Perl for OpenSSL
-        if: startsWith(matrix.name, 'windows')
-        run: |
-          # The architecture folder is x64, or arm64 on the ARM64 runner.
-          perl_exe="$(ls -d /c/hostedtoolcache/windows/strawberry-perl/*/*/perl/bin/perl.exe | sort | tail -n 1)"
-          [ -n "$perl_exe" ] || { echo "Strawberry Perl not found" >&2; exit 1; }
-          echo "STRAWBERRY_PERL_BIN=$(dirname "$perl_exe")" >> "$GITHUB_ENV"
-
-      # The app's build hook (native/raindrop_crypto_builder/hook/build.dart) builds the Rust core
-      # with the exact toolchain and targets pinned in RaindropCrypto's
-      # crates/raindrop_crypto_ffi/rust-toolchain.toml, and rustup installs those only when asked.
-      # (On Windows the hook also builds in the short %LOCALAPPDATA%\rdcargo, for OpenSSL's deep tree.)
-      - name: Rust toolchain for the app
-        working-directory: RaindropCrypto/crates/raindrop_crypto_ffi
-        run: rustup toolchain install
-
-      # tract-linalg (under raindrop_video) assembles its ARM64 kernels with clang, which MSVC alone
-      # lacks; the image has Visual Studio's, put on PATH here. OpenSSL builds without assembly: NASM is
-      # an x86 assembler, so it is not installed, and the build hook sets OPENSSL_RUST_USE_NASM=0 itself
-      # (build hooks see only a short list of variables, PATH among them, so it cannot come from here).
-      - name: Clang and OpenSSL settings (Windows ARM64)
-        if: matrix.name == 'windows-arm64'
-        run: |
-          if command -v clang > /dev/null; then clang --version; exit 0; fi
-          vs="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' \
-            -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath | tr -d '\r')"
-          dir=""
-          for candidate in "$vs/VC/Tools/Llvm/ARM64/bin" "$vs/VC/Tools/Llvm/x64/bin" "$vs/VC/Tools/Llvm/bin" "C:/Program Files/LLVM/bin"; do
-            if [ -x "$(cygpath -u "$candidate")/clang.exe" ]; then dir="$candidate"; break; fi
-          done
-          if [ -z "$dir" ]; then echo "clang not found" >&2; exit 1; fi
-          echo "Using clang from $dir"
-          cygpath -w "$dir" >> "$GITHUB_PATH"
-
-      - name: Restore packages
-        run: flutter pub get
-
-      # Warnings are errors, on every platform: a release cannot be published while anything warns
-      # (docs/ci-and-releases.md). `flutter analyze` already fails on warnings; --fatal-infos makes lints
-      # and deprecations fail too. The native code is held to the same rule by its own build settings —
-      # Rust by RaindropCrypto's [workspace.lints], Swift/Objective-C by ios/Flutter/Warnings.xcconfig,
-      # macos/Runner/Configs/Warnings.xcconfig and the camera-effects Package.swift, Kotlin/Java by
-      # allWarningsAsErrors / -Werror in the Gradle files, C++ by /WX and -Werror in the CMake files.
-      - name: Static analysis
-        if: matrix.name == 'linux' # platform-independent, so once is enough
-        run: flutter analyze --fatal-infos --fatal-warnings
-
-      - name: Compile
-        if: matrix.name != 'android' && matrix.name != 'ios'
-        run: |
-          if [ -n "${STRAWBERRY_PERL_BIN:-}" ]; then export PATH="$STRAWBERRY_PERL_BIN:$PATH"; fi
-          flutter build ${{ matrix.target || matrix.name }} --release ${SIGNING_DEFINES:-}
-
-      # An APK rather than an app bundle: it is the artefact a person can actually install,
-      # and it fails on the same things a bundle would. Release signing falls back to the
-      # debug keys without android/key.properties, which CI has no business holding.
-      - name: Compile (Android)
+          java-version: "17"
+      # Three builds of WebRTC, OpenSSL and SQLCipher need more disk than a stock runner has free, so the big
+      # toolchains this job never uses go first (never the Android SDK or Java).
+      - name: Android build dependencies
         if: matrix.name == 'android'
         run: |
-          # Disk and memory once a minute, into this log: if the runner is shut down again, the
-          # last lines before it say which one ran out.
-          ( while true; do echo "[resources] $(df -h / | awk 'NR==2{print "disk used " $3 " of " $2 ", free " $4}'), $(free -m | awk '/^Mem/{print "mem used " $3 " of " $2 " MB"} /^Swap/{print "swap used " $3 " of " $2 " MB"}' | paste -sd ', ')"; sleep 60; done ) &
-          monitor=$!
-          flutter build apk --release
-          kill "$monitor" 2>/dev/null || true
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell || true
+          # `yes` fails with "Broken pipe" once sdkmanager stops reading; only sdkmanager's own result counts.
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" > /dev/null
+          cargo install --locked cargo-ndk --version 4.1.2
+      # With the publisher's key every release installs over the one before. Without it an app is signed with a key that
+      # this runner makes up, and has to be uninstalled first.
+      - name: Android signing key
+        if: matrix.name == 'android' && startsWith(github.ref, 'refs/tags/')
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the app is signed with a key that is thrown away."
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          { echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"; } > apps/android/key.properties
 
-      # No signing identity on a runner, so this builds unsigned — which still compiles the
-      # Rust core for arm64 and resolves and links every Swift package, the parts that actually break.
-      - name: Compile (iOS)
-        if: matrix.name == 'ios'
-        run: flutter build ios --release --no-codesign
+      # Warnings are errors, on every platform: a release cannot be published while anything warns. Each language's
+      # own settings enforce it: Cargo.toml's lints, apps/apple/Config/Raindrop.xcconfig, and the Gradle file.
+      - name: Compile (desktop)
+        if: matrix.name == 'linux' || startsWith(matrix.name, 'windows')
+        run: |
+          cargo build --release --locked -p raindrop_desktop
+          cargo build --release --locked -p raindrop_media --config crates/raindrop_media/windows.toml
+      - name: Compile (Android)
+        if: matrix.name == 'android'
+        working-directory: RaindropClient/apps/android
+        run: ./gradlew :app:assembleRelease --console=plain
+      # Signed for the runner alone on the Mac, and not at all for iOS: no certificate is here.
+      - name: Compile (Apple)
+        if: matrix.name == 'macos' || matrix.name == 'ios'
+        working-directory: RaindropClient/apps/apple
+        run: |
+          xcodegen generate
+          destination='generic/platform=macOS'
+          signing=()
+          if [ "${{ matrix.name }}" = ios ]; then
+            destination='generic/platform=iOS'
+            signing=(CODE_SIGNING_ALLOWED=NO)
+          fi
+          version=()
+          if [ -n "${RAINDROP_VERSION:-}" ]; then
+            version=(MARKETING_VERSION="$RAINDROP_VERSION" CURRENT_PROJECT_VERSION="$RAINDROP_BUILD")
+          fi
+          xcodebuild -project Raindrop.xcodeproj -scheme Raindrop -configuration Release \
+            -destination "$destination" -derivedDataPath build ${signing[@]+"${signing[@]}"} \
+            ${version[@]+"${version[@]}"} build
+
+      - name: Package (Linux)
+        if: matrix.name == 'linux' && inputs.version != ''
+        run: |
+          sudo apt-get install -y libmpv-dev patchelf rpm
+          sudo gem install --no-document fpm
+          packaging/linux/bundle.sh target/release build/bundle
+          packaging/linux/build-packages.sh "$PACKAGE_VERSION" build/bundle dist
+      # A disk image with the app and a shortcut to drag it to.
+      - name: Package (macOS)
+        if: matrix.name == 'macos' && inputs.version != ''
+        run: |
+          mkdir build
+          # ditto keeps the signature whole.
+          ditto apps/apple/build/Build/Products/Release/Raindrop.app build/RaindropClient.app
+          ln -s /Applications build/Applications
+          hdiutil create -volname Raindrop -srcfolder build -ov -format UDZO "dist/RaindropClient-$PACKAGE_VERSION-macos.dmg"
+      # A PC may lack the Visual C++ runtime. Microsoft allows its libraries to be shipped beside a program.
+      - name: Package (Windows)
+        if: startsWith(matrix.name, 'windows') && inputs.version != ''
+        run: |
+          redist="/c/Program Files/Microsoft Visual Studio"
+          runtime="$(ls -d "$redist"/*/*/VC/Redist/MSVC/*/${{ matrix.arch }}/Microsoft.VC*.CRT | sort | tail -n 1)"
+          mkdir -p build/bundle
+          cp "$(cygpath -u "$CARGO_TARGET_DIR")"/release/{raindrop.exe,raindrop_media.dll} "$runtime"/*.dll build/bundle/
+          (cd build/bundle && 7z a -tzip "../../dist/RaindropClient-$PACKAGE_VERSION-windows-${{ matrix.arch }}.zip" .)
+      # One app for every phone, which a person can install by hand.
+      - name: Package (Android)
+        if: matrix.name == 'android' && inputs.version != ''
+        run: >-
+          cp apps/android/app/build/outputs/apk/release/app-release.apk
+          "dist/RaindropClient-$PACKAGE_VERSION-android.apk"
+      - uses: actions/upload-artifact@v4
+        if: matrix.name != 'ios' && inputs.version != ''
+        with:
+          name: package-${{ matrix.name }}
+          path: RaindropClient/dist/*
+          if-no-files-found: error
+          retention-days: 7
 
   test:
-    name: Test
-    needs: build
-    runs-on: ubuntu-latest
+    name: Test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-latest }
+          # The call engine is a library of its own here too, beside another cryptography library.
+          - { name: windows, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    # Twice what the slower one takes, so that a test that hangs is not waited for all day.
+    timeout-minutes: 90
     defaults:
       run:
+        shell: bash
         working-directory: RaindropClient
     steps:
       - uses: actions/checkout@v4
@@ -264,37 +257,86 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ env.CRYPTO_REPO }}
-          ref: ${{ inputs.crypto_ref || ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
+          ref: ${{ env.CRYPTO_REF }}
           token: ${{ secrets.CRYPTO_REPO_TOKEN || github.token }}
           path: RaindropCrypto
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SERVER_REPO }}
+          ref: ${{ env.SERVER_REF }}
+          path: RaindropServer
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PROTO_REPO }}
+          ref: ${{ env.SERVER_REF }}
+          path: RaindropProto
 
-      - uses: dtolnay/rust-toolchain@stable
-      # `flutter test` runs the Rust build hook too; see "Rust toolchain for the app" above.
-      - name: Rust toolchain for the app
-        working-directory: RaindropCrypto/crates/raindrop_crypto_ffi
+      # The tests that need a server skip themselves without one, so its absence must fail here.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Raindrop server
+        run: ./tool/test-server.sh
+
+      - name: Rust
         run: rustup toolchain install
-      # After the toolchains, whose versions are part of the cache's key.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: RaindropCrypto
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - run: flutter pub get
-
-      # The tests of the crypto core, device sync and the camera effects open the library cargo leaves in
-      # RaindropCrypto/target/debug, not the one the build hook makes for the app, and skip themselves
-      # when it is not there. Built inside the crate, so with the app's pinned toolchain. The last line
-      # fails the job if the library is anywhere else, since the tests would then skip without a word.
-      - name: Rust library for the tests
-        working-directory: RaindropCrypto/crates/raindrop_crypto_ffi
+      - name: Linux build dependencies
+        if: matrix.name == 'linux'
         run: |
-          cargo build --locked
-          test -f ../../target/debug/libraindrop_crypto_ffi.so
+          ./tool/ci/linux-dependencies.sh
+          # What the app plays sounds and videos with, which it looks for only then.
+          sudo apt-get install -y libmpv2
+      - name: Windows build dependencies (Perl)
+        if: matrix.name == 'windows'
+        uses: shogo82148/actions-setup-perl@v1
+        with:
+          distribution: strawberry
+      - name: Windows build dependencies (NASM)
+        if: matrix.name == 'windows'
+        uses: ilammy/setup-nasm@v1
+      - name: Windows build dependencies (settings)
+        if: matrix.name == 'windows'
+        run: ./tool/ci/windows-settings.sh
 
-      # Integration tests skip themselves unless RAINDROP_TEST_SERVER is set, so this runs the unit tests.
+      # The call tests skip themselves without it, so its absence must fail here.
+      - name: Media server
+        run: |
+          mkdir -p "$RUNNER_TEMP/livekit" && cd "$RUNNER_TEMP/livekit"
+          from="https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_$LIVEKIT_VERSION"
+          if [ "${{ matrix.name }}" = windows ]; then
+            curl -fsSLo server.zip "${from}_windows_amd64.zip"
+            "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf server.zip # Windows' own reads zip files
+            cygpath -w "$PWD" >> "$GITHUB_PATH"
+          else
+            curl -fsSL "${from}_linux_amd64.tar.gz" | tar xz
+            echo "$PWD" >> "$GITHUB_PATH"
+          fi
+          ./livekit-server --version
+
+      - name: Format and lints
+        if: matrix.name == 'linux' # the same everywhere, so once is enough
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --workspace --all-targets
       - name: Test
-        run: flutter test
+        # Also when only a lint has failed, so that one run tells of both.
+        if: ${{ !cancelled() }}
+        env:
+          RAINDROP_PICTURES: ${{ runner.temp }}/pictures
+          RAINDROP_LOG: "1"
+        run: |
+          mkdir -p "$RAINDROP_PICTURES"
+          # The app's call engine, which the core's tests load.
+          cargo build --locked -p raindrop_media --config crates/raindrop_media/windows.toml
+          failed=0
+          cargo test --locked -p raindrop_media --config crates/raindrop_media/windows.toml --no-fail-fast || failed=1
+          cargo test --locked --workspace --exclude raindrop_media --no-fail-fast || failed=1
+          exit $failed
+      # What the desktop app looks like there.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.name }}
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 7

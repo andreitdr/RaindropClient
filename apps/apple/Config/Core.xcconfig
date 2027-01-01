@@ -1,0 +1,10 @@
+// For what holds the core: the app and its tests.
+#include "Raindrop.xcconfig"
+
+// The core: a static library, with the functions Swift calls described in the generated header.
+SWIFT_INCLUDE_PATHS = $(SRCROOT)/Generated
+LIBRARY_SEARCH_PATHS = $(inherited) $(BUILT_PRODUCTS_DIR)
+// -ObjC keeps the Objective-C categories in WebRTC's static library, without which the app aborts at start.
+OTHER_LDFLAGS = $(inherited) -lraindrop_ffi -lc++ -lz -ObjC
+OTHER_LDFLAGS[sdk=macosx*] = $(inherited) -lraindrop_ffi -lc++ -lz -ObjC -framework AppKit -framework IOSurface -framework ScreenCaptureKit
+OTHER_LDFLAGS[sdk=iphone*] = $(inherited) -lraindrop_ffi -lc++ -lz -ObjC -framework UIKit

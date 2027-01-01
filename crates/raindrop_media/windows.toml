@@ -1,0 +1,9 @@
+# For building the call engine on Windows: `cargo build -p raindrop_media --config crates/raindrop_media/windows.toml`.
+# libwebrtc comes with Microsoft's C runtime linked in, and one library cannot have both kinds. The app has the usual
+# one, as the ready-made Skia does.
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

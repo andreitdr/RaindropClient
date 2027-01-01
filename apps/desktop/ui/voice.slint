@@ -1,0 +1,667 @@
+import {
+    BannerData, ButtonData, Calls, CardData, CounterData, OwnShareData, SmallShareData, StageData, Symbol, TileData,
+    TileLook, ToolData, VoiceData,
+} from "data.slint";
+import {
+    ActionButton, FeedView, MarksView, MenuArea, Pressable, Ripple, SliderView, SymbolButton, ToolButton,
+} from "controls.slint";
+import {
+    AvatarView, BodySmall, Colors, Corner, Gap, Hairline, Label, Place, Strong, SymbolView,
+} from "look.slint";
+import { ScrollView, Spinner } from "std-widgets.slint";
+
+/// How wide anything with a picture in it is, whose sides are like 16 to 9.
+global Tile {
+    out property <length> width: 240px;
+    out property <length> height: 135px;
+}
+
+component Counter inherits HorizontalLayout {
+    in property <CounterData> data;
+    spacing: Gap.xs;
+    if root.data.symbol != Symbol.none: VerticalLayout {
+        alignment: center;
+        SymbolView {
+            width: 15px;
+            height: 15px;
+            symbol: root.data.symbol;
+            colorize: Colors.muted;
+        }
+    }
+    BodySmall {
+        text: root.data.text;
+        color: Colors.muted;
+        wrap: no-wrap;
+        vertical-alignment: center;
+        accessible-label: root.data.label + ": " + root.data.text;
+        Tooltip { text: @markdown("\{root.data.label}"); }
+    }
+}
+
+/// Somebody without a picture.
+component PersonTile inherits Rectangle {
+    in property <TileData> data;
+    width: 156px;
+    height: 144px;
+    opacity: root.data.caller.is-connected ? 1 : 0.55;
+    Pressable {
+        name: root.data.name;
+        enabled: !root.data.caller.is-you;
+        border-radius: Corner.card;
+        background: Colors.raised;
+        pressed => { Calls.open-caller(root.data.caller.id); }
+        VerticalLayout {
+            alignment: center;
+            padding: Gap.m;
+            spacing: Gap.xs;
+            HorizontalLayout {
+                alignment: center;
+                Ripple {
+                    width: 64px;
+                    height: 64px;
+                    reach: 12px;
+                    active: Calls.speaks(root.data.caller.id, Calls.speaking);
+                    AvatarView {
+                        data: root.data.caller.avatar;
+                        size: 64px;
+                    }
+                }
+            }
+            Rectangle { height: 6px; }
+            Label {
+                text: root.data.name;
+                font-weight: 600;
+                wrap: no-wrap;
+                overflow: elide;
+                horizontal-alignment: center;
+                accessible-role: none;
+            }
+            HorizontalLayout {
+                alignment: center;
+                height: 18px;
+                MarksView { marks: root.data.caller.marks; }
+            }
+        }
+    }
+}
+
+/// Somebody's camera.
+component CameraTile inherits Ripple {
+    in property <TileData> data;
+    width: Tile.width;
+    height: Tile.height;
+    corner: Corner.card;
+    reach: 6px;
+    active: Calls.speaks(root.data.caller.id, Calls.speaking);
+    Pressable {
+        name: root.data.name;
+        enabled: !root.data.caller.is-you;
+        border-radius: Corner.card;
+        background: Colors.raised;
+        clip: true;
+        pressed => { Calls.open-caller(root.data.caller.id); }
+        FeedView {
+            width: Tile.width;
+            height: Tile.height;
+            feed: root.data.feed;
+            is-mirrored: root.data.is-mirrored;
+            name: root.data.name;
+        }
+        Rectangle {
+            y: parent.height - self.height;
+            height: 36px;
+            background: @linear-gradient(0deg, #000000cc 0%, #00000000 100%);
+        }
+        HorizontalLayout {
+            y: parent.height - self.height - 6px;
+            height: 18px;
+            padding-left: Gap.s;
+            padding-right: Gap.s;
+            Text {
+                text: root.data.name;
+                color: white;
+                font-size: 13px;
+                font-weight: 500;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            MarksView {
+                marks: root.data.caller.marks;
+                size: 14px;
+                ink: white;
+            }
+        }
+    }
+}
+
+/// Something that is not shown, and why.
+component Placeholder inherits Rectangle {
+    in property <Symbol> symbol;
+    in property <string> title;
+    in property <string> text;
+    in property <bool> is-wrong;
+    in property <bool> is-starting;
+    in property <ButtonData> button;
+    width: Tile.width;
+    height: Tile.height;
+    border-radius: Corner.card;
+    background: Colors.raised;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    VerticalLayout {
+        alignment: center;
+        padding: Gap.m;
+        spacing: Gap.xs;
+        HorizontalLayout {
+            alignment: center;
+            SymbolView {
+                width: 24px;
+                height: 24px;
+                symbol: root.symbol;
+                colorize: root.is-wrong ? Colors.error : Colors.muted;
+            }
+        }
+        BodySmall {
+            text: root.title;
+            horizontal-alignment: center;
+        }
+        if root.text != "": BodySmall {
+            text: root.text;
+            font-size: 11.5px;
+            color: root.is-wrong ? Colors.error : Colors.muted;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: Gap.s;
+            if root.is-starting: VerticalLayout {
+                alignment: center;
+                Spinner {
+                    width: 14px;
+                    height: 14px;
+                    indeterminate: true;
+                }
+            }
+            if root.is-starting: BodySmall {
+                text: "Starting…";
+                vertical-alignment: center;
+            }
+            if root.is-starting && root.button.label != "": SymbolButton {
+                width: 28px;
+                height: 28px;
+                size: 16px;
+                symbol: root.button.symbol;
+                name: root.button.label;
+                pressed => { Calls.press(root.button.id); }
+            }
+            if !root.is-starting && root.button.label != "": ActionButton {
+                data: root.button;
+                pressed => { Calls.press(root.button.id); }
+            }
+        }
+    }
+}
+
+component Card inherits Placeholder {
+    in property <CardData> data;
+    symbol: root.data.symbol;
+    title: root.data.text;
+    text: root.data.problem;
+    is-wrong: root.data.problem != "";
+    is-starting: root.data.is-starting;
+    button: root.data.button;
+}
+
+component AnyTile inherits VerticalLayout {
+    in property <TileData> data;
+    alignment: center;
+    if root.data.look == TileLook.avatar: PersonTile { data: root.data; }
+    if root.data.look == TileLook.camera: CameraTile { data: root.data; }
+    if root.data.look == TileLook.hidden: Placeholder {
+        symbol: root.data.symbol;
+        title: root.data.name;
+        text: root.data.text;
+        is-wrong: root.data.is-wrong;
+        button: root.data.button;
+    }
+}
+
+/// The share that is looked at, large and whole, with what can be done about it.
+component Stage inherits VerticalLayout {
+    in property <StageData> data;
+    in property <bool> is-covered;
+    spacing: Gap.s;
+    picture := Rectangle {
+        vertical-stretch: 1;
+        min-height: 80px;
+        border-radius: Corner.control;
+        background: black;
+        clip: true;
+        if !root.is-covered: FeedView {
+            width: picture.width;
+            height: picture.height;
+            feed: root.data.feed;
+            fit: contain;
+            name: root.data.text;
+        }
+    }
+    HorizontalLayout {
+        spacing: Gap.s;
+        height: 36px;
+        VerticalLayout {
+            alignment: center;
+            SymbolView {
+                width: 18px;
+                height: 18px;
+                symbol: Symbol.share-screen;
+                colorize: Colors.muted;
+            }
+        }
+        Label {
+            text: root.data.text;
+            wrap: no-wrap;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.data.has-sound: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                SymbolView {
+                    width: 18px;
+                    height: 18px;
+                    symbol: root.data.sound-symbol;
+                    colorize: Colors.muted;
+                }
+                Tooltip { text: @markdown("\{root.data.sound-label}"); }
+            }
+        }
+        if root.data.has-sound: VerticalLayout {
+            alignment: center;
+            SliderView {
+                width: 140px;
+                name: root.data.sound-label;
+                value: root.data.volume;
+                most: root.data.most;
+                step: 0.1;
+                moved(volume) => { Calls.set-volume(root.data.member, volume); }
+            }
+        }
+        menu := MenuArea {
+            width: 36px;
+            enabled: false;
+            items: root.data.quality;
+            picked(item) => { Calls.pick(root.data.member, item); }
+            SymbolButton {
+                symbol: root.data.quality-symbol;
+                name: root.data.quality-label;
+                pressed => { menu.show({ x: 0px, y: self.height }); }
+            }
+        }
+        for button in root.data.buttons: SymbolButton {
+            symbol: button.symbol;
+            name: button.label;
+            pressed => { Calls.press(button.id); }
+        }
+    }
+}
+
+component SmallShare inherits Pressable {
+    in property <SmallShareData> data;
+    name: root.data.name;
+    width: Tile.width;
+    border-radius: Corner.control;
+    pressed => { Calls.press("front " + root.data.member); }
+    VerticalLayout {
+        alignment: center;
+        spacing: Gap.xs;
+        Rectangle {
+            height: Tile.height;
+            border-radius: Corner.control;
+            background: black;
+            clip: true;
+            FeedView {
+                width: Tile.width;
+                height: Tile.height;
+                feed: root.data.feed;
+                fit: contain;
+                name: root.data.name;
+            }
+        }
+        BodySmall {
+            text: root.data.name;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+/// What the person shares themselves, and what really goes out of it.
+component OwnShare inherits Rectangle {
+    in property <OwnShareData> data;
+    background: Colors.raised;
+    VerticalLayout {
+        padding: Gap.s;
+        padding-left: Gap.l;
+        spacing: Gap.s;
+        HorizontalLayout {
+            spacing: Gap.s;
+            VerticalLayout {
+                alignment: center;
+                SymbolView {
+                    width: 18px;
+                    height: 18px;
+                    symbol: Symbol.share-screen;
+                    colorize: Colors.online;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Label {
+                    text: root.data.text;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                BodySmall {
+                    text: root.data.detail;
+                    color: Colors.muted;
+                }
+            }
+            for button in [root.data.quality, root.data.fold]: VerticalLayout {
+                alignment: center;
+                SymbolButton {
+                    symbol: button.symbol;
+                    name: button.label;
+                    enabled: button.enabled;
+                    pressed => { Calls.press(button.id); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                ActionButton {
+                    data: root.data.stop;
+                    pressed => { Calls.press(root.data.stop.id); }
+                }
+            }
+        }
+        if root.data.feed != "": HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: Tile.width;
+                height: Tile.height;
+                border-radius: Corner.control;
+                background: black;
+                clip: true;
+                FeedView {
+                    width: Tile.width;
+                    height: Tile.height;
+                    feed: root.data.feed;
+                    fit: contain;
+                    name: root.data.text;
+                }
+            }
+        }
+    }
+}
+
+component Banner inherits Rectangle {
+    in property <BannerData> data;
+    background: Colors.error-tint;
+    border-radius: Corner.control;
+    HorizontalLayout {
+        padding: Gap.s;
+        padding-left: Gap.l;
+        spacing: Gap.s;
+        Label {
+            text: root.data.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.data.button.label != "": VerticalLayout {
+            alignment: center;
+            SymbolButton {
+                width: 28px;
+                height: 28px;
+                size: 18px;
+                symbol: root.data.button.symbol;
+                name: root.data.button.label;
+                pressed => { Calls.press(root.data.button.id); }
+            }
+        }
+    }
+}
+
+/// The way in, or what to do in the call.
+component Foot inherits VerticalLayout {
+    in property <VoiceData> data;
+    padding: Gap.l;
+    padding-top: Gap.s;
+    spacing: Gap.s;
+    if !root.data.is-in-call && root.data.join-text != "": BodySmall {
+        text: root.data.join-text;
+        horizontal-alignment: center;
+    }
+    if !root.data.is-in-call: HorizontalLayout {
+        alignment: center;
+        ActionButton {
+            data: root.data.join;
+            busy: root.data.is-joining;
+            pressed => { Calls.press(root.data.join.id); }
+        }
+    }
+    if !root.data.is-in-call && root.data.join-problem != "": BodySmall {
+        text: root.data.join-problem;
+        color: Colors.muted;
+        horizontal-alignment: center;
+    }
+    if root.data.is-in-call: HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            background: Colors.raised;
+            border-radius: Corner.card;
+            HorizontalLayout {
+                padding: 6px;
+                spacing: Gap.xs;
+                if root.data.is-waiting: VerticalLayout {
+                    alignment: center;
+                    Spinner {
+                        width: 16px;
+                        height: 16px;
+                        indeterminate: true;
+                    }
+                }
+                for tool in root.data.tools: ToolButton {
+                    width: 42px;
+                    height: 42px;
+                    data: tool;
+                    size: 26px;
+                }
+                Rectangle { width: Gap.s; }
+                Pressable {
+                    name: root.data.leave.label;
+                    border-radius: Corner.control;
+                    background: Colors.error;
+                    pressed => { Calls.use(root.data.leave.id); }
+                    HorizontalLayout {
+                        padding-left: Gap.l;
+                        padding-right: Gap.l;
+                        spacing: Gap.s;
+                        VerticalLayout {
+                            alignment: center;
+                            SymbolView {
+                                symbol: root.data.leave.symbol;
+                                colorize: Colors.on-error;
+                            }
+                        }
+                        // The button's symbol says enough where there is little room.
+                        if root.width >= 460px: Label {
+                            text: root.data.leave.label;
+                            color: Colors.on-error;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What takes the place of the conversation for a voice channel.
+export component VoiceView inherits Rectangle {
+    in property <VoiceData> data;
+    in property <[ToolData]> tools;
+    in property <bool> has-menu;
+    /// Something is over it, which draws the same share.
+    in property <bool> is-covered;
+    callback menu();
+
+    VerticalLayout {
+        HorizontalLayout {
+            height: 52px;
+            padding: Gap.s;
+            padding-left: root.has-menu ? Gap.s : Gap.l;
+            spacing: Gap.s;
+            if root.has-menu: SymbolButton {
+                symbol: Symbol.menu;
+                name: "Servers and channels";
+                pressed => { root.menu(); }
+            }
+            VerticalLayout {
+                alignment: center;
+                SymbolView {
+                    symbol: Symbol.speaker;
+                    colorize: Colors.muted;
+                }
+            }
+            Place {
+                text: root.data.title;
+                font-size: 17px;
+                wrap: no-wrap;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            HorizontalLayout {
+                padding-left: Gap.xs;
+                spacing: Gap.m;
+                for counter in root.data.counters: Counter { data: counter; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            for tool in root.tools: ToolButton { data: tool; }
+        }
+        Hairline { }
+        if root.data.has-own-share: OwnShare { data: root.data.own-share; }
+
+        Rectangle {
+            vertical-stretch: 1;
+            if root.data.nobody != "": Label {
+                text: root.data.nobody;
+                color: Colors.muted;
+            }
+            if root.data.nobody == "" && !root.data.has-stage: ScrollView {
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, tiles.preferred-height);
+                tiles := FlexboxLayout {
+                    width: parent.width;
+                    padding: Gap.xl;
+                    spacing: Gap.l;
+                    alignment: center;
+                    cross-axis-alignment: center;
+                    cross-axis-line-alignment: start;
+                    for card in root.data.cards: Card { data: card; }
+                    for tile in root.data.tiles: AnyTile { data: tile; }
+                }
+            }
+            if root.data.has-stage: VerticalLayout {
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    padding: Gap.l;
+                    padding-bottom: Gap.s;
+                    Stage {
+                        data: root.data.stage;
+                        is-covered: root.is-covered;
+                    }
+                }
+                ScrollView {
+                    height: 176px;
+                    content-width: max(self.visible-width, strip.preferred-width);
+                    content-height: self.visible-height;
+                    HorizontalLayout {
+                        alignment: start;
+                        strip := HorizontalLayout {
+                            padding: Gap.l;
+                            padding-top: Gap.xs;
+                            padding-bottom: Gap.m;
+                            spacing: Gap.m;
+                            for share in root.data.others: SmallShare { data: share; }
+                            for card in root.data.cards: VerticalLayout {
+                                alignment: center;
+                                Card { data: card; }
+                            }
+                            for tile in root.data.tiles: AnyTile { data: tile; }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.data.banners.length > 0: VerticalLayout {
+            padding-left: Gap.m;
+            padding-right: Gap.m;
+            spacing: Gap.xs;
+            for banner in root.data.banners: Banner { data: banner; }
+        }
+        Foot { data: root.data; }
+    }
+}
+
+/// Somebody's screen over the whole window.
+export component FullShareView inherits Rectangle {
+    in property <string> feed;
+    in property <string> text;
+    background: black;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { Calls.close-full(); }
+            // Nothing under it hears anything.
+            return accept;
+        }
+        TouchArea {
+            scroll-event(event) => { accept }
+        }
+    }
+    if root.feed != "": FeedView {
+        width: root.width;
+        height: root.height;
+        feed: root.feed;
+        fit: contain;
+        name: root.text;
+    }
+    if root.feed == "": Label {
+        text: root.text;
+        color: white.with-alpha(0.7);
+    }
+    Rectangle {
+        x: root.width - self.width - Gap.m;
+        y: Gap.m;
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        background: black.with-alpha(0.4);
+        SymbolButton {
+            symbol: Symbol.close;
+            name: "Close (Esc)";
+            ink: white;
+            pressed => { Calls.close-full(); }
+        }
+    }
+    init => { keys.focus(); }
+}

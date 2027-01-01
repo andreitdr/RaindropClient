@@ -1,96 +1,39 @@
 # Theming
 
-How the app looks: the ground and the sheet everything is painted on, the colors a theme supplies, the shared type and
-spacing, and how built-in and custom themes are stored.
-
-## Contents
-
-- [The look](#the-look)
-  - [Ground and sheet](#ground-and-sheet)
-  - [Drops and ripples](#drops-and-ripples)
-  - [Accent and contrast](#accent-and-contrast)
-  - [Type, spacing and motion](#type-spacing-and-motion)
-  - [Seeing the screens](#seeing-the-screens)
-- [`AppSurfaces`: what things are painted on](#appsurfaces-what-things-are-painted-on)
-- [Themes](#themes)
-  - [`AppThemeDefinition`](#appthemedefinition)
-  - [The built-in themes](#the-built-in-themes)
-  - [Custom themes](#custom-themes)
-  - [Choosing the active theme](#choosing-the-active-theme)
-- [Related](#related)
+What the app looks like: what things are painted on, and the themes. The colours are worked out in Rust
+([`core/look`](../crates/raindrop_core/src/look)), so they are the same everywhere. Each UI has the shapes:
+[Apple](../apps/apple/Raindrop/Look), [Android](../apps/android/app/src/main/kotlin/com/raindrop/client/look),
+[Windows and Linux](../apps/desktop/ui/look.slint).
 
 ## The look
 
-### Ground and sheet
+**Ground and sheet.** The servers, the channels and the members lie on one ground. The conversation or the call is a rounded
+sheet on it, 8 px in from the edge, and on a phone the whole screen. Colours are flat, without blur.
 
-The rail, the channel list and the member list lie on one **ground**. The conversation (or the call) is a rounded
-**sheet** on it ([`PaneSheet`](../lib/core/widgets/pane_sheet.dart), inset 8 px, so the layout can put it anywhere in
-the row). On a phone the sheet is the whole screen. Colors are flat and solid, with no blur or translucency.
+**Two shapes mean something**, and are used for nothing else:
 
-Panes wrap their content in [`Panel`](../lib/core/widgets/panel.dart), whose transparent `Material` gives a
-`ListTile`/`InkWell` a surface to paint on.
+- **A drop is a server.** It grows out of a circle for the one that is open. Its path is the [icon](app-icon.md)'s, so change
+  them together.
+- **A ripple is a voice.** It spreads from whoever is speaking.
 
-### Drops and ripples
+Both are still when the system asks for less motion.
 
-Two shapes mean something, and are used for nothing else:
+**One warm colour**, the lamp, is only for what wants the person: something unread, a mention.
 
-- **A drop is a server.** `DropBorder` ([`drop.dart`](../lib/core/widgets/drop.dart)) grows from a circle into the app
-  icon's drop for the server being looked at. Its path is the icon's (`DROP` in `tool/icons/make_svgs.py`), so change
-  them together. `FallingDrop` is the welcome screen's.
-- **A ripple is a voice.** [`Ripple`](../lib/core/widgets/ripple.dart) spreads from whoever is speaking.
-
-Both are still when the system asks for less motion (`Motion` in `tokens.dart`).
-
-### Accent and contrast
-
-[`AppTheme.build()`](../lib/core/theme/app_theme.dart) fills Material's roles from the theme's colors, so menus and
-dialogs match the panes. The accent is the theme's `seedColor` as it is. `readableOn`
-([`contrast.dart`](../lib/core/theme/contrast.dart)) moves it lighter or darker only when it could not be read at 4.5:1
-on every surface. Text in the lamp's color uses `colorScheme.tertiary`, adjusted the same way. Hairlines are thinned
-ink, so they show on any surface. `test/core/theme/theme_test.dart` checks all of it, with odd accents too.
-
-`AppTheme.build()` is the only place Material component theming (app bar, cards, inputs, dividers, buttons and so on) is
-defined. Every theme, built-in or user-created, therefore gets the same component styling and differs only in its
-colors.
-
-### Type, spacing and motion
-
-Spacing, corner radii and durations are in [`tokens.dart`](../lib/core/theme/tokens.dart) (`Gap`, `Corner`, `Motion`).
-
-The typeface is **Commissioner** (`assets/fonts/`, SIL Open Font License, registered with `registerFontLicense`).
-`TextStyle.place` is its flared cut, for the names of places: a server, a channel, a page. Headings (`SectionHeading`)
-are in sentence case.
-
-Somebody without a picture has a steady tone of their own (`personTone`), the same on every device.
-
-### Seeing the screens
-
-To look at the main screens with made-up content, without a server:
-
-```bash
-RAINDROP_SCREENSHOTS=/some/folder flutter test test/design/screenshots_test.dart
-```
-
-## `AppSurfaces`: what things are painted on
-
-[`AppSurfaces`](../lib/core/theme/app_colors.dart) is a `ThemeExtension` (read it with `context.surfaces`):
-
-| Role | Purpose |
+| | |
 |---|---|
-| `rail`, `sidebar` | The ground. The same color in both shipped themes; a custom theme may differ. |
-| `chat` | The sheet, and the selected channel |
-| `raised` | Cards, menus, dialogs, the composer |
-| `onlineIndicator` | Present, or speaking |
-| `attention` | The lamp: only what wants the person (unread, mentions) |
+| Gaps | 4, 8, 12, 16, 24 |
+| Corners | Sheet 18, card 14, control 10, small 6 |
+| Motion | 140 and 240 ms |
 
-`attention` is optional in the JSON. Themes saved before it existed get `AppSurfaces.defaultAttention`.
+**The typeface** is Commissioner (`assets/fonts`, SIL Open Font License). Names of places, such as a server, a channel or a
+page, are in its flared cut. Headings are in sentence case.
 
-## Themes
+Somebody without a picture has a tone of their own, worked out from their id and so the same on every device.
 
-### `AppThemeDefinition`
+## A theme
 
-[`AppThemeDefinition`](../lib/core/theme/theme_definition.dart) is a name, a `Brightness`, an accent `seedColor` and
-the six `AppSurfaces` colors, serialized to and from plain JSON:
+A name, light or dark, an accent, and six colours to paint on:
 
 ```json
 {
@@ -109,42 +52,25 @@ the six `AppSurfaces` colors, serialized to and from plain JSON:
 }
 ```
 
-### The built-in themes
+| Colour | For |
+|---|---|
+| `rail`, `sidebar` | The ground |
+| `chat` | The sheet, and the channel that is open |
+| `raised` | Cards, menus, dialogs, the place to write |
+| `onlineIndicator` | Being there, and speaking |
+| `attention` | The lamp. Themes from before it get a usual one |
 
-The app ships two themes, [`assets/themes/light.json`](../assets/themes/light.json) and
-[`assets/themes/dark.json`](../assets/themes/dark.json). `loadBuiltInThemes()` loads them once at startup and
-`builtInThemesProvider` hands them in
-([Architecture overview](architecture-overview.md#load-before-runapp-pattern)).
+[`Theme::palette`](../crates/raindrop_core/src/look/theme.rs) makes every other colour of these. **Nothing is ever
+unreadable**: text, the accent and the lamp are moved lighter or darker until they have a contrast of 4.5 to 1 on every
+surface, and body text 7 to 1. The tests check that with odd accents too, and against samples of the client before this one
+(`crates/raindrop_core/tests/samples/palettes.jsonl`).
 
-To change how a shipped theme looks, edit its JSON file; no Dart is involved. `pubspec.yaml` already bundles the whole
-`assets/themes/` folder. A third bundled theme needs a JSON file there and its path added to `loadBuiltInThemes()`,
-which names the two files.
+**Two are shipped**, `assets/themes/light.json` and `dark.json`, compiled in. Edit the file to change one.
 
-### Custom themes
+**The person's own** are in the [preferences](storage.md) in the same format, and follow their devices with the
+[vault](device-sync.md#settings-that-follow). A shipped one can be copied but not changed or deleted, and nothing that
+arrives in the vault can replace one. *Match system* picks light or dark by the system. Deleting the theme in use goes back
+to that.
 
-[`ThemeEditorScreen`](settings.md#themeeditorscreen) is a color-by-hex-field form. It saves through
-[`ThemeCatalogController`](../lib/core/theme/theme_controller.dart), which keeps custom themes as a JSON array in
-`AppPrefs.customThemesJson`. That is plain `SharedPreferences` and not a file on disk, like the app's other small local
-state ([Storage](storage.md)). The person's own themes and the chosen one follow their other devices through the vault
-([Device sync](device-sync.md#settings-that-follow)).
-
-- **Editing never changes a built-in theme.** Only custom themes can be edited. *New theme* starts from the active
-  theme and always assigns a fresh id.
-- **A shipped theme's id is refused** by `ThemeCatalogController.addOrUpdate` and `remove`, so a copy from the vault
-  cannot replace or delete one.
-- **Deleting the active custom theme falls back to `kSystemThemeId`** (`ThemeSettingsSection._deleteTheme`), so the app
-  never ends up pointed at a theme id that no longer exists.
-
-### Choosing the active theme
-
-- `themeCatalogProvider` is the list of built-in and custom themes the theme selector shows.
-- `activeThemeIdProvider` is the selected theme's id. `kSystemThemeId` (`"system"`) is a special entry that matches the
-  OS.
-- `resolveActiveTheme({activeId, catalog, platformBrightness})` turns the id into an `AppThemeDefinition`.
-  `kSystemThemeId` resolves to the built-in `light` or `dark` theme by the platform's live brightness. Anything else is
-  looked up in the catalog, falling back to `light` if it has been deleted.
-
-## Related
-
-- [Settings](settings.md#theme): where themes are chosen, made, edited and deleted.
-- [Storage](storage.md): `AppPrefs`, where custom themes and the active theme id are kept.
+They are made in the [settings](settings.md#appearance). A drawing of the main view at the top of the page shows every change
+at once, and a colour that is no colour yet changes nothing.

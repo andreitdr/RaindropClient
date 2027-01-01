@@ -1,0 +1,14 @@
+// Whether this build of the iPhone app receives pushes.
+//
+// They need an entitlement that only a team in the paid Apple Developer Program can sign. A free team cannot, and Xcode
+// then installs nothing at all, so it is off unless a machine turns it on, in Push.local.xcconfig beside this file, which
+// Git ignores:
+//
+//   RAINDROP_IOS_PUSH = YES
+//
+// Without it the app still notifies until iOS suspends it.
+RAINDROP_IOS_PUSH = NO
+RAINDROP_ENTITLEMENTS_NO = Config/Phone.entitlements
+RAINDROP_ENTITLEMENTS_YES = Config/PhonePush.entitlements
+
+#include? "Push.local.xcconfig"
