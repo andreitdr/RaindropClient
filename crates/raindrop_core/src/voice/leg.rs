@@ -124,6 +124,8 @@ pub(super) struct Leg {
     share: Switch,
     /// What is captured for it, and whether it is a window.
     screen: Mutex<Option<(ScreenWanted, bool)>>,
+    /// Whether the share there is now was given its sound.
+    sends_sound: AtomicBool,
     /// Whether the person lets the app have the microphone.
     may_be_heard: AtomicBool,
 }
@@ -208,6 +210,7 @@ impl Leg {
             camera: Default::default(),
             share: Default::default(),
             screen: Mutex::default(),
+            sends_sound: AtomicBool::new(false),
             may_be_heard: AtomicBool::new(may_be_heard),
             open: open.clone(),
         });
@@ -663,7 +666,7 @@ impl Leg {
         self.calls.sending.send_replace(None);
         // The one before stops first: the server may take back what only that one needed.
         if self.calls.is_sharing() {
-            self.engine.say(&Command::StopShare, &[]);
+            self.stop_sending();
             self.calls.capture.stop_screen().await;
             self.change(|call| (call.share.is_on, call.shared) = (false, None));
         }
@@ -681,7 +684,7 @@ impl Leg {
         };
         let shared = shared.filter(|_| self.share.is_sent());
         if shared.is_none() {
-            self.engine.say(&Command::StopShare, &[]);
+            self.stop_sending();
             self.calls.capture.stop_screen().await;
         }
         let claimed = shared.as_ref().map(|shared| (shared.is_window, shared.has_sound));
@@ -739,6 +742,7 @@ impl Leg {
         let started = started.map_err(Warning::ShareNotCaptured)?;
         *self.screen.lock() = Some((screen, wanted.is_window));
         if started.has_sound {
+            self.sends_sound.store(true, Relaxed);
             self.engine.say(&Command::SetShareSound { on: true }, &[]);
         }
         Ok(Some(Shared {
@@ -773,13 +777,24 @@ impl Leg {
             return;
         };
         self.change(|call| call.share.is_busy = true);
-        self.engine.say(&Command::StopShare, &[]);
+        self.stop_sending();
         self.share_stopped(warning).await;
         self.change(|call| call.share.is_busy = false);
     }
 
+    fn stop_sending(&self) {
+        self.sends_sound.store(false, Relaxed);
+        self.engine.say(&Command::StopShare, &[]);
+    }
+
     /// The picture goes on.
     async fn share_sound_stopped(&self, why: Stopped) {
+        // That of a share which is over may be refused, as the media server took back what only that one needed. The
+        // engine says so before it answers about the next, which has no sound until then.
+        if !self.sends_sound.swap(false, Relaxed) {
+            log::debug!("the sound of a share that is over stopped: {why:?}");
+            return;
+        }
         log::warn!("the sound of the share stopped: {why:?}");
         self.change(|call| {
             if let Some(shared) = &mut call.shared {
