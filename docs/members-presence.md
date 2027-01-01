@@ -9,6 +9,8 @@ Who is on a server, what they go by, and looking after them. The code is in
 
 It is read once and follows the [events](live-updates.md). Whoever is there comes first, each group by name whatever the
 capitals, with the number of people in its heading. Others are dimmed and not hidden. A press on a member opens their card.
+On Apple a line belongs to its group as well as to its member, because SwiftUI's lazy stack does not draw a line again that
+moves from one group to another.
 
 **Presence is a state** and is set, never toggled: the server says "online" again when a second device comes. A state that
 this version does not know counts as offline, which claims nothing about anybody. A member is online while their app has a

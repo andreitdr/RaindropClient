@@ -33,6 +33,9 @@ struct MembersView: View {
                         .padding(EdgeInsets(top: Gap.l, leading: Gap.l, bottom: 6, trailing: Gap.l))
                         ForEach(group.members, id: \.id) { member in
                             MemberLine(member: member) { server.view.openMember(id: member.id) }
+                                // Another one in each group: the lazy stack otherwise moves the line of somebody who comes or
+                                // goes as it was drawn last, and they stay grey among those who are online.
+                                .id("\(group.title)/\(member.id)")
                         }
                     }
                 }
