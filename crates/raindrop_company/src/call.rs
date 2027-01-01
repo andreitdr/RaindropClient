@@ -17,7 +17,7 @@ use raindrop_core::{
         capture::{CameraDevice, CameraWanted, Capture, Film, ScreenSource, ScreenStarted, ScreenWanted, ScreensError},
     },
 };
-use raindrop_media_api::{Pixels, Size};
+use raindrop_media_api::{Pixels, SOUND_RATE, Size};
 use tempfile::TempDir;
 use tokio::{task::JoinHandle, time::interval};
 
@@ -65,9 +65,35 @@ pub fn paint(scene: Scene, size: Size) -> Vec<u8> {
 struct Painted {
     camera: Mutex<Option<JoinHandle<()>>>,
     screen: Mutex<Option<JoinHandle<()>>>,
+    sound: Mutex<Option<JoinHandle<()>>>,
 }
 
-fn film(scene: Scene, size: Size, film: Film) -> Option<JoinHandle<()>> {
+/// What plays in Bob's window: two notes in turns, which nobody takes for the one tone that he speaks with.
+fn play(film: Arc<Film>) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticks = interval(Duration::from_millis(10));
+        let step = SOUND_RATE / 100;
+        for start in (0u32..).step_by(step as usize) {
+            ticks.tick().await;
+            let note = if (start / (SOUND_RATE / 2)).is_multiple_of(2) {
+                660.
+            } else {
+                880.
+            };
+            let sample = |at: u32| {
+                let turn = (at % SOUND_RATE) as f32 / SOUND_RATE as f32;
+                ((turn * note * std::f32::consts::TAU).sin() * 6_000.) as i16
+            };
+            let sound: Vec<u8> = (start..start + step)
+                .flat_map(|at| [sample(at); 2])
+                .flat_map(i16::to_ne_bytes)
+                .collect();
+            film.hear(&sound);
+        }
+    })
+}
+
+fn film(scene: Scene, size: Size, film: Arc<Film>) -> Option<JoinHandle<()>> {
     Some(tokio::spawn(async move {
         let mut ticks = interval(Duration::from_millis(100));
         loop {
@@ -91,7 +117,7 @@ impl Capture for Painted {
 
     async fn start_camera(&self, wanted: CameraWanted, to: Film) -> Result<(), String> {
         end(&self.camera);
-        *self.camera.lock() = film(Scene::Camera, wanted.size, to);
+        *self.camera.lock() = film(Scene::Camera, wanted.size, Arc::new(to));
         Ok(())
     }
 
@@ -112,14 +138,17 @@ impl Capture for Painted {
             width: 1280,
             height: 720,
         };
+        let to = Arc::new(to);
+        end(&self.sound);
+        *self.sound.lock() = wanted.with_sound.then(|| play(to.clone()));
         *self.screen.lock() = film(Scene::Screen, size, to);
-        // Nothing plays in it, and there is a volume to turn all the same.
         Ok(ScreenStarted {
             has_sound: wanted.with_sound,
         })
     }
 
     async fn stop_screen(&self) {
+        end(&self.sound);
         end(&self.screen);
     }
 

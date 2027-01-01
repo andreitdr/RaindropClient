@@ -139,13 +139,15 @@ fn reachable_address() -> IpAddr {
 
 /// `None` where it is not installed.
 fn run([port, tcp, udp]: [u16; 3], log: &File) -> Option<Child> {
-    // An Android emulator knows the computer that it runs on as 10.0.2.2.
-    let address = std::env::var("RAINDROP_MEDIA_ADDRESS").unwrap_or_else(|_| reachable_address().to_string());
+    // An Android emulator knows the computer that it runs on as 10.0.2.2, and apps on the computer itself do not.
+    let given = std::env::var("RAINDROP_MEDIA_ADDRESS").ok();
+    let both = given.is_some();
+    let address = given.unwrap_or_else(|| reachable_address().to_string());
     // `debug` says what becomes of each track.
     let level = std::env::var("RAINDROP_MEDIA_LOG").unwrap_or_else(|_| "info".into());
     let config = format!(
         "port: {port}\nbind_addresses: [127.0.0.1]\nrtc:\n  tcp_port: {tcp}\n  udp_port: {udp}\n  use_external_ip: false\n  \
-         node_ip: {address}\n  enable_loopback_candidate: true\nkeys:\n  {KEY}: {SECRET}\nlogging:\n  level: {level}\n"
+         node_ip: {address}\n  advertise_internal_ip: {both}\n  enable_loopback_candidate: true\nkeys:\n  {KEY}: {SECRET}\nlogging:\n  level: {level}\n"
     );
     let writer = || log.try_clone().expect("another handle of its log");
     Command::new("livekit-server")
