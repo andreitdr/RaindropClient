@@ -846,6 +846,7 @@ mod approved_on_both_sides {
 
         let (_phone, _laptop) = scene.meet().await;
         until("what the phone said since", async || scene.laptop.taken() == 13).await;
+        until("what the phone lost", async || said(&phones).await.len() == 13).await;
         // The position settles at the phone's head, which still moves while the phone takes in what it lost.
         until("the position to settle", async || {
             position().await == phones.head().await.unwrap()

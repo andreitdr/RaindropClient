@@ -16,16 +16,21 @@ impl Device {
         words
     }
 
+    /// Waits until the words can replace the identity. The session may be one that ends with the identity before it, and
+    /// then another takes its place.
     async fn is_guarded(&self) {
-        let open = self.open();
         let guarded = async || {
+            let open = self.app.open_servers().pop()?;
             let status = raindrop_proto::v1::GetRecoveryAuthorityStatusRequest {};
             let status = open.session.api.get_recovery_authority_status(status).await;
-            status.unwrap().lookup_id.is_some()
+            status.ok()?.lookup_id
         };
-        while !guarded().await {
-            pause().await;
-        }
+        let waiting = async {
+            while guarded().await.is_none() {
+                pause().await;
+            }
+        };
+        timeout(SOON, waiting).await.expect("the words open something");
     }
 }
 

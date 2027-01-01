@@ -99,15 +99,20 @@ impl Device {
 
     /// Waits until the words can replace the identity on this server, which is set up as housekeeping.
     async fn is_guarded(&self, id: &str) {
-        let open = self.ready(id).await;
+        self.ready(id).await;
         let guarded = async || {
+            // Another one when the session before it ended.
+            let open = self.app.server(id)?.open()?;
             let status = GetRecoveryAuthorityStatusRequest {};
             let status = open.session.api.get_recovery_authority_status(status);
-            status.await.unwrap().lookup_id.is_some()
+            status.await.ok()?.lookup_id
         };
-        while !guarded().await {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        let waiting = async {
+            while guarded().await.is_none() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        timeout(SOON, waiting).await.expect("the words open something");
     }
 
     fn install_id(&self) -> String {

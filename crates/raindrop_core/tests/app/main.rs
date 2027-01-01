@@ -374,9 +374,13 @@ async fn a_session_that_ends_is_followed_by_a_new_one() {
         matches!(&*failed.await, SignInError::Api(error) if error.is_network()),
         "nothing answers at {port}"
     );
+    // Nothing answers, so it may be over before anybody looks.
+    let mut tried = standing(&device);
+    tried.mark_unchanged();
     device.app.server(&id).unwrap().try_again();
-    until(standing(&device), |standing| standing.trying.then_some(())).await;
-    until(standing(&device), |standing| (!standing.trying).then_some(())).await;
+    let trying = timeout(SOON, tried.changed()).await;
+    trying.expect("it tries again").expect("it goes on");
+    until(tried, |standing| (!standing.trying).then_some(())).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
