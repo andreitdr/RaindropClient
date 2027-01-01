@@ -359,6 +359,10 @@ async fn greet(open: &OpenServer, chat: &Chat, hello: &Message, folder: &Path) {
         Some(member.username.clone())
     });
     let name = name.await;
+    if name == teller::DORA {
+        // She is of the house, and nobody waits for what would come in between.
+        return;
+    }
     let text = format!("Welcome, @{name}! Make yourself at home.");
     let mentions = mentions::find(&text, |found| (found == name.to_lowercase()).then(|| friend.clone()));
     let draft = Draft {

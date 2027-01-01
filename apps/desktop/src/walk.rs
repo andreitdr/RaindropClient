@@ -1018,10 +1018,11 @@ async fn talk(walk: &Walk) {
             && element.accessible_value().is_some_and(|clock| clock == "0:02 / 0:06")
     })
     .await;
+    // Before the picture, which a slow computer takes longer for than the rest of the video lasts.
+    walk.presses("Pause").await;
     walk.presses("Full screen").await;
     walk.shows("video").await;
     walk.key(Key::Escape.into());
-    walk.presses("Pause").await;
     walk.scrolls(5000.).await;
     walk.presses("Play").await;
     walk.finds("the sound", |element| {

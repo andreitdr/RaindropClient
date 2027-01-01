@@ -248,11 +248,10 @@ async fn two_people_talk() {
     bob.is_ready(&bobs).await;
 
     ana.sends(&anas, "hello").await;
-    let (hello, shown) = bob.reads("hello").await;
-    assert_eq!(
-        (shown.author.as_str(), shown.avatar.as_ref().unwrap().initial.as_str()),
-        ("ana", "A")
-    );
+    // Her name may come after what she says.
+    let is_hers = |message: &MessageRow| words(&message.text) == "hello" && message.author == "ana";
+    let (hello, shown) = bob.message("hello", is_hers).await;
+    assert_eq!(shown.avatar.as_ref().unwrap().initial, "A");
     assert_eq!(actions(&shown), ["reply", "report"]);
     assert!(matches!(&bob.rows()[0].1, ChatRow::Day { .. }));
 

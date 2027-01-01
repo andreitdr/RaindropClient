@@ -211,6 +211,8 @@ impl Device {
     async fn pairs(&self, other: &Self) {
         let mut invitation = self.sync.invite().await.unwrap().unwrap();
         invitation.addresses = vec!["127.0.0.1".into()];
+        // One that was only just made may not have been on the network when it was asked.
+        invitation.port = self.port().await;
         other.sync.accept(invitation).await.unwrap();
         self.is_level_with(other).await;
         other.is_level_with(self).await;

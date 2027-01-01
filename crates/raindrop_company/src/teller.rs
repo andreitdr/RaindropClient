@@ -31,6 +31,8 @@ pub const ANOTHER_KEY: &str = "Show me another key.";
 /// and an end to it.
 pub const GOOD_NIGHT: &str = "Good night.";
 
+pub(crate) const DORA: &str = "dora";
+
 /// Dora.
 pub struct Teller {
     app: Raindrop,
@@ -44,7 +46,7 @@ impl Teller {
         let folder = tempfile::tempdir().expect("a folder");
         let app = start(&folder, "linux", "Laptop", Arc::new(NoDiscovery), CallHost::silent());
         let words = app.shared.identity.create().expect("an identity");
-        let open = sign_up(&app, server, "dora").await;
+        let open = sign_up(&app, server, DORA).await;
         Self {
             app,
             words,
