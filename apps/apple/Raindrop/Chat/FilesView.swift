@@ -173,6 +173,13 @@ private struct PictureFile: View {
     }
 }
 
+/// The system's own player, with its buttons.
+struct MoviePlayer: View {
+    let player: AVPlayer
+
+    var body: some View { VideoPlayer(player: player) }
+}
+
 private struct VideoFile: View {
     let file: FileRow
     let shelf: FileShelf
@@ -183,7 +190,7 @@ private struct VideoFile: View {
     var body: some View {
         ZStack {
             if let player {
-                VideoPlayer(player: player)
+                MoviePlayer(player: player)
             } else {
                 Button {
                     isWanted = true

@@ -137,7 +137,7 @@ Specified by [attachments](attachments.md).
 | Policy, permission and content checks before sending | ✓ | — | — | — | — | — |
 | Encrypted upload in frames, resume, progress, cancel | ✓ | ? | ? | ✓ | ? | ? |
 | Encrypted download, cache of 512 MB, plaintext folder emptied | ✓ | — | — | — | — | — |
-| Image, video and audio previews inline; full view | ✓ | ? | ✓ | ✓ | ✓ | ✓ |
+| Image, video and audio previews inline; full view | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Video thumbnails | — | ? | ? | ? | ✓ | ✓ |
 | File card, saving, warnings, disguised programs blocked | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
@@ -267,7 +267,7 @@ The reasons for a `?` above, for as long as there are any:
 | What | What it takes |
 |---|---|
 | Dragging a channel, dropping a file, the dialogs for files of the Mac, Windows and Linux | A person, or a system that lets a test move the pointer |
-| Videos on the Mac, and sending one from Apple and Android | A person who tries it |
+| Sending a video from Apple and Android | A person who tries it |
 | The copy in iCloud Keychain and in Block Store | A person's own account on two phones. An iPhone's simulator keeps and deletes the copy, and Android's emulator keeps none, as Google encrypts it only for somebody who is signed in |
 | Finding the person's devices on the network | Two devices on one Wi-Fi, as neither an emulator nor the machines that build this pass such packets on. A Mac asks first. The code for Windows, Linux and Android found an iPhone's simulator from a Mac |
 | The mark on a server that is not open | A second server with something unread |
