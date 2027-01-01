@@ -136,7 +136,9 @@ private struct Drawer<Drawn: View>: ViewModifier {
     @Binding var isOut: Bool
     let canPull: Bool
     let drawn: Drawn
-    @GestureState private var dragged: CGFloat = 0
+    /// Goes back to nothing when the finger lifts, and moves as `isOut` does then: at once, what was pulled out would jump
+    /// back before it settles.
+    @GestureState(resetTransaction: Transaction(animation: .settle)) private var dragged: CGFloat = 0
     @Environment(\.colors) private var colors
 
     /// Which way it comes out.
