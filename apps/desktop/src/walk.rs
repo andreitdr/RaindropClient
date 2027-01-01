@@ -143,6 +143,19 @@ impl Walk {
         pause().await;
     }
 
+    /// Opens a channel, whose name in the list also says whether something is unread there.
+    async fn opens(&self, channel: &str) {
+        let unread = format!("{channel}, unread");
+        let is_it = |element: &ElementHandle| {
+            element.accessible_role() == Some(AccessibleRole::Button)
+                && element
+                    .accessible_label()
+                    .is_some_and(|it| it == channel || it == unread.as_str())
+        };
+        self.finds(channel, is_it).await.invoke_accessible_default_action();
+        pause().await;
+    }
+
     /// Presses the one that is on top of others with the same name.
     async fn presses_last(&self, label: &str) {
         let is_it = |element: &ElementHandle| {
@@ -622,9 +635,9 @@ async fn stay(walk: &Walk, port: u16) {
     walk.sees(&line(LINES)).await;
     walk.shows("a long story").await;
     // Opened again it has one page, of 50, and what is pinned is on none that is read back for it.
-    walk.presses("recipes").await;
+    walk.opens("recipes").await;
     walk.sees("Message #recipes").await;
-    walk.presses("general").await;
+    walk.opens("general").await;
     walk.sees(&line(LINES)).await;
     walk.presses("Pinned messages").await;
     walk.presses_last("Welcome, @ada! Make yourself at home.").await;
