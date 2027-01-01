@@ -18,7 +18,7 @@ hold the same buttons.
 | Pane | Width | Hidden? | A button dropped on it goes to |
 |---|---|---|---|
 | `servers` | 76 | No | `rail.footer` |
-| `channels` | 220 to 440, usually 300 | No | `user.trailing`, beside the person's name |
+| `channels` | 220 to 440, usually 300 | No | `user.trailing`, below the person's name |
 | `content`: the chat or the call | The rest | No | `topBar.trailing` |
 | `members` | 180 to 400, usually 240 | Yes | — |
 
@@ -32,13 +32,20 @@ widths. Then the *Show members* button is there, and brings it for this run. In 
 | Toolbar | Usually has |
 |---|---|
 | `rail.footer` | `server.add` |
-| `user.trailing` | `voice.mute`, `voice.deafen`, `voice.camera`, `app.settings` |
+| `user.trailing` | `voice.mute`, `voice.deafen`, `voice.camera` |
 | `topBar.trailing` | `messages.search`, `messages.pins`, `members.toggle` |
 
 `voice.screen` and `voice.speakerphone` can be added. A button may be in several toolbars, but in each only once. It shows
 only where it does something: *Pinned messages* not in a direct conversation, *Speaker* only on a phone.
 
-**`app.settings` stays in at least one toolbar**, as the editor is behind it.
+**The way to the settings is no such button.** It is always beside the person's name, as the editor is behind it. Older
+versions had `app.settings` in a toolbar, and put it back into one when they read a layout without it. It is taken out of
+whatever is read.
+
+**The buttons below the name have to fit beside each other.** Each takes 40 px and the edges 16, on every system, so what
+fits on one of the person's devices fits on all of them. All nine need 376 px, which is less than the pane's most. A layout
+without that room can still be read, such as an older version's or an imported one, and is drawn with its buttons closer
+together. The other toolbars have no such rule: nobody can widen the rail, and the chat is as wide as the window leaves it.
 
 ## What makes a layout valid
 
@@ -66,7 +73,7 @@ one. Its comment lists what it does. Two things matter to whoever changes it:
   "slots": {
     "rail.footer": ["server.add"],
     "topBar.trailing": ["messages.search", "messages.pins", "members.toggle"],
-    "user.trailing": ["voice.mute", "voice.deafen", "voice.camera", "app.settings"]
+    "user.trailing": ["voice.mute", "voice.deafen", "voice.camera"]
   }
 }
 ```
@@ -83,6 +90,8 @@ nothing is kept until *Save*. Leaving with changes asks first.
 - **A pane** is moved by its handle, to the left or right half of another. It is resized at the edge towards the content.
 - **A button** dropped on a pane goes to the end of its toolbar, and on another button right before that one. *All buttons*
   below has every one there is, and takes back what is dropped on it. When it does not, it says why.
+- **With too many buttons below the name** there is no *Save*. The toolbar, the edge to drag and the line in the tray turn
+  red and say why, until the pane is wide enough or a button is taken away. It comes back when the pane is narrowed again.
 - *Reset to default*, and on a computer *Import…* and *Export…*.
 
 What is dragged goes by a text that a UI only carries. `LayoutRules::takes` says whether it may be dropped somewhere, so the

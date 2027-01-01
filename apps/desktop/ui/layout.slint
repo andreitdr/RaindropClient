@@ -52,6 +52,8 @@ component Gapped inherits DropArea {
     in property <string> slot;
     in property <int> index;
     in property <bool> is-column;
+    /// Whether what is dropped goes behind all the others, and the line is there.
+    in property <bool> is-end;
     can-drop(event) => {
         return Layouts.takes(root.page, event.data, "at", root.slot, root.index) ? DragAction.move : DragAction.none;
     }
@@ -61,7 +63,7 @@ component Gapped inherits DropArea {
     }
     @children
     if root.has-drag: Rectangle {
-        x: 0px;
+        x: root.is-end ? root.width - self.width : 0px;
         y: 0px;
         width: root.is-column ? root.width : 3px;
         height: root.is-column ? 3px : root.height;
@@ -133,6 +135,50 @@ component SlotView inherits Rectangle {
             }
         }
         End { page: root.page; pane: root.pane; }
+    }
+}
+
+/// The person's toolbar: across the whole pane, with its buttons in the middle as they will be. They come closer together
+/// where there is not room for all.
+component PersonSlotView inherits Rectangle {
+    in property <string> page;
+    in property <DraftPaneData> pane;
+    in property <float> scale;
+    property <int> count: root.pane.buttons.length;
+    property <length> room: min(Layouts.button-room * root.scale * 1px, (root.width - 8px) / max(1, root.count));
+    height: 40px;
+    background: Colors.raised;
+    border-radius: Corner.control;
+    border-width: root.pane.crowded != "" ? 2px : 1px;
+    border-color: root.pane.crowded != "" ? Colors.error : Colors.accent.with-alpha(0.5);
+    // All of it is the end, except where a button is.
+    Gapped {
+        page: root.page;
+        slot: root.pane.slot;
+        index: root.count;
+        is-end: true;
+        if root.count == 0: SymbolView {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 16px;
+            height: 16px;
+            symbol: Symbol.add;
+            colorize: Colors.accent;
+        }
+    }
+    for button[index] in root.pane.buttons: Gapped {
+        x: (root.width - root.room * root.count) / 2 + root.room * index;
+        y: 4px;
+        width: root.room;
+        height: 32px;
+        page: root.page;
+        slot: root.pane.slot;
+        index: index;
+        Chip {
+            x: (parent.width - self.width) / 2;
+            width: 32px;
+            data: button;
+        }
     }
 }
 
@@ -251,11 +297,37 @@ component PaneCover inherits Rectangle {
             width: 4px;
             height: 48px;
             border-radius: 2px;
-            background: Colors.accent;
+            background: root.pane.crowded != "" ? Colors.error : Colors.accent;
+        }
+    }
+    // Why it cannot be saved, above the person's name, which stays in sight.
+    if root.pane.crowded != "": Rectangle {
+        x: Gap.s;
+        y: parent.height - self.height - 92px;
+        width: parent.width - 2 * Gap.s;
+        height: why.preferred-height;
+        background: Colors.raised;
+        border-radius: Corner.control;
+        Rectangle {
+            background: Colors.error-tint;
+            border-radius: parent.border-radius;
+        }
+        why := VerticalLayout {
+            width: parent.width;
+            padding: Gap.s;
+            BodySmall { text: root.pane.crowded; }
         }
     }
     // Where the toolbars of the panes are.
-    if root.pane.slot != "": SlotView {
+    if root.pane.slot != "" && root.pane.kind == PaneKind.channels: PersonSlotView {
+        x: Gap.xs;
+        y: parent.height - self.height - 6px;
+        width: parent.width - 2 * Gap.xs;
+        page: root.page;
+        pane: root.pane;
+        scale: root.scale;
+    }
+    if root.pane.slot != "" && root.pane.kind != PaneKind.channels: SlotView {
         x: root.pane.kind == PaneKind.servers ? (parent.width - self.width) / 2
             : parent.width - self.width - Gap.xs - (root.pane.kind == PaneKind.content ? Gap.s : 0px);
         y: root.pane.kind == PaneKind.content ? Gap.s + 6px : parent.height - self.height - Gap.s;
@@ -324,6 +396,7 @@ export component LayoutEditor inherits Rectangle {
     }
 
     tray := DropArea {
+        property <bool> is-refused: Layouts.is-refused || (!self.has-drag && root.page.draft.is-refused);
         property <string> hint: self.has-drag || Layouts.is-refused ? Layouts.hint : root.page.draft.hint;
         y: root.height - self.height;
         height: rows.preferred-height;
@@ -343,7 +416,7 @@ export component LayoutEditor inherits Rectangle {
             spacing: 10px;
             BodySmall {
                 text: tray.hint;
-                color: Layouts.is-refused ? Colors.error : Colors.muted;
+                color: tray.is-refused ? Colors.error : Colors.muted;
                 accessible-live-region: polite;
             }
             for row[line] in root.page.draft.rows: HorizontalLayout {

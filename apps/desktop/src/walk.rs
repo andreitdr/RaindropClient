@@ -27,7 +27,7 @@ use slint::{
     platform::{Key, PointerEventButton, WindowEvent},
 };
 
-use crate::{Layouts, MainWindow, platform::FakeSystem, window::Window};
+use crate::{Core, DraftPaneData, Layouts, MainWindow, platform::FakeSystem, window::Window};
 
 struct Walk {
     ui: MainWindow,
@@ -266,6 +266,23 @@ impl Walk {
         );
         layouts.invoke_drop(page, data(), onto.into(), id.into(), 0);
         layouts.invoke_finished();
+    }
+
+    /// Resizes a pane there, and waits until it is too narrow for its buttons, or is not.
+    async fn widens(&self, width: f32, is_crowded: bool) {
+        let page = self.ui.get_pages().iter().last().expect("the editor").id;
+        self.ui
+            .global::<Core<'_>>()
+            .invoke_slide(page, "width channels".into(), width);
+        self.finds("room for the buttons, or none", |_| {
+            let Some(page) = self.ui.get_pages().iter().last() else {
+                return false;
+            };
+            let is_it = |pane: DraftPaneData| pane.width == width && pane.crowded.is_empty() != is_crowded;
+            let can_save = page.actions.iter().any(|button| button.id == "save" && button.enabled);
+            page.draft.panes.iter().any(is_it) && page.draft.is_refused == is_crowded && can_save != is_crowded
+        })
+        .await;
     }
 
     fn click(&self, x: f32, y: f32) {
@@ -802,6 +819,28 @@ async fn makes_it_their_own(walk: &Walk) {
     walk.presses("Customize layout").await;
     walk.sees("Reset to default").await;
     walk.shows("layout editor").await;
+    for button in [
+        "voice.screen",
+        "voice.speakerphone",
+        "server.add",
+        "messages.search",
+        "messages.pins",
+        "members.toggle",
+    ] {
+        walk.drops(&format!("button {button}"), "after", "channels");
+    }
+    walk.sees("Too narrow for 9 buttons.").await;
+    walk.shows("layout crowded").await;
+    walk.widens(400., false).await;
+    walk.shows("layout widened").await;
+    walk.widens(220., true).await;
+    walk.shows("layout narrowed").await;
+    walk.presses("Reset to default").await;
+    walk.finds("the usual buttons", |_| {
+        let pages = walk.ui.get_pages();
+        pages.iter().last().is_some_and(|page| !page.draft.is_refused)
+    })
+    .await;
     walk.drops("button voice.screen", "after", "content");
     walk.drops("pane members", "before", "servers");
     walk.finds("another order", |_| {

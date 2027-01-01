@@ -181,6 +181,20 @@ private func makeItTheirOwn(_ walk: Walk) async throws {
     try await walk.press("Customize layout")
     let editor = try await walk.page { $0.look == .layout }
     try await walk.picture("layout editor")
+    let others = ["voice.screen", "voice.speakerphone", "server.add", "messages.search", "messages.pins", "members.toggle"]
+    for button in others { editor.dropOnto(drag: "button \(button)", onto: .after(pane: "channels")) }
+    let isCrowded = { editor.page().draft?.panes.contains { $0.crowded != nil } ?? false }
+    let canSave = { editor.page().actions.contains { $0.id == "save" && $0.enabled } }
+    try await walk.waits("too many buttons") { isCrowded() && !canSave() }
+    try await walk.picture("layout crowded")
+    editor.slide(id: "width channels", value: 400)
+    try await walk.waits("room for them") { !isCrowded() && canSave() }
+    try await walk.picture("layout widened")
+    editor.slide(id: "width channels", value: 220)
+    try await walk.waits("too many again") { isCrowded() && !canSave() }
+    try await walk.picture("layout narrowed")
+    try await walk.press("Reset to default")
+    try await walk.waits("the usual buttons") { !isCrowded() }
     editor.dropOnto(drag: "button voice.screen", onto: .after(pane: "content"))
     editor.dropOnto(drag: "pane members", onto: .before(pane: "servers"))
     try await walk.waits("another order") { editor.page().draft?.panes.first?.kind == .members }

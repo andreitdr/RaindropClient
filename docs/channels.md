@@ -37,7 +37,8 @@ Opening a voice channel shows who is in its call, and joins nothing.
   kinds, also when there are none, as the "+" sits there.
 - **Unread** is a dot and a bold name. A muted channel is dimmed, with a crossed-out bell, and never shows as unread.
 - **A voice channel** lists who is in its call. A press on one opens [how they sound here](voice.md#each-member).
-- **At its foot** are the call this device is in, and the person with the buttons that the [layout](layout.md) puts there.
+- **At its foot** are the call this device is in, and the person with the way to their settings. Below the name
+  are the buttons that the [layout](layout.md) puts there.
 
 A channel's menu is behind a right-click or the "…" on a computer, and a long press on a phone. It offers only what
 applies: mark as read, mute, rename, edit the topic, move, disappearing messages, delete.

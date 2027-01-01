@@ -7,7 +7,7 @@ use slint::{ComponentHandle, DataTransfer, ModelRc, SharedString, VecModel};
 
 use crate::{
     ButtonData, Channels, LineData, LineKind, MainKind, MainWindow, MemberData, MembersData, MenuData, SidebarData,
-    SidebarState, chat::OpenChat, convert::list, voice::OpenVoice,
+    SidebarState, ToolData, chat::OpenChat, convert::list, voice::OpenVoice,
 };
 
 /// Before the id of a channel that is dragged, so that no other text is taken for one.
@@ -143,6 +143,7 @@ fn around(sidebar: &Sidebar) -> SidebarData {
             .unwrap_or_default(),
         person: (&*sidebar.person.name).into(),
         avatar: sidebar.person.avatar.clone().into(),
+        settings: sidebar.person.settings.clone().map(ToolData::from).unwrap_or_default(),
         ..SidebarData::default()
     };
     let buttons = |buttons: &mut dyn Iterator<Item = raindrop_app::Button>| list(buttons.map(ButtonData::from));

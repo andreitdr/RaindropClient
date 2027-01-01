@@ -1,5 +1,5 @@
 import {
-    CallData, CallTone, Calls, Channels, LineData, LineKind, SidebarData, SidebarState, Symbol,
+    CallData, CallTone, Calls, Channels, Layouts, LineData, LineKind, SidebarData, SidebarState, Symbol,
 } from "data.slint";
 import { ActionButton, MarksView, MenuArea, Pressable, Ripple, SymbolButton, ToolButton } from "controls.slint";
 import { AvatarView, BodySmall, Colors, Corner, Gap, Label, Place, Strong, SymbolView } from "look.slint";
@@ -379,6 +379,7 @@ export component SidebarView inherits Rectangle {
         HorizontalLayout {
             padding: Gap.s;
             padding-left: Gap.l;
+            padding-bottom: root.call.person-tools.length > 0 ? 0px : Gap.s;
             spacing: Gap.s;
             VerticalLayout {
                 alignment: center;
@@ -411,9 +412,24 @@ export component SidebarView inherits Rectangle {
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
-            HorizontalLayout {
-                for tool in root.call.person-tools: ToolButton {
+            if root.data.settings.id != "": ToolButton {
+                data: root.data.settings;
+                width: 34px;
+            }
+        }
+        // In the middle of the pane, and closer together where there is not room for all.
+        if root.call.person-tools.length > 0: HorizontalLayout {
+            padding: Gap.s;
+            padding-top: Gap.xs;
+            alignment: center;
+            for tool in root.call.person-tools: Rectangle {
+                min-width: 0px;
+                preferred-width: Layouts.button-room * 1px;
+                max-width: Layouts.button-room * 1px;
+                height: 36px;
+                ToolButton {
                     data: tool;
+                    x: (parent.width - self.width) / 2;
                     width: 34px;
                 }
             }

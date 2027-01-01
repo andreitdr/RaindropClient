@@ -13,7 +13,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-pub use rules::{BUTTONS, Button, MIN_CONTENT_WIDTH, NARROW, PANES, PaneRule, Width, buttons, pane_rule, panes, slots};
+pub use rules::{
+    BUTTON_ROOM, BUTTONS, Button, MIN_CONTENT_WIDTH, NARROW, PANES, PaneRule, Width, buttons, pane_rule, panes, slots,
+};
 pub use store::Layouts;
 
 /// Written into every layout. One with another number is still read.
@@ -47,6 +49,15 @@ pub struct Place<'a> {
 #[derive(Debug, thiserror::Error)]
 #[error("That file is not a Raindrop layout.")]
 pub struct NotALayout(#[source] serde_json::Error);
+
+/// A pane that the person can widen, and has to before its buttons fit beside each other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crowded {
+    pub pane: &'static str,
+    pub buttons: usize,
+    /// The least width that has room for them.
+    pub needs: f64,
+}
 
 /// The main view's panes that fit in a window.
 #[derive(Clone, Debug, PartialEq)]
@@ -187,13 +198,10 @@ impl Layout {
         next.normalize()
     }
 
-    /// Whether a button may go. The way to the settings may not when it is the last one, as this editor is behind it.
-    pub fn can_remove_button(&self, place: Place<'_>) -> bool {
-        let Some(button) = self.slot(place.slot).get(place.index) else {
-            return false;
-        };
-        let elsewhere = self.slots.iter().filter(|(slot, _)| *slot != place.slot);
-        button != buttons::SETTINGS || elsewhere.into_iter().any(|(_, ids)| ids.contains(button))
+    /// The pane that has more buttons than it has room for. The others cannot be widened by themselves, so nothing is said
+    /// of them. Those that this version does not know are drawn as nothing, and take no room.
+    pub fn crowded(&self) -> Option<Crowded> {
+        rules::crowded(self)
     }
 
     /// What is shown in a window this wide. `members_wanted` is whether the person asked to see the member list even

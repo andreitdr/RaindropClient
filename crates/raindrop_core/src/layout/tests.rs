@@ -31,7 +31,7 @@ fn it_ships_as_the_main_view_always_was() {
     assert_eq!(layout.slot(slots::RAIL_FOOTER), ["server.add"]);
     assert_eq!(
         layout.slot(slots::USER_PANEL),
-        ["voice.mute", "voice.deafen", "voice.camera", "app.settings"]
+        ["voice.mute", "voice.deafen", "voice.camera"]
     );
     assert_eq!(
         layout.slot(slots::TOP_BAR),
@@ -48,7 +48,7 @@ fn it_is_read_back_and_anything_else_is_refused() {
     let layout = Layout::default()
         .move_pane(panes::MEMBERS, 0)
         .resize_pane(panes::CHANNELS, 320.0)
-        .place_button(buttons::SETTINGS, at(slots::TOP_BAR, 0), None);
+        .place_button(buttons::SCREEN_SHARE, at(slots::TOP_BAR, 0), None);
     assert_eq!(Layout::parse(&layout.to_text()).unwrap(), layout);
     assert_eq!(read(json!({})), Layout::default());
     assert_eq!(
@@ -122,8 +122,51 @@ fn what_is_wrong_with_a_layout_is_put_right() {
 
     let slots = read(json!({"slots": {"topBar.trailing": [], "user.trailing": ["voice.mute", "voice.mute"]}}));
     assert!(slots.slot(slots::TOP_BAR).is_empty());
-    assert_eq!(slots.slot(slots::USER_PANEL), ["voice.mute", "app.settings"]);
+    assert_eq!(slots.slot(slots::USER_PANEL), ["voice.mute"]);
     assert_eq!(slots.slot(slots::RAIL_FOOTER), ["server.add"]);
+
+    // An older version's, where the settings were a button like any other.
+    let older = read(json!({"slots": {
+        "user.trailing": ["voice.mute", "app.settings", "voice.deafen"], "topBar.trailing": ["app.settings"],
+    }}));
+    assert_eq!(older.slot(slots::USER_PANEL), ["voice.mute", "voice.deafen"]);
+    assert!(older.slot(slots::TOP_BAR).is_empty());
+}
+
+#[test]
+fn a_pane_has_to_be_wide_enough_for_its_buttons() {
+    let usual = Layout::default();
+    assert_eq!(usual.crowded(), None);
+    assert_eq!(usual.resize_pane(panes::CHANNELS, 0.0).crowded(), None);
+    let all = |layout: Layout| {
+        BUTTONS.iter().fold(layout, |layout, button| {
+            layout.place_button(button.id, at(slots::USER_PANEL, 9), None)
+        })
+    };
+    let full = all(usual.clone());
+    let crowded = Crowded {
+        pane: panes::CHANNELS,
+        buttons: BUTTONS.len(),
+        needs: 376.0,
+    };
+    assert_eq!(full.crowded(), Some(crowded));
+    assert_eq!(full.resize_pane(panes::CHANNELS, 375.0).crowded(), Some(crowded));
+    let wide = full.resize_pane(panes::CHANNELS, 376.0);
+    assert_eq!(wide.crowded(), None);
+    // It is narrowed again, or a button goes instead.
+    let narrow = wide.resize_pane(panes::CHANNELS, 340.0);
+    assert!(narrow.crowded().is_some());
+    assert_eq!(narrow.remove_button(at(slots::USER_PANEL, 0)).crowded(), None);
+
+    // Nothing is drawn for these, and the chat has no width of its own.
+    let odd = (0..20).fold(usual.clone(), |layout, button| {
+        layout.place_button(&format!("plugin.{button}"), at(slots::USER_PANEL, 0), None)
+    });
+    assert_eq!(odd.crowded(), None);
+    let head = BUTTONS.iter().fold(usual, |layout, button| {
+        layout.place_button(button.id, at(slots::TOP_BAR, 9), None)
+    });
+    assert_eq!(head.crowded(), None);
 }
 
 #[test]
@@ -166,35 +209,30 @@ fn panes_and_buttons_are_moved() {
         ["server.add", "messages.search", "messages.pins", "members.toggle"]
     );
 
-    let last = layout.place_button(buttons::MUTE, at(slots::USER_PANEL, 4), Some(at(slots::USER_PANEL, 0)));
+    let last = layout.place_button(buttons::MUTE, at(slots::USER_PANEL, 3), Some(at(slots::USER_PANEL, 0)));
     assert_eq!(
         last.slot(slots::USER_PANEL),
-        ["voice.deafen", "voice.camera", "app.settings", "voice.mute"]
+        ["voice.deafen", "voice.camera", "voice.mute"]
     );
 
-    let copied = layout.place_button(buttons::SETTINGS, at(slots::TOP_BAR, 1), None);
+    let copied = layout.place_button(buttons::CAMERA, at(slots::TOP_BAR, 1), None);
     assert_eq!(
         copied.slot(slots::TOP_BAR),
-        ["messages.search", "app.settings", "messages.pins", "members.toggle"]
+        ["messages.search", "voice.camera", "messages.pins", "members.toggle"]
     );
-    assert!(copied.slot(slots::USER_PANEL).contains(&"app.settings".into()));
-    let again = copied.place_button(buttons::SETTINGS, at(slots::TOP_BAR, 0), None);
+    assert!(copied.slot(slots::USER_PANEL).contains(&"voice.camera".into()));
+    let again = copied.place_button(buttons::CAMERA, at(slots::TOP_BAR, 0), None);
     assert_eq!(
         again.slot(slots::TOP_BAR),
-        ["app.settings", "messages.search", "messages.pins", "members.toggle"]
+        ["voice.camera", "messages.search", "messages.pins", "members.toggle"]
     );
-
-    assert!(
-        !layout.can_remove_button(at(slots::USER_PANEL, 3)),
-        "the only way to the settings"
-    );
-    assert!(layout.can_remove_button(at(slots::USER_PANEL, 0)));
-    assert!(!layout.can_remove_button(at(slots::USER_PANEL, 9)));
-    assert!(copied.can_remove_button(at(slots::USER_PANEL, 3)));
-    let removed = copied.remove_button(at(slots::USER_PANEL, 3));
+    let removed = copied.remove_button(at(slots::USER_PANEL, 2));
+    assert_eq!(removed.slot(slots::USER_PANEL), ["voice.mute", "voice.deafen"]);
+    assert_eq!(layout.remove_button(at(slots::USER_PANEL, 9)), layout);
+    // The settings have their own place.
     assert_eq!(
-        removed.slot(slots::USER_PANEL),
-        ["voice.mute", "voice.deafen", "voice.camera"]
+        layout.place_button(buttons::SETTINGS, at(slots::TOP_BAR, 0), None),
+        layout
     );
 }
 

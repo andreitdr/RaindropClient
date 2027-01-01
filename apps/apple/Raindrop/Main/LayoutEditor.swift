@@ -204,7 +204,11 @@ private struct PaneCover<Content: View>: View {
                 screen.screen.dropOnto(drag: drag, onto: onto(place))
             }, onto: onto))
             .overlay(alignment: pane.grip == .right ? .trailing : .leading) { if pane.grip != nil { grip } }
-            .overlay(alignment: place) { if let slot = pane.slot { toolbar(slot) } }
+            .overlay(alignment: place) {
+                if let slot = pane.slot {
+                    if pane.kind == .channels { personToolbar(slot) } else { toolbar(slot) }
+                }
+            }
     }
 
     private func onto(_ place: CGPoint) -> LayoutDrop {
@@ -242,7 +246,7 @@ private struct PaneCover<Content: View>: View {
 
     private var grip: some View {
         Capsule()
-            .fill(colors.accent)
+            .fill(pane.crowded == nil ? colors.accent : colors.error)
             .frame(width: 4, height: 48)
             .frame(width: 14)
             .frame(maxHeight: .infinity)
@@ -264,6 +268,52 @@ private struct PaneCover<Content: View>: View {
         case .content: .topTrailing
         default: .bottomTrailing
         }
+    }
+
+    /// The person's: across the whole pane, with its buttons in the middle as they will be. They come closer together where
+    /// there is not room for all, and why that cannot be saved is above the person's name, which stays in sight.
+    private func personToolbar(_ slot: DraftSlot) -> some View {
+        VStack(spacing: 50) {
+            if let crowded = pane.crowded {
+                Text(crowded)
+                    .type(.bodySmall)
+                    .foregroundStyle(colors.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Gap.s)
+                    .background(colors.errorTint, in: .rect(cornerRadius: Corner.control))
+                    .background(colors.raised, in: .rect(cornerRadius: Corner.control))
+            }
+            HStack(spacing: 0) {
+                ForEach(Array(slot.buttons.enumerated()), id: \.element.drag) { index, button in
+                    SlotPlace(screen: screen, rules: rules, slot: slot.id, index: index, isColumn: false) {
+                        DraftChip(button: button)
+                            .frame(minWidth: 0, maxWidth: CGFloat(buttonRoom()) * scale)
+                            .frame(height: 34)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .background {
+                // All of it is the end, except where a button is.
+                SlotPlace(
+                    screen: screen, rules: rules, slot: slot.id, index: slot.buttons.count, isColumn: false, isEnd: true
+                ) {
+                    ZStack {
+                        Color.clear
+                        if slot.buttons.isEmpty { Image(systemName: PageIcon.add.symbol).foregroundStyle(colors.accent) }
+                    }
+                }
+            }
+            .padding(3)
+            .background(colors.raised, in: .rect(cornerRadius: Corner.control))
+            .overlay {
+                RoundedRectangle(cornerRadius: Corner.control).strokeBorder(
+                    pane.crowded == nil ? colors.accent.opacity(0.5) : colors.error, lineWidth: pane.crowded == nil ? 1 : 2
+                )
+            }
+        }
+        .padding(Gap.xs)
     }
 
     /// Over the toolbar that it will be.
@@ -299,6 +349,8 @@ private struct SlotPlace<Content: View>: View {
     let slot: String
     let index: Int
     let isColumn: Bool
+    /// Whether what is dropped goes behind all the others, and the line is there.
+    var isEnd = false
     @ViewBuilder let content: Content
     @Environment(\.colors) private var colors
     @State private var isOver = false
@@ -306,7 +358,7 @@ private struct SlotPlace<Content: View>: View {
     var body: some View {
         content
             .contentShape(.rect)
-            .overlay(alignment: isColumn ? .top : .leading) {
+            .overlay(alignment: isEnd ? .trailing : isColumn ? .top : .leading) {
                 if isOver { colors.accent.frame(width: isColumn ? nil : 3, height: isColumn ? 3 : nil) }
             }
             .modifier(LayoutTarget(rules: rules, over: { drag, _ in isOver = drag != nil }, drop: { drag, _ in

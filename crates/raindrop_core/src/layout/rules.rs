@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::{Layout, Pane, VERSION};
+use super::{Crowded, Layout, Pane, VERSION};
 
 pub mod panes {
     pub const SERVERS: &str = "servers";
@@ -21,6 +21,7 @@ pub mod slots {
 
 pub mod buttons {
     pub const ADD_SERVER: &str = "server.add";
+    /// Always beside the person's name, and in no toolbar: the editor is behind it.
     pub const SETTINGS: &str = "app.settings";
     pub const MUTE: &str = "voice.mute";
     pub const DEAFEN: &str = "voice.deafen";
@@ -40,9 +41,8 @@ pub struct Button {
     pub label: &'static str,
 }
 
-pub const BUTTONS: [Button; 10] = [
+pub const BUTTONS: [Button; 9] = [
     button(buttons::ADD_SERVER, "Add a server"),
-    button(buttons::SETTINGS, "User settings"),
     button(buttons::MUTE, "Mute"),
     button(buttons::DEAFEN, "Deafen"),
     button(buttons::CAMERA, "Camera"),
@@ -59,6 +59,11 @@ const fn button(id: &'static str, label: &'static str) -> Button {
 
 /// The chat keeps at least this much before the member list goes behind its button.
 pub const MIN_CONTENT_WIDTH: f64 = 440.0;
+/// The width that a button takes in the person's toolbar. It is the same on every system, so that what fits on one of the
+/// person's devices fits on all of them.
+pub const BUTTON_ROOM: f64 = 40.0;
+/// What is left free beside them, on both sides together.
+const TOOLBAR_EDGES: f64 = 16.0;
 /// A window under this shows one pane at a time.
 pub const NARROW: f64 = 680.0;
 
@@ -100,7 +105,7 @@ pub const PANES: [PaneRule; 4] = [
         label: "Channels",
         can_hide: false,
         slot: Some(slots::USER_PANEL),
-        // Shows a name of 25 characters whole, on its row in the user panel.
+        // Shows a name of 25 characters whole.
         width: Width::Between {
             min: 220.0,
             usual: 300.0,
@@ -127,14 +132,10 @@ pub const PANES: [PaneRule; 4] = [
     },
 ];
 
-/// The settings sit beside the person's name: they are this device's, while a server's own open from its name. The
-/// speaker button is left out, since a fourth one there leaves no room for the name; on a phone it is in the call's bar.
+/// The speaker button is left out: only a phone has it, and there it is in the call's bar.
 const SLOTS: [(&str, &[&str]); 3] = [
     (slots::RAIL_FOOTER, &[buttons::ADD_SERVER]),
-    (
-        slots::USER_PANEL,
-        &[buttons::MUTE, buttons::DEAFEN, buttons::CAMERA, buttons::SETTINGS],
-    ),
+    (slots::USER_PANEL, &[buttons::MUTE, buttons::DEAFEN, buttons::CAMERA]),
     (slots::TOP_BAR, &[buttons::SEARCH, buttons::PINS, buttons::MEMBERS]),
 ];
 
@@ -160,6 +161,20 @@ impl PaneRule {
     }
 }
 
+pub(super) fn crowded(layout: &Layout) -> Option<Crowded> {
+    let resized = PANES.iter().filter(|rule| matches!(rule.width, Width::Between { .. }));
+    resized.into_iter().find_map(|rule| {
+        let ids = layout.slot(rule.slot?).iter();
+        let buttons = ids.filter(|id| BUTTONS.iter().any(|button| button.id == *id)).count();
+        let needs = buttons as f64 * BUTTON_ROOM + TOOLBAR_EDGES;
+        (buttons > 0 && layout.pane(rule.id)?.width? < needs).then_some(Crowded {
+            pane: rule.id,
+            buttons,
+            needs,
+        })
+    })
+}
+
 pub(super) fn default_layout() -> Layout {
     let owned = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
     Layout {
@@ -179,7 +194,9 @@ impl Layout {
     ///   with;
     /// - widths are held to the pane's range, and panes that may not be hidden are shown;
     /// - a missing slot gets its usual buttons, an emptied one stays empty, and none holds a button twice;
-    /// - the way to the settings goes back to its usual slot when it is in none.
+    /// - the way to the settings is in no slot. Older versions put it into one.
+    ///
+    /// A pane that is too narrow for its buttons stays as it is, as [`crowded`](Self::crowded) is for the editor to say.
     pub(super) fn normalize(self) -> Self {
         let Self { panes, mut slots, .. } = self;
         let mut seen = HashSet::new();
@@ -203,14 +220,10 @@ impl Layout {
 
         for ids in slots.values_mut() {
             let mut seen = HashSet::new();
-            ids.retain(|id| seen.insert(id.clone()));
+            ids.retain(|id| id != buttons::SETTINGS && seen.insert(id.clone()));
         }
         for (slot, ids) in usual_slots() {
             slots.entry(slot).or_insert(ids);
-        }
-        if !slots.values().flatten().any(|id| id == buttons::SETTINGS) {
-            let slot = slots.entry(slots::USER_PANEL.to_owned()).or_default();
-            slot.push(buttons::SETTINGS.to_owned());
         }
         Self {
             version: VERSION,

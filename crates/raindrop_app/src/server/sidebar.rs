@@ -2,6 +2,7 @@
 
 use raindrop_core::{
     channels::{Channel, ChannelKind, ChannelList, Section, SectionTitle},
+    layout::buttons,
     servers::{capabilities, followed::Reading, permissions},
 };
 
@@ -12,7 +13,7 @@ use crate::{
     paint::Avatar,
     platform::System,
     screens::reports,
-    voice::CallPerson,
+    voice::{CallPerson, Tool},
     wording::disappearing_label,
 };
 
@@ -39,6 +40,8 @@ pub struct Badge {
 pub struct Person {
     pub name: String,
     pub avatar: Avatar,
+    /// Beside the name, whatever the layout has below it.
+    pub settings: Option<Tool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Enum)]
@@ -123,6 +126,7 @@ impl ServerView {
             person: Person {
                 avatar: self.app.avatar(&self.open, &self.open.session.user.user_id, &name),
                 name,
+                settings: self.app.tool(buttons::SETTINGS),
             },
         };
         self.sidebar.send_if_modified(|shown| {

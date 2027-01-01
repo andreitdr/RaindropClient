@@ -36,7 +36,9 @@ pub use platform::{
 };
 pub use qr::{Qr, read_qr};
 pub use screen::Screen;
-pub use screens::{DraftButton, DraftPane, DraftSlot, LayoutDraft, LayoutDrop, LayoutGrip, LayoutHint, LayoutRules};
+pub use screens::{
+    DraftButton, DraftPane, DraftSlot, LayoutDraft, LayoutDrop, LayoutGrip, LayoutHint, LayoutRules, button_room,
+};
 pub use server::{
     Badge, MainPane, MemberGroup, MemberList, MemberRow, Person, ServerView, Sidebar, SidebarChannel, SidebarList,
     SidebarSection,

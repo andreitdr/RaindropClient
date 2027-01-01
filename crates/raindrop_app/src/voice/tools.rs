@@ -30,7 +30,7 @@ pub struct Bars {
     pub narrow: Vec<Tool>,
     /// At the foot of the rail.
     pub rail: Vec<Tool>,
-    /// Beside the person's name.
+    /// Below the person's name.
     pub person: Vec<Tool>,
     /// At the end of the conversation's head.
     pub head: Vec<Tool>,

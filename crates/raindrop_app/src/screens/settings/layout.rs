@@ -49,12 +49,21 @@ pub struct DraftPane {
     pub grip: Option<LayoutGrip>,
     pub resize: String,
     pub slot: Option<DraftSlot>,
+    /// Why this cannot be saved: the pane is too narrow for its buttons. Said beside them, until it is widened.
+    pub crowded: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum LayoutGrip {
     Left,
     Right,
+}
+
+/// The width that each button below the person's name takes where there is room, which is what [`DraftPane::crowded`] goes
+/// by.
+#[uniffi::export]
+pub fn button_room() -> f32 {
+    layout::BUTTON_ROOM as f32
 }
 
 /// A toolbar.
@@ -100,10 +109,14 @@ impl LayoutRules {
     pub fn hint(&self, drag: Option<String>) -> LayoutHint {
         let drag = drag.as_deref().and_then(Drag::parse);
         let why = match drag {
-            Some(Drag::Button { id, from: Some(_) }) if id == buttons::SETTINGS => Some(format!(
-                "{} has to stay in at least one toolbar: this editor is reached through it.",
-                label_of(id)
-            )),
+            None => self.0.crowded().map(|crowded| {
+                format!(
+                    "{} is too narrow for its {} buttons. Drag its edge until this goes away, or remove a button. It \
+                     cannot be saved before.",
+                    label_of_pane(crowded.pane),
+                    crowded.buttons
+                )
+            }),
             Some(Drag::Pane(id)) => pane_rule(id).map(|rule| format!("{} can be moved but not hidden.", rule.label)),
             _ => None,
         };
@@ -185,7 +198,7 @@ impl LayoutRules {
                 Some(layout.place_button(id, Place { slot, index }, from))
             }
             (Drag::Button { from, .. }, LayoutDrop::Tray) => {
-                let from = from.filter(|from| layout.can_remove_button(*from))?;
+                let from = from.filter(|from| from.index < layout.slot(from.slot).len())?;
                 Some(layout.remove_button(from))
             }
         }
@@ -228,6 +241,8 @@ async fn run(mut ui: Ui) {
         };
         match act {
             Act::Pressed(id) => match id.as_str() {
+                // Dropped or narrowed just before the button knew.
+                "save" if draft.crowded().is_some() => {}
                 "save" => {
                     let layout = draft.clone();
                     let kept = app.blocking(move |app| app.core().shared.layouts.save(layout)).await;
@@ -338,7 +353,7 @@ fn page(app: &App, draft: &Layout, saved: &Layout) -> Page {
             draft: described(draft),
             rules: Arc::new(LayoutRules(draft.clone())),
         })
-        .action(Button::main("save", "Save").enabled(is_changed))
+        .action(Button::main("save", "Save").enabled(is_changed && draft.crowded().is_none()))
         .action(Button::quiet("reset", "Reset to default").enabled(*draft != Layout::default()));
     // A phone has no place for such a file, and the layout only arranges a wide window anyway.
     page.when(is_computer, |page| {
@@ -354,6 +369,7 @@ fn described(draft: &Layout) -> LayoutDraft {
             .iter()
             .filter_map(|pane| Some((pane, pane_rule(&pane.id)?)))
     };
+    let crowded = draft.crowded();
     let middle = draft.panes().iter().position(|pane| pane.id == panes::CONTENT);
     let pane = |(at, pane): (usize, &layout::Pane), rule: &PaneRule| {
         let grip = matches!(rule.width, Width::Between { .. }).then_some(if Some(at) < middle {
@@ -376,6 +392,12 @@ fn described(draft: &Layout) -> LayoutDraft {
                 buttons: (draft.slot(slot).iter().enumerate())
                     .map(|(at, id)| chip(id, format!("{BUTTON}{id} {slot} {at}")))
                     .collect(),
+            }),
+            crowded: crowded.filter(|crowded| crowded.pane == pane.id).map(|crowded| {
+                format!(
+                    "Too narrow for {} buttons. Drag the edge to make room.",
+                    crowded.buttons
+                )
             }),
         })
     };
@@ -401,7 +423,6 @@ fn described(draft: &Layout) -> LayoutDraft {
 fn chip(id: &str, drag: String) -> DraftButton {
     let icon = match id {
         buttons::ADD_SERVER => Icon::Add,
-        buttons::SETTINGS => Icon::Settings,
         buttons::MUTE => Icon::Voice,
         buttons::DEAFEN => Icon::Headset,
         buttons::CAMERA => Icon::Video,
@@ -417,6 +438,10 @@ fn chip(id: &str, drag: String) -> DraftButton {
         icon,
         label: label_of(id).into(),
     }
+}
+
+fn label_of_pane(id: &str) -> &str {
+    pane_rule(id).map_or(id, |rule| rule.label)
 }
 
 fn label_of(id: &str) -> &str {
@@ -467,10 +492,10 @@ mod tests {
         };
         let swapped = drop(&usual, "button voice.deafen user.trailing 1", &at).unwrap();
         assert_eq!(swapped.slot(slots::USER_PANEL)[..2], ["voice.deafen", "voice.mute"]);
-        // Away, unless it comes from there, or is the last way to this editor.
+        // Away, unless it comes from there.
         assert!(rules.takes("button voice.mute user.trailing 0", &LayoutDrop::Tray));
         assert!(!rules.takes("button voice.mute", &LayoutDrop::Tray));
-        assert!(!rules.takes("button app.settings user.trailing 3", &LayoutDrop::Tray));
+        assert!(!rules.takes("button voice.mute user.trailing 9", &LayoutDrop::Tray));
         assert!(!rules.takes("something else", &LayoutDrop::Tray));
     }
 
@@ -481,8 +506,35 @@ mod tests {
         assert!(!rules.hint(None).is_refusal && rules.hint(None).text.starts_with("Drag panes"));
         assert_eq!(hint("pane members").text, "Drop here to hide it.");
         assert_eq!(hint("pane content").text, "Chat can be moved but not hidden.");
-        assert!(hint("button app.settings user.trailing 3").is_refusal);
-        assert!(!hint("button app.settings").is_refusal);
+        assert!(!hint("button voice.mute").is_refusal);
+    }
+
+    #[test]
+    fn too_many_buttons_are_said_until_there_is_room_for_them() {
+        let usual = Layout::default();
+        assert!(
+            described(&usual)
+                .buttons
+                .iter()
+                .all(|button| button.label != "User settings")
+        );
+        let full = layout::BUTTONS.iter().fold(usual, |layout, button| {
+            drop(&layout, &format!("button {}", button.id), &before("channels")).unwrap()
+        });
+        let said = |layout: &Layout| {
+            let panes = described(layout).panes;
+            let hint = LayoutRules(layout.clone()).hint(None);
+            let said: Vec<_> = panes.into_iter().filter_map(|pane| pane.crowded).collect();
+            assert_eq!(hint.is_refusal, !said.is_empty());
+            said
+        };
+        assert_eq!(said(&full), ["Too narrow for 9 buttons. Drag the edge to make room."]);
+        // What the tray says to a drag comes before it.
+        let drag = Some("button voice.mute user.trailing 0".into());
+        assert!(!LayoutRules(full.clone()).hint(drag).is_refusal);
+        let wide = full.resize_pane("channels", 400.);
+        assert!(said(&wide).is_empty());
+        assert_eq!(said(&wide.resize_pane("channels", 300.)).len(), 1);
     }
 
     #[test]
@@ -498,6 +550,6 @@ mod tests {
             .iter()
             .map(|button| button.drag.as_str())
             .collect();
-        assert_eq!(drags[3], "button app.settings user.trailing 3");
+        assert_eq!(drags[2], "button voice.camera user.trailing 2");
     }
 }

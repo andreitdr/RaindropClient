@@ -347,6 +347,8 @@ export struct DraftPaneData {
     /// Its toolbar, if it has one.
     slot: string,
     buttons: [DraftButtonData],
+    /// Why this cannot be saved, or empty: it is too narrow for its buttons.
+    crowded: string,
 }
 
 export struct DraftRowData {
@@ -359,6 +361,8 @@ export struct LayoutData {
     /// Every button there is, as many beside each other as fit in the narrowest window that this is for.
     rows: [DraftRowData],
     hint: string,
+    /// Whether that is why it cannot be saved.
+    is-refused: bool,
 }
 
 export struct PageData {
@@ -572,6 +576,8 @@ export struct SidebarData {
     can-drag: bool,
     person: string,
     avatar: AvatarData,
+    /// Beside the name.
+    settings: ToolData,
     /// How many reports wait, and the same in words.
     reports: string,
     reports-hint: string,
@@ -810,6 +816,8 @@ export global Playback {
 /// Everything the window does goes through here to the core.
 /// What is dragged in the layout editor, and where it may go.
 export global Layouts {
+    /// The width that each button below the person's name takes where there is room.
+    in property <float> button-room: 40;
     pure callback payload(drag: string) -> data-transfer;
     /// `onto` is "before" or "after" a pane, "at" a place in a toolbar, or the "tray".
     callback takes(page: string, data: data-transfer, onto: string, id: string, index: int) -> bool;

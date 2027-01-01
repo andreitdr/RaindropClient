@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,6 +67,7 @@ import uniffi.raindrop_app.Person
 import uniffi.raindrop_app.SidebarChannel
 import uniffi.raindrop_app.SidebarList
 import uniffi.raindrop_app.SidebarSection
+import uniffi.raindrop_app.buttonRoom
 
 /** A server's channels, under its name and above the person's own. [close] is called once something was opened. */
 @Composable
@@ -214,11 +216,11 @@ private fun ChannelRow(channel: SidebarChannel, server: ServerModel, open: () ->
     }
 }
 
-/** The person's name on the server, and the buttons that they have there. */
+/** The person's name on the server with the way to the settings, and below it the buttons that they have there. */
 @Composable
-private fun PersonPanel(person: Person, app: AppModel, openProfile: () -> Unit) {
+private fun PersonPanel(person: Person, app: AppModel, openProfile: () -> Unit) = Column(Modifier.padding(vertical = Gap.xs)) {
     Row(
-        Modifier.padding(start = 10.dp, top = Gap.xs, end = Gap.xs, bottom = Gap.xs),
+        Modifier.padding(start = 10.dp, end = Gap.xs),
         Arrangement.spacedBy(2.dp),
         Alignment.CenterVertically,
     ) {
@@ -227,6 +229,12 @@ private fun PersonPanel(person: Person, app: AppModel, openProfile: () -> Unit) 
         PresentAvatar(person.avatar, true, opens.semantics { contentDescription = profile }.padding(6.dp))
         val style = MaterialTheme.typography.titleSmall
         Text(person.name, Modifier.weight(1f), overflow = TextOverflow.Ellipsis, maxLines = 1, style = style)
-        for (tool in app.bars.value.person) ToolButton(tool, app)
+        person.settings?.let { ToolButton(it, app) }
+    }
+    // In the middle of the pane, and closer together where there is not room for all.
+    Row(Modifier.fillMaxWidth().padding(horizontal = Gap.s), Arrangement.Center) {
+        for (tool in app.bars.value.person) key(tool.id) {
+            Box(Modifier.weight(1f, fill = false).widthIn(max = buttonRoom().dp)) { ToolButton(tool, app) }
+        }
     }
 }

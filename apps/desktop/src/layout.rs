@@ -46,6 +46,7 @@ fn rules(screen: &Screen) -> Option<Arc<LayoutRules>> {
 /// `find` finds the page that is open by its id.
 pub fn listen(ui: &MainWindow, app: &Arc<App>, find: fn(&App, &str) -> Option<Arc<Screen>>) {
     let layouts = ui.global::<Layouts<'_>>();
+    layouts.set_button_room(raindrop_app::button_room());
     layouts.on_payload(|drag| SharedString::from(format!("{DRAGGED}{drag}")).into());
     let (it, window) = (app.clone(), ui.as_weak());
     layouts.on_takes(move |page, data, onto, id, index| {
@@ -117,17 +118,20 @@ impl From<DraftPane> for DraftPaneData {
             resize: pane.resize.into(),
             slot: slot.into(),
             buttons: list(buttons.into_iter().map(DraftButtonData::from)),
+            crowded: pane.crowded.unwrap_or_default().into(),
         }
     }
 }
 
 pub fn draft(draft: LayoutDraft, rules: &LayoutRules) -> LayoutData {
+    let hint = rules.hint(None);
     LayoutData {
         panes: list(draft.panes.into_iter().map(DraftPaneData::from)),
         hidden: list(draft.hidden.into_iter().map(ButtonData::from)),
         rows: list(draft.buttons.chunks(IN_A_ROW).map(|row| DraftRowData {
             buttons: list(row.iter().cloned().map(DraftButtonData::from)),
         })),
-        hint: rules.hint(None).text.into(),
+        hint: hint.text.into(),
+        is_refused: hint.is_refusal,
     }
 }

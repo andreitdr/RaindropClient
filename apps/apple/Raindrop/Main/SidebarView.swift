@@ -206,7 +206,7 @@ private struct MoreMenu: View {
     }
 }
 
-/// The person's name on the server, and the buttons that they have there.
+/// The person's name on the server with the way to the settings, and below it the buttons that they have there.
 private struct PersonPanel: View {
     #if os(macOS)
     private let toolRoom: CGFloat = 32
@@ -218,6 +218,24 @@ private struct PersonPanel: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
+        VStack(spacing: Gap.xs) {
+            name
+            let tools = app.bars.value.person
+            if !tools.isEmpty {
+                // In the middle of the pane, and closer together where there is not room for all.
+                HStack(spacing: 0) {
+                    ForEach(tools, id: \.id) {
+                        ToolButton(tool: $0, room: toolRoom).frame(minWidth: 0, maxWidth: CGFloat(buttonRoom()))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, Gap.s)
+            }
+        }
+        .padding(.vertical, Gap.s)
+    }
+
+    private var name: some View {
         HStack(spacing: Gap.s) {
             Button(action: openProfile) { PresentAvatar(avatar: person.avatar, isOnline: true) }
                 .buttonStyle(.plain)
@@ -225,12 +243,10 @@ private struct PersonPanel: View {
                 .accessibilityLabel("Your profile")
             Text(person.name).type(.titleSmall).lineLimit(1)
             Spacer(minLength: 0)
-            HStack(spacing: 0) {
-                ForEach(app.bars.value.person, id: \.id) { ToolButton(tool: $0, room: toolRoom) }
-            }
+            if let settings = person.settings { ToolButton(tool: settings, room: toolRoom) }
         }
         .padding(.leading, Gap.l)
-        .padding([.vertical, .trailing], Gap.s)
+        .padding(.trailing, Gap.s)
     }
 }
 

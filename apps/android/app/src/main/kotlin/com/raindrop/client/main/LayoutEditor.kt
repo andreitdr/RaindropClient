@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,6 +79,7 @@ import uniffi.raindrop_app.PageButtonStyle
 import uniffi.raindrop_app.PageIcon
 import uniffi.raindrop_app.PageRow
 import uniffi.raindrop_app.PaneKind
+import uniffi.raindrop_app.buttonRoom
 
 /** What is under the finger: its name to the core, and how it looks meanwhile. */
 private class Carried(val drag: String, val icon: Int, val label: String)
@@ -245,7 +248,11 @@ private fun PaneCover(
             }
         }
         pane.grip?.let { Grip(screen, pane, it, scale, Modifier.align(it.side)) }
-        pane.slot?.let { Toolbar(it, pane.kind, dragging, drop, Modifier.align(pane.kind.toolbar)) }
+        pane.slot?.let { slot ->
+            val place = Modifier.align(pane.kind.toolbar)
+            if (pane.kind == PaneKind.CHANNELS) PersonToolbar(slot, pane.crowded, scale, dragging, drop, place)
+            else Toolbar(slot, pane.kind, dragging, drop, place)
+        }
     }
 }
 
@@ -308,7 +315,60 @@ private fun Grip(screen: ScreenModel, pane: DraftPane, grip: LayoutGrip, scale: 
         }
     }
     Box(modifier.fillMaxHeight().width(24.dp).then(drags), Alignment.Center) {
-        Box(Modifier.size(4.dp, 48.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        val scheme = MaterialTheme.colorScheme
+        val ink = if (pane.crowded == null) scheme.primary else scheme.error
+        Box(Modifier.size(4.dp, 48.dp).background(ink, CircleShape))
+    }
+}
+
+/**
+ * The person's: across the whole pane, with its buttons in the middle as they will be. They come closer together where there
+ * is not room for all, and why that cannot be saved is above the person's name, which stays in sight.
+ */
+@Composable
+private fun PersonToolbar(
+    slot: DraftSlot,
+    crowded: String?,
+    scale: Float,
+    dragging: Dragging,
+    drop: (String, LayoutDrop) -> Unit,
+    modifier: Modifier,
+) = Column(modifier.fillMaxWidth().padding(Gap.xs), Arrangement.spacedBy(48.dp)) {
+    val scheme = MaterialTheme.colorScheme
+    val raised = LocalColors.current.raised
+    crowded?.let {
+        val ground = Modifier.background(raised, Corner.control).background(scheme.errorContainer, Corner.control)
+        Text(it, ground.fillMaxWidth().padding(Gap.s), style = MaterialTheme.typography.bodySmall)
+    }
+    val edge = if (crowded == null) Modifier.border(1.dp, scheme.primary.copy(alpha = 0.5f), Corner.control)
+    else Modifier.border(2.dp, scheme.error, Corner.control)
+    Box(Modifier.fillMaxWidth().background(raised, Corner.control).then(edge).padding(3.dp)) {
+        // All of it is the end, except where a button is.
+        SlotPlace(dragging, slot.id, slot.buttons.size, false, Modifier.matchParentSize(), isEnd = true) {}
+        Row(Modifier.fillMaxWidth().height(42.dp), Arrangement.Center, Alignment.CenterVertically) {
+            if (slot.buttons.isEmpty()) {
+                Icon(painterResource(PageIcon.ADD.symbol), null, Modifier.size(18.dp), scheme.primary)
+            }
+            slot.buttons.forEachIndexed { index, button ->
+                key(button.drag) {
+                    val room = Modifier.weight(1f, fill = false).widthIn(max = (buttonRoom() * scale).dp)
+                    SlotPlace(dragging, slot.id, index, false, room) { Chip(button, dragging, drop) }
+                }
+            }
+        }
+    }
+}
+
+/** A button in a toolbar. It is never smaller, so that it can be picked up. */
+@Composable
+private fun Chip(button: DraftButton, dragging: Dragging, drop: (String, LayoutDrop) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier.padding(vertical = 3.dp).requiredSize(36.dp).background(scheme.primaryContainer, CircleShape)
+            .carries(dragging, button.carried, drop),
+        Alignment.Center,
+    ) {
+        Icon(painterResource(button.icon.symbol), button.label, Modifier.size(18.dp), scheme.onPrimaryContainer)
     }
 }
 
@@ -327,14 +387,7 @@ private fun Toolbar(
         slot.buttons.forEachIndexed { index, button ->
             key(button.drag) {
                 SlotPlace(dragging, slot.id, index, isColumn) {
-                    val scheme = MaterialTheme.colorScheme
-                    Box(
-                        Modifier.padding(3.dp).size(36.dp).background(scheme.primaryContainer, CircleShape)
-                            .carries(dragging, button.carried, drop),
-                        Alignment.Center,
-                    ) {
-                        Icon(painterResource(button.icon.symbol), button.label, Modifier.size(18.dp), scheme.onPrimaryContainer)
-                    }
+                    Box(Modifier.padding(horizontal = 3.dp)) { Chip(button, dragging, drop) }
                 }
             }
         }
@@ -358,14 +411,23 @@ private fun Toolbar(
 
 /** Takes a button at this place in a toolbar. */
 @Composable
-private fun SlotPlace(dragging: Dragging, slot: String, index: Int, isColumn: Boolean, content: @Composable () -> Unit) {
+private fun SlotPlace(
+    dragging: Dragging,
+    slot: String,
+    index: Int,
+    isColumn: Boolean,
+    modifier: Modifier = Modifier,
+    /** Whether what is dropped goes behind all the others, and the line is there. */
+    isEnd: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val place = LayoutDrop.At(slot, index.toUInt())
     val isOver = dragging.over == place
-    Box(Modifier.takes(dragging, "$slot $index") { place }) {
+    Box(modifier.takes(dragging, "$slot $index") { place }, Alignment.Center) {
         content()
         if (isOver) {
             val line = if (isColumn) Modifier.align(Alignment.TopCenter).size(42.dp, 3.dp)
-            else Modifier.align(Alignment.CenterStart).size(3.dp, 42.dp)
+            else Modifier.align(if (isEnd) Alignment.CenterEnd else Alignment.CenterStart).size(3.dp, 42.dp)
             Box(line.background(MaterialTheme.colorScheme.primary))
         }
     }

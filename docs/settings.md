@@ -5,7 +5,7 @@ They are split by what they belong to: this device, the person, or one server. T
 
 | Page | Opened from |
 |---|---|
-| This device | *User settings*, beside the person's name, or wherever the [layout](layout.md) has it. Also where a server is signed out or cannot be reached, as there is no such panel there |
+| This device | *User settings*, beside the person's name. Also where a server is signed out or cannot be reached, as there is no such panel there |
 | Identity & devices | This device's settings |
 | A server | Its name above its channels, its menu in the rail, or the list in this device's settings |
 

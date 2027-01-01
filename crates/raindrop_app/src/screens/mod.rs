@@ -31,7 +31,7 @@ use std::sync::Arc;
 use futures_util::future::FutureExt;
 
 pub use settings::layout::{
-    DraftButton, DraftPane, DraftSlot, LayoutDraft, LayoutDrop, LayoutGrip, LayoutHint, LayoutRules,
+    DraftButton, DraftPane, DraftSlot, LayoutDraft, LayoutDrop, LayoutGrip, LayoutHint, LayoutRules, button_room,
 };
 
 use crate::{

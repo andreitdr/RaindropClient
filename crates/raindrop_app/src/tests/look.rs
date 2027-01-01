@@ -125,6 +125,29 @@ async fn the_layout_is_the_persons_own() {
         })
         .await;
 
+    // More buttons than there is room for cannot be saved, until the pane is widened.
+    let can_save = || screen.page().actions.iter().any(|it| it.id == "save" && it.enabled);
+    let is_crowded = |draft: &LayoutDraft| draft.panes.iter().any(|pane| pane.crowded.is_some());
+    for button in ["voice.screen", "voice.speakerphone", "messages.search", "messages.pins"] {
+        let onto = LayoutDrop::After {
+            pane: "channels".into(),
+        };
+        screen.drop_onto(format!("button {button}"), onto);
+    }
+    device
+        .draft("seven buttons", |draft| {
+            draft.panes[2].slot.as_ref().unwrap().buttons.len() == 7 && !is_crowded(draft)
+        })
+        .await;
+    assert!(can_save());
+    screen.slide("width channels", 240.);
+    device.draft("no room for them", is_crowded).await;
+    assert!(!can_save());
+    screen.press("save");
+    screen.slide("width channels", 440.);
+    device.draft("room for them", |draft| !is_crowded(draft)).await;
+    assert!(can_save(), "and the press before did nothing");
+
     // Going back asks first.
     screen.put_away();
     device.sees("Discard your changes?").await;
