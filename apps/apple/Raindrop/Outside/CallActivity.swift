@@ -2,7 +2,8 @@ import ActivityKit
 import Foundation
 
 /// The call as a Live Activity. The system starts one only while the app is in front, keeps it for eight hours at most,
-/// and has the person turn them off or swipe one away, which then stays away for the rest of the call.
+/// and has the person turn them off or swipe one away, which then stays away for the rest of the call. So does one that a
+/// Mac took but does not draw.
 @available(macOS 27.3, *)
 @MainActor
 final class CallActivity: CallSurface {
@@ -12,6 +13,12 @@ final class CallActivity: CallSurface {
     /// Each change waits for the one before, so that a quick mute and unmute do not arrive the wrong way round.
     private var last: Task<Void, Never>?
     private var watching: Task<Void, Never>?
+    #if os(macOS)
+    private var isDrawn = false
+    private var waiting: Task<Void, Never>?
+    /// Starting the extension takes less than a second, and longer on a Mac with much to do.
+    private static let patience = Duration.seconds(4)
+    #endif
     /// It went away by itself, or may be shown again.
     private let changed: () -> Void
 
@@ -19,6 +26,9 @@ final class CallActivity: CallSurface {
         self.changed = changed
         // Left by a run that was killed: there is no call behind them.
         last = Task.detached { await Self.endEach() }
+        #if os(macOS)
+        CallActivityDrawing.watch { [weak self] in self?.isDrawn = true }
+        #endif
         Task { [weak self] in
             for await _ in ActivityAuthorizationInfo().activityEnablementUpdates { self?.changed() }
         }
@@ -42,6 +52,9 @@ final class CallActivity: CallSurface {
               let started = try? Activity.request(attributes: CallActivityAttributes(), content: content, pushType: nil)
         else { return false }
         (current, shown) = (started, state)
+        #if os(macOS)
+        expectDrawing(of: started.id)
+        #endif
         watching = Task { [weak self] in
             for await state in started.activityStateUpdates where state == .dismissed || state == .ended {
                 guard let self, current?.id == started.id else { return }
@@ -58,6 +71,19 @@ final class CallActivity: CallSurface {
         forget()
         then(ending.id) { await $0.end(nil, dismissalPolicy: .immediate) }
     }
+
+    #if os(macOS)
+    /// Takes it back when nobody has drawn it, so that the app shows the call itself.
+    private func expectDrawing(of id: String) {
+        isDrawn = false
+        waiting = Task { [weak self] in
+            try? await Task.sleep(for: Self.patience)
+            guard !Task.isCancelled, let self, current?.id == id, !isDrawn else { return }
+            end()
+            changed()
+        }
+    }
+    #endif
 
     /// The app ends too, and waits a second at most. What is still there then is ended when it next starts.
     nonisolated static func endAll() {
@@ -77,6 +103,9 @@ final class CallActivity: CallSurface {
     private func forget() {
         (current, shown, isUnwanted) = (nil, nil, true)
         watching?.cancel()
+        #if os(macOS)
+        waiting?.cancel()
+        #endif
     }
 
     /// An activity stays on whichever thread it was found, so it is found again by its id.

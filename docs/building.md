@@ -29,6 +29,11 @@ changed, and change settings there and not in Xcode. Xcode builds the core by it
 **The Mac app is signed by nobody**, so no Apple account is needed. That has a price: it keeps its secrets in the login
 keychain, which asks for the person's password after each build ([storage](storage.md#the-keystore)).
 
+**If macOS 27.3 does not draw the Live Activity**, it may remember a copy of the app in a folder that is gone, and look for
+the extension there. `log show` then has `Ignoring restricted or unknown extension` from `chronod`. `build.sh` makes it
+forget such copies. By hand, with `lsregister` from the LaunchServices framework: `-u` for each path that is gone, then `-f`
+for the app.
+
 **On an iPhone** the team in [`Raindrop.xcconfig`](../apps/apple/Config/Raindrop.xcconfig) signs. Xcode has to be signed in to
 it (*Settings > Accounts*), and the phone paired with the Mac once. Then choose the phone in Xcode and run, or:
 

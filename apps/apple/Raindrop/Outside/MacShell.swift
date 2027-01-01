@@ -13,7 +13,7 @@ final class MacShell: NSObject, NSApplicationDelegate {
     @ObservationIgnored private var ticking: Task<Void, Never>?
     /// In the menu bar, unless nothing of the app goes on without the window.
     var isInMenuBar = false
-    /// What it says there of a call that is seen nowhere else.
+    /// What it says there of a call that a screen shows nowhere else.
     private(set) var call: Glance?
     private(set) var now = Date.now
 
@@ -56,13 +56,15 @@ final class MacShell: NSObject, NSApplicationDelegate {
 
     @objc private func show() {
         guard let outside else { return }
-        let isShown = model?.isCallShown == true
-        if let call = outside.call, !isShown, let place = NSScreen.screens.first.flatMap(NotchPlace.init) {
+        let places = CallPlaces(
+            isShownBySystem: model?.isCallShown == true, screens: NSScreen.screens.map(NotchPlace.init)
+        )
+        if let call = outside.call, let place = places.notch {
             island.show(call, at: place) { [weak self] in self?.press($0) } open: { [weak self] in self?.openCall() }
         } else {
             island.hide()
         }
-        call = isShown || island.isShown ? nil : outside.call
+        call = places.isInMenuBar ? outside.call : nil
         isInMenuBar = outside.keepsRunning || call != nil
         tick()
         keepAwake()
@@ -126,17 +128,44 @@ final class MacShell: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The app's mark, or a call as the menu bar shows such things: the microphone, and how long it has lasted.
+/// The app's mark, or a call.
 struct MenuBarLabel: View {
     let shell: MacShell
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
-        if let call = shell.call {
-            Image(systemName: call.microphone)
-            Text(call.isReconnecting ? "Reconnecting…" : call.clock(at: shell.now)).monospacedDigit()
+        if let call = shell.call, let pill = pill(call) {
+            Image(nsImage: pill).accessibilityLabel("\(call.title), \(call.isHeard ? "unmuted" : "muted")")
         } else {
             Image("MenuBarIcon").accessibilityLabel("Raindrop")
         }
+    }
+
+    /// The menu bar takes the colours and shapes out of anything but a picture.
+    private func pill(_ call: Glance) -> NSImage? {
+        let renderer = ImageRenderer(content: CallPill(call: call, now: shell.now))
+        renderer.scale = max(scale, 2)
+        return renderer.nsImage
+    }
+}
+
+/// A call as macOS 27.3 shows one in the menu bar, for the Macs before it: the microphone, and how long it has lasted.
+struct CallPill: View {
+    let call: Glance
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: call.microphone).foregroundStyle(call.isHeard && !call.isDeafened ? .green : .red)
+            Text(call.isReconnecting ? "Reconnecting…" : call.clock(at: now)).monospacedDigit()
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8)
+        .frame(height: 18)
+        .background(.black, in: .capsule)
+        // Seen on a dark menu bar too.
+        .overlay { Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.5) }
     }
 }
 

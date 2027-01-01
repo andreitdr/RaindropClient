@@ -23,7 +23,11 @@ private struct CallLiveActivity: Widget {
                 .foregroundStyle(.white)
                 .widgetURL(Self.open)
         } dynamicIsland: { context in
-            DynamicIsland {
+            #if os(macOS)
+            // A Mac without an island has its pill in the menu bar from here too.
+            CallActivityDrawing.isDone()
+            #endif
+            return DynamicIsland {
                 #if os(macOS)
                 DynamicIslandExpandedRegion(.bottom) {
                     CallCard(state: context.state, spacing: 10).padding(.horizontal, Self.inset).padding(.vertical, 6)

@@ -338,7 +338,7 @@ private func lookFromOutside(_ walk: Walk) async throws {
     try walk.draw(NotchView(model: notch).frame(width: 420, height: 130), "notch")
     notch.isLarge = true
     try walk.draw(NotchView(model: notch).frame(width: 420, height: 130), "notch opened")
-    if shell.call != nil { try walk.draw(HStack { MenuBarLabel(shell: shell) }.padding(4), "menu bar") }
+    try walk.draw(CallPill(call: call, now: .now).padding(4), "menu bar")
     shell.press("voice.mute")
     try await walk.waits("silence outside") { shell.outside?.call?.isHeard == false }
     shell.press("voice.mute")

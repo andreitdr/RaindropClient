@@ -32,6 +32,19 @@ struct NotchPlace: Equatable {
     }
 }
 
+/// Where the app shows a call that the system does not: around a notch, and in the menu bar for every screen without one,
+/// such as the one beside a MacBook.
+struct CallPlaces: Equatable {
+    var notch: NotchPlace?
+    var isInMenuBar = false
+
+    init(isShownBySystem: Bool, screens: [NotchPlace?]) {
+        guard !isShownBySystem else { return }
+        notch = screens.lazy.compactMap { $0 }.first
+        isInMenuBar = notch == nil || screens.contains(nil)
+    }
+}
+
 @MainActor @Observable
 final class NotchModel {
     var call: Glance

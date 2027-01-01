@@ -6,7 +6,7 @@ and be able to hang up from there.
 | System | The call | With the window closed |
 |---|---|---|
 | macOS 27.3 or later | A Live Activity, else as below | Goes on, in the menu bar |
-| macOS before that | An island around the notch, or the menu bar | The same |
+| macOS before that | An island around the notch, or a pill in the menu bar | The same |
 | iOS | A Live Activity | — |
 | Android | A call's notification | — |
 | Windows, Linux | The icon in the notification area or tray | Goes on, where there is a tray |
@@ -26,16 +26,23 @@ Dock, the menu bar or a notification brings it back. The menu has *Open Raindrop
 *Leave Call*, *Settings…* and *Quit Raindrop*. Quitting leaves the call first. While it is in a call or without its window,
 the app asks the system not to slow it down.
 
-A call shows in the first of these that there is:
+The app finds out by itself which Mac it is on. A call shows in the first of these that there is:
 
 1. **A Live Activity** ([`CallActivity`](../apps/apple/Raindrop/Outside/CallActivity.swift)), which macOS 27.3 puts into
-   the Dynamic Island or the menu bar. Building it takes Xcode 27.3.
+   the Dynamic Island, or into a pill in the menu bar of a Mac without a notch. Building it takes Xcode 27.3.
 2. **An island around the notch** ([`NotchIsland`](../apps/apple/Raindrop/Outside/NotchIsland.swift)): the microphone on one
    side and the time on the other. Under the pointer it grows and shows the rest, with the buttons. It never takes the
    keyboard. What is beside the notch in the menu bar cannot be clicked while it is there.
-3. **The menu bar**: the microphone and the time in the place of the icon.
+3. **A pill in the menu bar**: the microphone and the time in the place of the icon. A MacBook with another screen has both,
+   as the island is only on its own.
 
 When the person sends a Live Activity away, it stays away for that call, and the next in the list takes over.
+
+**The same happens when macOS takes a Live Activity but draws nothing.** It calls one active even if it does not know the
+extension, and the call would then be seen nowhere. So the extension says when it draws
+([`CallActivityDrawing`](../apps/apple/LiveActivity/CallActivityDrawing.swift)), and after four seconds without that the app
+shows the call itself. This is seen on a Mac that remembers copies of the app in folders that are gone
+([how to mend it](building.md#macos-and-ios)).
 
 ## On an iPhone or iPad
 
