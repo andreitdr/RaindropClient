@@ -188,7 +188,7 @@ Specified by [voice](voice.md), [platforms](platforms.md).
 | Microphone and speaker choice | ✓ | ? | — | — | ? | ? |
 | Earpiece or loudspeaker | ✓ | — | ? | ? | — | — |
 | Echo cancellation, noise suppression, gain control | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Failed microphone: explained, retry | ✓ | ? | ? | ? | ? | ? |
+| Failed microphone: explained, retry | ✓ | ? | ✓ | ? | ? | ? |
 | Rejoin after a network drop, five tries | ✓ | — | — | — | — | — |
 | Hang up releases every device at once; leave before quitting | ✓ | ? | ? | ✓ | ? | ? |
 | Camera: sheet, preview, picker, 360p/540p/720p, grant before track | ✓ | ? | ? | ✓ | ? | ? |
@@ -273,7 +273,7 @@ The reasons for a `?` above, for as long as there are any:
 | The mark on a server that is not open | A second server with something unread |
 | Notifications on the Mac, Windows and Linux | A person who allows them and opens one. On a Mac the system asks first |
 | Pushes | A server with a push gateway. On an iPhone also a paid Apple team, on Android a Firebase project. What opens a push on an iPhone has tests of its own |
-| How calls sound: microphones, speakers, the earpiece, Bluetooth, echo cancellation, a microphone that fails | A person who listens. The tests send a tone, and see that it arrives and from whom |
+| How calls sound on other than a Mac with Bluetooth headphones, which a person found good, with an iPhone's simulator at the other end and the client before this one: a phone's earpiece, echo cancellation with loudspeakers, Windows, Linux | A person who listens. The tests send a tone, and see that it arrives and from whom |
 | Cameras, screens and windows of the Mac, Windows and Linux, and a window's sound on Windows 11 | Real ones, and the person's leave for them. The tests paint the pictures. On Linux with Wayland the system shows its own list |
 | The camera of an iPhone, sharing its screen, and the camera going off in the background | An iPhone, as its simulator has neither a camera nor broadcasts |
 | Leaving the call when the app is quit, but for Android | Another person in the call who sees it |
@@ -282,4 +282,4 @@ The reasons for a `?` above, for as long as there are any:
 | The tray, closing to it, and one Raindrop at a time, on Windows and Linux | A person there. The machines that build this have neither a taskbar nor a tray |
 | The icon on Windows and Linux | A person who installs a package there |
 | The layout editor on an iPad | A person who tries it. It is the Mac's own |
-| VoiceOver on a Mac and an iPhone | A person who listens. Every button has a name, which the Mac's and the iPhone's tests do not read back |
+| VoiceOver on a Mac and an iPhone | A person who listens. A switch says its name twice. Every button has a name, which the Mac's and the iPhone's tests do not read back |
