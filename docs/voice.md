@@ -151,6 +151,10 @@ Which microphone, speaker and camera, how loud the call is, and echo cancellatio
 phone the system routes the sound, and a button in the call's bar picks the earpiece or the loudspeaker. There is no
 volume for the microphone: gain control evens out a quiet one.
 
+*System default* can be chosen again during a call. WebRTC keeps the last device it was given until the app quits, so the
+engine asks for the default by name, at the start of every call too. Windows' is looked up, as WebRTC does not list it there,
+and is the one it uses for calls.
+
 ## Not there
 
 - Push-to-talk.

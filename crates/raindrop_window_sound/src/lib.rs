@@ -1,15 +1,17 @@
 //! The sound of one window, without that of anything else. Only Windows 11 can take it apart, and it does so by program:
 //! what a window's program and all that it started play. That is right for a browser, whose sound comes from a program of
 //! its own, and wrong for the Explorer, which has started nearly everything, a call in Raindrop included.
+//!
+//! Also which devices Windows uses for calls, as WebRTC does not list its default there.
 
 #[cfg(windows)]
 mod windows;
 
 #[cfg(windows)]
-pub use windows::{WindowSound, refusal};
+pub use windows::{WindowSound, refusal, usual_microphone, usual_speaker};
 
 #[cfg(not(windows))]
-pub use elsewhere::{WindowSound, refusal};
+pub use elsewhere::{WindowSound, refusal, usual_microphone, usual_speaker};
 
 #[cfg(any(windows, test))]
 mod family {
@@ -60,6 +62,16 @@ mod elsewhere {
     /// Why the sound of a window cannot be shared.
     pub fn refusal(_: u64) -> Option<NoSound> {
         Some(NoSound::NotHere)
+    }
+
+    /// WebRTC lists it.
+    pub fn usual_microphone() -> Option<String> {
+        None
+    }
+
+    /// WebRTC lists it.
+    pub fn usual_speaker() -> Option<String> {
+        None
     }
 
     pub struct WindowSound;

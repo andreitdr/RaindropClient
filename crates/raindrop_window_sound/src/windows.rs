@@ -9,7 +9,7 @@ use std::{
 };
 
 use raindrop_media_api::{NoSound, SOUND_RATE};
-use wasapi::{AudioClient, Direction, SampleType, StreamMode, WasapiError, WaveFormat};
+use wasapi::{AudioClient, DeviceEnumerator, Direction, Role, SampleType, StreamMode, WasapiError, WaveFormat};
 use windows::Win32::{
     Foundation::{CloseHandle, HWND},
     System::{
@@ -77,6 +77,33 @@ fn parents() -> HashMap<u32, u32> {
         let _ = CloseHandle(list);
     }
     parents
+}
+
+/// The id of the microphone that Windows uses for calls, as WebRTC lists it.
+pub fn usual_microphone() -> Option<String> {
+    usual(Direction::Capture)
+}
+
+/// The same of the speaker.
+pub fn usual_speaker() -> Option<String> {
+    usual(Direction::Render)
+}
+
+/// On a thread of its own, as the one that asks may have been set up for something else.
+fn usual(direction: Direction) -> Option<String> {
+    let asking = thread::spawn(move || {
+        let _ = windows_core::init_mta();
+        DeviceEnumerator::new()?
+            .get_default_device_for_role(direction, Role::Communications)?
+            .get_id()
+    });
+    match asking.join().ok()? {
+        Ok(id) => Some(id),
+        Err(error) => {
+            log::warn!("Windows names no default device: {error}");
+            None
+        }
+    }
 }
 
 /// Heard until it is dropped.

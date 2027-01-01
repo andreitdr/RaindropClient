@@ -3,7 +3,7 @@
 use std::{borrow::Cow, time::Duration};
 
 use livekit::{
-    AudioProcessingOptions, PlatformAudio, PlayoutDeviceId, RecordingDeviceId,
+    AudioProcessingOptions, PlatformAudio,
     webrtc::{
         audio_frame::AudioFrame,
         audio_source::{AudioSourceOptions, RtcAudioSource, native::NativeAudioSource},
@@ -17,7 +17,11 @@ const RATE: u32 = SOUND_RATE;
 /// Open for as long as a call goes on: WebRTC plays every track there is on them.
 pub enum Devices {
     /// Phones route sound by themselves, so what is wanted counts on desktops only.
-    Real { audio: PlatformAudio, wanted: Sound },
+    Real {
+        audio: PlatformAudio,
+        /// `None` until the first was set.
+        wanted: Option<Sound>,
+    },
     Tone {
         source: NativeAudioSource,
         playing: AbortHandle,
@@ -35,10 +39,7 @@ impl Devices {
         }
         match PlatformAudio::new() {
             Ok(audio) => {
-                let mut devices = Self::Real {
-                    audio,
-                    wanted: Sound::default(),
-                };
+                let mut devices = Self::Real { audio, wanted: None };
                 devices.set(wanted);
                 devices
             }
@@ -53,20 +54,8 @@ impl Devices {
         let Self::Real { audio, wanted } = self else {
             return;
         };
-        // One that is gone leaves what there is: the choice is kept for when it is back.
-        if let Some(id) = next
-            .microphone
-            .as_deref()
-            .filter(|_| next.microphone != wanted.microphone)
-            && let Err(error) = audio.switch_recording_device(&RecordingDeviceId::from_unchecked_guid(id))
-        {
-            log::warn!("the chosen microphone is not used: {error}");
-        }
-        if let Some(id) = next.speaker.as_deref().filter(|_| next.speaker != wanted.speaker)
-            && let Err(error) = audio.switch_playout_device(&PlayoutDeviceId::from_unchecked_guid(id))
-        {
-            log::warn!("the chosen speaker is not used: {error}");
-        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        choice::apply(audio, wanted.as_ref(), next);
         let processing = AudioProcessingOptions {
             echo_cancellation: next.cancels_echo,
             noise_suppression: next.suppresses_noise,
@@ -76,7 +65,7 @@ impl Devices {
         if let Err(error) = audio.configure_audio_processing(processing) {
             log::warn!("the microphone's sound is not processed as chosen: {error}");
         }
-        *wanted = next.clone();
+        *wanted = Some(next.clone());
     }
 
     /// What a microphone's track is made of. `None` where there is no microphone.
@@ -110,7 +99,7 @@ impl Drop for Devices {
     }
 }
 
-/// Every microphone, and every speaker.
+/// Every microphone, and every speaker. Whichever the system takes by itself is for the app to offer.
 pub fn list() -> (Vec<Device>, Vec<Device>) {
     let audio = match PlatformAudio::new() {
         Ok(audio) => audio,
@@ -119,15 +108,76 @@ pub fn list() -> (Vec<Device>, Vec<Device>) {
             return Default::default();
         }
     };
-    let microphones = audio.recording_devices().map(|device| Device {
+    (
+        microphones(&audio).filter(|device| !is_usual(device)).collect(),
+        speakers(&audio).filter(|device| !is_usual(device)).collect(),
+    )
+}
+
+fn microphones(audio: &PlatformAudio) -> impl Iterator<Item = Device> {
+    audio.recording_devices().map(|device| Device {
         id: device.id.to_string(),
         name: device.name,
-    });
-    let speakers = audio.playout_devices().map(|device| Device {
+    })
+}
+
+fn speakers(audio: &PlatformAudio) -> impl Iterator<Item = Device> {
+    audio.playout_devices().map(|device| Device {
         id: device.id.to_string(),
         name: device.name,
-    });
-    (microphones.collect(), speakers.collect())
+    })
+}
+
+/// WebRTC also lists the system's default as if it were a device, before the real ones. A Mac's has an id of its own.
+/// Linux gives no ids, so there it is the first, by its name. Windows lists none.
+fn is_usual(device: &Device) -> bool {
+    device.id == "default" || (device.id == "index:0" && device.name.starts_with("default"))
+}
+
+/// Which devices a call uses, on a computer.
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+mod choice {
+    use livekit::{PlatformAudio, PlayoutDeviceId, RecordingDeviceId};
+    use raindrop_media_api::{Device, Sound};
+
+    use super::{is_usual, microphones, speakers};
+
+    /// One that is gone leaves what there is: the choice is kept for when it is back.
+    pub fn apply(audio: &PlatformAudio, had: Option<&Sound>, next: &Sound) {
+        let microphone = switch_to(had.map(|had| &had.microphone), &next.microphone, || {
+            usual(microphones(audio)).or_else(raindrop_window_sound::usual_microphone)
+        });
+        if let Some(id) = microphone
+            && let Err(error) = audio.switch_recording_device(&RecordingDeviceId::from_unchecked_guid(&id))
+        {
+            log::warn!("the chosen microphone is not used: {error}");
+        }
+        let speaker = switch_to(had.map(|had| &had.speaker), &next.speaker, || {
+            usual(speakers(audio)).or_else(raindrop_window_sound::usual_speaker)
+        });
+        if let Some(id) = speaker
+            && let Err(error) = audio.switch_playout_device(&PlayoutDeviceId::from_unchecked_guid(&id))
+        {
+            log::warn!("the chosen speaker is not used: {error}");
+        }
+    }
+
+    /// The device to switch to, if any. WebRTC keeps the last one from call to call, so each call says at its start
+    /// which it wants, and the system's default has to be asked for like any other.
+    pub fn switch_to(
+        had: Option<&Option<String>>,
+        next: &Option<String>,
+        usual: impl FnOnce() -> Option<String>,
+    ) -> Option<String> {
+        if had == Some(next) {
+            return None;
+        }
+        next.clone().or_else(usual)
+    }
+
+    fn usual(mut devices: impl Iterator<Item = Device>) -> Option<String> {
+        devices.find(is_usual).map(|device| device.id)
+    }
 }
 
 /// Takes a shared window's sound into the call, for as long as whoever gives it can.
@@ -171,6 +221,52 @@ async fn play_tone(source: NativeAudioSource) {
         };
         if source.capture_frame(&frame).await.is_err() {
             return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_systems_default_is_not_a_device() {
+        let is_usual = |id: &str, name: &str| {
+            super::is_usual(&Device {
+                id: id.into(),
+                name: name.into(),
+            })
+        };
+        assert!(is_usual("default", "default (Mac Studio Speakers)"));
+        assert!(is_usual("index:0", "default: Built-in Audio"));
+        assert!(!is_usual("71", "Mac Studio Speakers"));
+        assert!(!is_usual("index:1", "Built-in Audio"));
+        assert!(!is_usual("index:0", "Built-in Audio"));
+    }
+
+    #[test]
+    fn the_systems_default_is_switched_to_like_any_other() {
+        let switch_to = |had: Option<Option<&str>>, next: Option<&str>| {
+            let had = had.map(|had| had.map(str::to_owned));
+            choice::switch_to(had.as_ref(), &next.map(str::to_owned), || Some("usual".into()))
+        };
+        // What the call before this one used is not known.
+        assert_eq!(switch_to(None, None).as_deref(), Some("usual"));
+        assert_eq!(switch_to(None, Some("71")).as_deref(), Some("71"));
+        assert_eq!(switch_to(Some(None), Some("71")).as_deref(), Some("71"));
+        assert_eq!(switch_to(Some(Some("71")), None).as_deref(), Some("usual"));
+        // Another setting was changed, and the sound is not to be interrupted.
+        assert_eq!(switch_to(Some(Some("71")), Some("71")), None);
+        assert_eq!(switch_to(Some(None), None), None);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn no_device_is_listed_twice() {
+        let (microphones, speakers) = list();
+        for devices in [microphones, speakers] {
+            let ids: std::collections::HashSet<_> = devices.iter().map(|device| &device.id).collect();
+            assert_eq!(ids.len(), devices.len());
+            assert!(!devices.iter().any(is_usual));
         }
     }
 }

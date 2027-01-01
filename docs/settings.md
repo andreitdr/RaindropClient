@@ -34,7 +34,8 @@ Deleting asks.
 
 *Camera & effects* opens the [same dialog](voice.md#camera) as in a call. On a computer there are the microphone and the
 speakers to choose, then on every system the output volume and three switches: echo cancellation, noise suppression and gain
-control. A call takes each change at once. What is remembered is which camera and which effect, never that the camera is on.
+control. *System default* is the app's own entry: WebRTC lists the default as a device too, and the engine leaves that one
+out. A call takes each change at once. What is remembered is which camera and which effect, never that the camera is on.
 
 ### Background
 

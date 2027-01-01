@@ -129,11 +129,7 @@ struct PageRowView: View {
             HStack(spacing: Gap.l) {
                 Labelled(label, detail: detail)
                 Spacer(minLength: 0)
-                Picker(label, selection: Binding { chosen } set: { screen.screen.choose(id: id, option: $0) }) {
-                    ForEach(options, id: \.id) { Text($0.label).tag($0.id).selectionDisabled(!$0.enabled) }
-                }
-                .labelsHidden()
-                .fixedSize()
+                ChoicePicker(label: label, options: options, chosen: chosen) { screen.screen.choose(id: id, option: $0) }
             }
         case let .segments(id, label, options, chosen, enabled):
             Picker(label, selection: Binding { chosen } set: { screen.screen.choose(id: id, option: $0) }) {
@@ -225,6 +221,34 @@ struct PageRowView: View {
             // Settings draw the first without a card around them, and the second has a page to itself.
             EmptyView()
         }
+    }
+}
+
+/// As wide as what is chosen.
+private struct ChoicePicker: View {
+    let label: String
+    let options: [PageChoice]
+    let chosen: String
+    let choose: (String) -> Void
+
+    var body: some View {
+        #if os(macOS)
+        // A Mac's picker is as wide as its widest option, which leaves a hole behind a shorter one.
+        let shown = options.first { $0.id == chosen }?.label ?? ""
+        Menu { picker.pickerStyle(.inline) } label: { Text(shown) }
+            .fixedSize()
+            .accessibilityLabel(label)
+            .accessibilityValue(shown)
+        #else
+        picker.fixedSize()
+        #endif
+    }
+
+    private var picker: some View {
+        Picker(label, selection: Binding { chosen } set: { choose($0) }) {
+            ForEach(options, id: \.id) { Text($0.label).tag($0.id).selectionDisabled(!$0.enabled) }
+        }
+        .labelsHidden()
     }
 }
 
