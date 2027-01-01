@@ -49,3 +49,7 @@ one twice changes nothing.
 | Channels, roles, pins, reports, profiles, encryption groups | only after `ready` |
 
 [`followed.rs`](../crates/raindrop_core/src/servers/followed.rs) has what most of them share: read, then keep current.
+
+Some changes are shown before the server has them: a mute, what was read, a channel that was moved. Such a change holds
+`Followed::ahead` until the server has answered. An answer to a question from before it would undo it, so that one is
+thrown away and the question is asked again.

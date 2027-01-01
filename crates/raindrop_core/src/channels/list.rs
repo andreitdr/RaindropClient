@@ -105,6 +105,7 @@ impl Channels {
         if channels.is_empty() {
             return Ok(());
         }
+        let _ahead = self.list.ahead();
         self.list.change(|list| list.place(&channels));
         let request = ArrangeChannelsRequest {
             channels,

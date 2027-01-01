@@ -220,6 +220,7 @@ impl Notifications {
         if !is_news {
             return;
         }
+        let _ahead = self.state.ahead();
         self.state.change(|state| {
             if let Some(channel) = state.channels.get_mut(channel)
                 && let Some(latest) = channel.latest.clone().filter(|latest| latest.message == message)
@@ -255,6 +256,7 @@ impl Notifications {
     }
 
     pub async fn mark_all_read(&self) {
+        let _ahead = self.state.ahead();
         self.state.change(|state| {
             for channel in state.channels.values_mut() {
                 if let Some(latest) = channel.latest.clone() {
@@ -286,6 +288,7 @@ impl Notifications {
             Some(channel) => state.channel_mute(channel),
             None => state.server_mute(),
         });
+        let _ahead = self.state.ahead();
         self.state.change(|state| state.set_mute(channel, mute));
         let request = SetMuteRequest {
             scope: Some(v1::NotificationScope {
