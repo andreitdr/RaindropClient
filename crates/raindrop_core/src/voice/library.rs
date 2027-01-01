@@ -146,6 +146,9 @@ impl Receiver {
                 self.sockets.lock().remove(&id);
             }
             Event::Request { id, url, headers, .. } => self.request(id, url, headers),
+            // Linked in, it writes to the log that this would. What comes here did so before the app had one, and would
+            // come back for ever.
+            Event::Log { .. } if cfg!(feature = "linked-media") => {}
             Event::Log { level, of, line } => {
                 let level = match level {
                     LogLevel::Error => log::Level::Error,
