@@ -1,6 +1,6 @@
 [package]
 name = "raindrop_window_sound"
-description = "The sound of one window's program, on Windows 11."
+description = "What a device plays, or one program of it, without this app, on Windows and Linux."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

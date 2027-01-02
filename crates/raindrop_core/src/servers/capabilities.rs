@@ -17,5 +17,6 @@ pub const PROFILES: &str = "members.profiles.v1";
 pub const REPORTED_FILES: &str = "moderation.report_files.v1";
 pub const REPORTS: &str = "moderation.reports.v1";
 pub const SCREEN_SHARING: &str = "voice.screen.v1";
+pub const SCREEN_SOUND: &str = "voice.screen_sound.v1";
 pub const TYPING: &str = "typing.v1";
 pub const VIDEO: &str = "voice.video.v1";

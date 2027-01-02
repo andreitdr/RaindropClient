@@ -5,7 +5,7 @@ use std::{
     time::SystemTime,
 };
 
-use raindrop_media_api::{Encryption, Feed, Feeds, Lens, Rights, Stopped, Version};
+use raindrop_media_api::{Encryption, Feed, Feeds, Lens, NoSound, Rights, Stopped, Version};
 
 use super::engine::EngineError;
 use crate::error::ApiError;
@@ -45,6 +45,8 @@ pub struct Call {
     pub rights: Rights,
     pub camera: Sent,
     pub share: Sent,
+    /// Whether the server lets a whole screen carry sound.
+    pub takes_screen_sound: bool,
     /// What is shared, while something is.
     pub shared: Option<Shared>,
     pub feeds: Feeds,
@@ -72,6 +74,8 @@ pub struct Shared {
     pub name: String,
     pub is_window: bool,
     pub has_sound: bool,
+    /// Why it has none, and cannot be given any.
+    pub no_sound: Option<NoSound>,
 }
 
 impl Call {
@@ -88,6 +92,7 @@ impl Call {
             rights: Rights::default(),
             camera: Sent::default(),
             share: Sent::default(),
+            takes_screen_sound: false,
             shared: None,
             feeds: Feeds::default(),
             watching: BTreeMap::new(),
@@ -191,10 +196,10 @@ pub enum Warning {
     ShareNotEncrypted,
     #[error("The window you were sharing closed.")]
     WindowClosed,
-    #[error("This window's sound couldn't be captured, so only the picture is being shared.")]
+    #[error("The sound couldn't be captured, so only the picture is being shared.")]
     SoundNotCaptured,
     #[error(
-        "You can't be heard in this call right now, so your window's sound was stopped. The picture is still being \
+        "You can't be heard in this call right now, so the sound you were sharing was stopped. The picture is still being \
          shared."
     )]
     SoundNotAllowed,
@@ -215,7 +220,7 @@ impl Warning {
         }
     }
 
-    /// Of a shared window's sound, while its picture goes on.
+    /// Of a share's sound, while its picture goes on.
     pub(super) fn of_sound(why: &Stopped) -> Self {
         match why {
             Stopped::NotAllowed => Self::SoundNotAllowed,

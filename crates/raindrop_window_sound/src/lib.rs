@@ -1,6 +1,8 @@
-//! The sound of one window, without that of anything else. Only Windows 11 can take it apart, and it does so by program:
-//! what a window's program and all that it started play. That is right for a browser, whose sound comes from a program of
-//! its own, and wrong for the Explorer, which has started nearly everything, a call in Raindrop included.
+//! What is heard of a share, and never with the call in it: everything that this device plays but for this app, or what
+//! one program plays. The systems take sound apart by program, and never by window.
+//!
+//! On Windows that is a program and all that it started. That is right for a game with a launcher, and wrong for the
+//! Explorer, which has started nearly everything, a call in Raindrop included.
 //!
 //! Also which devices Windows uses for calls, as WebRTC does not list its default there.
 
@@ -8,10 +10,10 @@
 mod windows;
 
 #[cfg(windows)]
-pub use windows::{WindowSound, refusal, usual_microphone, usual_speaker};
+pub use windows::{Listening, playing, program, refusal, screen_refusal, usual_microphone, usual_speaker};
 
 #[cfg(not(windows))]
-pub use elsewhere::{WindowSound, refusal, usual_microphone, usual_speaker};
+pub use elsewhere::{Listening, playing, program, refusal, screen_refusal, usual_microphone, usual_speaker};
 
 #[cfg(any(windows, test))]
 mod family {
@@ -57,11 +59,26 @@ mod family {
 
 #[cfg(not(windows))]
 mod elsewhere {
-    use raindrop_media_api::NoSound;
+    use raindrop_media_api::{NoSound, Program, ShareSound};
 
     /// Why the sound of a window cannot be shared.
     pub fn refusal(_: u64) -> Option<NoSound> {
         Some(NoSound::NotHere)
+    }
+
+    /// Why that of a whole screen cannot.
+    pub fn screen_refusal() -> Option<NoSound> {
+        Some(NoSound::NotHere)
+    }
+
+    /// Where the program is that a window belongs to.
+    pub fn program(_: u64) -> Option<String> {
+        None
+    }
+
+    /// The programs that play something, where a window does not say whose it is.
+    pub fn playing() -> Vec<Program> {
+        Vec::new()
     }
 
     /// WebRTC lists it.
@@ -74,11 +91,11 @@ mod elsewhere {
         None
     }
 
-    pub struct WindowSound;
+    pub struct Listening;
 
-    impl WindowSound {
-        pub fn start(_: u64, _: impl Fn(&[u8]) + Send + 'static) -> Result<Self, String> {
-            Err("this system cannot take one app's sound apart".into())
+    impl Listening {
+        pub fn start(_: &ShareSound, _: Option<u64>, _: impl Fn(&[u8]) + Send + 'static) -> Result<Self, String> {
+            Err("this system cannot take sound apart".into())
         }
     }
 }

@@ -333,7 +333,7 @@ private struct OwnShareView: View {
                     Text(share.detail).type(.bodySmall).foregroundStyle(colors.muted).lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                ForEach([share.quality, share.fold], id: \.id) { button in SymbolButton(button) { press(button.id) } }
+                ForEach([share.sound, share.quality, share.fold], id: \.id) { button in SymbolButton(button) { press(button.id) } }
                 PageButtonView(button: share.stop, isBusy: false, fills: false) { press(share.stop.id) }
             }
             if let feed = share.feed {

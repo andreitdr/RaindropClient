@@ -180,23 +180,76 @@ mod choice {
     }
 }
 
-/// Takes a shared window's sound into the call, for as long as whoever gives it can.
-pub type WindowSound = mpsc::Sender<Vec<i16>>;
+type Pieces = mpsc::Sender<Vec<i16>>;
+
+/// Takes a share's sound into the call, for as long as whoever gives it can.
+pub struct ShareSounds {
+    whole: Pieces,
+    /// The small version, in one channel.
+    small: Option<Pieces>,
+    /// The connection carries no more, so both channels are the same, which costs hardly more than one.
+    pub is_mono: bool,
+}
 
 /// Pieces that may wait. What comes while there are as many is left out, as late sound is of no use.
 const MOST_WAITING: usize = 20;
 
-pub fn of_window() -> (NativeAudioSource, WindowSound) {
-    let source = NativeAudioSource::new(AudioSourceOptions::default(), RATE, 2, 100);
+impl ShareSounds {
+    /// With what its track is made of.
+    pub fn new() -> (NativeAudioSource, Self) {
+        let (source, whole) = open(2);
+        let sounds = Self {
+            whole,
+            small: None,
+            is_mono: false,
+        };
+        (source, sounds)
+    }
+
+    /// The small version, from now on.
+    pub fn split(&mut self) -> NativeAudioSource {
+        let (source, small) = open(1);
+        self.small = Some(small);
+        source
+    }
+
+    pub fn join(&mut self) {
+        self.small = None;
+    }
+
+    /// Two channels in turns.
+    pub fn take(&self, bytes: &[u8]) {
+        let samples: Vec<_> = bytes.as_chunks().0.iter().copied().map(i16::from_ne_bytes).collect();
+        let needs_middle = self.is_mono || self.small.is_some();
+        let middle: Vec<_> = if needs_middle { middle(&samples) } else { Vec::new() };
+        let whole = if self.is_mono {
+            middle.iter().flat_map(|sample| [*sample; 2]).collect()
+        } else {
+            samples
+        };
+        let _ = self.whole.try_send(whole);
+        if let Some(small) = &self.small {
+            let _ = small.try_send(middle);
+        }
+    }
+}
+
+fn middle(samples: &[i16]) -> Vec<i16> {
+    let (both, _) = samples.as_chunks::<2>();
+    both.iter().map(|[left, right]| i16::midpoint(*left, *right)).collect()
+}
+
+fn open(channels: u32) -> (NativeAudioSource, Pieces) {
+    let source = NativeAudioSource::new(AudioSourceOptions::default(), RATE, channels, 100);
     let (sound, mut pieces) = mpsc::channel::<Vec<i16>>(MOST_WAITING);
     let playing = source.clone();
     tokio::spawn(async move {
         while let Some(piece) = pieces.recv().await {
             let frame = AudioFrame {
-                samples_per_channel: (piece.len() / 2) as u32,
+                samples_per_channel: piece.len() as u32 / channels,
                 data: Cow::Owned(piece),
                 sample_rate: RATE,
-                num_channels: 2,
+                num_channels: channels,
             };
             if playing.capture_frame(&frame).await.is_err() {
                 return;
@@ -228,6 +281,14 @@ async fn play_tone(source: NativeAudioSource) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_channel_has_what_is_in_both() {
+        assert_eq!(
+            middle(&[100, 300, i16::MAX, i16::MAX, i16::MIN, 0]),
+            [200, i16::MAX, -16_384]
+        );
+    }
 
     #[test]
     fn the_systems_default_is_not_a_device() {

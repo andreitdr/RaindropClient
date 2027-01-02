@@ -46,9 +46,9 @@ pub use server::{
 pub use shelf::{FileLook, FileRow, FileShelf, FileState, Viewer};
 pub use voice::{
     Bars, CallBar, CallFilm, CallMark, CallPerson, CallSystem, CallTone, CameraWish, FeedCanvas, FeedDrawing,
-    FeedPicture, FullShare, Glance, Outside, OwnShare, PictureFormat, PicturePlane, ScreenWish, ShareCard, ShareVolume,
-    SmallShare, Speaking, StageShare, SystemCamera, SystemScreen, TileLook, Tool, VoiceBanner, VoiceCounter, VoiceFoot,
-    VoiceState, VoiceTile, VoiceView,
+    FeedPicture, FullShare, Glance, Outside, OwnShare, PictureFormat, PicturePlane, ScreenBegun, ScreenWish, ShareCard,
+    ShareVolume, SmallShare, SoundFormat, Speaking, StageShare, SystemCamera, SystemScreen, TileLook, Tool,
+    VoiceBanner, VoiceCounter, VoiceFoot, VoiceState, VoiceTile, VoiceView, WithoutSound,
 };
 
 uniffi::setup_scaffolding!();

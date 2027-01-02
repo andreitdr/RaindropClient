@@ -290,7 +290,7 @@ private func call(_ walk: Walk) async throws {
 
     walk.app.client.pressTool(id: "voice.screen")
     #if os(macOS)
-    try await walk.sees("A whole screen is shared without sound.")
+    try await walk.sees("Also share this computer's sound")
     try await walk.page { _ in true }.choose(id: "kind", option: "windows")
     try await walk.waits("the windows") { walk.app.dialogs.last?.page.rows.contains { if case .sources = $0 { true } else { false } } == true }
     try await walk.press("Holiday pictures")
@@ -788,14 +788,22 @@ private final class PaintedCalls: CallSystem, @unchecked Sendable {
     func screens() async throws -> [SystemScreen]? {
         let picture = Self.picture(320, 180, at: 0)
         return [
-            SystemScreen(id: "1", name: "Screen 1", isWindow: false, picture: picture),
-            SystemScreen(id: "2", name: "Holiday pictures", isWindow: true, picture: picture),
-            SystemScreen(id: "3", name: "Notes, and a name that is longer than its tile", isWindow: true, picture: nil),
+            SystemScreen(id: "1", name: "Screen 1", isWindow: false, path: nil, picture: picture),
+            SystemScreen(id: "2", name: "Holiday pictures", isWindow: true, path: nil, picture: picture),
+            SystemScreen(
+                id: "3", name: "Notes, and a name that is longer than its tile", isWindow: true, path: nil, picture: nil
+            ),
         ]
     }
 
-    func prepareScreen() async -> Bool { true }
-    func startScreen(wanted _: ScreenWish, film: CallFilm) async throws { paint("screen", 1280, 720, film) }
+    func prepareScreen(withSound _: Bool) async -> Bool { true }
+    func startScreen(wanted: ScreenWish, film: CallFilm) async throws -> ScreenBegun {
+        paint("screen", 1280, 720, film)
+        return ScreenBegun(hasSound: wanted.withSound, noSound: nil)
+    }
+
+    func setScreenSound(on: Bool) async -> Bool { on }
+    func noScreenSound() -> WithoutSound? { nil }
     func stopScreen() async { end("screen") }
     func beginSound(isLoud _: Bool) async -> Bool { true }
     func setLoud(isLoud _: Bool) {}

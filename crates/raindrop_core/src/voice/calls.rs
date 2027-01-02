@@ -23,7 +23,7 @@ use tokio::{
 
 use super::{
     cameras::Cameras,
-    capture::{CameraDevice, Capture, NoCapture, ScreenSource, ScreensError},
+    capture::{CameraDevice, Capture, NoCapture, NoSound, Program, ScreenSource, ScreensError},
     engine::{Engine, EngineError, Engines, MediaEngines},
     engine_capture::EngineCapture,
     leg::{self, End, Followed, Leg, ShareWanted},
@@ -328,6 +328,23 @@ impl Calls {
         if let Some(leg) = self.0.leg() {
             leg.start_share(wanted).await;
         }
+    }
+
+    /// Gives the share that is running its sound, or takes it away. The picture goes on.
+    pub async fn set_share_sound(&self, on: bool) {
+        if let Some(leg) = self.0.leg() {
+            leg.set_share_sound(on).await;
+        }
+    }
+
+    /// Phones: why the sound of the whole screen cannot be shared.
+    pub fn no_sound(&self) -> Option<NoSound> {
+        self.0.capture.no_sound()
+    }
+
+    /// The programs that play something, where the person has to say which is meant.
+    pub async fn playing(&self) -> Vec<Program> {
+        self.0.capture.playing().await
     }
 
     pub async fn stop_sharing(&self) {

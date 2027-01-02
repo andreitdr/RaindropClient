@@ -12550,14 +12550,19 @@ pub struct VoiceParticipant {
     /// What they are sharing. UNSPECIFIED while screen_share_on is false.
     #[prost(enumeration = "ScreenShareKind", tag = "12")]
     pub screen_share_kind: i32,
-    /// They are sending the shared window's own sound with it. Only ever with a window, and only while
-    /// they may speak: a member muted for everyone sends no sound into the call, whatever its source.
+    /// They are sending sound with it: a window's own, or everything a screen's device plays but for the
+    /// call itself. Only while they may speak: a member muted for everyone sends no sound into the call,
+    /// whatever its source.
     #[prost(bool, tag = "13")]
     pub screen_share_audio: bool,
     /// They may not start a screen share: they lack screen_share, or every sharing place in this call is
     /// taken.
     #[prost(bool, tag = "14")]
     pub screen_share_suppressed: bool,
+    /// Their client picks between two versions of a share's sound, as it said on joining. False for one
+    /// that would play both at once.
+    #[prost(bool, tag = "15")]
+    pub picks_share_sound: bool,
 }
 /// Asks for voice status.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
@@ -12605,6 +12610,11 @@ pub struct JoinVoiceRequest {
     pub self_mute: bool,
     #[prost(bool, tag = "3")]
     pub self_deaf: bool,
+    /// This client knows that a share's sound may come in two versions, of which it plays one. A sharer
+    /// sends the second only while everybody in the call says so. A client too old to send this reads as
+    /// one that would play both.
+    #[prost(bool, tag = "4")]
+    pub picks_share_sound: bool,
 }
 /// What a client needs to connect to the call it was just admitted to.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -12660,8 +12670,9 @@ pub struct SetVoiceSelfStateRequest {
     /// Required while screen_share_on; refused with invalid_payload when UNSPECIFIED.
     #[prost(enumeration = "ScreenShareKind", tag = "5")]
     pub screen_share_kind: i32,
-    /// Send the shared window's own sound too. Only with SCREEN_SHARE_KIND_WINDOW, and refused with
-    /// invalid_payload on a screen: the host's sound is never sent. Granted only while you may speak.
+    /// Send sound too: a window's own, or everything a screen's device plays but for the call itself.
+    /// Granted only while you may speak. With a screen only where the server has voice.screen_sound.v1:
+    /// an older one refuses it with invalid_payload.
     #[prost(bool, tag = "6")]
     pub screen_share_audio: bool,
 }
@@ -12694,7 +12705,8 @@ pub struct MuteVoiceMemberResponse {
 #[repr(i32)]
 pub enum ScreenShareKind {
     Unspecified = 0,
-    /// A whole display. Never carries sound: the host's sound is never sent.
+    /// A whole display, optionally with what its device plays. The client leaves the call's own sound out,
+    /// and sends none where it cannot. Sound needs voice.screen_sound.v1; before it, it was refused.
     Screen = 1,
     /// One window, optionally with that window's own sound.
     Window = 2,

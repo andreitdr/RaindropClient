@@ -16,6 +16,9 @@ use livekit::{
 };
 use raindrop_media_api::{Camera, Limit, Sending, ShareQuality, Size};
 
+/// What is sent under one such name is played together: the picture of a share, and its sound.
+pub const SHARE: &str = "share";
+
 /// A share starts on its smallest version and works its way up, which its encoder calls being limited too.
 const WARMING_UP: Duration = Duration::from_secs(8);
 
@@ -48,9 +51,12 @@ pub fn of_share(quality: ShareQuality) -> Plan {
     let preference = if quality.is_document {
         DegradationPreference::MaintainResolution
     } else {
-        DegradationPreference::Balanced
+        // A picture that stutters is worse than a small one.
+        DegradationPreference::MaintainFramerate
     };
-    plan(TrackSource::Screenshare, quality.room(), &versions, preference)
+    let mut plan = plan(TrackSource::Screenshare, quality.room(), &versions, preference);
+    plan.options.stream = SHARE.into();
+    plan
 }
 
 /// The most that goes out of the largest version, in thousands of bits a second.
@@ -217,6 +223,7 @@ impl Meter {
             frame_rate: best.frame_rate.round() as u32,
             bits_per_second: rate.unwrap_or_default() as u64,
             limited_by,
+            sound: None,
         }
     }
 }

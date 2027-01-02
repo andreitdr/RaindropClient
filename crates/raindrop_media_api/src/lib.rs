@@ -12,7 +12,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 /// Raised with every change to what crosses the interface. The app refuses an engine of another version.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// The name of the engine's one entry point, a function of type [`Entry`].
 pub const ENTRY: &str = "raindrop_media";
@@ -86,17 +86,20 @@ pub enum Command {
     },
     SetShareQuality(ShareQuality),
     StopShare,
-    /// Sends the sound of the window that is shared too, or no longer. It comes as [`Heard`](Self::Heard).
+    /// Sends the sound of what is shared too, or no longer. It comes as [`Heard`](Self::Heard).
     SetShareSound {
         on: bool,
     },
+    /// Whether the sound of a share may go out in two versions: only when everybody in the call picks one of them, as they
+    /// would hear both otherwise. It is not so until it is said.
+    SplitShareSound(bool),
     /// One picture that the app took, its pixels beside this without any gaps.
     Frame {
         from: Lens,
         size: Size,
         pixels: Pixels,
     },
-    /// Some of a shared window's sound beside this, as [`SOUND_RATE`] says.
+    /// Some of a share's sound beside this, as [`SOUND_RATE`] says.
     Heard,
 
     // Windows and Linux, where the engine also takes the pictures. It hands them to the app like any system would,
@@ -117,12 +120,29 @@ pub enum Command {
     OpenScreen {
         id: String,
         frame_rate: u32,
-        with_sound: bool,
+        sound: Option<ShareSound>,
     },
     CloseScreen,
+    /// Has the sound of the screen that is open come too, or no longer, while its picture goes on. Answered with
+    /// [`Event::SoundOpened`].
+    SetScreenSound(Option<ShareSound>),
+    /// Answered with [`Event::Playing`].
+    ListPlaying,
 }
 
-/// How often a second the sound of a window is measured, for each of its two channels in turns, as 16-bit numbers in
+/// What is heard of a share. None of it ever has this app's own sound in it, or a call would hear itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShareSound {
+    /// All that this device plays, but for this app.
+    Everything,
+    /// What the program plays whose window is shared.
+    Window,
+    /// What one program plays, by its id in [`Event::Playing`]: where the system does not say whose a window is.
+    Program { id: String },
+}
+
+/// How often a second the sound of a share is measured, for each of its two channels in turns, as 16-bit numbers in
 /// the machine's own order.
 pub const SOUND_RATE: u32 = 48_000;
 
@@ -207,7 +227,7 @@ pub enum Event {
         microphones: Vec<Device>,
         speakers: Vec<Device>,
     },
-    /// The sound of the shared window is no longer sent, while its picture goes on.
+    /// The sound of a share is no longer sent, while its picture goes on.
     ShareSoundStopped {
         why: Stopped,
     },
@@ -232,8 +252,16 @@ pub enum Event {
         size: Size,
         pixels: Pixels,
     },
-    /// Some of the shared window's sound beside this, as [`SOUND_RATE`] says.
+    /// Some of the sound of what is open beside this, as [`SOUND_RATE`] says.
     TakenSound,
+    /// Whether the sound that was asked for while the screen was open already comes now.
+    SoundOpened {
+        has_sound: bool,
+    },
+    /// The programs that play something.
+    Playing {
+        programs: Vec<Program>,
+    },
     /// The camera or the screen went by itself.
     Ended {
         what: Lens,
@@ -518,6 +546,17 @@ pub struct Sending {
     pub frame_rate: u32,
     pub bits_per_second: u64,
     pub limited_by: Option<Limit>,
+    /// `None` without any.
+    pub sound: Option<SentSound>,
+}
+
+/// How the sound of a share goes out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SentSound {
+    Stereo,
+    /// The connection carries no more.
+    Mono,
 }
 
 /// Why less goes out than was asked for.
@@ -545,8 +584,10 @@ pub struct Screen {
     /// What the system calls it. Empty when it has no name.
     pub name: String,
     pub is_window: bool,
-    /// Why a window's sound cannot come with it.
+    /// Why its sound cannot come with it.
     pub no_sound: Option<NoSound>,
+    /// Where the program is on the disk that a window belongs to, if that is known.
+    pub path: Option<String>,
     /// How many bytes its small picture takes, a JPEG.
     pub picture: Option<u32>,
 }
@@ -554,15 +595,36 @@ pub struct Screen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NoSound {
-    /// Nothing on this system can take one app's sound apart from the rest.
+    /// Nothing on this system takes sound apart, so the call would be in it.
     NotHere,
-    /// This Windows is too old for it.
-    NeedsWindows11,
+    /// Newer versions of this system can.
+    NeedsNewerSystem,
+    /// The server takes no sound with a screen.
+    OldServer,
+    /// The system does not say which program the window belongs to. The person can, out of [`Event::Playing`].
+    ProgramUnknown,
+    /// The system hands out sound only with the whole screen, and did not say what is shared now.
+    OnlyFromTheStart,
+    /// A browser plays all its tabs as one. This one can share a single tab, sound and all.
+    SharesTabs,
+    /// A browser plays all its tabs as one, and this one has no way to take them apart.
+    MixesTabs,
+    /// A browser of a kind that this app knows nothing of.
+    UnknownBrowser,
     /// The call would hear itself.
     OwnWindow,
     /// The window's program has started this one, and its sound comes with that of all it started.
     IncludesThisApp,
     WindowClosed,
+}
+
+/// A program that plays something.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Program {
+    pub id: String,
+    pub name: String,
+    /// Where it is on the disk, if that is known.
+    pub path: Option<String>,
 }
 
 /// A microphone or a speaker.

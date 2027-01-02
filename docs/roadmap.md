@@ -28,7 +28,7 @@ there too.
 - Push-to-talk, and a volume for the microphone.
 - Camera effects on Windows and Linux. RaindropCrypto has them for all systems. What is missing is taking each picture on its
   way from the camera.
-- A window's sound on macOS and Linux.
+- Any sound of a share on Linux, and of a phone's screen.
 - A hardware encoder for shares. Another codec would first have to be shown to leave nothing unencrypted.
 - 60 pictures a second from an iPhone's screen, which an extension with 50 MB of memory hands over one by one.
 - Ringing, and a place in the phone's own list of calls.

@@ -13,7 +13,7 @@ use livekit::webrtc::desktop_capturer::{
     CaptureError, CaptureSource, DesktopCaptureSourceType, DesktopCapturer, DesktopCapturerOptions, DesktopFrame,
 };
 use parking_lot::Mutex;
-use raindrop_media_api::{Pixels, Screen, Size};
+use raindrop_media_api::{NoSound, Pixels, Screen, Size};
 
 use super::Stop;
 use crate::picture;
@@ -61,7 +61,9 @@ pub fn list() -> Vec<(Screen, Vec<u8>)> {
             id: CHOSEN_LATER.into(),
             name: String::new(),
             is_window: false,
-            no_sound: None,
+            // The system does not say what was chosen on it.
+            no_sound: Some(raindrop_window_sound::screen_refusal().unwrap_or(NoSound::ProgramUnknown)),
+            path: None,
             picture: None,
         };
         return vec![(later, Vec::new())];
@@ -108,7 +110,12 @@ pub fn list() -> Vec<(Screen, Vec<u8>)> {
                     format!("Screen {}", at + 1)
                 },
                 is_window,
-                no_sound: is_window.then(|| raindrop_window_sound::refusal(source.id())).flatten(),
+                no_sound: if is_window {
+                    raindrop_window_sound::refusal(source.id())
+                } else {
+                    raindrop_window_sound::screen_refusal()
+                },
+                path: is_window.then(|| raindrop_window_sound::program(source.id())).flatten(),
                 picture: u32::try_from(small.len()).ok().filter(|length| *length > 0),
             };
             (screen, small)

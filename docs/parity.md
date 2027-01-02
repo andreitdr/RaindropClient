@@ -197,7 +197,9 @@ Specified by [voice](voice.md), [platforms](platforms.md).
 | Video tiles, placeholders, sizes reported to the media server | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Share a screen or a window, picker with thumbnails | ✓ | ? | — | — | ? | ? |
 | Share a phone's whole screen | ✓ | — | ? | ✓ | — | — |
-| A window's sound, Windows 11, with the process-tree guard | ✓ | — | — | — | ? | — |
+| A share's sound without the call in it: a screen's, a window's | ✓ | ? | — | — | ? | — |
+| A share's sound switched on and off while it goes on | ✓ | ✓ | — | — | ✓ | — |
+| Stereo, less of it when a connection is short, a version for each viewer | ✓ | — | — | — | — | — |
 | Share quality: ladder, ceilings, change without stopping | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | What the share is really sending, and why | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Watch a share: stage, strip, full view, quality, volume | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -274,7 +276,7 @@ The reasons for a `?` above, for as long as there are any:
 | Notifications on the Mac, Windows and Linux | A person who allows them and opens one. On a Mac the system asks first |
 | Pushes | A server with a push gateway. On an iPhone also a paid Apple team, on Android a Firebase project. What opens a push on an iPhone has tests of its own |
 | How calls sound on other than a Mac with Bluetooth headphones, which a person found good, with an iPhone's simulator at the other end and the client before this one: a phone's earpiece, echo cancellation with loudspeakers, Windows, Linux | A person who listens. The tests send a tone, and see that it arrives and from whom |
-| Cameras, screens and windows of the Mac, Windows and Linux, and a window's sound on Windows 11 | Real ones, and the person's leave for them. The tests paint the pictures. On Linux with Wayland the system shows its own list |
+| Cameras, screens and windows of the Mac, Windows and Linux, and their sound | Real ones, and the person's leave for them. The tests paint the pictures. On Linux with Wayland the system shows its own list |
 | The camera of an iPhone, sharing its screen, and the camera going off in the background | An iPhone, as its simulator has neither a camera nor broadcasts |
 | Leaving the call when the app is quit, but for Android | Another person in the call who sees it |
 | The call at a Mac's notch, and as a Live Activity on macOS 27.3 | A Mac with a notch, and a person who looks. On one without, macOS 27.3 says that it draws the Live Activity in the menu bar, also for an app that nobody signed |

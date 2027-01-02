@@ -12,7 +12,7 @@ crates/raindrop_ffi         raindrop_app as a library for Swift and Kotlin (UniF
 crates/raindrop_bindgen     writes the Swift and Kotlin that call it
 crates/raindrop_system      Windows and Linux: the keystore, Windows Hello, notifications, and playing sounds and videos
 crates/raindrop_discovery   finding devices on the network, for Windows, Linux and Android
-crates/raindrop_window_sound  the sound of one window, on Windows 11, and Windows' default sound devices
+crates/raindrop_window_sound  what is heard of a share, without the call in it, and Windows' default sound devices
 crates/raindrop_testing     throwaway servers for tests, never part of the app
 crates/raindrop_company     such a server with Bob on it, to look at the UIs with
 apps/apple                  SwiftUI, for macOS and iOS
@@ -199,7 +199,7 @@ Android nor the app has.
 | macOS | [`CameraFilmer`](../apps/apple/Raindrop/Calls/CameraFilmer.swift) (AVFoundation) | [`ScreenFilmer`](../apps/apple/Raindrop/Calls/ScreenFilmer.swift) (ScreenCaptureKit) | The engine |
 | iOS | The same | A [broadcast extension](../apps/apple/RaindropBroadcast/SampleHandler.swift), which hands each picture to the app through a socket in their shared folder | [`CallSound`](../apps/apple/Raindrop/Calls/CallSound.swift) |
 | Android | [`CameraFilmer`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/CameraFilmer.kt) (CameraX) | [`ScreenFilmer`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/ScreenFilmer.kt) (MediaProjection) | [`CallSound`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/CallSound.kt) |
-| Windows, Linux | [The engine](../crates/raindrop_media/src/capture) (WebRTC's) | The engine; a window's sound on Windows 11 is [`raindrop_window_sound`](../crates/raindrop_window_sound/src/lib.rs) | The engine |
+| Windows, Linux | [The engine](../crates/raindrop_media/src/capture) (WebRTC's) | The engine; a share's sound is [`raindrop_window_sound`](../crates/raindrop_window_sound/src/lib.rs) | The engine |
 
 The core asks for them through one trait ([`Capture`](../crates/raindrop_core/src/voice/capture.rs), for the apps
 [`CallSystem`](../crates/raindrop_app/src/voice/system.rs)) and passes every picture on to the engine, which encrypts it.

@@ -18,7 +18,7 @@ use raindrop_core::{
         roster::{CallRoster, Participant},
     },
 };
-use raindrop_media_api::{Lens, Limit, Sending, Version};
+use raindrop_media_api::{Lens, Limit, Sending, SentSound, Version};
 use tokio::sync::watch;
 
 use super::{
@@ -102,7 +102,7 @@ pub struct StageShare {
     pub member: String,
     pub text: String,
     pub feed: u64,
-    /// How loud the window's sound is, if it has any: [`VoiceView::set_share_volume`].
+    /// How loud its sound is, if it has any: [`VoiceView::set_share_volume`].
     pub volume: Option<ShareVolume>,
     /// For [`VoiceView::pick`].
     pub quality: Vec<MenuItem>,
@@ -136,6 +136,8 @@ pub struct OwnShare {
     /// What everybody sees, unless it is folded away.
     pub feed: Option<u64>,
     pub fold: Button,
+    /// Gives it its sound, or takes it away.
+    pub sound: Button,
     pub quality: Button,
     pub stop: Button,
 }
@@ -188,6 +190,7 @@ const JOIN: &str = "join";
 const DISMISS: &str = "dismiss";
 const FOLD: &str = "fold";
 const SHARE_QUALITY: &str = "share quality";
+const SHARE_SOUND: &str = "share sound";
 const WATCH: &str = "watch ";
 const UNWATCH: &str = "unwatch ";
 const FRONT: &str = "front ";
@@ -346,6 +349,12 @@ impl VoiceView {
                 DISMISS => calls.dismiss_warning(),
                 FOLD => self.is_unfolded.send_modify(|is_unfolded| *is_unfolded = !*is_unfolded),
                 SHARE_QUALITY => share::change_quality(&self.app).await,
+                SHARE_SOUND => {
+                    let shared = calls.watch().borrow().as_ref().and_then(|call| call.shared.clone());
+                    if let Some(shared) = shared {
+                        calls.set_share_sound(!shared.has_sound).await;
+                    }
+                }
                 id => self.app.use_tool(id).await,
             }
         }
@@ -618,6 +627,17 @@ impl VoiceView {
             detail: going_out(calls.sending().borrow().as_ref(), quality),
             feed: feed.filter(|_| is_unfolded),
             fold,
+            sound: match shared.no_sound {
+                Some(why) => Button::quiet(SHARE_SOUND, share::no_sound(&self.app, why, &shared.name))
+                    .icon(Icon::SoundOff)
+                    .enabled(false),
+                None if shared.has_sound => Button::quiet(SHARE_SOUND, "Stop sharing the sound")
+                    .icon(Icon::Sound)
+                    .enabled(is_free),
+                None => Button::quiet(SHARE_SOUND, "Also share the sound")
+                    .icon(Icon::SoundOff)
+                    .enabled(is_free),
+            },
             quality: Button::quiet(SHARE_QUALITY, "Share quality")
                 .icon(Icon::Tune)
                 .enabled(is_free),
@@ -728,6 +748,7 @@ fn sharing(name: &str, sharer: &Participant) -> String {
     let what = match sharer.share {
         Some(share) if share.is_window && share.has_sound => "a window, with its sound",
         Some(share) if share.is_window => "a window",
+        Some(share) if share.has_sound => "their screen, with its sound",
         _ => "their screen",
     };
     format!("{name} is sharing {what}")
@@ -752,7 +773,12 @@ fn going_out(sending: Option<&Sending>, quality: Quality) -> String {
         Some(Limit::Device) => ", limited by this device",
         Some(Limit::Viewers) => ", nobody is watching it any larger",
     };
-    format!("{asked} · sending {now}{why}")
+    let sound = match sending.sound {
+        None => "",
+        Some(SentSound::Stereo) => " · stereo sound",
+        Some(SentSound::Mono) => " · mono sound, as your connection is short",
+    };
+    format!("{asked} · sending {now}{why}{sound}")
 }
 
 #[cfg(test)]
@@ -785,6 +811,12 @@ mod tests {
         assert_eq!(
             going_out(Some(&sending), Quality::Automatic),
             "Auto · sending 720p · 24 fps · 2.1 Mbit/s, limited by your connection"
+        );
+        sending.limited_by = None;
+        sending.sound = Some(SentSound::Stereo);
+        assert_eq!(
+            going_out(Some(&sending), Quality::Automatic),
+            "Auto · sending 720p · 24 fps · 2.1 Mbit/s · stereo sound"
         );
     }
 }

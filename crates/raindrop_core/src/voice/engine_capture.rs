@@ -8,7 +8,10 @@ use raindrop_media_api::{Command, Event as Said, Lens, Screen};
 use tokio::{sync::oneshot, time::timeout};
 
 use super::{
-    capture::{CameraDevice, CameraWanted, Capture, Film, ScreenSource, ScreenStarted, ScreenWanted, ScreensError},
+    capture::{
+        CameraDevice, CameraWanted, Capture, Film, Program, ScreenSource, ScreenStarted, ScreenWanted, ScreensError,
+        ShareSound,
+    },
     engine::{Engine, EngineError},
 };
 
@@ -23,6 +26,8 @@ pub(super) struct EngineCapture {
     screen: Slot,
     cameras: Mutex<Vec<oneshot::Sender<Vec<CameraDevice>>>>,
     screens: Mutex<Vec<oneshot::Sender<Vec<ScreenSource>>>>,
+    playing: Mutex<Vec<oneshot::Sender<Vec<Program>>>>,
+    sounds: Mutex<Vec<oneshot::Sender<bool>>>,
 }
 
 /// What a camera or a screen gives, and whoever waits for it to begin.
@@ -40,6 +45,8 @@ impl EngineCapture {
             screen: Slot::default(),
             cameras: Mutex::default(),
             screens: Mutex::default(),
+            playing: Mutex::default(),
+            sounds: Mutex::default(),
         }
     }
 
@@ -73,8 +80,12 @@ impl EngineCapture {
                 }
             }
             Said::Opened { what, has_sound, error } => {
+                let started = ScreenStarted {
+                    has_sound,
+                    no_sound: None,
+                };
                 if let Some(waiting) = self.slot(what).waiting.lock().take() {
-                    let _ = waiting.send(error.map_or(Ok(ScreenStarted { has_sound }), Err));
+                    let _ = waiting.send(error.map_or(Ok(started), Err));
                 }
             }
             Said::Cameras { cameras } => {
@@ -88,12 +99,22 @@ impl EngineCapture {
                     let _ = asked.send(screens.clone());
                 }
             }
+            Said::Playing { programs } => {
+                for asked in self.playing.lock().drain(..) {
+                    let _ = asked.send(programs.clone());
+                }
+            }
+            Said::SoundOpened { has_sound } => {
+                for asked in self.sounds.lock().drain(..) {
+                    let _ = asked.send(has_sound);
+                }
+            }
             said => return Some(said),
         }
         None
     }
 
-    async fn list<T>(&self, asked: &Mutex<Vec<oneshot::Sender<T>>>, command: Command) -> Result<T, String> {
+    async fn ask<T>(&self, asked: &Mutex<Vec<oneshot::Sender<T>>>, command: Command) -> Result<T, String> {
         let engine = (self.engine)().map_err(|error| error.to_string())?;
         let (asking, answer) = oneshot::channel();
         asked.lock().push(asking);
@@ -142,6 +163,7 @@ fn with_pictures(screens: Vec<Screen>, mut data: &[u8]) -> Vec<ScreenSource> {
             name: screen.name,
             is_window: screen.is_window,
             no_sound: screen.no_sound,
+            path: screen.path,
             picture,
         }
     });
@@ -151,7 +173,7 @@ fn with_pictures(screens: Vec<Screen>, mut data: &[u8]) -> Vec<ScreenSource> {
 #[async_trait]
 impl Capture for EngineCapture {
     async fn cameras(&self) -> Vec<CameraDevice> {
-        let listed = self.list(&self.cameras, Command::ListCameras).await;
+        let listed = self.ask(&self.cameras, Command::ListCameras).await;
         listed
             .inspect_err(|why| log::warn!("the cameras are not known: {why}"))
             .unwrap_or_default()
@@ -171,11 +193,11 @@ impl Capture for EngineCapture {
     }
 
     async fn screens(&self) -> Result<Vec<ScreenSource>, ScreensError> {
-        let listed = self.list(&self.screens, Command::ListScreens).await;
+        let listed = self.ask(&self.screens, Command::ListScreens).await;
         listed.map_err(ScreensError::Failed)
     }
 
-    async fn prepare_screen(&self) -> bool {
+    async fn prepare_screen(&self, _: bool) -> bool {
         true
     }
 
@@ -183,9 +205,23 @@ impl Capture for EngineCapture {
         let command = Command::OpenScreen {
             id: wanted.id.ok_or("nothing was chosen")?,
             frame_rate: wanted.frame_rate,
-            with_sound: wanted.with_sound,
+            sound: wanted.sound,
         };
         self.open(Lens::Screen, film, command).await
+    }
+
+    async fn set_screen_sound(&self, sound: Option<ShareSound>) -> bool {
+        let opened = self.ask(&self.sounds, Command::SetScreenSound(sound)).await;
+        opened
+            .inspect_err(|why| log::warn!("the sound of the share is not known: {why}"))
+            .unwrap_or_default()
+    }
+
+    async fn playing(&self) -> Vec<Program> {
+        let listed = self.ask(&self.playing, Command::ListPlaying).await;
+        listed
+            .inspect_err(|why| log::warn!("what plays is not known: {why}"))
+            .unwrap_or_default()
     }
 
     async fn stop_screen(&self) {

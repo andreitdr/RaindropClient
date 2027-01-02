@@ -10,8 +10,8 @@ mod screen;
 use std::{sync::Arc, thread, time::Duration};
 
 use parking_lot::{Condvar, Mutex};
-use raindrop_media_api::{CameraDevice, Command, Event, Lens, Size};
-use raindrop_window_sound::WindowSound;
+use raindrop_media_api::{CameraDevice, Command, Event, Lens, ShareSound, Size};
+use raindrop_window_sound::Listening;
 
 use crate::engine::Report;
 
@@ -79,6 +79,15 @@ pub struct Captures {
     report: Arc<dyn Report>,
     camera: Mutex<Option<Taking>>,
     screen: Mutex<Option<Taking>>,
+    sound: Arc<Mutex<Heard>>,
+}
+
+/// What is heard of the screen that is open.
+#[derive(Default)]
+struct Heard {
+    /// The screen's id, while there is one.
+    of: Option<String>,
+    listening: Option<Listening>,
 }
 
 impl Captures {
@@ -87,6 +96,7 @@ impl Captures {
             report,
             camera: Mutex::default(),
             screen: Mutex::default(),
+            sound: Arc::default(),
         }
     }
 
@@ -108,12 +118,28 @@ impl Captures {
             } => self.open(&self.camera, move |stop, report| {
                 film_camera(device.as_deref(), size, frame_rate, stop, report);
             }),
-            Command::OpenScreen {
-                id,
-                frame_rate,
-                with_sound,
-            } => self.open(&self.screen, move |stop, report| {
-                film_screen(&id, frame_rate, with_sound, stop, report);
+            Command::OpenScreen { id, frame_rate, sound } => {
+                let heard = self.sound.clone();
+                self.open(&self.screen, move |stop, report| {
+                    film_screen(&id, frame_rate, sound.as_ref(), stop, &heard, report);
+                });
+            }
+            Command::SetScreenSound(sound) => {
+                let heard = self.sound.clone();
+                self.answer(move |report| {
+                    let mut heard = heard.lock();
+                    // The one before ends first, which waits for its thread.
+                    heard.listening = None;
+                    if let (Some(id), Some(sound)) = (&heard.of, sound) {
+                        heard.listening = listen(id, &sound, report.clone());
+                    }
+                    let has_sound = heard.listening.is_some();
+                    report.report(Event::SoundOpened { has_sound }, &[]);
+                });
+            }
+            Command::ListPlaying => self.answer(|report| {
+                let programs = raindrop_window_sound::playing();
+                report.report(Event::Playing { programs }, &[]);
             }),
             Command::CloseCamera => close(&self.camera),
             Command::CloseScreen => close(&self.screen),
@@ -176,28 +202,38 @@ fn film_camera(device: Option<&str>, size: Size, frame_rate: u32, stop: &Stop, r
     }
 }
 
-fn film_screen(id: &str, frame_rate: u32, with_sound: bool, stop: &Stop, report: &Arc<dyn Report>) {
+fn film_screen(
+    id: &str,
+    frame_rate: u32,
+    sound: Option<&ShareSound>,
+    stop: &Stop,
+    heard: &Mutex<Heard>,
+    report: &Arc<dyn Report>,
+) {
     let (what, taking) = (Lens::Screen, report.clone());
     let take = move |size, pixels, bytes: &[u8]| {
         taking.report(Event::Taken { by: what, size, pixels }, bytes);
     };
-    let mut sound = None;
     let opened = |opened: Result<(), String>| {
-        if opened.is_ok() && with_sound {
-            sound = listen(id, report.clone());
+        let mut heard = heard.lock();
+        if opened.is_ok() {
+            heard.of = Some(id.into());
+            heard.listening = sound.and_then(|sound| listen(id, sound, report.clone()));
         }
-        tell_opened(report, what, sound.is_some(), opened);
+        tell_opened(report, what, heard.listening.is_some(), opened);
     };
-    if screen::film(id, frame_rate, stop, take, opened) {
+    let has_ended = screen::film(id, frame_rate, stop, take, opened);
+    *heard.lock() = Heard::default();
+    if has_ended {
         report.report(Event::Ended { what }, &[]);
     }
 }
 
-fn listen(id: &str, report: Arc<dyn Report>) -> Option<WindowSound> {
-    let started = WindowSound::start(screen::window(id)?, move |bytes| {
+fn listen(id: &str, sound: &ShareSound, report: Arc<dyn Report>) -> Option<Listening> {
+    let started = Listening::start(sound, screen::window(id), move |bytes| {
         report.report(Event::TakenSound, bytes)
     });
     started
-        .inspect_err(|why| log::warn!("the window's sound does not come: {why}"))
+        .inspect_err(|why| log::warn!("the share's sound does not come: {why}"))
         .ok()
 }

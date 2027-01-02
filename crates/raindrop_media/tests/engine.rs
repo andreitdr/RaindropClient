@@ -194,7 +194,7 @@ impl Device {
         });
     }
 
-    /// A tone, as the app would give the sound of a window, until the test is over.
+    /// A tone on the left and nothing on the right, as the app would give the sound of a share, until the test is over.
     fn plays(&self) -> tokio::task::JoinHandle<()> {
         let (library, engine) = (self.library, self.engine as usize);
         tokio::spawn(async move {
@@ -204,7 +204,7 @@ impl Device {
                 ticks.tick().await;
                 let piece: Vec<u8> = (start..start + 480)
                     .map(|at| ((at as f32 * 440. * std::f32::consts::TAU / SOUND_RATE as f32).sin() * 12_000.) as i16)
-                    .flat_map(|sample| [sample, sample])
+                    .flat_map(|sample| [sample, 0])
                     .flat_map(i16::to_ne_bytes)
                     .collect();
                 let engine = engine as *mut c_void;
@@ -363,6 +363,26 @@ async fn loudness(track: &RemoteTrack) -> u16 {
                 .iter()
                 .map(|sample| sample.unsigned_abs())
                 .fold(loudest, u16::max);
+        }
+    })
+    .await;
+    loudest
+}
+
+/// The same of each side.
+async fn sides(track: &RemoteTrack) -> [u16; 2] {
+    let RemoteTrack::Audio(track) = track else {
+        panic!("not sound");
+    };
+    let mut sound = NativeAudioStream::new(track.rtc_track(), 48_000, 2);
+    let mut loudest = [0; 2];
+    let _ = timeout(Duration::from_millis(330), async {
+        while let Some(frame) = sound.next().await {
+            for both in frame.data.as_chunks::<2>().0 {
+                for side in 0..2 {
+                    loudest[side] = loudest[side].max(both[side].unsigned_abs());
+                }
+            }
         }
     })
     .await;
@@ -616,12 +636,40 @@ async fn shares_are_offered_and_only_sent_when_watched() {
         assert!(next.size.is_some() && next.frame_rate > 0, "{next:?}");
     }
 
-    // With the sound of the window, which is not cut like speech.
+    // With its sound, which is not cut like speech, and has two sides.
     device.say(&Command::SetShareSound { on: true });
     let playing = device.plays();
     let (sound, _) = bob.track(TrackSource::ScreenshareAudio).await;
-    let heard = async { while loudness(&sound).await < 5_000 {} };
-    timeout(SOON, heard).await.expect("bob hears the window");
+    let heard = async { while sides(&sound).await[0] < 10_000 {} };
+    timeout(SOON, heard).await.expect("bob hears it");
+    let [left, right] = sides(&sound).await;
+    assert!(
+        left > 10_000 && right < left / 10,
+        "the tone is on the left alone: {left} {right}"
+    );
+
+    // Everybody picks a version, so there is a small one too. The whole one goes on as it was.
+    device.say(&Command::SplitShareSound(true));
+    let (small, publication) = bob.track(TrackSource::ScreenshareAudio).await;
+    let heard = async { while loudness(&small).await < 5_000 {} };
+    timeout(SOON, heard).await.expect("bob hears the small one");
+    let [left, right] = sides(&small).await;
+    assert!(left.abs_diff(right) < 500, "it has one channel: {left} {right}");
+    let [left, right] = sides(&sound).await;
+    assert!(left > 10_000 && right < left / 10, "{left} {right}");
+
+    // Somebody came who would hear both.
+    device.say(&Command::SplitShareSound(false));
+    let gone = async {
+        loop {
+            if let Some(RoomEvent::TrackUnpublished { publication: gone, .. }) = bob.events.recv().await {
+                return gone.sid();
+            }
+        }
+    };
+    let gone = timeout(SOON, gone).await.expect("the small one ends");
+    assert_eq!(gone, publication.sid());
+    assert!(sides(&sound).await[0] > 10_000, "the whole one does not");
     playing.abort();
 
     device.say(&Command::StopShare);

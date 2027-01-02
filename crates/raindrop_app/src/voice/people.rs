@@ -92,7 +92,8 @@ fn marks(participant: &Participant, media: &MemberMedia) -> Vec<CallMark> {
         let label = match (share.is_window, share.has_sound) {
             (true, true) => "Sharing a window, with its sound",
             (true, false) => "Sharing a window",
-            (false, _) => "Sharing their screen",
+            (false, true) => "Sharing their screen, with its sound",
+            (false, false) => "Sharing their screen",
         };
         add(true, Icon::ShareScreen, label, false);
     }
@@ -119,6 +120,7 @@ mod tests {
             is_share_suppressed: false,
             has_camera: false,
             share: None,
+            picks_share_sound: true,
             joined_at_ms: 0,
         };
         let said = |participant: &Participant, media: &MemberMedia| -> Vec<_> {

@@ -15,8 +15,8 @@ use std::{
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery, TestingBackend, TestingBackendOptions};
 use parking_lot::Mutex;
 use raindrop_app::{
-    CallFilm, CallSystem, CameraWish, Host, PictureFormat, PicturePlane, PlatformError, ScreenWish, System,
-    SystemCamera, SystemScreen,
+    CallFilm, CallSystem, CameraWish, Host, PictureFormat, PicturePlane, PlatformError, ScreenBegun, ScreenWish,
+    System, SystemCamera, SystemScreen, WithoutSound,
 };
 use raindrop_company::{ANOTHER_KEY, Company, GOOD_NIGHT, LAST_WORDS, LINES, OtherDevice, STORY, Scene, Teller};
 use raindrop_core::identity::authenticator;
@@ -529,6 +529,7 @@ impl CallSystem for Painted {
             id: id.into(),
             name: name.into(),
             is_window,
+            path: None,
             picture,
         };
         Ok(Some(vec![
@@ -538,14 +539,25 @@ impl CallSystem for Painted {
         ]))
     }
 
-    async fn prepare_screen(&self) -> bool {
+    async fn prepare_screen(&self, _: bool) -> bool {
         true
     }
 
-    async fn start_screen(&self, wanted: ScreenWish, to: Arc<CallFilm>) -> Result<(), PlatformError> {
+    async fn start_screen(&self, wanted: ScreenWish, to: Arc<CallFilm>) -> Result<ScreenBegun, PlatformError> {
         let (width, height) = (wanted.width, wanted.height);
         film(Size { width, height }, to);
-        Ok(())
+        Ok(ScreenBegun {
+            has_sound: wanted.with_sound,
+            no_sound: None,
+        })
+    }
+
+    async fn set_screen_sound(&self, on: bool) -> bool {
+        on
+    }
+
+    fn no_screen_sound(&self) -> Option<WithoutSound> {
+        None
     }
 
     async fn stop_screen(&self) {}
@@ -598,7 +610,7 @@ async fn call(walk: &Walk, port: u16) {
     walk.shows("cameras").await;
 
     walk.presses("Share your screen").await;
-    walk.sees("A whole screen is shared without sound.").await;
+    walk.sees("Also share this computer's sound").await;
     walk.presses("Windows").await;
     walk.chooses("Holiday pictures").await;
     walk.shows("what to share").await;

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-pub use raindrop_media_api::{CameraDevice, NoSound};
+pub use raindrop_media_api::{CameraDevice, NoSound, Program, ShareSound};
 use raindrop_media_api::{Pixels, Size};
 use tokio::runtime::Handle;
 
@@ -21,20 +21,22 @@ pub struct ScreenWanted {
     pub id: Option<String>,
     pub size: Size,
     pub frame_rate: u32,
-    /// A window's, when the person agreed to it.
-    pub with_sound: bool,
+    /// What is heard of it, when the person agreed to that.
+    pub sound: Option<ShareSound>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScreenStarted {
     /// Whether the sound that was wanted comes too.
     pub has_sound: bool,
+    /// Why it cannot be had later either, when only the system's answer to the person could tell.
+    pub no_sound: Option<NoSound>,
 }
 
 type Take = dyn Fn(Size, Pixels, &[u8]) + Send + Sync;
 type Hear = dyn Fn(&[u8]) + Send + Sync;
 
-/// Takes the pictures, and the sound of a window. Cameras and screens may give them on any thread.
+/// Takes the pictures, and the sound of a share. Cameras and screens may give them on any thread.
 pub struct Film {
     take: Box<Take>,
     hear: Box<Hear>,
@@ -69,7 +71,7 @@ impl Film {
         (self.take)(size, pixels, bytes);
     }
 
-    /// 10 ms of the shared window's sound, as [`SOUND_RATE`](raindrop_media_api::SOUND_RATE) says.
+    /// 10 ms of the share's sound, as [`SOUND_RATE`](raindrop_media_api::SOUND_RATE) says.
     pub fn hear(&self, sound: &[u8]) {
         (self.hear)(sound);
     }
@@ -88,8 +90,10 @@ pub struct ScreenSource {
     /// What the system calls it. Empty when it has no name.
     pub name: String,
     pub is_window: bool,
-    /// Why a window's sound cannot come with it.
+    /// Why its sound cannot come with it.
     pub no_sound: Option<NoSound>,
+    /// Where the program is on the disk that a window belongs to, if that is known.
+    pub path: Option<String>,
     /// A small picture of it, as a JPEG or a PNG.
     pub picture: Option<Arc<[u8]>>,
 }
@@ -121,9 +125,23 @@ pub trait Capture: Send + Sync {
 
     /// Phones: the system's own question whether the screen may be seen. It comes before anybody is told that
     /// something is shared. Returns whether it may.
-    async fn prepare_screen(&self) -> bool;
+    async fn prepare_screen(&self, with_sound: bool) -> bool;
 
     async fn start_screen(&self, wanted: ScreenWanted, film: Film) -> Result<ScreenStarted, String>;
+
+    /// Has the sound of what is shared now come too, or no longer. The picture goes on without a break. Returns whether
+    /// it comes.
+    async fn set_screen_sound(&self, sound: Option<ShareSound>) -> bool;
+
+    /// Phones: why the sound of the whole screen cannot be shared.
+    fn no_sound(&self) -> Option<NoSound> {
+        None
+    }
+
+    /// The programs that play something, where the person has to say which is meant.
+    async fn playing(&self) -> Vec<Program> {
+        Vec::new()
+    }
 
     /// Also takes back what [`prepare_screen`](Self::prepare_screen) got, when nothing came of it.
     async fn stop_screen(&self);
@@ -157,12 +175,16 @@ impl Capture for NoCapture {
         Ok(Vec::new())
     }
 
-    async fn prepare_screen(&self) -> bool {
+    async fn prepare_screen(&self, _: bool) -> bool {
         true
     }
 
     async fn start_screen(&self, _: ScreenWanted, _: Film) -> Result<ScreenStarted, String> {
         Err("this device shares no screen".into())
+    }
+
+    async fn set_screen_sound(&self, _: Option<ShareSound>) -> bool {
+        false
     }
 
     async fn stop_screen(&self) {}

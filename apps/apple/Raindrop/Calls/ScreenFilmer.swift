@@ -3,10 +3,14 @@ import AppKit
 import os
 import ScreenCaptureKit
 
-/// The Mac's screens and windows.
+/// The Mac's screens and windows, and what is heard of them. That is all a Mac plays but for this app, or all that the
+/// app plays whose window it is: the system takes sound apart by app, and never by window.
 final class ScreenFilmer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let pictures = DispatchQueue(label: "com.raindrop.screen.pictures")
+    /// Sound has a queue of its own, as it must not wait for a picture.
+    private let sounds = DispatchQueue(label: "com.raindrop.screen.sounds", qos: .userInteractive)
     private let stream = OSAllocatedUnfairLock<SCStream?>(uncheckedState: nil)
+    private let listener = OSAllocatedUnfairLock<CallFilm?>(uncheckedState: nil)
     /// Only touched where the pictures come.
     private var film: CallFilm?
     private var wanted: ScreenWish?
@@ -24,11 +28,11 @@ final class ScreenFilmer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         let content = try await Self.content()
         let screens = content.displays.enumerated().map { at, display in
             let filter = SCContentFilter(display: display, excludingWindows: [])
-            return (id: "screen \(display.displayID)", name: Self.name(display) ?? "Screen \(at + 1)", isWindow: false, filter)
+            return (id: "screen \(display.displayID)", name: Self.name(display) ?? "Screen \(at + 1)", path: nil as String?, filter)
         }
         let windows = content.windows.filter(Self.isWorthSharing).map { window in
             let filter = SCContentFilter(desktopIndependentWindow: window)
-            return (id: "window \(window.windowID)", name: Self.name(window), isWindow: true, filter)
+            return (id: "window \(window.windowID)", name: Self.name(window), path: Self.path(window), filter)
         }
         let all = screens + windows
         var small: [Int: Data] = [:]
@@ -42,7 +46,9 @@ final class ScreenFilmer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
             for await (done, picture) in group { small[done] = picture }
         }
         return all.enumerated().map { at, source in
-            SystemScreen(id: source.id, name: source.name, isWindow: source.isWindow, picture: small[at])
+            SystemScreen(
+                id: source.id, name: source.name, isWindow: at >= screens.count, path: source.path, picture: small[at]
+            )
         }
     }
 
@@ -61,6 +67,11 @@ final class ScreenFilmer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     private static func name(_ window: SCWindow) -> String {
         let title = window.title ?? "", owner = window.owningApplication?.applicationName ?? ""
         return owner.isEmpty || title.contains(owner) ? title : "\(title) — \(owner)"
+    }
+
+    /// Where the app is that it belongs to.
+    private static func path(_ window: SCWindow) -> String? {
+        window.owningApplication.flatMap { NSRunningApplication(processIdentifier: $0.processID)?.bundleURL?.path }
     }
 
     private static func name(_ display: SCDisplay) -> String? {
@@ -89,22 +100,47 @@ final class ScreenFilmer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         return CGSize(width: even(size.width), height: even(size.height))
     }
 
-    func prepare() async -> Bool { true }
+    func prepare(withSound _: Bool) async -> Bool { true }
 
-    func start(_ wanted: ScreenWish, _ film: CallFilm) async throws {
+    var noSound: WithoutSound? { nil }
+
+    func start(_ wanted: ScreenWish, _ film: CallFilm) async throws -> ScreenBegun {
         await stop()
         let filter = try await Self.find(wanted.id)
         let scale = CGFloat(filter.pointPixelScale)
         let size = CGSize(width: filter.contentRect.width * scale, height: filter.contentRect.height * scale)
         let stream = SCStream(filter: filter, configuration: Self.settings(size, wanted), delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: pictures)
+        // Nothing comes of it until the settings ask for sound.
+        try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sounds)
         pictures.sync {
             self.film = film
             self.wanted = wanted
             self.size = size
         }
+        listener.withLockUnchecked { $0 = wanted.withSound ? film : nil }
         self.stream.withLockUnchecked { $0 = stream }
         try await stream.startCapture()
+        return ScreenBegun(hasSound: wanted.withSound, noSound: nil)
+    }
+
+    /// The picture goes on.
+    func setSound(_ isOn: Bool) async -> Bool {
+        guard let stream = stream.withLockUnchecked({ $0 }) else { return false }
+        let settings = pictures.sync { () -> SCStreamConfiguration? in
+            wanted?.withSound = isOn
+            listener.withLockUnchecked { $0 = isOn ? film : nil }
+            return wanted.map { Self.settings(size, $0) }
+        }
+        guard let settings else { return false }
+        do {
+            try await stream.updateConfiguration(settings)
+            return isOn
+        } catch {
+            Logger(subsystem: "com.raindrop", category: "calls").error("the sound of the share did not change: \(error)")
+            listener.withLockUnchecked { $0 = nil }
+            return false
+        }
     }
 
     private static func find(_ id: String?) async throws -> SCContentFilter {
@@ -130,6 +166,11 @@ final class ScreenFilmer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         settings.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(wanted.frameRate))
         settings.showsCursor = true
         settings.scalesToFit = true
+        // Everybody in the call would hear themselves otherwise.
+        settings.excludesCurrentProcessAudio = true
+        settings.capturesAudio = wanted.withSound
+        settings.sampleRate = CallFilm.soundRate
+        settings.channelCount = 2
         return settings
     }
 
@@ -138,11 +179,16 @@ final class ScreenFilmer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
             defer { stream = nil }
             return stream
         }
+        listener.withLockUnchecked { $0 = nil }
         pictures.sync { film = nil }
         try? await stream?.stopCapture()
     }
 
-    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of _: SCStreamOutputType) {
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of kind: SCStreamOutputType) {
+        guard kind == .screen else {
+            if kind == .audio { listener.withLockUnchecked { $0 }?.hear(sample) }
+            return
+        }
         let all = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]]
         guard let about = all?.first, let status = about[.status] as? Int, status == SCFrameStatus.complete.rawValue,
               let picture = CMSampleBufferGetImageBuffer(sample)

@@ -22,9 +22,15 @@ final class AppleCalls: CallSystem {
 
     func screens() async throws -> [SystemScreen]? { try await screen.screens() }
 
-    func prepareScreen() async -> Bool { await screen.prepare() }
+    func prepareScreen(withSound: Bool) async -> Bool { await screen.prepare(withSound: withSound) }
 
-    func startScreen(wanted: ScreenWish, film: CallFilm) async throws { try await screen.start(wanted, film) }
+    func startScreen(wanted: ScreenWish, film: CallFilm) async throws -> ScreenBegun {
+        try await screen.start(wanted, film)
+    }
+
+    func setScreenSound(on: Bool) async -> Bool { await screen.setSound(on) }
+
+    func noScreenSound() -> WithoutSound? { screen.noSound }
 
     func stopScreen() async { await screen.stop() }
 
@@ -72,6 +78,24 @@ extension CallFilm {
             width: UInt32(CVPixelBufferGetWidth(picture)), height: UInt32(CVPixelBufferGetHeight(picture)),
             format: format, planes: planes
         )
+    }
+
+    /// How often a second a share's sound is measured.
+    static let soundRate = 48000
+
+    /// Hands on sound as the system wrote it, if it is in any of the ways that it writes it.
+    func hear(_ sample: CMSampleBuffer) {
+        guard let about = sample.formatDescription?.audioStreamBasicDescription,
+              Int(about.mSampleRate) == Self.soundRate, about.mFormatFlags & kAudioFormatFlagIsBigEndian == 0
+        else { return }
+        let isFloat = about.mFormatFlags & kAudioFormatFlagIsFloat != 0
+        guard about.mBitsPerChannel == (isFloat ? 32 : 16) else { return }
+        try? sample.withAudioBufferList { buffers, _ in
+            hear(
+                frames: UInt32(sample.numSamples), channelCount: about.mChannelsPerFrame, format: isFloat ? .float : .whole,
+                channels: buffers.map { UInt64(UInt(bitPattern: $0.mData)) }
+            )
+        }
     }
 
     private func plane(_ start: UnsafeMutableRawPointer?, _ stride: Int) -> PicturePlane {

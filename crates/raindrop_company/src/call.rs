@@ -14,7 +14,10 @@ use raindrop_core::{
     servers::OpenServer,
     voice::{
         CallHost, ShareWanted,
-        capture::{CameraDevice, CameraWanted, Capture, Film, ScreenSource, ScreenStarted, ScreenWanted, ScreensError},
+        capture::{
+            CameraDevice, CameraWanted, Capture, Film, ScreenSource, ScreenStarted, ScreenWanted, ScreensError,
+            ShareSound,
+        },
     },
 };
 use raindrop_media_api::{Pixels, SOUND_RATE, Size};
@@ -65,6 +68,7 @@ pub fn paint(scene: Scene, size: Size) -> Vec<u8> {
 struct Painted {
     camera: Mutex<Option<JoinHandle<()>>>,
     screen: Mutex<Option<JoinHandle<()>>>,
+    film: Mutex<Option<Arc<Film>>>,
     sound: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -129,7 +133,7 @@ impl Capture for Painted {
         Ok(Vec::new())
     }
 
-    async fn prepare_screen(&self) -> bool {
+    async fn prepare_screen(&self, _: bool) -> bool {
         true
     }
 
@@ -139,12 +143,20 @@ impl Capture for Painted {
             height: 720,
         };
         let to = Arc::new(to);
-        end(&self.sound);
-        *self.sound.lock() = wanted.with_sound.then(|| play(to.clone()));
+        *self.film.lock() = Some(to.clone());
+        let has_sound = self.set_screen_sound(wanted.sound).await;
         *self.screen.lock() = film(Scene::Screen, size, to);
         Ok(ScreenStarted {
-            has_sound: wanted.with_sound,
+            has_sound,
+            no_sound: None,
         })
+    }
+
+    async fn set_screen_sound(&self, sound: Option<ShareSound>) -> bool {
+        end(&self.sound);
+        let film = self.film.lock().clone().filter(|_| sound.is_some());
+        *self.sound.lock() = film.map(play);
+        sound.is_some()
     }
 
     async fn stop_screen(&self) {
@@ -184,6 +196,7 @@ pub(crate) async fn sit(app: Arc<Raindrop>, open: Arc<OpenServer>) {
         id: Some("1".into()),
         name: WINDOW.into(),
         is_window: true,
+        sound: Ok(ShareSound::Window),
         with_sound: true,
     };
     app.calls.share(window).await;

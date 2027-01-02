@@ -33,6 +33,8 @@ pub struct Participant {
     pub is_share_suppressed: bool,
     pub has_camera: bool,
     pub share: Option<SharedThing>,
+    /// Whether their app plays one version of a share's sound where there are two.
+    pub picks_share_sound: bool,
     pub joined_at_ms: i64,
 }
 
@@ -60,6 +62,7 @@ impl From<&VoiceParticipant> for Participant {
                 is_window: participant.screen_share_kind() == ScreenShareKind::Window,
                 has_sound: participant.screen_share_audio,
             }),
+            picks_share_sound: participant.picks_share_sound,
             joined_at_ms: stamp_ms(participant.joined_at.as_ref()),
         }
     }

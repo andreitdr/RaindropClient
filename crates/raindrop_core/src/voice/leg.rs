@@ -24,7 +24,7 @@ use tokio::{
 
 use super::{
     calls::{Inner, Ongoing},
-    capture::{Film, ScreenWanted},
+    capture::{Film, NoSound, ScreenWanted, ShareSound},
     engine::Engine,
     members::MemberMedia,
     settings::{CameraSettings, VoiceSettings},
@@ -122,12 +122,20 @@ pub(super) struct Leg {
     rights: watch::Sender<Rights>,
     camera: Switch,
     share: Switch,
-    /// What is captured for it, and whether it is a window.
-    screen: Mutex<Option<(ScreenWanted, bool)>>,
+    /// What is captured for it.
+    screen: Mutex<Option<Captured>>,
     /// Whether the share there is now was given its sound.
     sends_sound: AtomicBool,
     /// Whether the person lets the app have the microphone.
     may_be_heard: AtomicBool,
+}
+
+/// What is shared, as it is asked of the system again when something about it changes.
+struct Captured {
+    wanted: ScreenWanted,
+    is_window: bool,
+    /// What can be heard of it, whether or not it is now.
+    sound: Result<ShareSound, NoSound>,
 }
 
 /// What a stretch follows.
@@ -153,6 +161,7 @@ impl Leg {
         calls.change(call, |state| {
             state.camera.is_offered = session.offers(capabilities::VIDEO);
             state.share.is_offered = session.offers(capabilities::SCREEN_SHARING);
+            state.takes_screen_sound = session.offers(capabilities::SCREEN_SOUND);
         });
 
         let (groups, key) = if session.offers(capabilities::ENCRYPTED_CALLS) {
@@ -178,6 +187,7 @@ impl Leg {
             channel_id: place.channel.clone(),
             self_mute: !settings.speaks(),
             self_deaf: settings.is_deafened,
+            picks_share_sound: true,
         };
         // Followed from before this device is in the call, as what is said about it from then on matters.
         let updates = open.events.updates(None);
@@ -286,6 +296,9 @@ impl Leg {
     pub async fn follow(self: &Arc<Self>, mut followed: Followed) -> End {
         let mut rekeying = interval_at(tokio::time::Instant::now() + REKEYED_EVERY, REKEYED_EVERY);
         rekeying.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut roster = self.open.calls().watch();
+        roster.mark_changed();
+        let mut splits_sound = false;
         loop {
             let epoch = async {
                 match &mut followed.epochs {
@@ -327,6 +340,15 @@ impl Leg {
                     };
                     if !is_same {
                         return End::Over(Ended::SignedOut);
+                    }
+                }
+                Ok(()) = roster.changed() => {
+                    let splits = roster.borrow_and_update().ready().is_some_and(|roster| {
+                        roster.in_channel(&self.call.place.channel).all(|person| person.picks_share_sound)
+                    });
+                    if splits != splits_sound {
+                        splits_sound = splits;
+                        self.engine.say(&Command::SplitShareSound(splits), &[]);
                     }
                 }
                 Ok(()) = followed.settings.changed() => self.follow_settings(&mut followed.before).await,
@@ -704,10 +726,15 @@ impl Leg {
 
     /// `None` when the person said no to the system.
     async fn open_share(self: &Arc<Self>, wanted: &ShareWanted) -> Result<Option<Shared>, Warning> {
-        if !self.calls.capture.prepare_screen().await {
+        let mut sound = wanted.sound.clone();
+        if !wanted.is_window && !self.open.session.offers(capabilities::SCREEN_SOUND) {
+            sound = Err(NoSound::OldServer);
+        }
+        let heard = sound.clone().ok().filter(|_| wanted.with_sound);
+        let with_sound = heard.is_some();
+        if !self.calls.capture.prepare_screen(with_sound).await {
             return Ok(None);
         }
-        let with_sound = wanted.with_sound && wanted.is_window;
         let (has_share, has_sound) = {
             let share = self.claims.lock().await.share;
             (share.is_some(), share.is_some_and(|(_, has_sound)| has_sound))
@@ -735,12 +762,23 @@ impl Leg {
             id: wanted.id.clone(),
             size: quality.room(),
             frame_rate: quality.frame_rate,
-            with_sound,
+            sound: heard,
         };
         let film = self.film_of_screen(wanted.is_window);
         let started = self.calls.capture.start_screen(screen.clone(), film).await;
         let started = started.map_err(Warning::ShareNotCaptured)?;
-        *self.screen.lock() = Some((screen, wanted.is_window));
+        if let Some(why) = started.no_sound {
+            sound = Err(why);
+        }
+        let no_sound = sound.as_ref().err().copied();
+        *self.screen.lock() = Some(Captured {
+            wanted: ScreenWanted {
+                sound: screen.sound.filter(|_| started.has_sound),
+                ..screen
+            },
+            is_window: wanted.is_window,
+            sound,
+        });
         if started.has_sound {
             self.sends_sound.store(true, Relaxed);
             self.engine.say(&Command::SetShareSound { on: true }, &[]);
@@ -749,6 +787,7 @@ impl Leg {
             name: wanted.name.clone(),
             is_window: wanted.is_window,
             has_sound: started.has_sound,
+            no_sound,
         }))
     }
 
@@ -782,6 +821,74 @@ impl Leg {
         self.change(|call| call.share.is_busy = false);
     }
 
+    /// The picture goes on either way.
+    pub async fn set_share_sound(&self, on: bool) {
+        let Ok(_turn) = self.share.turn.try_lock() else {
+            return;
+        };
+        let sound = self.screen.lock().as_ref().and_then(|shared| shared.sound.clone().ok());
+        let Some(sound) = sound.filter(|_| self.sends_sound.load(Relaxed) != on) else {
+            return;
+        };
+        self.change(|call| (call.share.is_busy, call.warning) = (true, None));
+        let warning = if on {
+            let opened = self.open_sound(sound).await.err();
+            if opened.is_some() {
+                self.close_sound().await;
+            }
+            opened
+        } else {
+            self.close_sound().await;
+            None
+        };
+        self.change(|call| {
+            call.share.is_busy = false;
+            call.warning = warning.or(call.warning.take());
+        });
+    }
+
+    async fn open_sound(&self, sound: ShareSound) -> Result<(), Warning> {
+        // What the last one was allowed is still being taken back.
+        self.settles(|rights| !rights.screen_sound).await;
+        // The share may end by itself meanwhile, and is not to be brought back by this.
+        self.claim(|claims| claims.share = claims.share.map(|(is_window, _)| (is_window, true)))
+            .await?;
+        if !self.is_allowed(|rights| rights.screen_sound).await {
+            return Err(Warning::SoundNotCaptured);
+        }
+        if !self.calls.capture.set_screen_sound(Some(sound.clone())).await {
+            return Err(Warning::SoundNotCaptured);
+        }
+        if !self.share.is_sent() {
+            return Ok(());
+        }
+        self.hears(Some(sound));
+        self.sends_sound.store(true, Relaxed);
+        self.engine.say(&Command::SetShareSound { on: true }, &[]);
+        Ok(())
+    }
+
+    async fn close_sound(&self) {
+        self.sends_sound.store(false, Relaxed);
+        self.engine.say(&Command::SetShareSound { on: false }, &[]);
+        self.hears(None);
+        self.calls.capture.set_screen_sound(None).await;
+        self.claim_quietly(|claims| claims.share = claims.share.map(|(is_window, _)| (is_window, false)))
+            .await;
+    }
+
+    /// What is heard of the share from now on, for the person and for when it is asked of the system again.
+    fn hears(&self, sound: Option<ShareSound>) {
+        self.change(|call| {
+            if let Some(shared) = &mut call.shared {
+                shared.has_sound = sound.is_some();
+            }
+        });
+        if let Some(captured) = &mut *self.screen.lock() {
+            captured.wanted.sound = sound;
+        }
+    }
+
     fn stop_sending(&self) {
         self.sends_sound.store(false, Relaxed);
         self.engine.say(&Command::StopShare, &[]);
@@ -796,12 +903,9 @@ impl Leg {
             return;
         }
         log::warn!("the sound of the share stopped: {why:?}");
-        self.change(|call| {
-            if let Some(shared) = &mut call.shared {
-                shared.has_sound = false;
-            }
-            call.warning = Some(Warning::of_sound(&why));
-        });
+        self.hears(None);
+        self.warn(Warning::of_sound(&why));
+        self.calls.capture.set_screen_sound(None).await;
         self.claim_quietly(|claims| {
             claims.share = claims.share.map(|(is_window, _)| (is_window, false));
         })
@@ -828,9 +932,11 @@ impl Leg {
         self.engine.say(&Command::SetShareQuality(quality), &[]);
         // A computer gives its screen as often as it was asked to. A phone would ask the person again.
         let again = match &mut *self.screen.lock() {
-            Some((screen, is_window)) if screen.id.is_some() && screen.frame_rate < quality.frame_rate => {
-                screen.frame_rate = quality.frame_rate;
-                Some((screen.clone(), *is_window))
+            Some(Captured { wanted, is_window, .. })
+                if wanted.id.is_some() && wanted.frame_rate < quality.frame_rate =>
+            {
+                wanted.frame_rate = quality.frame_rate;
+                Some((wanted.clone(), *is_window))
             }
             _ => None,
         };
@@ -838,8 +944,14 @@ impl Leg {
             let leg = self.clone();
             self.calls.tasks.spawn(async move {
                 let film = leg.film_of_screen(is_window);
-                if let Err(why) = leg.calls.capture.start_screen(screen, film).await {
-                    leg.end_share(Some(Warning::ShareNotCaptured(why))).await;
+                let has_sound = screen.sound.is_some();
+                match leg.calls.capture.start_screen(screen, film).await {
+                    Ok(started) if has_sound && !started.has_sound => {
+                        let reason = "it did not come back".into();
+                        leg.share_sound_stopped(Stopped::Failed { reason }).await;
+                    }
+                    Ok(_) => {}
+                    Err(why) => leg.end_share(Some(Warning::ShareNotCaptured(why))).await,
                 }
             });
         }
@@ -877,12 +989,15 @@ impl Leg {
 }
 
 /// What the person chose to share.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareWanted {
     /// `None` on a phone.
     pub id: Option<String>,
     pub name: String,
     pub is_window: bool,
+    /// What could be heard of it, or why nothing can.
+    pub sound: Result<ShareSound, NoSound>,
+    /// Whether it is from the start. The person can change their mind later.
     pub with_sound: bool,
 }
 

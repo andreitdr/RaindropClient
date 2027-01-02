@@ -106,10 +106,53 @@ that stands still.
 
 A screen or a window on a computer, and the whole screen on a phone, which has nothing else to offer (`voice.screen.v1`).
 
-**Sound is never shared without being asked for.** A screen goes without. A window's sound can go along on Windows 11, when
-the person ticks the box, each time anew. Windows gives the sound of a program and all it started, so it is refused for a
-window whose program started Raindrop, or the call would be heard twice. Other systems do not let an app take the sound of
-one window.
+### Its sound
+
+**Sound is never shared without being asked for.** The switch is off each time the dialog opens, for every screen and window
+anew. While something is shared, a button beside *Stop sharing* gives it its sound or takes it away, and the picture goes on.
+
+| Shared | What is heard |
+|---|---|
+| A whole screen | Everything the device plays, **but for Raindrop** |
+| A window | Everything its program plays, its other windows too |
+
+**The call is never in it**, as everybody would hear themselves. The systems leave a program out by themselves, and where one
+cannot, there is no sound: the switch is grey and says why. Nothing falls back to more than was asked for.
+
+Every system takes sound apart by program, and none by window. So two windows of one program are heard together.
+
+| System | How |
+|---|---|
+| macOS | ScreenCaptureKit, with the permission that the picture needs anyway |
+| Windows 10 of May 2020, or later | What a program plays and all that it started, or what all others play. So a window is refused whose program started Raindrop, as the call would be in it. Apps from the Store are drawn into the window of another program, and theirs is looked for inside of it |
+
+A server before `voice.screen_sound.v1` refuses a screen with sound, so the switch is grey there as well.
+
+With loudspeakers a microphone hears what is shared once more. WebRTC only takes the call's own sound out of it on a computer,
+so the dialog speaks of headphones.
+
+**It must not break up.** When a connection is short, this gives way in turn: how large the picture is, what the sound may cost,
+its two channels, and last how many pictures there are. The sound itself goes on.
+
+| Version | In kbit/s | When |
+|---|---|---|
+| Stereo | 128 | Usually |
+| Stereo | 64 | The sharer's connection is short, though the picture is small already |
+| Mono | 32 | It still is, or a viewer's own is |
+
+- **The sharer's end** goes by what the media server says it lost, and changes what the sound may cost without sending it anew
+  ([`steady.rs`](../crates/raindrop_media/src/steady.rs)).
+- **Each viewer's end** goes by what it had to make up. LiveKit gives everybody the version of a picture that their connection
+  carries, and knows nothing of the kind for sound. So the sharer sends a small version too, and the viewer's engine takes that
+  when the whole one breaks up. An app that does not know this would play both, so the small one is only sent while the server
+  says of everybody in the call that they pick.
+- **Down at once, up slowly:** after two bad seconds, and after thirty good ones. Each time that was too early it waits twice as
+  long.
+- **A share waits a little before it is played**, 200 ms and 500 where it broke up, its picture and its sound alike. What was
+  lost is there again by then. A voice does not wait, as somebody answers it.
+
+LiveKit sends and takes one channel unless it is told otherwise, and its Rust client cannot be told. That is one reason for the
+[changed copy](../vendor/README.md) of it.
 
 ### How good it is
 
@@ -121,8 +164,8 @@ A share goes out in three versions at once ([`versions.rs`](../crates/raindrop_m
 gives each viewer the best that their own connection carries, and a version that nobody gets is not made. So nothing
 measures a connection here.
 
-With 15 pictures a second a share counts as a document: it stays sharp and gives up pictures. Otherwise it gives up a
-little of both.
+With 15 pictures a second a share counts as a document: it stays sharp and gives up pictures. Otherwise it gets smaller first,
+as a picture that stutters is worse than a small one.
 
 While sharing, a line says what goes out, and why when it is less than wanted: the connection, this device, or that nobody
 watches it any larger.
@@ -158,7 +201,7 @@ and is the one it uses for calls.
 ## Not there
 
 - Push-to-talk.
-- A window's sound on macOS and Linux, and any sound of a phone's screen.
+- Any sound of a share on Linux, and of a phone's screen.
 - Camera effects on Windows and Linux.
 - A hardware encoder for shares: another codec would have to be proven safe first.
 - A call in the phone's own list of calls. It never rings.

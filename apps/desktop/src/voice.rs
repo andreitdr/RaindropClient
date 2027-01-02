@@ -208,6 +208,7 @@ impl From<OwnShare> for OwnShareData {
             detail: share.detail.into(),
             feed: text(share.feed.map(|feed| feed.to_string())),
             fold: share.fold.into(),
+            sound: share.sound.into(),
             quality: share.quality.into(),
             stop: share.stop.into(),
         }

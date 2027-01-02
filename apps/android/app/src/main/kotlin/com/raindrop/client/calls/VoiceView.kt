@@ -324,7 +324,7 @@ private fun OwnShareView(share: OwnShare, app: AppModel, press: (String) -> Unit
                 Text(share.text, overflow = TextOverflow.Ellipsis, maxLines = 1, style = type.bodyMedium)
                 Text(share.detail, color = muted, overflow = TextOverflow.Ellipsis, maxLines = 2, style = type.bodySmall)
             }
-            for (button in listOf(share.quality, share.fold)) SymbolButton(button) { press(button.id) }
+            for (button in listOf(share.sound, share.quality, share.fold)) SymbolButton(button) { press(button.id) }
             PageButtonView(share.stop, false) { press(share.stop.id) }
         }
         share.feed?.let {

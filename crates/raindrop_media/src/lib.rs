@@ -5,6 +5,7 @@
 
 #[cfg(target_os = "android")]
 mod android;
+mod buffer;
 mod call;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 mod capture;
@@ -16,6 +17,7 @@ pub mod library;
 pub mod network;
 mod picture;
 mod sound;
+mod steady;
 mod trust;
 mod versions;
 mod viewer;

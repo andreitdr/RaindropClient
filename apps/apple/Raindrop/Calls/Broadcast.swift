@@ -21,7 +21,7 @@ final class ScreenFilmer: @unchecked Sendable {
     func screens() async throws -> [SystemScreen]? { [] }
 
     /// Shows the system's sheet, and waits until the broadcast runs.
-    func prepare() async -> Bool {
+    func prepare(withSound _: Bool) async -> Bool {
         let (started, starting) = AsyncStream.makeStream(of: Void.self)
         let hearing = BroadcastLink.Hearing(BroadcastLink.started) { starting.yield() }
         guard await Self.ask() else { return false }
@@ -51,10 +51,15 @@ final class ScreenFilmer: @unchecked Sendable {
         return true
     }
 
-    func start(_: ScreenWish, _ film: CallFilm) async throws {
+    var noSound: WithoutSound? { .needsNewerSystem }
+
+    func setSound(_: Bool) async -> Bool { false }
+
+    func start(_: ScreenWish, _ film: CallFilm) async throws -> ScreenBegun {
         let reader = try BroadcastReader(film)
         let ending = BroadcastLink.Hearing(BroadcastLink.stopped) { film.ended() }
         state.withLockUnchecked { $0 = State(reader: reader, ending: ending) }
+        return ScreenBegun(hasSound: false, noSound: noSound)
     }
 
     func stop() async {

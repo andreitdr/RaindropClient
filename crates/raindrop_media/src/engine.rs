@@ -23,7 +23,7 @@ use crate::{
     journal,
     lane::{Course, Drawn, Lane},
     network::{Network, NetworkHost},
-    sound::{self, WindowSound},
+    sound::{self, ShareSounds},
 };
 
 /// How long the threads may take to end once the engine stops.
@@ -48,8 +48,8 @@ pub struct Engine {
 pub struct Lanes {
     report: Arc<dyn Report>,
     open: Mutex<HashMap<Lens, Lane>>,
-    /// Where a shared window's sound goes, while it is sent.
-    window_sound: Mutex<Option<WindowSound>>,
+    /// Where a share's sound goes, while it is sent.
+    share_sound: Mutex<Option<ShareSounds>>,
     next: AtomicU64,
 }
 
@@ -67,8 +67,13 @@ impl Lanes {
         self.open.lock().remove(&lens);
     }
 
-    pub fn set_window_sound(&self, sound: Option<WindowSound>) {
-        *self.window_sound.lock() = sound;
+    pub fn set_share_sound(&self, sound: Option<ShareSounds>) {
+        *self.share_sound.lock() = sound;
+    }
+
+    /// `None` while there is none.
+    pub fn change_share_sound<T>(&self, change: impl FnOnce(&mut ShareSounds) -> T) -> Option<T> {
+        self.share_sound.lock().as_mut().map(change)
     }
 
     /// Changes what becomes of the pictures, if they are taken.
@@ -93,7 +98,7 @@ impl Engine {
         let lanes = Arc::new(Lanes {
             report: report.clone(),
             open: Mutex::default(),
-            window_sound: Mutex::default(),
+            share_sound: Mutex::default(),
             next: AtomicU64::new(100),
         });
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -133,9 +138,8 @@ impl Engine {
                 }
             }
             Command::Heard => {
-                if let Some(sound) = &*self.lanes.window_sound.lock() {
-                    let samples = data.as_chunks().0.iter().copied().map(i16::from_ne_bytes);
-                    let _ = sound.try_send(samples.collect());
+                if let Some(sound) = &*self.lanes.share_sound.lock() {
+                    sound.take(data);
                 }
             }
             command => {
@@ -280,6 +284,7 @@ impl Calls {
             }
             Command::SetShareSound { on: true } => call.start_share_sound().await,
             Command::SetShareSound { on: false } => call.end_share_sound(None).await,
+            Command::SplitShareSound(may) => call.split_share_sound(may).await,
             _ => {}
         }
     }

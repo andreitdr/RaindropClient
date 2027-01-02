@@ -1,14 +1,17 @@
 //! Calls between two people, each with an app of their own, over a real server and a real media server. No sound device
 //! is opened: both send a tone.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use raindrop_core::{
     channels::ChannelKind,
     error::ApiError,
     voice::{
         Call, Canvas, Ended, JoinError, ShareWanted, Status, Warning,
-        capture::{CameraDevice, CameraWanted, Capture, Film, ScreenSource, ScreenStarted, ScreenWanted, ScreensError},
+        capture::{
+            CameraDevice, CameraWanted, Capture, Film, ScreenSource, ScreenStarted, ScreenWanted, ScreensError,
+            ShareSound,
+        },
         members::MemberMedia,
         roster::Participant,
     },
@@ -45,6 +48,8 @@ const CLOSES_SOON: &str = "9";
 pub struct Painted {
     camera: Mutex<Option<JoinHandle<()>>>,
     screen: Mutex<Option<JoinHandle<()>>>,
+    /// Whether what is shared now has a sound.
+    can_be_heard: AtomicBool,
 }
 
 fn paint(size: Size, frame_rate: u32, film: Film) -> Option<JoinHandle<()>> {
@@ -83,7 +88,7 @@ impl Capture for Painted {
         Ok(Vec::new())
     }
 
-    async fn prepare_screen(&self) -> bool {
+    async fn prepare_screen(&self, _: bool) -> bool {
         true
     }
 
@@ -101,8 +106,16 @@ impl Capture for Painted {
             return Ok(ScreenStarted::default());
         }
         *self.screen.lock() = paint(screen, wanted.frame_rate, film);
-        let has_sound = wanted.with_sound && wanted.id.as_deref() == Some(WITH_SOUND);
-        Ok(ScreenStarted { has_sound })
+        let can = wanted.id.as_deref() == Some(WITH_SOUND);
+        self.can_be_heard.store(can, Ordering::Relaxed);
+        Ok(ScreenStarted {
+            has_sound: wanted.sound.is_some() && can,
+            no_sound: None,
+        })
+    }
+
+    async fn set_screen_sound(&self, sound: Option<ShareSound>) -> bool {
+        sound.is_some() && self.can_be_heard.load(Ordering::Relaxed)
     }
 
     async fn stop_screen(&self) {
@@ -365,6 +378,7 @@ async fn a_camera_and_a_share_reach_whoever_looks() {
         id: Some(id.into()),
         name: "Notes".into(),
         is_window: true,
+        sound: Ok(ShareSound::Window),
         with_sound: true,
     };
     calls.share(window(CLOSES_SOON)).await;
@@ -432,6 +446,7 @@ async fn what_is_turned_off_and_on_again_at_once_stays_on() {
         id: Some(WITH_SOUND.into()),
         name: "Film".into(),
         is_window: true,
+        sound: Ok(ShareSound::Window),
         with_sound: true,
     };
     // One after the other: the media server mixes the two up when both change before the first picture is there.
@@ -473,6 +488,7 @@ async fn a_windows_sound_ends_when_nobody_may_hear_the_sharer() {
         id: Some(WITH_SOUND.into()),
         name: "Film".into(),
         is_window: true,
+        sound: Ok(ShareSound::Window),
         with_sound: true,
     };
     bob.device.app.calls.share(window).await;
@@ -493,6 +509,73 @@ async fn a_windows_sound_ends_when_nobody_may_hear_the_sharer() {
     ana.sees(bob.id(), shares(false)).await;
     bob.device.app.calls.dismiss_warning();
     assert_eq!(bob.has(|_| true).await.warning, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_screens_sound_is_switched_while_its_picture_goes_on() {
+    let Some((server, _media)) = servers(&[]) else {
+        return;
+    };
+    let (ana, bob) = (Caller::new(&server, "ana").await, Caller::new(&server, "bob").await);
+    let lounge = ana.makes_a_channel("lounge").await;
+    ana.joins(&lounge).await;
+    bob.joins(&lounge).await;
+    let calls = &ana.device.app.calls;
+    assert!(ana.has(|_| true).await.takes_screen_sound);
+    let screen = |id: &str, with_sound| ShareWanted {
+        id: Some(id.into()),
+        name: "Screen 1".into(),
+        is_window: false,
+        sound: Ok(ShareSound::Everything),
+        with_sound,
+    };
+    let has_sound = |call: &Call, wanted: bool| {
+        !call.share.is_busy && call.shared.as_ref().is_some_and(|shared| shared.has_sound == wanted)
+    };
+    let shares = |wanted: bool| {
+        move |ana: Option<&Participant>| {
+            ana.and_then(|ana| ana.share)
+                .is_some_and(|share| !share.is_window && share.has_sound == wanted)
+        }
+    };
+    calls.share(screen(WITH_SOUND, true)).await;
+    bob.sees(ana.id(), shares(true)).await;
+    bob.device.app.calls.watch_share(ana.id(), Some(Default::default()));
+    let feed = bob.has(|call| call.feed(Some(ana.id()), Lens::Screen).is_some()).await;
+    let feed = feed.feed(Some(ana.id()), Lens::Screen).unwrap().id;
+    for wanted in [false, true, false, true] {
+        calls.set_share_sound(wanted).await;
+        let call = ana.has(|call| has_sound(call, wanted)).await;
+        assert!(call.share.is_on && call.warning.is_none(), "{:?}", call.warning);
+        bob.sees(ana.id(), shares(wanted)).await;
+    }
+    let call = bob.has(|call| call.feed(Some(ana.id()), Lens::Screen).is_some()).await;
+    let still = call.feed(Some(ana.id()), Lens::Screen).unwrap().id;
+    assert_eq!(still, feed, "the picture never stopped");
+
+    // One that begins without, whose sound then does not come. The person is told, and nobody thinks that there is any.
+    calls.stop_sharing().await;
+    calls.share(screen("1", false)).await;
+    bob.sees(ana.id(), shares(false)).await;
+    calls.set_share_sound(true).await;
+    let call = ana.has(|call| has_sound(call, false)).await;
+    assert!(call.share.is_on);
+    assert_eq!(call.warning, Some(Warning::SoundNotCaptured));
+    bob.sees(ana.id(), shares(false)).await;
+
+    // Nobody who may not be heard can turn it on.
+    raindrop_core::voice::mute_for_everyone(&ana.open, ana.id(), true)
+        .await
+        .unwrap();
+    ana.has(|call| call.is_server_muted).await;
+    calls.share(screen(WITH_SOUND, false)).await;
+    calls.set_share_sound(true).await;
+    let call = ana.has(|call| has_sound(call, false)).await;
+    assert!(
+        call.share.is_on && matches!(call.warning, Some(Warning::Refused(_))),
+        "{:?}",
+        call.warning
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

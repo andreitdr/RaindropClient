@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["apps/desktop", "crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -33,6 +34,10 @@ thiserror = "2"
 tonic = { version = "0.14", default-features = false, features = ["codegen"] }
 tonic-prost = "0.14"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+
+# With sound in two channels, and what adapts it to a connection (vendor/README.md).
+[patch.crates-io]
+livekit = { path = "vendor/livekit" }
 
 # Warnings are errors: a release cannot be published while any crate warns, on any platform.
 [workspace.lints.rust]

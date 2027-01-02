@@ -158,7 +158,7 @@ mod tests {
     use super::*;
     use crate::{
         net::Pinner,
-        voice::capture::{CameraDevice, ScreenSource, ScreenStarted, ScreenWanted, ScreensError},
+        voice::capture::{CameraDevice, ScreenSource, ScreenStarted, ScreenWanted, ScreensError, ShareSound},
     };
 
     #[derive(Default)]
@@ -210,12 +210,16 @@ mod tests {
             Err(ScreensError::NotAllowed)
         }
 
-        async fn prepare_screen(&self) -> bool {
+        async fn prepare_screen(&self, _: bool) -> bool {
             false
         }
 
         async fn start_screen(&self, _: ScreenWanted, _: Film) -> Result<ScreenStarted, String> {
             Err(String::new())
+        }
+
+        async fn set_screen_sound(&self, _: Option<ShareSound>) -> bool {
+            false
         }
 
         async fn stop_screen(&self) {}

@@ -10,8 +10,8 @@ use tokio::task::JoinHandle;
 
 use super::*;
 use crate::{
-    Bars, CallFilm, CallPerson, CallSystem, CameraWish, MainPane, PictureFormat, PicturePlane, Preview, ScreenWish,
-    SystemCamera, SystemScreen, TileLook, Tool, VoiceFoot, VoiceState, VoiceView,
+    Bars, CallFilm, CallPerson, CallSystem, CameraWish, MainPane, PictureFormat, PicturePlane, Preview, ScreenBegun,
+    ScreenWish, SystemCamera, SystemScreen, TileLook, Tool, VoiceFoot, VoiceState, VoiceView, WithoutSound,
 };
 
 /// A server with calls, and what carries them.
@@ -89,19 +89,31 @@ impl CallSystem for Painted {
             id: id.into(),
             name: name.into(),
             is_window,
+            path: None,
             picture: None,
         };
         let screens = vec![screen("1", "Screen 1", false), screen("7", "Notes", true)];
         Ok((!self.is_forbidden.load(Relaxed)).then_some(screens))
     }
 
-    async fn prepare_screen(&self) -> bool {
+    async fn prepare_screen(&self, _: bool) -> bool {
         true
     }
 
-    async fn start_screen(&self, wanted: ScreenWish, film: Arc<CallFilm>) -> Result<(), PlatformError> {
+    async fn start_screen(&self, wanted: ScreenWish, film: Arc<CallFilm>) -> Result<ScreenBegun, PlatformError> {
         *self.screen.lock() = paint(1280, 720, wanted.frame_rate, film);
-        Ok(())
+        Ok(ScreenBegun {
+            has_sound: wanted.with_sound,
+            no_sound: None,
+        })
+    }
+
+    async fn set_screen_sound(&self, on: bool) -> bool {
+        on
+    }
+
+    fn no_screen_sound(&self) -> Option<WithoutSound> {
+        None
     }
 
     async fn stop_screen(&self) {
@@ -404,11 +416,12 @@ async fn cameras_and_screens_are_chosen_shown_and_put_away() {
 
     // A window.
     ana.app.clone().press_tool("voice.screen".into());
-    ana.sees("A whole screen is shared without sound.").await;
+    ana.sees("Also share this computer's sound").await;
     ana.chooses("What to share", "windows").await;
     let picker = ana.sees("Also share this window's sound").await;
     picker.press("source 7");
-    ana.sees("Sharing a window's sound isn't available on macOS yet.").await;
+    pause().await;
+    ana.turns("Also share this window's sound", true).await;
     // Once more only chooses it again, unless it is a double click.
     tokio::time::sleep(Duration::from_millis(600)).await;
     picker.press("source 7");
@@ -417,15 +430,16 @@ async fn cameras_and_screens_are_chosen_shown_and_put_away() {
     let own = ana.shows("what she shares", &hers, |state| {
         state.own_share.clone().filter(|own| own.feed.is_some())
     });
-    assert_eq!(own.await.text, "You're sharing “Notes”");
+    let own = own.await;
+    assert_eq!(own.text, "You're sharing “Notes”, with its sound");
     let card = bob.shows("the offer", &his, |state| {
         state.cards.first().filter(|card| !card.is_starting).cloned()
     });
     let card = card.await;
-    assert_eq!(card.text, "ana is sharing a window");
+    assert_eq!(card.text, "ana is sharing a window, with its sound");
     his.clone().press(card.button.unwrap().id);
     let stage = bob.shows("the share", &his, |state| state.stage.clone()).await;
-    assert!(stage.volume.is_none() && stage.quality[0].chosen);
+    assert!(stage.volume.is_some() && stage.quality[0].chosen);
     bob.draws(stage.feed).await;
     his.pick(&stage.member, "low");
     bob.shows("less of it", &his, |state| {
@@ -435,6 +449,25 @@ async fn cameras_and_screens_are_chosen_shown_and_put_away() {
     his.clone().press(format!("full {}", stage.member));
     bob.waits("it as large as the window", || bob.app.window().full_share?.feed)
         .await;
+    // She changes her mind about the sound, twice, and the picture goes on.
+    for (has_sound, text) in [(false, "“Notes”"), (true, "“Notes”, with its sound")] {
+        let button = ana.shows("the button", &hers, |state| {
+            state
+                .own_share
+                .as_ref()
+                .map(|own| own.sound.clone())
+                .filter(|sound| sound.enabled)
+        });
+        hers.clone().press(button.await.id);
+        ana.shows("the sound changed", &hers, |state| {
+            (state.own_share.as_ref()?.text == format!("You're sharing {text}")).then_some(())
+        })
+        .await;
+        bob.shows("whether he hears it", &his, |state| {
+            (state.stage.as_ref()?.volume.is_some() == has_sound).then_some(())
+        })
+        .await;
+    }
     bob.app.close_full_share();
     assert!(bob.app.window().full_share.is_none());
     his.clone().press(format!("full {}", stage.member));

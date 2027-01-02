@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeSet, HashMap},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use livekit::{
@@ -17,13 +17,15 @@ use livekit::{
     prelude::*,
     track::VideoQuality,
     webrtc::{
-        audio_source::RtcAudioSource, native::frame_cryptor::EncryptionState, prelude::RtcVideoSource,
+        audio_source::{RtcAudioSource, native::NativeAudioSource},
+        native::frame_cryptor::EncryptionState,
+        prelude::RtcVideoSource,
         video_source::native::NativeVideoSource,
     },
 };
 use raindrop_media_api::{
-    Camera, Encryption, Event, Feed, FeedId, Feeds, Hearing, Join, Left, Lens, MediaKey, Rights, Seeing, ShareQuality,
-    Sound, Stopped, Version,
+    Camera, Encryption, Event, Feed, FeedId, Feeds, Hearing, Join, Left, Lens, MediaKey, Rights, Seeing, Sending,
+    SentSound, ShareQuality, Sound, Stopped, Version,
 };
 use tokio::{
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
@@ -31,9 +33,11 @@ use tokio::{
 };
 
 use crate::{
+    buffer,
     engine::{Lanes, Report},
     lane::Drawn,
-    sound::{self, Devices},
+    sound::{Devices, ShareSounds},
+    steady::{self, Gauge, Ladder},
     trust::Trust,
     versions::{self, Meter, Plan},
     viewer::Viewer,
@@ -49,7 +53,7 @@ const CLOSING: Duration = Duration::from_secs(2);
 /// How much later than its refusal the media server may say that a right is gone.
 const TO_BE_TOLD: Duration = Duration::from_millis(500);
 
-const MEASURED_EVERY: Duration = Duration::from_secs(2);
+const MEASURED_EVERY: Duration = Duration::from_secs(1);
 
 pub enum Occurrence {
     Room(Box<RoomEvent>),
@@ -79,8 +83,13 @@ pub struct Call {
     microphone: Option<LocalTrackPublication>,
     camera: Option<LocalTrackPublication>,
     share: Option<Share>,
-    /// That of the window which is shared.
-    share_sound: Option<LocalTrackPublication>,
+    /// That of what is shared.
+    share_sound: Option<ShareSound>,
+    /// Whether it may go out in two versions.
+    splits_sound: bool,
+    /// Which version of the sound of each share is taken, by whose it is.
+    picks: HashMap<String, Pick>,
+    beat: Interval,
     /// The feeds of others, and those that are drawn.
     feeds: HashMap<FeedId, TheirFeed>,
     ids: HashMap<String, FeedId>,
@@ -93,7 +102,52 @@ pub struct Call {
 struct Share {
     publication: LocalTrackPublication,
     meter: Meter,
-    ticks: Interval,
+    /// Every other beat.
+    is_due: bool,
+    sending: Sending,
+}
+
+struct ShareSound {
+    whole: LocalTrackPublication,
+    small: Option<LocalTrackPublication>,
+    /// How much of it goes out (see [`SOUND_BITS`]).
+    ladder: Ladder,
+}
+
+/// What the whole version may cost at each step, in bits a second. At the last it is the same on both sides.
+const SOUND_BITS: [u64; 3] = [128_000, 64_000, SMALL_BITS];
+
+/// What the small version may.
+const SMALL_BITS: u64 = 32_000;
+
+/// What the two are called. Nobody but the engine reads it.
+const WHOLE: &str = "share sound";
+const SMALL: &str = "share sound, small";
+
+/// Up to which height a picture is small: what has to give way before its sound does.
+const SMALL_PICTURE: u32 = 360;
+
+/// Which version of somebody's sound is taken.
+struct Pick {
+    /// 1 is the small one.
+    ladder: Ladder,
+    gauge: Gauge,
+    /// The other one was asked for. Until it is there, the one before goes on.
+    is_changing: bool,
+}
+
+impl Pick {
+    fn new() -> Self {
+        Self {
+            ladder: Ladder::new(1),
+            gauge: Gauge::default(),
+            is_changing: false,
+        }
+    }
+
+    fn hears_small(&self) -> bool {
+        (self.ladder.step() == 1) != self.is_changing
+    }
 }
 
 struct TheirFeed {
@@ -146,6 +200,13 @@ impl Call {
             camera: None,
             share: None,
             share_sound: None,
+            splits_sound: false,
+            picks: HashMap::new(),
+            beat: {
+                let mut beat = interval(MEASURED_EVERY);
+                beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+                beat
+            },
             feeds: HashMap::new(),
             ids: HashMap::new(),
             drawn: HashMap::new(),
@@ -165,19 +226,14 @@ impl Call {
     }
 
     pub async fn next(&mut self) -> Occurrence {
-        let measuring = async {
-            match &mut self.share {
-                Some(share) => share.ticks.tick().await,
-                None => std::future::pending().await,
-            }
-        };
+        let is_measured = self.share.is_some() || !self.seeing.watched_shares.is_empty();
         tokio::select! {
             event = self.events.recv() => match event {
                 Some(event) => Occurrence::Room(Box::new(event)),
                 None => std::future::pending().await,
             },
             Some(state) = self.states.1.recv() => state,
-            _ = measuring => Occurrence::TimeToMeasure,
+            _ = self.beat.tick(), if is_measured => Occurrence::TimeToMeasure,
         }
     }
 
@@ -187,12 +243,9 @@ impl Call {
             Occurrence::Room(event) => return self.follow(*event).await,
             Occurrence::Encrypted { track, member, state } => self.note_state(&track, &member, state),
             Occurrence::TimeToMeasure => {
-                if let Some(share) = &mut self.share
-                    && let Some(LocalTrack::Video(track)) = share.publication.track()
-                    && let Some(sending) = share.meter.read(&track).await
-                {
-                    self.report.report(Event::Sending(sending), &[]);
-                }
+                self.measure_sound().await;
+                self.measure_share().await;
+                self.measure_shares_of_others().await;
             }
         }
         None
@@ -228,6 +281,7 @@ impl Call {
             }
             RoomEvent::ParticipantDisconnected(participant) => {
                 self.trust.forget_member(participant.identity().as_str());
+                self.picks.remove(participant.identity().as_str());
                 self.tell_encryption();
                 self.tell_feeds();
             }
@@ -238,9 +292,17 @@ impl Call {
                 self.ask_for(&participant, &publication);
                 self.tell_feeds();
             }
-            RoomEvent::TrackUnpublished { publication, .. } | RoomEvent::TrackUnsubscribed { publication, .. } => {
+            RoomEvent::TrackUnpublished {
+                publication,
+                participant,
+            } => {
                 self.lose(&publication.sid());
+                if publication.source() == TrackSource::ScreenshareAudio {
+                    self.picks.remove(participant.identity().as_str());
+                    self.settle_sound(&participant);
+                }
             }
+            RoomEvent::TrackUnsubscribed { publication, .. } => self.lose(&publication.sid()),
             RoomEvent::TrackMuted { .. } | RoomEvent::TrackUnmuted { .. } => self.tell_feeds(),
             RoomEvent::TrackSubscribed {
                 publication,
@@ -265,7 +327,13 @@ impl Call {
                     TrackSource::Microphone => self.microphone.as_mut(),
                     TrackSource::Camera => self.camera.as_mut(),
                     TrackSource::Screenshare => self.share.as_mut().map(|share| &mut share.publication),
-                    TrackSource::ScreenshareAudio => self.share_sound.as_mut(),
+                    TrackSource::ScreenshareAudio => self.share_sound.as_mut().and_then(|sound| {
+                        if publication.name() == SMALL {
+                            sound.small.as_mut()
+                        } else {
+                            Some(&mut sound.whole)
+                        }
+                    }),
                     _ => None,
                 };
                 if let Some(kept) = kept {
@@ -347,8 +415,99 @@ impl Call {
             // Silent when it is not to be trusted, but still there, as who speaks is told from it.
             TrackSource::Microphone => true,
             TrackSource::Camera => !self.seeing.hidden_cameras.contains(member),
-            TrackSource::Screenshare | TrackSource::ScreenshareAudio => self.seeing.watched_shares.contains_key(member),
+            TrackSource::Screenshare => self.seeing.watched_shares.contains_key(member),
+            TrackSource::ScreenshareAudio => {
+                let is_changing = self.picks.get(member).is_some_and(|pick| pick.is_changing);
+                self.seeing.watched_shares.contains_key(member) && (is_changing || self.is_heard(member, publication))
+            }
             TrackSource::Unknown => false,
+        }
+    }
+
+    /// Whether this is the version of their share's sound that is played, if there are two.
+    fn is_heard(&self, member: &str, sound: &RemoteTrackPublication) -> bool {
+        let hears_small = self.picks.get(member).is_some_and(Pick::hears_small);
+        (sound.name() == SMALL) == hears_small
+    }
+
+    fn settle_sound(&mut self, participant: &RemoteParticipant) {
+        let member = participant.identity().to_string();
+        for publication in participant.track_publications().into_values() {
+            if publication.source() == TrackSource::ScreenshareAudio {
+                self.settle(&member, &publication);
+                self.set_volume(&member, &publication);
+            }
+        }
+    }
+
+    /// Takes the other version of a sound that breaks up, and has the share wait longer before it is played.
+    async fn measure_shares_of_others(&mut self) {
+        let watched = &self.seeing.watched_shares;
+        self.picks.retain(|member, _| watched.contains_key(member));
+        for participant in self.room.remote_participants().into_values() {
+            let member = participant.identity().to_string();
+            if !self.seeing.watched_shares.contains_key(&member) {
+                continue;
+            }
+            let sounds = participant.track_publications().into_values();
+            let sounds = sounds.filter(|publication| publication.source() == TrackSource::ScreenshareAudio);
+            let (small, whole): (Vec<_>, Vec<_>) = sounds.partition(|sound| sound.name() == SMALL);
+            let (Some(small), Some(whole)) = (small.first(), whole.first()) else {
+                continue;
+            };
+            let pick = self.picks.entry(member).or_insert_with(Pick::new);
+            let other = if pick.hears_small() { whole } else { small };
+            let heard = if pick.hears_small() { small } else { whole };
+            if pick.is_changing {
+                if other.track().is_some() {
+                    (pick.is_changing, pick.gauge) = (false, Gauge::default());
+                    self.settle_sound(&participant);
+                }
+                continue;
+            }
+            let Some(RemoteTrack::Audio(track)) = heard.track() else {
+                continue;
+            };
+            let Ok(stats) = track.get_stats().await else {
+                continue;
+            };
+            if let Some(is_bad) = pick.gauge.read(&stats)
+                && pick.ladder.note(is_bad, Instant::now())
+            {
+                pick.is_changing = true;
+                let is_short = pick.ladder.step() == 1;
+                log::info!(
+                    "the sound of a share is taken {}",
+                    if is_short {
+                        "small, as it broke up"
+                    } else {
+                        "whole again"
+                    }
+                );
+                self.settle_sound(&participant);
+                for publication in participant.track_publications().into_values() {
+                    self.hold(&publication, is_short);
+                }
+            }
+        }
+    }
+
+    /// Has what belongs to a share wait before it is played.
+    fn hold(&self, publication: &RemoteTrackPublication, is_short: bool) {
+        if !matches!(
+            publication.source(),
+            TrackSource::Screenshare | TrackSource::ScreenshareAudio
+        ) {
+            return;
+        }
+        let transceiver = match publication.track() {
+            Some(RemoteTrack::Audio(track)) => track.transceiver(),
+            Some(RemoteTrack::Video(track)) => track.transceiver(),
+            None => None,
+        };
+        if let Some(transceiver) = transceiver {
+            let least = if is_short { buffer::IN_TROUBLE } else { buffer::USUAL };
+            buffer::hold(&transceiver.receiver(), least);
         }
     }
 
@@ -364,6 +523,8 @@ impl Call {
             })));
         }
         self.set_volume(&member, publication);
+        let is_short = self.picks.get(&member).is_some_and(|pick| pick.ladder.step() == 1);
+        self.hold(publication, is_short);
         let lens = match publication.source() {
             TrackSource::Camera => Lens::Camera,
             TrackSource::Screenshare => Lens::Screen,
@@ -434,7 +595,8 @@ impl Call {
             TrackSource::ScreenshareAudio => &self.hearing.shares,
             _ => &self.hearing.voices,
         };
-        let is_trusted = self.trust.trusts(publication.sid().as_str(), member);
+        let is_trusted = self.trust.trusts(publication.sid().as_str(), member)
+            && (publication.source() != TrackSource::ScreenshareAudio || self.is_heard(member, publication));
         let wanted = own.get(member).copied().unwrap_or(self.hearing.usual);
         volume::set(&track.rtc_track(), if is_trusted { wanted } else { 0. });
     }
@@ -692,12 +854,11 @@ impl Call {
         match self.publish(versions::of_share(quality), "screen", true).await {
             Ok((publication, source)) => {
                 self.lanes.set(Lens::Screen, |course| course.to = Some(source));
-                let mut ticks = interval(MEASURED_EVERY);
-                ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
                 self.share = Some(Share {
                     publication,
                     meter: Meter::new(),
-                    ticks,
+                    is_due: false,
+                    sending: Sending::default(),
                 });
                 self.tell_feeds();
                 self.report.report(Event::Share { is_on: true, why: None }, &[]);
@@ -734,29 +895,132 @@ impl Call {
     }
 
     async fn publish_share_sound(&mut self) -> Result<(), Stopped> {
-        let (source, sound) = sound::of_window();
-        let track = LocalAudioTrack::create_audio_track("screen sound", RtcAudioSource::Native(source));
+        let (source, sounds) = ShareSounds::new();
+        let whole = self.send_sound(WHOLE, source, SOUND_BITS[0]).await?;
+        self.lanes.set_share_sound(Some(sounds));
+        self.share_sound = Some(ShareSound {
+            whole,
+            small: None,
+            ladder: Ladder::new(SOUND_BITS.len() - 1),
+        });
+        self.split_share_sound(self.splits_sound).await;
+        Ok(())
+    }
+
+    async fn send_sound(
+        &self,
+        name: &str,
+        source: NativeAudioSource,
+        bits: u64,
+    ) -> Result<LocalTrackPublication, Stopped> {
+        let track = LocalAudioTrack::create_audio_track(name, RtcAudioSource::Native(source));
         let options = TrackPublishOptions {
             source: TrackSource::ScreenshareAudio,
             // As music: what is right for speech would cut a film's quiet passages to nothing.
-            audio_encoding: Some(AudioEncoding { max_bitrate: 48_000 }),
+            audio_encoding: Some(AudioEncoding { max_bitrate: bits }),
             dtx: false,
+            stream: versions::SHARE.into(),
             ..Default::default()
         };
         let track = LocalTrack::Audio(track);
-        let publication = self.send(track, options, |rights| rights.screen_sound).await?;
-        self.lanes.set_window_sound(Some(sound));
-        self.share_sound = Some(publication);
-        Ok(())
+        self.send(track, options, |rights| rights.screen_sound).await
+    }
+
+    /// Whether the sound may go out in two versions, of which everybody takes the one that their connection carries.
+    pub async fn split_share_sound(&mut self, may: bool) {
+        self.splits_sound = may;
+        let Some(sound) = &mut self.share_sound else {
+            return;
+        };
+        if !may {
+            if let Some(small) = sound.small.take() {
+                self.lanes.change_share_sound(ShareSounds::join);
+                self.unpublish(&small).await;
+            }
+            return;
+        }
+        if sound.small.is_some() {
+            return;
+        }
+        let Some(source) = self.lanes.change_share_sound(ShareSounds::split) else {
+            return;
+        };
+        match self.send_sound(SMALL, source, SMALL_BITS).await {
+            Ok(small) => {
+                if let Some(sound) = &mut self.share_sound {
+                    sound.small = Some(small);
+                }
+            }
+            // The whole one goes on.
+            Err(why) => {
+                log::warn!("the small version of the share's sound is not sent: {why:?}");
+                self.lanes.change_share_sound(ShareSounds::join);
+            }
+        }
+    }
+
+    async fn measure_share(&mut self) {
+        let Some(share) = &mut self.share else {
+            return;
+        };
+        share.is_due = !share.is_due;
+        if share.is_due
+            && let Some(LocalTrack::Video(track)) = share.publication.track()
+            && let Some(sending) = share.meter.read(&track).await
+        {
+            let sound = self.share_sound.as_ref().map(|sound| {
+                if sound.ladder.step() + 1 == SOUND_BITS.len() {
+                    SentSound::Mono
+                } else {
+                    SentSound::Stereo
+                }
+            });
+            share.sending = Sending { sound, ..sending };
+            self.report.report(Event::Sending(share.sending), &[]);
+        }
+    }
+
+    /// Sends less of a share's sound when the connection is short, and the picture has given way already.
+    async fn measure_sound(&mut self) {
+        let picture = self.share.as_ref().and_then(|share| share.sending.size);
+        let (Some(picture), Some(sound)) = (picture, &mut self.share_sound) else {
+            return;
+        };
+        let Some(LocalTrack::Audio(track)) = sound.whole.track() else {
+            return;
+        };
+        let Ok(stats) = track.get_stats().await else {
+            return;
+        };
+        let is_small = picture.width.min(picture.height) <= SMALL_PICTURE;
+        if !sound.ladder.note(is_small && steady::is_short(&stats), Instant::now()) {
+            return;
+        }
+        let step = sound.ladder.step();
+        log::info!("the share's sound goes out at step {step}");
+        self.lanes
+            .change_share_sound(|sounds| sounds.is_mono = step + 1 == SOUND_BITS.len());
+        let Some(sender) = track.transceiver().map(|transceiver| transceiver.sender()) else {
+            return;
+        };
+        let mut parameters = sender.parameters();
+        for encoding in &mut parameters.encodings {
+            encoding.max_bitrate = Some(SOUND_BITS[step]);
+        }
+        if let Err(error) = sender.set_parameters(parameters) {
+            log::warn!("the share's sound goes out as it did: {error}");
+        }
     }
 
     /// Without `why` the app said so, or knows that the share is over.
     pub async fn end_share_sound(&mut self, why: Option<Stopped>) {
-        let Some(publication) = self.share_sound.take() else {
+        let Some(sound) = self.share_sound.take() else {
             return;
         };
-        self.lanes.set_window_sound(None);
-        self.unpublish(&publication).await;
+        self.lanes.set_share_sound(None);
+        for publication in [Some(sound.whole), sound.small].into_iter().flatten() {
+            self.unpublish(&publication).await;
+        }
         if let Some(why) = why {
             self.report.report(Event::ShareSoundStopped { why }, &[]);
         }
@@ -844,7 +1108,11 @@ impl Call {
             self.end_camera(Some(Stopped::NotEncrypted)).await;
         } else if is(self.share.as_ref().map(|share| &share.publication)) {
             self.end_share(Some(Stopped::NotEncrypted)).await;
-        } else if is(self.share_sound.as_ref()) {
+        } else if self
+            .share_sound
+            .as_ref()
+            .is_some_and(|sound| is(Some(&sound.whole)) || is(sound.small.as_ref()))
+        {
             self.end_share_sound(Some(Stopped::NotEncrypted)).await;
         } else if is(self.microphone.as_ref()) {
             self.microphone = None;
@@ -865,9 +1133,12 @@ impl Call {
             self.share = None;
             self.lanes.set(Lens::Screen, |course| course.to = None);
             self.report.report(Event::Share { is_on: false, why }, &[]);
-        } else if is(self.share_sound.as_ref()) {
+        } else if let Some(sound) = self.share_sound.as_mut().filter(|sound| is(sound.small.as_ref())) {
+            sound.small = None;
+            self.lanes.change_share_sound(ShareSounds::join);
+        } else if is(self.share_sound.as_ref().map(|sound| &sound.whole)) {
             self.share_sound = None;
-            self.lanes.set_window_sound(None);
+            self.lanes.set_share_sound(None);
             let why = Stopped::NotAllowed;
             self.report.report(Event::ShareSoundStopped { why }, &[]);
         } else if is(self.microphone.as_ref()) {
@@ -904,7 +1175,7 @@ impl Call {
     pub fn end(self) {
         self.lanes.set(Lens::Camera, |course| course.to = None);
         self.lanes.set(Lens::Screen, |course| course.to = None);
-        self.lanes.set_window_sound(None);
+        self.lanes.set_share_sound(None);
         if self.microphone.is_some() {
             let _ = self.devices.record(false);
         }
