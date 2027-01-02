@@ -32,6 +32,7 @@ use super::{
     quality::{Ceiling, Quality},
     settings::{CameraSettings, Voice, VoiceSettings},
     state::{Call, Ended, JoinError, Place, Status},
+    tab::{Browsers, NoBrowsers, WithTabs},
 };
 use crate::{
     error::ApiResult,
@@ -58,6 +59,8 @@ pub struct CallHost {
     pub engines: Arc<dyn Engines>,
     /// `None` where the engine takes the pictures itself: on Windows and Linux.
     pub capture: Option<Arc<dyn Capture>>,
+    /// Whose tabs can be shared.
+    pub browsers: Arc<dyn Browsers>,
     /// How the app draws pictures.
     pub pixels: Pixels,
     /// The most that this device can share at.
@@ -74,6 +77,7 @@ impl CallHost {
         Self {
             engines: Arc::new(MediaEngines),
             capture: Some(Arc::new(NoCapture)),
+            browsers: Arc::new(NoBrowsers),
             pixels: Pixels::Rgba,
             ceiling: Ceiling::NONE,
             is_silent: true,
@@ -156,6 +160,7 @@ impl Calls {
                     (capture.clone() as Arc<dyn Capture>, Some(capture))
                 }
             };
+            let capture: Arc<dyn Capture> = Arc::new(WithTabs::new(capture, host.browsers));
             Inner {
                 servers,
                 preferences: shared.preferences.clone(),

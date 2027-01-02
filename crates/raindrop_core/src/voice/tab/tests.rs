@@ -1,0 +1,209 @@
+use tokio::{net::TcpStream, sync::mpsc};
+use tokio_tungstenite::{
+    client_async,
+    tungstenite::{client::IntoClientRequest, http::HeaderValue},
+};
+
+use super::*;
+use crate::voice::capture::NoCapture;
+
+const BROWSER: &str = "/Applications/Some Browser.app";
+
+/// A browser whose pages the test opens itself.
+struct Told(mpsc::UnboundedSender<String>);
+
+impl Browsers for Told {
+    fn open(&self, browser: &str, url: &str) -> Result<(), String> {
+        assert_eq!(browser, BROWSER);
+        self.0.send(url.into()).map_err(|error| error.to_string())
+    }
+}
+
+fn host(url: &str) -> &str {
+    url.strip_prefix("http://").unwrap().split('/').next().unwrap()
+}
+
+async fn get(url: &str, as_host: &str) -> String {
+    let mut stream = TcpStream::connect(host(url)).await.unwrap();
+    let path = url.split_once(host(url)).unwrap().1;
+    // In two halves, as it may come.
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {as_host}\r\n\r\n");
+    let (first, second) = request.split_at(9);
+    stream.write_all(first.as_bytes()).await.unwrap();
+    sleep(Duration::from_millis(20)).await;
+    stream.write_all(second.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    answer
+}
+
+async fn socket(url: &str, name: &str, origin: &str) -> Option<WebSocketStream<TcpStream>> {
+    let mut request = format!("{}/{name}", url.replace("http:", "ws:"))
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("Origin", HeaderValue::from_str(origin).unwrap());
+    let stream = TcpStream::connect(host(url)).await.unwrap();
+    client_async(request, stream).await.ok().map(|(socket, _)| socket)
+}
+
+async fn asked(pictures: &mut WebSocketStream<TcpStream>) -> serde_json::Value {
+    loop {
+        if let Message::Text(asked) = pictures.next().await.unwrap().unwrap() {
+            return serde_json::from_str(&asked).unwrap();
+        }
+    }
+}
+
+fn wanted(sound: Option<ShareSound>) -> ScreenWanted {
+    ScreenWanted {
+        id: Some(format!("{TAB}{BROWSER}")),
+        size: Size {
+            width: 1280,
+            height: 720,
+        },
+        frame_rate: 24,
+        sound,
+    }
+}
+
+enum Filmed {
+    Picture(Size, Pixels, Vec<u8>),
+    Sound(usize),
+    Ended,
+}
+
+fn film() -> (Film, mpsc::UnboundedReceiver<Filmed>) {
+    let (tell, filmed) = mpsc::unbounded_channel();
+    let (hear, end) = (tell.clone(), tell.clone());
+    let film = Film::new(
+        move |size, pixels, bytes| drop(tell.send(Filmed::Picture(size, pixels, bytes.to_vec()))),
+        move || drop(end.send(Filmed::Ended)),
+    );
+    (
+        film.hearing(move |piece| drop(hear.send(Filmed::Sound(piece.len())))),
+        filmed,
+    )
+}
+
+#[tokio::test]
+async fn a_tab_is_chosen_on_a_page_that_only_this_computer_reaches() {
+    let (tell, mut opened) = mpsc::unbounded_channel();
+    let capture = Arc::new(WithTabs::new(Arc::new(NoCapture), Arc::new(Told(tell))));
+    let id = format!("{TAB}{BROWSER}");
+    let preparing = tokio::spawn({
+        let (capture, id) = (capture.clone(), id.clone());
+        async move { capture.prepare_screen(Some(&id), true).await }
+    });
+    let url = opened.recv().await.unwrap();
+    let origin = format!("http://{}", host(&url));
+
+    let page = get(&url, host(&url)).await;
+    assert!(page.starts_with("HTTP/1.1 200 OK") && page.contains("Choose a tab"));
+    assert!(page.contains("default-src 'none'") && !page.contains("{nonce}"));
+    // By somebody else's name for this computer, with a secret that is made up, or from a page of theirs.
+    assert!(get(&url, "evil.example").await.starts_with("HTTP/1.1 404"));
+    let other = format!("{origin}/{}", "0".repeat(32));
+    assert!(get(&other, host(&url)).await.starts_with("HTTP/1.1 404"));
+    assert!(socket(&url, "pictures", "https://evil.example").await.is_none());
+
+    let mut pictures = socket(&url, "pictures", &origin).await.unwrap();
+    let mut sound = socket(&url, "sound", &origin).await.unwrap();
+    assert!(socket(&url, "pictures", &origin).await.is_none(), "only once");
+    assert_eq!(asked(&mut pictures).await["sound"], false);
+    assert!(!preparing.is_finished(), "nothing was chosen yet");
+    pictures.send(Message::text(r#"{"sound":true}"#)).await.unwrap();
+    assert_eq!(preparing.await.unwrap(), Ok(true));
+
+    let (film, mut filmed) = film();
+    let started = capture.start_screen(wanted(Some(ShareSound::Window)), film).await;
+    assert_eq!(
+        started,
+        Ok(ScreenStarted {
+            has_sound: true,
+            no_sound: None
+        })
+    );
+    assert_eq!(
+        asked(&mut pictures).await,
+        serde_json::json!({ "sound": true, "width": 1280, "height": 720, "rate": 24 })
+    );
+    let picture = |width: u32, height: u32, way: u32, length: usize| {
+        let head = [width, height, way, 0].into_iter().flat_map(u32::to_le_bytes);
+        Message::binary(head.chain(vec![7; length]).collect::<Vec<_>>())
+    };
+    // The first is not as long as it says.
+    for picture in [picture(4, 2, 0, 11), picture(4, 2, 0, 12), picture(2, 2, 3, 16)] {
+        pictures.send(picture).await.unwrap();
+    }
+    for (width, pixels, length) in [(4, Pixels::Nv12, 12), (2, Pixels::Bgra, 16)] {
+        let Some(Filmed::Picture(size, way, bytes)) = filmed.recv().await else {
+            panic!("not a picture");
+        };
+        assert_eq!((size.width, way, bytes.len()), (width, pixels, length));
+    }
+    for _ in 0..3 {
+        sound.send(Message::binary(vec![0; 1280])).await.unwrap();
+    }
+    for _ in 0..2 {
+        assert!(matches!(filmed.recv().await, Some(Filmed::Sound(1920))));
+    }
+
+    assert!(!capture.set_screen_sound(None).await);
+    assert_eq!(asked(&mut pictures).await["sound"], false);
+    sound.send(Message::binary(vec![0; 1920])).await.unwrap();
+    assert!(capture.set_screen_sound(Some(ShareSound::Window)).await);
+    assert_eq!(asked(&mut pictures).await["sound"], true);
+
+    // The person closes the page.
+    drop(pictures);
+    loop {
+        if let Filmed::Ended = filmed.recv().await.unwrap() {
+            break;
+        }
+    }
+    let (film, _) = self::film();
+    assert!(capture.start_screen(wanted(None), film).await.is_err());
+    capture.stop_screen().await;
+    sleep(Duration::from_millis(20)).await;
+    assert!(
+        TcpStream::connect(host(&url)).await.is_err(),
+        "nobody is there any more"
+    );
+}
+
+#[tokio::test]
+async fn whoever_closes_the_page_shares_nothing_and_a_silent_tab_says_so() {
+    let (tell, mut opened) = mpsc::unbounded_channel();
+    let capture = Arc::new(WithTabs::new(Arc::new(NoCapture), Arc::new(Told(tell))));
+    let id = format!("{TAB}{BROWSER}");
+    for chooses in [false, true] {
+        let preparing = tokio::spawn({
+            let (capture, id) = (capture.clone(), id.clone());
+            async move { capture.prepare_screen(Some(&id), true).await }
+        });
+        let url = opened.recv().await.unwrap();
+        let origin = format!("http://{}", host(&url));
+        let mut pictures = socket(&url, "pictures", &origin).await.unwrap();
+        if chooses {
+            pictures.send(Message::text(r#"{"sound":false}"#)).await.unwrap();
+            assert_eq!(preparing.await.unwrap(), Ok(true));
+            let (film, _) = film();
+            let started = capture
+                .start_screen(wanted(Some(ShareSound::Window)), film)
+                .await
+                .unwrap();
+            assert_eq!(
+                (started.has_sound, started.no_sound),
+                (false, Some(NoSound::TabIsSilent))
+            );
+        } else {
+            drop(pictures);
+            assert_eq!(preparing.await.unwrap(), Ok(false));
+        }
+    }
+    let none = WithTabs::new(Arc::new(NoCapture), Arc::new(NoBrowsers));
+    assert!(none.prepare_screen(Some(&id), false).await.is_err());
+    assert_eq!(none.prepare_screen(Some("screen 1"), false).await, Ok(true));
+}

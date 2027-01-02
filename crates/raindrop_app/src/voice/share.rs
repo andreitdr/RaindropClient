@@ -5,16 +5,18 @@ use std::{
     time::{Duration, Instant},
 };
 
+use raindrop_browsers::{Browser, Engine};
 use raindrop_core::voice::{
-    ShareWanted,
+    ShareWanted, TAB,
     capture::{NoSound, Program, ScreenSource, ScreensError, ShareSound},
     quality::{Ceiling, FrameRate, Height, Quality},
 };
 use tokio::time::sleep;
 
+use super::browsers;
 use crate::{
     app::App,
-    page::{Button, Choice, Icon, Page, Row, Segment, Source},
+    page::{Button, Choice, Icon, Link, Page, Row, Segment, Source},
     platform::System,
     screen::{Act, Ui},
 };
@@ -23,8 +25,7 @@ const QUALITY: &str = "quality";
 const RATE: &str = "rate";
 const AUTOMATIC: &str = "auto";
 const KIND: &str = "kind";
-const SCREENS: &str = "screens";
-const WINDOWS: &str = "windows";
+const TO_TABS: &str = "to tabs";
 const SOUND: &str = "sound";
 const SILENT: &str = "silent";
 const EVERYTHING: &str = "everything";
@@ -144,18 +145,6 @@ fn takes_screen_sound(app: &App) -> bool {
     call.borrow().as_ref().is_some_and(|call| call.takes_screen_sound)
 }
 
-/// What can be heard of a screen or a window, or why nothing can.
-fn sound_of(app: &App, source: &ScreenSource) -> Result<ShareSound, NoSound> {
-    if !source.is_window && !takes_screen_sound(app) {
-        return Err(NoSound::OldServer);
-    }
-    match source.no_sound {
-        Some(why) => Err(why),
-        None if source.is_window => Ok(ShareSound::Window),
-        None => Ok(ShareSound::Everything),
-    }
-}
-
 /// What there is to choose from.
 enum Listed {
     Looking,
@@ -164,20 +153,266 @@ enum Listed {
     Not(ScreensError),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Screens,
+    Windows,
+    /// Of a browser, which has the person choose the one.
+    Tabs,
+}
+
+impl Kind {
+    const ALL: [(Self, &str, Icon, &str); 3] = [
+        (Self::Screens, "screens", Icon::Computer, "Screens"),
+        (Self::Windows, "windows", Icon::Window, "Windows"),
+        (Self::Tabs, "tabs", Icon::Document, "Browser tab"),
+    ];
+
+    fn id(self) -> &'static str {
+        let (_, id, ..) = Self::ALL[self as usize];
+        id
+    }
+
+    fn of(id: &str) -> Option<Self> {
+        let found = Self::ALL.into_iter().find(|(_, known, ..)| *known == id);
+        found.map(|(kind, ..)| kind)
+    }
+}
+
+/// What the person has chosen so far, and from what.
+struct Picking {
+    app: Arc<App>,
+    listed: Listed,
+    browsers: Vec<Browser>,
+    kind: Kind,
+    chosen: Option<ScreenSource>,
+    /// Their agreement to have it heard, so it is asked for every time and for every window.
+    sound: Option<ShareSound>,
+    quality: Quality,
+}
+
+impl Picking {
+    fn turn_to(&mut self, kind: Kind) {
+        if self.kind != kind {
+            (self.kind, self.chosen, self.sound) = (kind, None, None);
+        }
+    }
+
+    /// What is there of the kind that is looked at. `None` while that is not known.
+    fn sources(&self) -> Option<Vec<ScreenSource>> {
+        if self.kind == Kind::Tabs {
+            let browsers = self.browsers.iter();
+            let browsers = browsers.filter(|browser| browser.engine == Some(Engine::Chromium));
+            let tabs = browsers.map(|browser| ScreenSource {
+                id: format!("{TAB}{}", browser.path.display()),
+                name: browser.name.clone(),
+                is_window: true,
+                no_sound: None,
+                path: None,
+                picture: None,
+            });
+            return Some(tabs.collect());
+        }
+        let Listed::There(found, _) = &self.listed else {
+            return None;
+        };
+        let shown = found
+            .iter()
+            .filter(|source| source.is_window == (self.kind == Kind::Windows));
+        Some(shown.cloned().collect())
+    }
+
+    /// What can be heard of a source, or why nothing can, with the name of what is to blame.
+    fn sound_of(&self, source: &ScreenSource) -> Result<ShareSound, (NoSound, String)> {
+        if !source.is_window && !takes_screen_sound(&self.app) {
+            return Err((NoSound::OldServer, String::new()));
+        }
+        if let Some(why) = browsers::refusal(&self.browsers, source.path.as_deref()) {
+            return Err(why);
+        }
+        match source.no_sound {
+            Some(why) => Err((why, source.name.clone())),
+            None if source.is_window => Ok(ShareSound::Window),
+            None => Ok(ShareSound::Everything),
+        }
+    }
+
+    fn take(&mut self, found: Vec<ScreenSource>, programs: Vec<Program>) {
+        self.listed = Listed::There(found, programs);
+        if let Some(before) = self.chosen.take() {
+            let now = self.sources().unwrap_or_default();
+            self.chosen = now.into_iter().find(|source| source.id == before.id);
+            if self.chosen.is_none() {
+                self.sound = None;
+            }
+        }
+    }
+
+    fn done(self, source: ScreenSource) -> ShareWanted {
+        keep(&self.app, self.quality);
+        let can = self.sound_of(&source).map_err(|(why, _)| why);
+        ShareWanted {
+            with_sound: self.sound.is_some(),
+            sound: self.sound.map_or(can, Ok),
+            name: if self.kind == Kind::Tabs {
+                format!("{} tab", source.name)
+            } else {
+                source.name
+            },
+            id: Some(source.id),
+            is_window: source.is_window,
+        }
+    }
+
+    fn page(&self) -> Page {
+        let kinds = Kind::ALL.into_iter().map(|(_, id, icon, label)| Segment {
+            id: id.into(),
+            icon,
+            label: label.into(),
+        });
+        let mut page = Page::picker("Share your screen").row(Row::Segments {
+            id: KIND.into(),
+            label: "What to share".into(),
+            options: kinds.collect(),
+            chosen: self.kind.id().into(),
+            enabled: true,
+        });
+        page = page.row(self.choice());
+        if self.kind == Kind::Tabs {
+            page = page.row(Row::muted(
+                "Next, your browser opens a page of Raindrop's and asks which tab. Others see and hear that tab alone, \
+                 also when you go to another.",
+            ));
+        }
+        page = page.row(self.sound_row());
+        let chosen = self.chosen.as_ref().map(|chosen| self.sound_of(chosen));
+        if matches!(chosen, Some(Err((NoSound::SharesTabs, _)))) {
+            page = page.row(Link::to(TO_TABS, Icon::Document, "Share a browser tab instead").into());
+        }
+        let yes = Button::main(SHARE, "Share").icon(Icon::ShareScreen);
+        quality_rows(&self.app, self.quality)
+            .into_iter()
+            .fold(page, Page::row)
+            .action(yes.enabled(self.chosen.is_some()))
+            .action(Button::cancel())
+    }
+
+    fn choice(&self) -> Row {
+        match (self.sources(), &self.listed) {
+            (Some(sources), _) if !sources.is_empty() => Row::Sources {
+                sources: sources
+                    .iter()
+                    .map(|source| tile(source, self.chosen.as_ref()))
+                    .collect(),
+            },
+            (Some(_), _) => Row::muted(match self.kind {
+                Kind::Screens => "No screens to share.",
+                Kind::Windows => "No windows to share.",
+                Kind::Tabs => {
+                    "Sharing a single tab needs a browser made from Chromium, such as Chrome, Edge or Brave, and none \
+                     was found."
+                }
+            }),
+            (None, Listed::Not(ScreensError::NotAllowed)) => Row::muted(
+                "Raindrop is not allowed to record the screen. Allow it in System Settings → Privacy & Security → \
+                 Screen & System Audio Recording, then try again.",
+            ),
+            (None, Listed::Not(ScreensError::Failed(why))) => Row::muted(format!(
+                "Nothing can be shared right now. Could not list what to share ({why})."
+            )),
+            (None, _) => Row::Waiting { label: None },
+        }
+    }
+
+    /// Whether its sound goes along, or whose does where the system does not say what belongs to what.
+    fn sound_row(&self) -> Row {
+        let can = self.chosen.as_ref().map(|chosen| self.sound_of(chosen));
+        if let Some(Err((NoSound::ProgramUnknown, _))) = can {
+            return self.whose_sound();
+        }
+        let (label, usual) = match self.kind {
+            Kind::Screens => (
+                "Also share this computer's sound",
+                "Everything you hear except Raindrop, so the call is not sent back. Headphones keep it from being heard \
+                 twice.",
+            ),
+            Kind::Windows => (
+                "Also share this window's sound",
+                "Everything this app plays, its other windows included — not your other apps or system sounds.",
+            ),
+            Kind::Tabs => (
+                "Also share the tab's sound",
+                "That of this tab alone. Leave “Also share tab audio” on when your browser asks.",
+            ),
+        };
+        Row::Switch {
+            id: SOUND.into(),
+            label: label.into(),
+            enabled: matches!(can, Some(Ok(_))),
+            detail: Some(match &can {
+                Some(Err((why, name))) => no_sound(&self.app, *why, name),
+                // Whichever screen it is.
+                None if self.kind == Kind::Screens && !takes_screen_sound(&self.app) => {
+                    no_sound(&self.app, NoSound::OldServer, "")
+                }
+                _ => usual.into(),
+            }),
+            on: self.sound.is_some(),
+        }
+    }
+
+    fn whose_sound(&self) -> Row {
+        let programs = match &self.listed {
+            Listed::There(_, programs) => programs.as_slice(),
+            _ => &[],
+        };
+        let everything = (self.kind == Kind::Screens).then(|| Choice::new(EVERYTHING, "Everything except Raindrop"));
+        let programs = programs.iter().map(|program| {
+            let is_browser = browsers::refusal(&self.browsers, program.path.as_deref()).is_some();
+            let label = if is_browser {
+                format!("{} — plays all its tabs as one", program.name)
+            } else {
+                program.name.clone()
+            };
+            Choice {
+                enabled: !is_browser,
+                ..Choice::new(format!("{PROGRAM}{}", program.id), label)
+            }
+        });
+        let silent = Choice::new(SILENT, "No sound");
+        Row::Choice {
+            id: SOUND.into(),
+            label: "Sound".into(),
+            detail: Some(
+                "Your system does not say which app is shared. Apps are listed while they play something.".into(),
+            ),
+            options: [silent].into_iter().chain(everything).chain(programs).collect(),
+            chosen: match &self.sound {
+                None => SILENT.into(),
+                Some(ShareSound::Program { id }) => format!("{PROGRAM}{id}"),
+                Some(_) => EVERYTHING.into(),
+            },
+        }
+    }
+}
+
 async fn choose(mut ui: Ui) -> Option<ShareWanted> {
     let app = ui.app();
     let calls = &app.core().calls;
-    let mut quality = app.core().shared.voice.get().share_quality;
-    let mut listed = Listed::Looking;
-    let mut wants_windows = false;
-    let mut chosen: Option<ScreenSource> = None;
-    // The person's agreement to have it heard, so it is asked for every time and for every window.
-    let mut sound: Option<ShareSound> = None;
+    let mut picking = Picking {
+        browsers: app.blocking(|app| app.browsers().all()).await,
+        listed: Listed::Looking,
+        kind: Kind::Screens,
+        chosen: None,
+        sound: None,
+        quality: app.core().shared.voice.get().share_quality,
+        app: app.clone(),
+    };
     let mut error: Option<String> = None;
     let mut last_press: Option<Instant> = None;
     loop {
-        ui.show(picker(&app, &listed, wants_windows, chosen.as_ref(), sound.as_ref(), quality).error(&error));
-        let is_first = matches!(listed, Listed::Looking);
+        ui.show(picking.page().error(&error));
+        let is_first = matches!(picking.listed, Listed::Looking);
         let looking = async {
             if !is_first {
                 sleep(LOOKED_AT_EVERY).await;
@@ -192,55 +427,47 @@ async fn choose(mut ui: Ui) -> Option<ShareWanted> {
         let act = tokio::select! {
             act = ui.act() => act,
             found = looking => {
-                listed = match found {
-                    Ok((found, programs)) => Listed::There(found, programs),
+                match found {
+                    Ok((found, programs)) => picking.take(found, programs),
                     // The next look will do.
                     Err(ScreensError::Failed(why)) if !is_first => {
                         log::debug!("what can be shared is not known: {why}");
-                        continue;
                     }
-                    Err(why) => Listed::Not(why),
-                };
-                if let (Listed::There(found, _), Some(before)) = (&listed, &chosen) {
-                    let still = found.iter().find(|source| source.id == before.id).cloned();
-                    sound = sound.filter(|_| still.is_some());
-                    chosen = still;
+                    Err(why) => picking.listed = Listed::Not(why),
                 }
                 continue;
             }
         };
-        if let Some(better) = chosen_quality(&act, quality, calls.ceiling()) {
-            quality = better;
+        if let Some(better) = chosen_quality(&act, picking.quality, calls.ceiling()) {
+            picking.quality = better;
             continue;
         }
         match act {
             Act::Chose(id, kind) if id == KIND => {
-                wants_windows = kind == WINDOWS;
                 error = None;
-                if chosen.as_ref().is_some_and(|chosen| chosen.is_window != wants_windows) {
-                    (chosen, sound) = (None, None);
-                }
+                picking.turn_to(Kind::of(&kind).unwrap_or(picking.kind));
             }
+            Act::Pressed(id) if id == TO_TABS => picking.turn_to(Kind::Tabs),
             Act::Switched(id, on) if id == SOUND => {
-                let can = chosen.as_ref().and_then(|chosen| sound_of(&app, chosen).ok());
-                sound = can.filter(|_| on);
+                let chosen = picking.chosen.as_ref().filter(|_| on);
+                picking.sound = chosen.and_then(|chosen| picking.sound_of(chosen).ok());
             }
             Act::Chose(id, whose) if id == SOUND => {
-                sound = match whose.strip_prefix(PROGRAM) {
+                picking.sound = match whose.strip_prefix(PROGRAM) {
                     Some(id) => Some(ShareSound::Program { id: id.into() }),
                     None => (whose == EVERYTHING).then_some(ShareSound::Everything),
                 };
             }
             Act::Pressed(id) => {
                 if let Some(source) = id.strip_prefix(SOURCE) {
-                    let is_again = chosen.as_ref().is_some_and(|chosen| chosen.id == source);
+                    let is_again = picking.chosen.as_ref().is_some_and(|chosen| chosen.id == source);
                     let is_at_once = last_press
                         .replace(Instant::now())
                         .is_some_and(|last| last.elapsed() < AT_ONCE);
                     error = None;
-                    if !is_again && let Listed::There(found, _) = &listed {
-                        chosen = found.iter().find(|found| found.id == source).cloned();
-                        sound = None;
+                    if !is_again && let Some(sources) = picking.sources() {
+                        picking.chosen = sources.into_iter().find(|found| found.id == source);
+                        picking.sound = None;
                     }
                     // A double click shares it.
                     if !(is_again && is_at_once) {
@@ -249,145 +476,23 @@ async fn choose(mut ui: Ui) -> Option<ShareWanted> {
                 } else if id != SHARE {
                     return None;
                 }
-                let Some(source) = chosen.take() else {
+                let Some(source) = picking.chosen.take() else {
                     continue;
                 };
                 // Just before it is shared. Of a window that has closed Windows would send every other sound.
-                if source.is_window
+                if picking.kind == Kind::Windows
                     && let Ok(found) = ui.work(calls.screens()).await
                     && !found.iter().any(|found| found.id == source.id)
                 {
-                    listed = Listed::There(found, Vec::new());
-                    sound = None;
+                    picking.listed = Listed::There(found, Vec::new());
+                    picking.sound = None;
                     error = Some("That window has closed. Choose something else to share.".into());
                     continue;
                 }
-                keep(&app, quality);
-                let with_sound = sound.is_some();
-                let can = match sound {
-                    Some(sound) => Ok(sound),
-                    None => sound_of(&app, &source),
-                };
-                return Some(ShareWanted {
-                    sound: can,
-                    with_sound,
-                    id: Some(source.id),
-                    name: source.name,
-                    is_window: source.is_window,
-                });
+                return Some(picking.done(source));
             }
             _ => {}
         }
-    }
-}
-
-fn picker(
-    app: &App,
-    listed: &Listed,
-    wants_windows: bool,
-    chosen: Option<&ScreenSource>,
-    sound: Option<&ShareSound>,
-    quality: Quality,
-) -> Page {
-    let segment = |id: &str, icon, label: &str| Segment {
-        id: id.into(),
-        icon,
-        label: label.into(),
-    };
-    let mut page = Page::picker("Share your screen").row(Row::Segments {
-        id: KIND.into(),
-        label: "What to share".into(),
-        options: vec![
-            segment(SCREENS, Icon::Computer, "Screens"),
-            segment(WINDOWS, Icon::Window, "Windows"),
-        ],
-        chosen: if wants_windows { WINDOWS } else { SCREENS }.into(),
-        enabled: true,
-    });
-    page = page.row(match listed {
-        Listed::Looking => Row::Waiting { label: None },
-        Listed::Not(ScreensError::NotAllowed) => Row::muted(
-            "Raindrop is not allowed to record the screen. Allow it in System Settings → Privacy & Security → Screen & \
-             System Audio Recording, then try again.",
-        ),
-        Listed::Not(ScreensError::Failed(why)) => Row::muted(format!(
-            "Nothing can be shared right now. Could not list what to share ({why})."
-        )),
-        Listed::There(found, _) => {
-            let shown = found.iter().filter(|source| source.is_window == wants_windows);
-            let sources: Vec<_> = shown.map(|source| tile(source, chosen)).collect();
-            if sources.is_empty() {
-                let kind = if wants_windows { "windows" } else { "screens" };
-                Row::muted(format!("No {kind} to share."))
-            } else {
-                Row::Sources { sources }
-            }
-        }
-    });
-    let programs = match listed {
-        Listed::There(_, programs) => programs.as_slice(),
-        _ => &[],
-    };
-    page = page.row(sound_row(app, wants_windows, chosen, sound, programs));
-    let yes = Button::main(SHARE, "Share").icon(Icon::ShareScreen);
-    quality_rows(app, quality)
-        .into_iter()
-        .fold(page, Page::row)
-        .action(yes.enabled(chosen.is_some()))
-        .action(Button::cancel())
-}
-
-/// Whether its sound goes along, or whose does where the system does not say what belongs to what.
-fn sound_row(
-    app: &App,
-    wants_windows: bool,
-    chosen: Option<&ScreenSource>,
-    sound: Option<&ShareSound>,
-    programs: &[Program],
-) -> Row {
-    let can = chosen.map(|chosen| sound_of(app, chosen));
-    if can == Some(Err(NoSound::ProgramUnknown)) {
-        let everything = (!wants_windows).then(|| Choice::new(EVERYTHING, "Everything except Raindrop"));
-        let programs = programs.iter();
-        let programs = programs.map(|program| Choice::new(format!("{PROGRAM}{}", program.id), &program.name));
-        let silent = Choice::new(SILENT, "No sound");
-        return Row::Choice {
-            id: SOUND.into(),
-            label: "Sound".into(),
-            detail: Some(
-                "Your system does not say which app is shared. Apps are listed while they play something.".into(),
-            ),
-            options: [silent].into_iter().chain(everything).chain(programs).collect(),
-            chosen: match sound {
-                None => SILENT.into(),
-                Some(ShareSound::Program { id }) => format!("{PROGRAM}{id}"),
-                Some(_) => EVERYTHING.into(),
-            },
-        };
-    }
-    let (label, usual) = if wants_windows {
-        (
-            "Also share this window's sound",
-            "Everything this app plays, its other windows included — not your other apps or system sounds.",
-        )
-    } else {
-        (
-            "Also share this computer's sound",
-            "Everything you hear except Raindrop, so the call is not sent back. Headphones keep it from being heard twice.",
-        )
-    };
-    let name = chosen.map_or("", |chosen| chosen.name.as_str());
-    Row::Switch {
-        id: SOUND.into(),
-        label: label.into(),
-        enabled: matches!(can, Some(Ok(_))),
-        detail: Some(match can {
-            Some(Err(why)) => no_sound(app, why, name),
-            // Whichever screen it is.
-            None if !wants_windows && !takes_screen_sound(app) => no_sound(app, NoSound::OldServer, name),
-            _ => usual.into(),
-        }),
-        on: sound.is_some(),
     }
 }
 
@@ -436,8 +541,12 @@ pub(super) fn no_sound(app: &App, why: NoSound, name: &str) -> String {
             "{} plays all its tabs as one and can't give out the sound of a single tab, so only the picture is shared.",
             if name.is_empty() { "This browser" } else { name }
         ),
-        NoSound::UnknownBrowser => {
-            "This browser isn't built on Chromium, Firefox or WebKit, so Raindrop can't share its sound.".into()
+        NoSound::UnknownBrowser => format!(
+            "{} isn't built on Chromium, Firefox or WebKit, so Raindrop can't share its sound.",
+            if name.is_empty() { "This browser" } else { name }
+        ),
+        NoSound::TabIsSilent => {
+            "Your browser kept the tab's sound. Share it again and leave “Also share tab audio” on.".into()
         }
         NoSound::WindowClosed => "That window has closed.".into(),
         NoSound::OwnWindow => {

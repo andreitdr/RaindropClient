@@ -194,7 +194,7 @@ pub enum Warning {
     ShareNotCaptured(String),
     #[error("Your screen share could not be encrypted, so it was stopped.")]
     ShareNotEncrypted,
-    #[error("The window you were sharing closed.")]
+    #[error("What you were sharing closed.")]
     WindowClosed,
     #[error("The sound couldn't be captured, so only the picture is being shared.")]
     SoundNotCaptured,

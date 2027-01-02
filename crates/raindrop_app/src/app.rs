@@ -38,7 +38,7 @@ use crate::{
     screen::{Screen, Ui},
     screens,
     shelf::Viewer,
-    voice::{Bars, CallSystem, FullShare, Outside, Speaking, SystemCapture},
+    voice::{Bars, CallSystem, FullShare, Outside, Speaking, SystemCapture, browsers::SystemBrowsers},
 };
 
 /// Everything but the drawing goes on here.
@@ -555,6 +555,7 @@ impl App {
                     .call_system
                     .clone()
                     .map(|system| Arc::new(SystemCapture(system)) as Arc<dyn Capture>),
+                browsers: Arc::new(self.browsers()),
                 pixels: match system {
                     System::Ios | System::Macos => Pixels::Nv12,
                     System::Android | System::Windows | System::Linux => Pixels::Rgba,
@@ -566,6 +567,10 @@ impl App {
         let _ = self.core.set(core.map_err(|error| error.to_string())?);
         self.opened.notify_one();
         Ok(())
+    }
+
+    pub(crate) fn browsers(&self) -> SystemBrowsers {
+        SystemBrowsers(self.call_system.clone())
     }
 
     pub(crate) fn chosen_channels(&self) -> watch::Receiver<HashMap<String, String>> {

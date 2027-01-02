@@ -13,6 +13,7 @@ crates/raindrop_bindgen     writes the Swift and Kotlin that call it
 crates/raindrop_system      Windows and Linux: the keystore, Windows Hello, notifications, and playing sounds and videos
 crates/raindrop_discovery   finding devices on the network, for Windows, Linux and Android
 crates/raindrop_window_sound  what is heard of a share, without the call in it, and Windows' default sound devices
+crates/raindrop_browsers    which browsers there are, what each is made from, and opening a page in one
 crates/raindrop_testing     throwaway servers for tests, never part of the app
 crates/raindrop_company     such a server with Bob on it, to look at the UIs with
 apps/apple                  SwiftUI, for macOS and iOS

@@ -1,6 +1,8 @@
 import AVFoundation
 #if os(iOS)
 import UIKit
+#else
+import AppKit
 #endif
 
 /// What a call needs of the system: the camera, the screen, and room for its sound.
@@ -31,6 +33,26 @@ final class AppleCalls: CallSystem {
     func setScreenSound(on: Bool) async -> Bool { await screen.setSound(on) }
 
     func noScreenSound() -> WithoutSound? { screen.noSound }
+
+    #if os(macOS)
+    func browsers() -> [SystemBrowser] {
+        guard let page = URL(string: "https://raindrop.invalid") else { return [] }
+        return NSWorkspace.shared.urlsForApplications(toOpen: page).map { app in
+            SystemBrowser(name: FileManager.default.displayName(atPath: app.path), path: app.path)
+        }
+    }
+
+    func openPage(path: String, url: String) throws {
+        guard let url = URL(string: url) else { throw PlatformError.failed("it is no address") }
+        let app = URL(filePath: path)
+        // Whoever asks is told when the page is there, or that it did not come.
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+    #else
+    func browsers() -> [SystemBrowser] { [] }
+
+    func openPage(path _: String, url _: String) throws { throw PlatformError.failed("a phone shares no tabs") }
+    #endif
 
     func stopScreen() async { await screen.stop() }
 

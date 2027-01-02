@@ -104,7 +104,7 @@ that stands still.
 
 ## Sharing a screen
 
-A screen or a window on a computer, and the whole screen on a phone, which has nothing else to offer (`voice.screen.v1`).
+A screen, a window or a browser's tab on a computer, and the whole screen on a phone, which has nothing else to offer (`voice.screen.v1`).
 
 ### Its sound
 
@@ -115,6 +115,8 @@ anew. While something is shared, a button beside *Stop sharing* gives it its sou
 |---|---|
 | A whole screen | Everything the device plays, **but for Raindrop** |
 | A window | Everything its program plays, its other windows too |
+| A browser's window | Nothing, as all of its tabs would be in it. See below |
+| A browser's tab | That tab alone |
 
 **The call is never in it**, as everybody would hear themselves. The systems leave a program out by themselves, and where one
 cannot, there is no sound: the switch is grey and says why. Nothing falls back to more than was asked for.
@@ -125,6 +127,10 @@ Every system takes sound apart by program, and none by window. So two windows of
 |---|---|
 | macOS | ScreenCaptureKit, with the permission that the picture needs anyway |
 | Windows 10 of May 2020, or later | What a program plays and all that it started, or what all others play. So a window is refused whose program started Raindrop, as the call would be in it. Apps from the Store are drawn into the window of another program, and theirs is looked for inside of it |
+
+| Linux | Every stream that somebody plays is listened to by itself, and what is wanted is added up ([`pulse.rs`](../crates/raindrop_window_sound/src/pulse.rs)). It speaks PulseAudio's protocol, which PipeWire does as well. A window's program is known on X11. Wayland tells nobody what was chosen, so there the person picks a program out of those that play |
+
+On Linux, programs that change what others play, such as EasyEffects, are left out: what they hand on has the call in it.
 
 A server before `voice.screen_sound.v1` refuses a screen with sound, so the switch is grey there as well.
 
@@ -153,6 +159,30 @@ its two channels, and last how many pictures there are. The sound itself goes on
 
 LiveKit sends and takes one channel unless it is told otherwise, and its Rust client cannot be told. That is one reason for the
 [changed copy](../vendor/README.md) of it.
+
+### A browser's tab
+
+A browser plays all its tabs as one program, so no system can tell them apart, and the sound of its window is refused. What
+counts as a browser is what the system opens web pages with, and what it is made from shows in its files
+([`raindrop_browsers`](../crates/raindrop_browsers/src/lib.rs)).
+
+| Made from | What can be shared |
+|---|---|
+| Chromium: Chrome, Edge, Brave, Opera, Vivaldi | A single tab, with its sound or without |
+| Firefox or WebKit | The window without sound. Neither lets a page have the sound of a tab, and the dialog says so |
+| Anything else | The same, and the dialog says that nothing is known of it |
+
+Chromium lets a page ask for a tab, which the person chooses in a window of the browser's own. So Raindrop opens
+[a page](../crates/raindrop_core/src/voice/tab/page.html) in the browser that was chosen, which hands over the tab's picture and
+sound ([`tab`](../crates/raindrop_core/src/voice/tab/mod.rs)). The engine encrypts and sends them like any share.
+
+- **It stays the tab that was chosen**, also when the person goes to another. The browser has a button to share another one.
+- **The page has to stay open.** Closing it, or the tab, ends the share.
+- **Nobody else gets at it.** It is there on this computer only and while a tab is shared. Its address has a secret in it, each of
+  its two sockets is opened once, and it loads nothing.
+- Sound has a socket of its own, so that it never waits behind a picture. A picture that would have to wait is left out.
+
+Phones have no such thing.
 
 ### How good it is
 
@@ -201,7 +231,7 @@ and is the one it uses for calls.
 ## Not there
 
 - Push-to-talk.
-- Any sound of a share on Linux, and of a phone's screen.
+- The sound of a tab in Firefox and Safari, and any sound of a phone's screen.
 - Camera effects on Windows and Linux.
 - A hardware encoder for shares: another codec would have to be proven safe first.
 - A call in the phone's own list of calls. It never rings.

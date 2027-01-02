@@ -732,7 +732,12 @@ impl Leg {
         }
         let heard = sound.clone().ok().filter(|_| wanted.with_sound);
         let with_sound = heard.is_some();
-        if !self.calls.capture.prepare_screen(with_sound).await {
+        let prepared = self
+            .calls
+            .capture
+            .prepare_screen(wanted.id.as_deref(), with_sound)
+            .await;
+        if !prepared.map_err(Warning::ShareNotCaptured)? {
             return Ok(None);
         }
         let (has_share, has_sound) = {

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Raindrop: share a tab</title>
+<link rel="icon" href="data:,">
+<style nonce="{nonce}">
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  body { min-height: 100vh; margin: 0; display: grid; place-items: center; }
+  main { max-width: 26rem; padding: 2rem; text-align: center; }
+  h1 { font-size: 1.4rem; margin: 0 0 .5rem; text-wrap: balance; }
+  p { margin: 0 0 1.5rem; opacity: .8; }
+  button { font: inherit; font-weight: 600; padding: .7rem 1.6rem; border: 0; border-radius: 999px; cursor: pointer;
+    background: #1f6feb; color: #fff; }
+  button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  [hidden] { display: none; }
+</style>
+<main>
+  <h1 id="title">Share a tab in your call</h1>
+  <p id="text">Your browser will ask which one. Leave “Also share tab audio” on if it is to be heard.</p>
+  <button id="choose">Choose a tab</button>
+</main>
+<script nonce="{nonce}">
+"use strict";
+const title = document.getElementById("title"), text = document.getElementById("text");
+const button = document.getElementById("choose");
+const say = (head, rest, canChoose) => {
+  [title.textContent, text.textContent, button.hidden] = [head, rest, !canChoose];
+};
+const open = (name) => {
+  const socket = new WebSocket(`ws://${location.host}${location.pathname}/${name}`);
+  socket.binaryType = "arraybuffer";
+  return socket;
+};
+// What is heard has a way of its own, so that it never waits behind a picture.
+const pictures = open("pictures"), sound = open("sound");
+let wanted = { sound: false, width: 1920, height: 1080, rate: 30 };
+let stream = null, isOver = false;
+
+const end = () => {
+  if (isOver) return;
+  isOver = true;
+  for (const track of stream?.getTracks() ?? []) track.stop();
+  pictures.close();
+  sound.close();
+  say("The tab is no longer shared", "You can close this one.", false);
+};
+pictures.onclose = pictures.onerror = end;
+
+const limits = () => ({
+  width: { max: wanted.width }, height: { max: wanted.height }, frameRate: { max: wanted.rate },
+});
+
+pictures.onmessage = ({ data }) => {
+  wanted = JSON.parse(data);
+  stream?.getVideoTracks()[0]?.applyConstraints(limits()).catch(() => {});
+};
+
+// How Raindrop knows the ways in which a picture can be written.
+const ways = { NV12: 0, I420: 1, RGBA: 2, RGBX: 2, BGRA: 3, BGRX: 3 };
+
+const sendPicture = async (frame) => {
+  const way = ways[frame.format] ?? 2, hasParts = way < 2;
+  const { x, y, width: wide, height: high } = frame.visibleRect;
+  const width = hasParts ? wide & ~1 : wide, height = hasParts ? high & ~1 : high;
+  if (width < 2 || height < 2) return;
+  const whole = width * height, head = 16;
+  const layout = [
+    [{ offset: 0, stride: width }, { offset: whole, stride: width }],
+    [{ offset: 0, stride: width }, { offset: whole, stride: width / 2 }, { offset: whole * 5 / 4, stride: width / 2 }],
+  ][way] ?? [{ offset: 0, stride: width * 4 }];
+  const bytes = new ArrayBuffer(head + (hasParts ? whole * 3 / 2 : whole * 4));
+  new Uint32Array(bytes, 0, 3).set([width, height, way]);
+  const options = { rect: { x, y, width, height }, layout };
+  // One that is still with the graphics card does not say how it is written.
+  if (ways[frame.format] === undefined) options.format = "RGBA";
+  await frame.copyTo(new Uint8Array(bytes, head), options);
+  pictures.send(bytes);
+};
+
+const film = async (track) => {
+  const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
+  for (;;) {
+    const { done, value: frame } = await reader.read();
+    if (done || isOver) break;
+    try {
+      // One that waits would be late.
+      if (pictures.bufferedAmount === 0) await sendPicture(frame);
+    } finally {
+      frame.close();
+    }
+  }
+  end();
+};
+
+const RATE = 48000;
+
+const listen = async (track) => {
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  for (;;) {
+    const { done, value: heard } = await reader.read();
+    if (done || isOver) break;
+    try {
+      if (!wanted.sound || sound.readyState !== WebSocket.OPEN) continue;
+      const sides = [0, Math.min(1, heard.numberOfChannels - 1)].map((planeIndex) => {
+        const side = new Float32Array(heard.numberOfFrames);
+        heard.copyTo(side, { planeIndex, format: "f32-planar" });
+        return side;
+      });
+      const step = heard.sampleRate / RATE, count = Math.round(heard.numberOfFrames / step);
+      const samples = new Int16Array(count * 2);
+      for (let at = 0; at < count; at++) {
+        for (const side of [0, 1]) {
+          const from = at * step, before = Math.floor(from), part = from - before;
+          const first = sides[side][before] ?? 0, next = sides[side][before + 1] ?? first;
+          samples[at * 2 + side] = Math.max(-1, Math.min(1, first + (next - first) * part)) * 32767;
+        }
+      }
+      sound.send(samples);
+    } finally {
+      heard.close();
+    }
+  }
+};
+
+button.onclick = async () => {
+  if (!window.MediaStreamTrackProcessor || !navigator.mediaDevices?.getDisplayMedia) {
+    say("This browser can't share a tab with Raindrop", "Update it, or choose another one.", false);
+    return;
+  }
+  let chosen;
+  try {
+    chosen = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: "browser", ...limits() },
+      audio: {
+        suppressLocalAudioPlayback: false, echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+        channelCount: 2, sampleRate: RATE,
+      },
+      selfBrowserSurface: "exclude", surfaceSwitching: "include", monitorTypeSurfaces: "exclude", systemAudio: "exclude",
+      windowAudio: "exclude",
+    });
+  } catch {
+    return; // The person changed their mind, and may do so again.
+  }
+  const [picture] = chosen.getVideoTracks(), [heard] = chosen.getAudioTracks();
+  if (picture.getSettings().displaySurface !== "browser") {
+    for (const track of chosen.getTracks()) track.stop();
+    say("That was not a tab", "Choose one under “Tab”. Raindrop shares windows and screens by itself.", true);
+    return;
+  }
+  stream = chosen;
+  if (isOver) {
+    for (const track of chosen.getTracks()) track.stop();
+    return;
+  }
+  say("Your tab is shared", "Leave this page open: closing it ends the share. You can go to any other tab.", false);
+  pictures.send(JSON.stringify({ sound: Boolean(heard) }));
+  film(picture).catch(end);
+  if (heard) listen(heard).catch(() => {});
+};
+</script>
+</html>

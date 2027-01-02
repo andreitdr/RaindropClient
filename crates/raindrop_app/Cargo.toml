@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+raindrop_browsers.workspace = true
 raindrop_core.workspace = true
 raindrop_crypto.workspace = true
 raindrop_discovery.workspace = true

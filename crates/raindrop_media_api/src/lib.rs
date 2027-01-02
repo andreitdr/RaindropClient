@@ -611,6 +611,8 @@ pub enum NoSound {
     MixesTabs,
     /// A browser of a kind that this app knows nothing of.
     UnknownBrowser,
+    /// The browser was told not to share the tab's sound.
+    TabIsSilent,
     /// The call would hear itself.
     OwnWindow,
     /// The window's program has started this one, and its sound comes with that of all it started.

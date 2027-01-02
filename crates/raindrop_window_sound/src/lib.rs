@@ -4,15 +4,26 @@
 //! On Windows that is a program and all that it started. That is right for a game with a launcher, and wrong for the
 //! Explorer, which has started nearly everything, a call in Raindrop included.
 //!
+//! On Linux it is whoever the sound server names, so this app is left out wherever it was started from.
+//!
 //! Also which devices Windows uses for calls, as WebRTC does not list its default there.
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(any(target_os = "linux", test))]
+mod players;
+#[cfg(target_os = "linux")]
+mod pulse;
 #[cfg(windows)]
 mod windows;
+
+#[cfg(target_os = "linux")]
+pub use linux::{Listening, playing, program, refusal, screen_refusal, usual_microphone, usual_speaker};
 
 #[cfg(windows)]
 pub use windows::{Listening, playing, program, refusal, screen_refusal, usual_microphone, usual_speaker};
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub use elsewhere::{Listening, playing, program, refusal, screen_refusal, usual_microphone, usual_speaker};
 
 #[cfg(any(windows, test))]
@@ -57,7 +68,7 @@ mod family {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 mod elsewhere {
     use raindrop_media_api::{NoSound, Program, ShareSound};
 

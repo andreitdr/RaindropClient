@@ -123,9 +123,9 @@ pub trait Capture: Send + Sync {
     /// Computers: everything that can be shared right now, but for this app's own windows.
     async fn screens(&self) -> Result<Vec<ScreenSource>, ScreensError>;
 
-    /// Phones: the system's own question whether the screen may be seen. It comes before anybody is told that
-    /// something is shared. Returns whether it may.
-    async fn prepare_screen(&self, with_sound: bool) -> bool;
+    /// The system's own question whether the screen may be seen, on a phone, and a browser's which tab it is to be. It
+    /// comes before anybody is told that something is shared. Returns whether the person agrees.
+    async fn prepare_screen(&self, id: Option<&str>, with_sound: bool) -> Result<bool, String>;
 
     async fn start_screen(&self, wanted: ScreenWanted, film: Film) -> Result<ScreenStarted, String>;
 
@@ -175,8 +175,8 @@ impl Capture for NoCapture {
         Ok(Vec::new())
     }
 
-    async fn prepare_screen(&self, _: bool) -> bool {
-        true
+    async fn prepare_screen(&self, _: Option<&str>, _: bool) -> Result<bool, String> {
+        Ok(true)
     }
 
     async fn start_screen(&self, _: ScreenWanted, _: Film) -> Result<ScreenStarted, String> {

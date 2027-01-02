@@ -197,8 +197,8 @@ impl Capture for EngineCapture {
         listed.map_err(ScreensError::Failed)
     }
 
-    async fn prepare_screen(&self, _: bool) -> bool {
-        true
+    async fn prepare_screen(&self, _: Option<&str>, _: bool) -> Result<bool, String> {
+        Ok(true)
     }
 
     async fn start_screen(&self, wanted: ScreenWanted, film: Film) -> Result<ScreenStarted, String> {

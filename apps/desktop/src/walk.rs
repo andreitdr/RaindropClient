@@ -16,7 +16,7 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery, Testi
 use parking_lot::Mutex;
 use raindrop_app::{
     CallFilm, CallSystem, CameraWish, Host, PictureFormat, PicturePlane, PlatformError, ScreenBegun, ScreenWish,
-    System, SystemCamera, SystemScreen, WithoutSound,
+    System, SystemBrowser, SystemCamera, SystemScreen, WithoutSound,
 };
 use raindrop_company::{ANOTHER_KEY, Company, GOOD_NIGHT, LAST_WORDS, LINES, OtherDevice, STORY, Scene, Teller};
 use raindrop_core::identity::authenticator;
@@ -558,6 +558,15 @@ impl CallSystem for Painted {
 
     fn no_screen_sound(&self) -> Option<WithoutSound> {
         None
+    }
+
+    fn browsers(&self) -> Vec<SystemBrowser> {
+        Vec::new()
+    }
+
+    fn open_page(&self, _: String, _: String) -> Result<(), PlatformError> {
+        let reason = "there is none".into();
+        Err(PlatformError::Failed { reason })
     }
 
     async fn stop_screen(&self) {}

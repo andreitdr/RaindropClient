@@ -65,7 +65,7 @@ What only one system compiles is only checked there, so build it there or let CI
 | `raindrop_core` | All logic: servers, identity, encryption, messages, calls. It knows nothing of screens |
 | `raindrop_app` | What every screen shows and does: wording, sorting, permissions, navigation |
 | `raindrop_media` | The call engine, a library of its own. `raindrop_media_api` is what it and the core say to each other |
-| `raindrop_system`, `raindrop_discovery`, `raindrop_window_sound` | What Windows and Linux need of the system |
+| `raindrop_system`, `raindrop_discovery`, `raindrop_window_sound`, `raindrop_browsers` | What Windows and Linux need of the system |
 | `raindrop_proto` | Generated from RaindropProto |
 | `apps/*` | They draw what `raindrop_app` hands them, and pass on what the person does |
 

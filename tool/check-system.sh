@@ -4,6 +4,6 @@ set -eu
 cd "$(dirname "$0")/.."
 
 for target in x86_64-pc-windows-msvc x86_64-unknown-linux-gnu; do
-  cargo clippy --quiet -p raindrop_system -p raindrop_window_sound --target "$target" --target-dir target/lint
+  cargo clippy --quiet --all-targets -p raindrop_system -p raindrop_window_sound -p raindrop_browsers --target "$target" --target-dir target/lint
   echo "$target is clean."
 done

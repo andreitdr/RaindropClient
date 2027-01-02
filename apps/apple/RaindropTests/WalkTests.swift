@@ -804,6 +804,8 @@ private final class PaintedCalls: CallSystem, @unchecked Sendable {
 
     func setScreenSound(on: Bool) async -> Bool { on }
     func noScreenSound() -> WithoutSound? { nil }
+    func browsers() -> [SystemBrowser] { [] }
+    func openPage(path _: String, url _: String) throws {}
     func stopScreen() async { end("screen") }
     func beginSound(isLoud _: Bool) async -> Bool { true }
     func setLoud(isLoud _: Bool) {}

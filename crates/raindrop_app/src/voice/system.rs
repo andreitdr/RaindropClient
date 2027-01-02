@@ -35,6 +35,11 @@ pub trait CallSystem: Send + Sync {
     async fn set_screen_sound(&self, on: bool) -> bool;
     /// Phones: why the sound of the whole screen cannot be shared.
     fn no_screen_sound(&self) -> Option<WithoutSound>;
+
+    /// Computers: everything that the system opens web pages with.
+    fn browsers(&self) -> Vec<SystemBrowser>;
+    /// Opens a page in the one at `path`.
+    fn open_page(&self, path: String, url: String) -> Result<(), PlatformError>;
     /// Also takes back what [`prepare_screen`](Self::prepare_screen) got, when nothing came of it.
     async fn stop_screen(&self);
 
@@ -74,6 +79,12 @@ pub struct SystemScreen {
     pub path: Option<String>,
     /// A small picture of it, as a JPEG or a PNG.
     pub picture: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SystemBrowser {
+    pub name: String,
+    pub path: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -299,8 +310,8 @@ impl Capture for SystemCapture {
             .collect())
     }
 
-    async fn prepare_screen(&self, with_sound: bool) -> bool {
-        self.0.prepare_screen(with_sound).await
+    async fn prepare_screen(&self, _: Option<&str>, with_sound: bool) -> Result<bool, String> {
+        Ok(self.0.prepare_screen(with_sound).await)
     }
 
     async fn start_screen(&self, wanted: ScreenWanted, film: Film) -> Result<ScreenStarted, String> {

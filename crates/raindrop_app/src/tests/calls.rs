@@ -11,7 +11,8 @@ use tokio::task::JoinHandle;
 use super::*;
 use crate::{
     Bars, CallFilm, CallPerson, CallSystem, CameraWish, MainPane, PictureFormat, PicturePlane, Preview, ScreenBegun,
-    ScreenWish, SystemCamera, SystemScreen, TileLook, Tool, VoiceFoot, VoiceState, VoiceView, WithoutSound,
+    ScreenWish, SystemBrowser, SystemCamera, SystemScreen, TileLook, Tool, VoiceFoot, VoiceState, VoiceView,
+    WithoutSound,
 };
 
 /// A server with calls, and what carries them.
@@ -85,14 +86,20 @@ impl CallSystem for Painted {
     }
 
     async fn screens(&self) -> Result<Option<Vec<SystemScreen>>, PlatformError> {
-        let screen = |id: &str, name: &str, is_window| SystemScreen {
+        let screen = |id: &str, name: &str, path: Option<&str>| SystemScreen {
             id: id.into(),
             name: name.into(),
-            is_window,
-            path: None,
+            is_window: path.is_some(),
+            path: path.map(Into::into),
             picture: None,
         };
-        let screens = vec![screen("1", "Screen 1", false), screen("7", "Notes", true)];
+        let screens = vec![
+            screen("1", "Screen 1", None),
+            screen("7", "Notes", Some("/apps/notes/notes")),
+            screen("8", "News", Some("/apps/firefox/firefox")),
+            screen("9", "Weather", Some("/apps/google-chrome/google-chrome")),
+            screen("10", "Maps", Some("/apps/own/browser")),
+        ];
         Ok((!self.is_forbidden.load(Relaxed)).then_some(screens))
     }
 
@@ -114,6 +121,23 @@ impl CallSystem for Painted {
 
     fn no_screen_sound(&self) -> Option<WithoutSound> {
         None
+    }
+
+    fn browsers(&self) -> Vec<SystemBrowser> {
+        let browser = |name: &str, path: &str| SystemBrowser {
+            name: name.into(),
+            path: path.into(),
+        };
+        vec![
+            browser("Firefox", "/apps/firefox/firefox"),
+            browser("Google Chrome", "/apps/google-chrome/google-chrome"),
+            browser("Ownmade", "/apps/own/browser"),
+        ]
+    }
+
+    fn open_page(&self, _: String, _: String) -> Result<(), PlatformError> {
+        let reason = "there is none".into();
+        Err(PlatformError::Failed { reason })
     }
 
     async fn stop_screen(&self) {
@@ -417,6 +441,23 @@ async fn cameras_and_screens_are_chosen_shown_and_put_away() {
     // A window.
     ana.app.clone().press_tool("voice.screen".into());
     ana.sees("Also share this computer's sound").await;
+    ana.chooses("What to share", "windows").await;
+    let picker = ana.sees("Also share this window's sound").await;
+    // A browser plays all its tabs as one, and only some can do something about it.
+    for (source, why) in [
+        (
+            "source 8",
+            "Firefox plays all its tabs as one and can't give out the sound of a single tab",
+        ),
+        ("source 10", "Ownmade isn't built on Chromium, Firefox or WebKit"),
+        ("source 9", "To share a single tab with its sound, choose Browser tab."),
+    ] {
+        picker.press(source);
+        ana.sees(why).await;
+    }
+    ana.press("Share a browser tab instead").await;
+    ana.sees("Also share the tab's sound").await;
+    ana.sees("Google Chrome").await;
     ana.chooses("What to share", "windows").await;
     let picker = ana.sees("Also share this window's sound").await;
     picker.press("source 7");

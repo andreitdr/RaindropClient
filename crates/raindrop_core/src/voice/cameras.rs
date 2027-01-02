@@ -210,8 +210,8 @@ mod tests {
             Err(ScreensError::NotAllowed)
         }
 
-        async fn prepare_screen(&self, _: bool) -> bool {
-            false
+        async fn prepare_screen(&self, _: Option<&str>, _: bool) -> Result<bool, String> {
+            Ok(false)
         }
 
         async fn start_screen(&self, _: ScreenWanted, _: Film) -> Result<ScreenStarted, String> {
