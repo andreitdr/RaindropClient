@@ -65,7 +65,7 @@ private class ScreenFilming(
 
     @Volatile
     private var isOver = false
-    private var listener: ScreenListener? = null
+    private var listener: AutoCloseable? = null
 
     init {
         projection.registerCallback(this, handler)

@@ -154,7 +154,7 @@ final class ScreenFilmer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         return SCContentFilter(desktopIndependentWindow: window)
     }
 
-    private static func settings(_ size: CGSize, _ wanted: ScreenWish) -> SCStreamConfiguration {
+    static func settings(_ size: CGSize, _ wanted: ScreenWish) -> SCStreamConfiguration {
         let settings = SCStreamConfiguration()
         // Whichever way it is turned.
         let sides = [CGFloat(wanted.width), CGFloat(wanted.height)].sorted()
