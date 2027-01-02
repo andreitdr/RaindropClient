@@ -129,6 +129,8 @@ Every system takes sound apart by program, and none by window. So two windows of
 | Windows 10 of May 2020, or later | What a program plays and all that it started, or what all others play. So a window is refused whose program started Raindrop, as the call would be in it. Apps from the Store are drawn into the window of another program, and theirs is looked for inside of it |
 
 | Linux | Every stream that somebody plays is listened to by itself, and what is wanted is added up ([`pulse.rs`](../crates/raindrop_window_sound/src/pulse.rs)). It speaks PulseAudio's protocol, which PipeWire does as well. A window's program is known on X11. Wayland tells nobody what was chosen, so there the person picks a program out of those that play |
+| Android 10 or later | What the other apps play, but for those that forbid it. No app is given the sound of a call. From 14 on the person may share one app, and up to 16 nobody says which, so **with sound Android is asked for the whole screen only** |
+| iOS 27.2 or later | ScreenCaptureKit, as on a Mac, without this app's sound. In 27.0 it did not leave that out |
 
 On Linux, programs that change what others play, such as EasyEffects, are left out: what they hand on has the call in it.
 
@@ -213,7 +215,10 @@ waits for a picture that does not come.
 
 - **Android** asks for each share, and hands the screen over only to an app with a service that says so in a notification.
   *Stop sharing* is there too.
-- **iOS** has an extension do it ([`SampleHandler`](../apps/apple/RaindropBroadcast/SampleHandler.swift)), started by its
+- **iOS** from 27.2 on lets the app take the screen by itself, after the system's own question
+  ([`PickedScreen`](../apps/apple/Raindrop/Calls/PickedScreen.swift)). While its sound is shared, other apps play beside the call,
+  which they would end otherwise.
+- **iOS before that** has an extension do it ([`SampleHandler`](../apps/apple/RaindropBroadcast/SampleHandler.swift)), started by its
   own sheet. It hands each picture to the app, which encodes and encrypts it, and never touches the network. What is
   started from Control Centre without a call ends by itself.
 - **macOS** wants its Screen Recording permission. The dialog says where to give it.
@@ -231,7 +236,8 @@ and is the one it uses for calls.
 ## Not there
 
 - Push-to-talk.
-- The sound of a tab in Firefox and Safari, and any sound of a phone's screen.
+- The sound of a tab in Firefox and Safari, and the sound of a screen before Android 10 and iOS 27.2.
+- The sound of one app on a phone. Android 17 may give it out, but nobody has seen yet that it is that app's alone.
 - Camera effects on Windows and Linux.
 - A hardware encoder for shares: another codec would have to be proven safe first.
 - A call in the phone's own list of calls. It never rings.

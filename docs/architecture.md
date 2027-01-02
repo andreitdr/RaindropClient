@@ -198,7 +198,7 @@ Android nor the app has.
 | | Camera | Screen | Where sound comes out |
 |---|---|---|---|
 | macOS | [`CameraFilmer`](../apps/apple/Raindrop/Calls/CameraFilmer.swift) (AVFoundation) | [`ScreenFilmer`](../apps/apple/Raindrop/Calls/ScreenFilmer.swift) (ScreenCaptureKit) | The engine |
-| iOS | The same | A [broadcast extension](../apps/apple/RaindropBroadcast/SampleHandler.swift), which hands each picture to the app through a socket in their shared folder | [`CallSound`](../apps/apple/Raindrop/Calls/CallSound.swift) |
+| iOS | The same | From 27.2 on ScreenCaptureKit, before that a [broadcast extension](../apps/apple/RaindropBroadcast/SampleHandler.swift), which hands each picture to the app through a socket in their shared folder | [`CallSound`](../apps/apple/Raindrop/Calls/CallSound.swift) |
 | Android | [`CameraFilmer`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/CameraFilmer.kt) (CameraX) | [`ScreenFilmer`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/ScreenFilmer.kt) (MediaProjection) | [`CallSound`](../apps/android/app/src/main/kotlin/com/raindrop/client/calls/CallSound.kt) |
 | Windows, Linux | [The engine](../crates/raindrop_media/src/capture) (WebRTC's) | The engine; a share's sound is [`raindrop_window_sound`](../crates/raindrop_window_sound/src/lib.rs) | The engine |
 

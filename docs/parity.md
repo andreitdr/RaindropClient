@@ -197,9 +197,9 @@ Specified by [voice](voice.md), [platforms](platforms.md).
 | Video tiles, placeholders, sizes reported to the media server | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Share a screen or a window, picker with thumbnails | ✓ | ? | — | — | ? | ? |
 | Share a phone's whole screen | ✓ | — | ? | ✓ | — | — |
-| A share's sound without the call in it: a screen's, a window's | ✓ | ? | — | — | ? | ? |
+| A share's sound without the call in it: a screen's, a window's | ✓ | ? | ? | ? | ? | ? |
 | One tab of a browser made from Chromium | ✓ | ? | — | — | ? | ? |
-| A share's sound switched on and off while it goes on | ✓ | ✓ | — | — | ✓ | ✓ |
+| A share's sound switched on and off while it goes on | ✓ | ✓ | ? | ? | ✓ | ✓ |
 | Stereo, less of it when a connection is short, a version for each viewer | ✓ | — | — | — | — | — |
 | Share quality: ladder, ceilings, change without stopping | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | What the share is really sending, and why | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
