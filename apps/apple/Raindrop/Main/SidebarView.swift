@@ -114,7 +114,12 @@ private struct SectionView: View {
             .takesChannels(canDrag && section.takesChannels) {
                 if $0 != channel.id { server.view.moveChannel(id: $0, section: section.id, before: channel.id) }
             }
-            ForEach(channel.callers, id: \.id) { CallerRow(caller: $0, server: server) }
+            ForEach(channel.callers, id: \.id) { caller in
+                CallerRow(caller: caller, server: server)
+                    // Another one in each channel, and in each category that the channel is in: the lazy stack otherwise moves
+                    // the row of somebody who changes channels as it was drawn last, with the marks that they had there.
+                    .id("\(section.id)/\(channel.id)/\(caller.id)")
+            }
         }
     }
 }

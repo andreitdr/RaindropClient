@@ -37,6 +37,8 @@ Opening a voice channel shows who is in its call, and joins nothing.
   kinds, also when there are none, as the "+" sits there.
 - **Unread** is a dot and a bold name. A muted channel is dimmed, with a crossed-out bell, and never shows as unread.
 - **A voice channel** lists who is in its call. A press on one opens [how they sound here](voice.md#each-member).
+  On Apple a row there belongs to its category and channel as well as to the person, because SwiftUI's lazy stack does not
+  draw a row again that moves from one to another.
 - **At its foot** are the call this device is in, and the person with the way to their settings. Below the name
   are the buttons that the [layout](layout.md) puts there.
 
