@@ -10,7 +10,7 @@ use std::{
     process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use raindrop_media_api::{SOUND_RATE, ShareSound};
@@ -103,19 +103,34 @@ fn strength(samples: &[i16], frequency: f32) -> f64 {
     2. * real.hypot(imaginary) / samples.len() as f64
 }
 
-/// The left side of a second of it, after it has settled.
+/// The left side of a second of it, after it has settled, and without a break.
 fn heard(sound: &ShareSound) -> Vec<i16> {
     let taken = Arc::new(Mutex::new(Vec::new()));
     let taking = taken.clone();
+    let came = Arc::new(Mutex::new(Vec::new()));
+    let (coming, start) = (came.clone(), Instant::now());
     let listening = Listening::start(sound, None, move |piece| {
         assert_eq!(piece.len(), SOUND_RATE as usize / 100 * 4);
         let (samples, _) = piece.as_chunks::<4>();
         let left = samples.iter().map(|both| i16::from_ne_bytes([both[0], both[1]]));
         taking.lock().unwrap().extend(left);
+        coming.lock().unwrap().push(start.elapsed().as_millis());
     });
     let listening = listening.expect("it listens");
-    thread::sleep(Duration::from_millis(1_700));
+    thread::sleep(Duration::from_millis(4_000));
     drop(listening);
+    let came = came.lock().unwrap();
+    let breaks: Vec<_> = came.windows(2).filter(|pair| pair[1] - pair[0] > 30).collect();
+    println!(
+        "{sound:?}: {} pieces from {:?} ms on, with breaks at {breaks:?}",
+        came.len(),
+        came.first()
+    );
+    let last = came.last().copied().unwrap_or_default();
+    assert!(
+        breaks.iter().all(|pair| pair[1] + 1_200 < last),
+        "it is broken up after it has settled"
+    );
     let taken = taken.lock().unwrap();
     assert!(taken.len() > SOUND_RATE as usize, "only {} came", taken.len());
     taken[taken.len() - SOUND_RATE as usize..].to_vec()

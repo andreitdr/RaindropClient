@@ -31,7 +31,7 @@ class ScreenListener private constructor(private val record: AudioRecord, privat
                 if (!isOver) Log.w("Raindrop", "the sound of the screen stopped: $read")
                 return
             }
-            film.hear(read / FRAME, piece)
+            film.hear(read / FRAME, CHANNELS, piece)
         }
     }
 
@@ -44,8 +44,8 @@ class ScreenListener private constructor(private val record: AudioRecord, privat
     }
 
     companion object {
-        const val RATE = 48_000
-        const val CHANNELS = 2
+        private const val RATE = 48_000
+        private const val CHANNELS = 2
 
         /** Two channels of 16 bits. */
         private const val FRAME = CHANNELS * 2

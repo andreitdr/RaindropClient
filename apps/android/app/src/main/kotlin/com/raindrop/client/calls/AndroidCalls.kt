@@ -121,10 +121,10 @@ class AndroidCalls(private val context: Context, private val platform: AndroidPl
     }
 }
 
-/** Hands on sound of two channels in turns, with 16 bits each. */
-internal fun CallFilm.hear(frames: Int, sound: ByteBuffer) {
+/** Hands on sound of several channels in turns, with 16 bits each. */
+internal fun CallFilm.hear(frames: Int, channels: Int, sound: ByteBuffer) {
     val address = Pointer.nativeValue(Native.getDirectBufferPointer(sound))
-    hear(frames.toUInt(), ScreenListener.CHANNELS.toUInt(), SoundFormat.WHOLE, listOf(address.toULong()))
+    hear(frames.toUInt(), channels.toUInt(), SoundFormat.WHOLE, listOf(address.toULong()))
 }
 
 /** Hands on a picture of four bytes for each pixel, with red first. */

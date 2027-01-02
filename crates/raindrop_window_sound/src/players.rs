@@ -12,11 +12,13 @@ use raindrop_media_api::{Program, SOUND_RATE};
 const FRAMES: usize = SOUND_RATE as usize / 100;
 pub const PIECE: usize = FRAMES * 2;
 
-/// What a stream has to have before it is heard, as it does not come as evenly as it is taken.
-const TO_BEGIN: usize = PIECE * 3;
+/// What a stream has to have before it is heard, as it does not come as evenly as it is taken: 60 ms. Each time that was
+/// too little it doubles, so that it is heard without a break however large the pieces are in which a server gives it.
+const TO_BEGIN: usize = PIECE * 6;
+const MOST_TO_BEGIN: usize = PIECE * 48;
 
-/// What may wait of one. More than that is late, and the oldest is left out.
-const MOST_WAITING: usize = PIECE * 12;
+/// What may wait beyond that. Anything more would be later and later, so the oldest is left out.
+const TO_SPARE: usize = PIECE * 24;
 
 /// Whose sound it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,24 +117,29 @@ pub fn programs(players: &[Player], own: &Own) -> Vec<Program> {
 #[derive(Default)]
 pub struct Mixer(HashMap<u32, Waiting>);
 
-#[derive(Default)]
 struct Waiting {
     samples: VecDeque<i16>,
+    to_begin: usize,
     /// It has had enough once, and not run out since.
     is_heard: bool,
 }
 
 impl Mixer {
     pub fn give(&mut self, stream: u32, bytes: &[u8]) {
-        let waiting = self.0.entry(stream).or_default();
+        let waiting = self.0.entry(stream).or_insert_with(|| Waiting {
+            samples: VecDeque::new(),
+            to_begin: TO_BEGIN,
+            is_heard: false,
+        });
         waiting
             .samples
             .extend(bytes.as_chunks().0.iter().copied().map(i16::from_le_bytes));
-        let late = waiting.samples.len().saturating_sub(MOST_WAITING);
-        // Both channels of it.
-        waiting
-            .samples
-            .drain(..late.next_multiple_of(2).min(waiting.samples.len()));
+        let most = waiting.to_begin + TO_SPARE;
+        if waiting.samples.len() > most {
+            // Both channels of it.
+            let late = (waiting.samples.len() - waiting.to_begin) & !1;
+            waiting.samples.drain(..late);
+        }
     }
 
     /// It has ended, and what is left of it is of no use.
@@ -145,7 +152,7 @@ impl Mixer {
         let mut all = vec![0i32; PIECE];
         let mut is_any = false;
         for waiting in self.0.values_mut() {
-            waiting.is_heard |= waiting.samples.len() >= TO_BEGIN;
+            waiting.is_heard |= waiting.samples.len() >= waiting.to_begin;
             if !waiting.is_heard {
                 continue;
             }
@@ -154,7 +161,10 @@ impl Mixer {
             for (sum, sample) in all.iter_mut().zip(waiting.samples.drain(..there)) {
                 *sum += i32::from(sample);
             }
-            waiting.is_heard = there == PIECE;
+            if there < PIECE {
+                waiting.is_heard = false;
+                waiting.to_begin = (waiting.to_begin * 2).min(MOST_TO_BEGIN);
+            }
         }
         let limited = |sample: i32| sample.clamp(i16::MIN.into(), i16::MAX.into()) as i16;
         is_any.then(|| all.into_iter().map(limited).collect())
@@ -240,28 +250,52 @@ mod tests {
         assert_eq!(names, [("51".into(), "CHROME".into()), ("40".into(), "MPV".to_owned())]);
     }
 
+    fn give(mixer: &mut Mixer, stream: u32, sample: i16, pieces: usize) {
+        mixer.give(stream, &sample.to_le_bytes().repeat(PIECE * pieces));
+    }
+
     #[test]
     fn what_plays_at_once_is_added_up() {
         let mut mixer = Mixer::default();
-        let give = |mixer: &mut Mixer, stream: u32, sample: i16, pieces: usize| {
-            mixer.give(stream, &sample.to_le_bytes().repeat(PIECE * pieces));
-        };
-        give(&mut mixer, 1, 100, 2);
+        give(&mut mixer, 1, 100, 5);
         assert_eq!(mixer.take(), None, "it waits for a little more");
-        give(&mut mixer, 1, 100, 2);
-        give(&mut mixer, 2, 20, 3);
+        give(&mut mixer, 1, 100, 20);
+        give(&mut mixer, 2, 20, 6);
         assert_eq!(mixer.take(), Some(vec![120; PIECE]));
         // One begins later, and is too loud with the others.
-        give(&mut mixer, 3, i16::MAX, 3);
+        give(&mut mixer, 3, i16::MAX, 6);
         assert_eq!(mixer.take(), Some(vec![i16::MAX; PIECE]));
         mixer.forget(3);
-        assert_eq!(mixer.take(), Some(vec![120; PIECE]));
+        for _ in 0..4 {
+            assert_eq!(mixer.take(), Some(vec![120; PIECE]));
+        }
         assert_eq!(mixer.take(), Some(vec![100; PIECE]), "the second has run out");
-        // What is left of it is heard, and then it waits again.
-        assert_eq!(mixer.take(), Some(vec![0; PIECE]));
-        assert_eq!(mixer.take(), None);
-        // Nothing gets later and later.
-        give(&mut mixer, 1, 5, 40);
-        assert_eq!(mixer.0[&1].samples.len(), MOST_WAITING);
+    }
+
+    #[test]
+    fn it_is_heard_without_a_break_however_large_the_pieces_are() {
+        for every in [1, 7, 20, 40] {
+            let mut mixer = Mixer::default();
+            let mut breaks = Vec::new();
+            for at in 0..1_000 {
+                if at % every == 0 {
+                    give(&mut mixer, 1, 100, every);
+                }
+                if mixer.take() != Some(vec![100; PIECE]) {
+                    breaks.push(at);
+                }
+            }
+            assert!(breaks.iter().all(|at| *at < 250), "{every}: {breaks:?}");
+        }
+    }
+
+    #[test]
+    fn nothing_gets_later_and_later() {
+        let mut mixer = Mixer::default();
+        for _ in 0..100 {
+            give(&mut mixer, 1, 5, 2);
+            mixer.take();
+        }
+        assert!(mixer.0[&1].samples.len() <= TO_BEGIN + TO_SPARE);
     }
 }
