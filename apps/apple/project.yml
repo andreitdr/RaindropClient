@@ -88,8 +88,9 @@ targets:
           Raindrop copies your messages between your own devices directly, over the network they share.
         NSBonjourServices: [_raindrop-sync._tcp]
         NSMicrophoneUsageDescription: Raindrop uses the microphone so you can talk in voice channels.
-        # Calls go on, and a server says quietly that a channel was read on another device.
-        UIBackgroundModes: [audio, remote-notification]
+        # Calls go on, and so does the screen that is shared in one. A server says quietly that a channel was read on
+        # another device.
+        UIBackgroundModes: [audio, remote-notification, screen-capture]
         NSSupportsLiveActivities: true
         # What a tap on one opens.
         CFBundleURLTypes:

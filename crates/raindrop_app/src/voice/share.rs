@@ -77,8 +77,14 @@ async fn ask(mut ui: Ui) -> Option<ShareWanted> {
         (
             "Everybody in the call who chooses to watch will see everything on your screen — other apps, notifications, \
              and anything you type that is not hidden as you type it.",
-            "Next, choose Raindrop and tap Start Broadcast. To stop, come back here or tap the red indicator at the top \
-             of the screen.",
+            // From iOS 27.2 on the system asks by itself, and an extension of the app's does it before that.
+            if app.core().calls.no_sound().is_some() {
+                "Next, choose Raindrop and tap Start Broadcast. To stop, come back here or tap the red indicator at the \
+                 top of the screen."
+            } else {
+                "Next, choose to share your whole screen. To stop, come back here or tap the red indicator at the top of \
+                 the screen."
+            },
         )
     } else {
         (
@@ -102,7 +108,10 @@ async fn ask(mut ui: Ui) -> Option<ShareWanted> {
             enabled: no_sound.is_none(),
             detail: Some(match no_sound {
                 Some(why) => self::no_sound(&app, why, ""),
-                None => "What your other apps play, and never the call itself. Some apps do not allow it.".into(),
+                None if is_iphone => "What your other apps play, and never the call itself.".into(),
+                None => "What your other apps play, and never the call itself. Some apps do not allow it. With sound, \
+                         Android shares your whole screen."
+                    .into(),
             }),
             on: with_sound,
         });

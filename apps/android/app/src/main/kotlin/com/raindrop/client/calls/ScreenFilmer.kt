@@ -9,6 +9,7 @@ import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -30,6 +31,10 @@ class ScreenFilmer(private val context: Context, private val projections: MediaP
         val projection = projections.getMediaProjection(Activity.RESULT_OK, consent) ?: throw SecurityException()
         filming = ScreenFilming(context, projection, wanted, film)
     }
+
+    /** The picture goes on. Returns whether its sound comes. */
+    @Synchronized
+    fun setSound(isOn: Boolean) = filming?.setSound(isOn) ?: false
 
     @Synchronized
     fun stop() {
@@ -60,6 +65,7 @@ private class ScreenFilming(
 
     @Volatile
     private var isOver = false
+    private var listener: ScreenListener? = null
 
     init {
         projection.registerCallback(this, handler)
@@ -132,8 +138,16 @@ private class ScreenFilming(
         if (!isOver) film.ended()
     }
 
+    fun setSound(isOn: Boolean): Boolean {
+        listener?.close()
+        listener = if (isOn && Build.VERSION.SDK_INT >= 29) ScreenListener.start(projection, film) else null
+        return listener != null
+    }
+
     fun end() {
         isOver = true
+        listener?.close()
+        listener = null
         displays.unregisterDisplayListener(this)
         projection.unregisterCallback(this)
         projection.stop()

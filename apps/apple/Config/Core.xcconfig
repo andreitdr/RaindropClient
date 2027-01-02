@@ -7,4 +7,4 @@ LIBRARY_SEARCH_PATHS = $(inherited) $(BUILT_PRODUCTS_DIR)
 // -ObjC keeps the Objective-C categories in WebRTC's static library, without which the app aborts at start.
 OTHER_LDFLAGS = $(inherited) -lraindrop_ffi -lc++ -lz -ObjC
 OTHER_LDFLAGS[sdk=macosx*] = $(inherited) -lraindrop_ffi -lc++ -lz -ObjC -framework AppKit -framework IOSurface -framework ScreenCaptureKit
-OTHER_LDFLAGS[sdk=iphone*] = $(inherited) -lraindrop_ffi -lc++ -lz -ObjC -framework UIKit
+OTHER_LDFLAGS[sdk=iphone*] = $(inherited) -lraindrop_ffi -lc++ -lz -ObjC -framework UIKit -weak_framework ScreenCaptureKit

@@ -4,9 +4,9 @@ import os
 import ReplayKit
 import UIKit
 
-/// The whole screen of an iPhone or iPad. iOS gives an app only its own, and everything else to the extension in
+/// The whole screen of an iPhone or iPad before iOS 27.2. That gives an app only its own, and everything else to the extension in
 /// `RaindropBroadcast`, which the person starts on a sheet of the system's and which hands its pictures over to here.
-final class ScreenFilmer: @unchecked Sendable {
+final class BroadcastFilmer: PhoneFilmer, @unchecked Sendable {
     private struct State {
         var reader: BroadcastReader?
         /// Hears when the person ends it outside of the app.
@@ -17,8 +17,6 @@ final class ScreenFilmer: @unchecked Sendable {
 
     /// The system does not say when its sheet is put away, so this is how long it may take to be answered.
     private static let toBeAnswered = Duration.seconds(45)
-
-    func screens() async throws -> [SystemScreen]? { [] }
 
     /// Shows the system's sheet, and waits until the broadcast runs.
     func prepare(withSound _: Bool) async -> Bool {
@@ -51,6 +49,7 @@ final class ScreenFilmer: @unchecked Sendable {
         return true
     }
 
+    /// What the extension is given of the sound may have the call in it, and nobody has seen that it has not.
     var noSound: WithoutSound? { .needsNewerSystem }
 
     func setSound(_: Bool) async -> Bool { false }
@@ -129,25 +128,9 @@ private final class BroadcastReader: @unchecked Sendable {
         guard let picture = CIImage(data: jpeg) else { return }
         let upright = picture.oriented(CGImagePropertyOrientation(rawValue: orientation) ?? .up)
         let (width, height) = (Int(upright.extent.width) & ~1, Int(upright.extent.height) & ~1)
-        guard let buffer = buffer(width, height) else { return }
+        guard let buffer = pool.buffer(width, height) else { return }
         context.render(upright, to: buffer)
         film.take(buffer)
-    }
-
-    private func buffer(_ width: Int, _ height: Int) -> CVPixelBuffer? {
-        var buffer: CVPixelBuffer?
-        if let pool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) }
-        if let buffer, CVPixelBufferGetWidth(buffer) == width, CVPixelBufferGetHeight(buffer) == height { return buffer }
-        // The phone was turned.
-        let look: [CFString: Any] = [
-            kCVPixelBufferWidthKey: width, kCVPixelBufferHeightKey: height,
-            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](),
-        ]
-        CVPixelBufferPoolCreate(nil, nil, look as CFDictionary, &pool)
-        guard let pool else { return nil }
-        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-        return buffer
     }
 }
 #endif

@@ -297,7 +297,7 @@ private func call(_ walk: Walk) async throws {
     try await walk.picture("what to share")
     try await walk.press("Share")
     #else
-    try await walk.sees("Next, choose Raindrop and tap Start Broadcast.")
+    try await walk.sees("Next, choose to share your whole screen.")
     try await walk.picture("what to share")
     try await walk.press("Continue")
     #endif

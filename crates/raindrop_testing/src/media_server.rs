@@ -84,6 +84,11 @@ impl MediaServer {
         ([127, 0, 0, 1], self.ports[0]).into()
     }
 
+    /// Where it takes and sends media.
+    pub fn media_port(&self) -> u16 {
+        self.ports[2]
+    }
+
     /// Has a [`RaindropServer`](crate::RaindropServer) carry its calls over this one.
     pub fn settings(&self) -> Vec<(&'static str, String)> {
         vec![

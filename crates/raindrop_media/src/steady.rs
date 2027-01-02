@@ -126,7 +126,13 @@ impl Arrived {
         let made_up = self.made_up.saturating_sub(before.made_up);
         // Packets that come late after all are taken off again.
         let lost = u64::try_from(self.lost - before.lost).unwrap_or_default();
-        Some(part(made_up, samples) > MADE_UP || part(lost, packets + lost) > LOST)
+        let (made_up, lost) = (part(made_up, samples), part(lost, packets + lost));
+        log::debug!(
+            "of a share's sound {:.1}% was made up, and {:.1}% lost",
+            made_up * 100.,
+            lost * 100.
+        );
+        Some(made_up > MADE_UP || lost > LOST)
     }
 }
 

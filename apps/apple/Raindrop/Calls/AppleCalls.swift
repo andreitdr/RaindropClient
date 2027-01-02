@@ -27,10 +27,20 @@ final class AppleCalls: CallSystem {
     func prepareScreen(withSound: Bool) async -> Bool { await screen.prepare(withSound: withSound) }
 
     func startScreen(wanted: ScreenWish, film: CallFilm) async throws -> ScreenBegun {
-        try await screen.start(wanted, film)
+        let begun = try await screen.start(wanted, film)
+        #if os(iOS)
+        sound.setShared(begun.hasSound)
+        #endif
+        return begun
     }
 
-    func setScreenSound(on: Bool) async -> Bool { await screen.setSound(on) }
+    func setScreenSound(on: Bool) async -> Bool {
+        let hasSound = await screen.setSound(on)
+        #if os(iOS)
+        sound.setShared(hasSound)
+        #endif
+        return hasSound
+    }
 
     func noScreenSound() -> WithoutSound? { screen.noSound }
 
@@ -54,7 +64,12 @@ final class AppleCalls: CallSystem {
     func openPage(path _: String, url _: String) throws { throw PlatformError.failed("a phone shares no tabs") }
     #endif
 
-    func stopScreen() async { await screen.stop() }
+    func stopScreen() async {
+        #if os(iOS)
+        sound.setShared(false)
+        #endif
+        await screen.stop()
+    }
 
     func beginSound(isLoud: Bool) async -> Bool {
         let mayBeHeard = await AVCaptureDevice.requestAccess(for: .audio)

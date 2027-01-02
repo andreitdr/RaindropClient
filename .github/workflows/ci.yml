@@ -27,6 +27,10 @@ on:
           For a change that spans both repositories, run with the same branch name in each.
         required: false
         default: ""
+      server_ref:
+        description: The same for RaindropServer and RaindropProto
+        required: false
+        default: ""
       version:
         description: A version to package this as, such as v0.0.1, to try the packages. Nothing is released (empty, only build)
         required: false
@@ -45,7 +49,7 @@ env:
   # The tests use a real server, so the server's part of a change that spans repositories lands first.
   SERVER_REPO: andreitdr/RaindropServer
   PROTO_REPO: andreitdr/RaindropProto
-  SERVER_REF: ${{ ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
+  SERVER_REF: ${{ inputs.server_ref || ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
   CRYPTO_REF: ${{ inputs.crypto_ref || ((github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-beta.'))) && 'main' || 'internal') }}
   CARGO_TERM_COLOR: always
   # Debug information is most of a build's size, and nobody debugs on a runner.
@@ -340,3 +344,64 @@ jobs:
           path: ${{ runner.temp }}/pictures
           if-no-files-found: ignore
           retention-days: 7
+
+  # What nobody wants on their own computer: playing notes to see who hears them, and a network that loses things.
+  sound:
+    name: Sound (${{ matrix.server }}, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # PipeWire answers as PulseAudio would, which it did not do as well in its first versions.
+          - { server: pulseaudio, os: ubuntu-22.04 }
+          - { server: pipewire, os: ubuntu-22.04 }
+          - { server: pipewire, os: ubuntu-24.04, is_all: true }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: RaindropClient
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: RaindropClient
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.CRYPTO_REPO }}
+          ref: ${{ env.CRYPTO_REF }}
+          token: ${{ secrets.CRYPTO_REPO_TOKEN || github.token }}
+          path: RaindropCrypto
+      - name: Rust
+        run: rustup toolchain install
+      - name: Sound servers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pulseaudio-utils dbus
+          if [ "${{ matrix.server }}" = pipewire ]; then
+            sudo apt-get install -y pipewire pipewire-pulse wireplumber
+          else
+            sudo apt-get install -y pulseaudio
+          fi
+      - name: Whether the call is in what is shared
+        run: |
+          cargo test --locked -p raindrop_window_sound --no-run
+          ./tool/ci/with-sound-server.sh ${{ matrix.server }} \
+            cargo test --locked -p raindrop_window_sound --test leak -- --nocapture
+      - name: Build dependencies
+        if: matrix.is_all && !cancelled()
+        run: ./tool/ci/linux-dependencies.sh
+      - name: One tab of Chrome
+        if: matrix.is_all && !cancelled()
+        run: |
+          sudo apt-get install -y xvfb
+          cargo test --locked -p raindrop_core --lib --no-run
+          RAINDROP_CHROME="$(command -v google-chrome)" ./tool/ci/with-sound-server.sh ${{ matrix.server }} \
+            xvfb-run -a cargo test --locked -p raindrop_core --lib voice::tab -- --nocapture
+      - name: A connection that is short
+        if: matrix.is_all && !cancelled()
+        run: |
+          curl -fsSL "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz" \
+            | sudo tar xz -C /usr/local/bin livekit-server
+          cargo test --locked -p raindrop_media --test engine --no-run
+          RAINDROP_SHORT_LINE=1 cargo test --locked -p raindrop_media --test engine a_shares_sound_goes_on -- --nocapture

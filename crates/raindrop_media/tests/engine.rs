@@ -740,3 +740,120 @@ async fn what_is_not_encrypted_is_neither_heard_nor_seen() {
     assert!(feeds.feeds.is_empty(), "it is never offered to be drawn");
     filming.abort();
 }
+
+/// A line that carries little, and loses some of that, for what goes to the media server or comes from it.
+struct ShortLine;
+
+impl ShortLine {
+    fn on(port: u16, side: &str) -> Self {
+        let line = Self;
+        line.tc(&[
+            "qdisc", "add", "dev", "lo", "root", "handle", "1:", "prio", "bands", "4",
+        ]);
+        let about = "rate 300kbit delay 50ms 25ms loss 5% limit 60";
+        line.tc(
+            &["qdisc", "add", "dev", "lo", "parent", "1:4", "handle", "40:", "netem"]
+                .map(Into::into)
+                .into_iter()
+                .chain(about.split(' '))
+                .collect::<Vec<_>>(),
+        );
+        let port = port.to_string();
+        line.tc(&[
+            "filter", "add", "dev", "lo", "parent", "1:", "protocol", "ip", "u32", "match", "ip", "protocol", "17",
+            "0xff", "match", "ip", side, &port, "0xffff", "flowid", "1:4",
+        ]);
+        line
+    }
+
+    fn tc(&self, arguments: &[&str]) {
+        let done = std::process::Command::new("sudo").arg("tc").args(arguments).status();
+        assert!(done.expect("tc runs").success(), "{arguments:?}");
+    }
+}
+
+impl Drop for ShortLine {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("sudo")
+            .args(["tc", "qdisc", "del", "dev", "lo", "root"])
+            .status();
+    }
+}
+
+/// How much of a share's sound was made up in each second, going by what the engine writes to the log, and what it did
+/// about it.
+async fn watched_for(viewer: &mut Device, seconds: u64) -> (Vec<f64>, Vec<String>) {
+    let (mut made_up, mut done) = (Vec::new(), Vec::new());
+    let _ = timeout(Duration::from_secs(seconds), async {
+        while let Some((event, _)) = viewer.events.recv().await {
+            let Event::Log { line, .. } = event else {
+                continue;
+            };
+            if let Some(rest) = line.strip_prefix("of a share's sound ") {
+                made_up.push(rest.split('%').next().unwrap().parse().unwrap());
+            } else if line.contains("the sound of a share is taken") {
+                done.push(line);
+            }
+        }
+    })
+    .await;
+    (made_up, done)
+}
+
+/// Only where `RAINDROP_SHORT_LINE` is set, as it changes the network of the whole computer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shares_sound_goes_on_when_a_connection_is_short() {
+    if std::env::var_os("RAINDROP_SHORT_LINE").is_none() {
+        eprintln!("skipped: the network is not to be changed");
+        return;
+    }
+    let server = MediaServer::start().expect("livekit-server");
+    let mut sharer = Device::start();
+    sharer.say(&Command::Join(join(&server, "alice")));
+    sharer
+        .hears("the call", |event, _| matches!(event, Event::Joined).then_some(()))
+        .await;
+    let size = Size {
+        width: 1280,
+        height: 720,
+    };
+    let filming = sharer.films(Lens::Screen, size, [30, 60, 90, 255]);
+    let playing = sharer.plays();
+    sharer.say(&Command::StartShare {
+        quality: ShareQuality {
+            height: 720,
+            frame_rate: 30,
+            is_document: false,
+        },
+    });
+    sharer.say(&Command::SetShareSound { on: true });
+    sharer.say(&Command::SplitShareSound(true));
+
+    let mut viewer = Device::start();
+    let mut watching = join(&server, "bob");
+    watching.seeing.watched_shares = BTreeMap::from([("alice".into(), Version::Automatic)]);
+    viewer.say(&Command::Join(watching));
+    let feeds = viewer.feeds("the share", |feeds| !feeds.feeds.is_empty()).await;
+    viewer.draws(feeds.feeds[0].id, Some((1280, 720)));
+
+    let mean = |made_up: &[f64]| made_up.iter().sum::<f64>() / made_up.len().max(1) as f64;
+    let (made_up, done) = watched_for(&mut viewer, 8).await;
+    println!("on a good line: {made_up:?} {done:?}");
+    assert!(made_up.len() > 3 && mean(&made_up) < 1. && done.is_empty());
+
+    for side in ["sport", "dport"] {
+        let line = ShortLine::on(server.media_port(), side);
+        let (made_up, done) = watched_for(&mut viewer, 15).await;
+        println!("{side} gets short: {made_up:?} {done:?}");
+        let (made_up, done) = watched_for(&mut viewer, 15).await;
+        println!("{side} is short: {made_up:?} {done:?}");
+        assert!(made_up.len() > 8, "the sound goes on");
+        assert!(mean(&made_up) < 1., "it has adapted: {}", mean(&made_up));
+        drop(line);
+        let (made_up, done) = watched_for(&mut viewer, 45).await;
+        println!("{side} is good again: {made_up:?} {done:?}");
+        assert!(mean(&made_up[made_up.len() - 10..]) < 1.);
+    }
+    filming.abort();
+    playing.abort();
+}

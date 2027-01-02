@@ -207,3 +207,180 @@ async fn whoever_closes_the_page_shares_nothing_and_a_silent_tab_says_so() {
     assert!(none.prepare_screen(Some(&id), false).await.is_err());
     assert_eq!(none.prepare_screen(Some("screen 1"), false).await, Ok(true));
 }
+
+/// Chrome itself, with two tabs that each play a note.
+struct Chrome {
+    program: String,
+    folder: tempfile::TempDir,
+    process: Mutex<Option<std::process::Child>>,
+}
+
+impl Browsers for Arc<Chrome> {
+    fn open(&self, _: &str, url: &str) -> Result<(), String> {
+        // Hands the address on to the one that runs, and ends.
+        self.run(&[url]).map(drop)
+    }
+}
+
+impl Chrome {
+    fn run(&self, more: &[&str]) -> Result<std::process::Child, String> {
+        let started = std::process::Command::new(&self.program)
+            .arg(format!("--user-data-dir={}", self.folder.path().display()))
+            .args([
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--no-sandbox",
+                "--remote-debugging-port=0",
+                "--autoplay-policy=no-user-gesture-required",
+                "--auto-select-tab-capture-source-by-title=Film",
+            ])
+            .args(more)
+            .spawn();
+        started.map_err(|error| error.to_string())
+    }
+
+    fn port(&self) -> Option<u16> {
+        let said = std::fs::read_to_string(self.folder.path().join("DevToolsActivePort")).ok()?;
+        said.lines().next()?.parse().ok()
+    }
+
+    /// Every tab, as its debugger lists them.
+    async fn tabs(&self) -> Vec<serde_json::Value> {
+        let Some(port) = self.port() else {
+            return Vec::new();
+        };
+        let answer = get(
+            &format!("http://127.0.0.1:{port}/json/list"),
+            &format!("127.0.0.1:{port}"),
+        )
+        .await;
+        let body = answer.split_once("\r\n\r\n").map_or("", |(_, body)| body);
+        serde_json::from_str(body).unwrap_or_default()
+    }
+
+    async fn tab(&self, title: &str) -> serde_json::Value {
+        for _ in 0..150 {
+            let tabs = self.tabs().await;
+            if let Some(tab) = tabs.into_iter().find(|tab| tab["title"] == title) {
+                return tab;
+            }
+            sleep(Duration::from_millis(200)).await;
+        }
+        panic!("there is no tab called {title}");
+    }
+
+    /// Does something in a tab, as the person's own hand would.
+    async fn does(&self, title: &str, method: &str, parameters: serde_json::Value) {
+        let tab = self.tab(title).await;
+        let url = tab["webSocketDebuggerUrl"].as_str().unwrap();
+        let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        let command = serde_json::json!({ "id": 1, "method": method, "params": parameters });
+        socket.send(Message::text(command.to_string())).await.unwrap();
+        let answer = socket.next().await.unwrap().unwrap();
+        assert!(!answer.to_string().contains("exceptionDetails"), "{answer}");
+    }
+}
+
+impl Drop for Chrome {
+    fn drop(&mut self) {
+        if let Some(mut process) = self.process.lock().take() {
+            let _ = process.kill();
+            let _ = process.wait();
+        }
+    }
+}
+
+/// How much of a frequency is in two channels of sound.
+fn strength(sound: &[u8], frequency: f64) -> f64 {
+    let samples: Vec<_> = sound
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|both| f64::from(i16::from_le_bytes([both[0], both[1]])))
+        .collect();
+    let turn = frequency * std::f64::consts::TAU / f64::from(raindrop_media_api::SOUND_RATE);
+    let parts = samples.iter().enumerate();
+    let (real, imaginary) = parts.fold((0., 0.), |(real, imaginary), (at, sample)| {
+        let angle = at as f64 * turn;
+        (real + sample * angle.cos(), imaginary + sample * angle.sin())
+    });
+    2. * f64::hypot(real, imaginary) / samples.len() as f64
+}
+
+/// Only where `RAINDROP_CHROME` says which, as it opens windows and plays something.
+#[tokio::test(flavor = "multi_thread")]
+async fn chrome_shares_one_tab_and_not_the_sound_of_another() {
+    let Ok(program) = std::env::var("RAINDROP_CHROME") else {
+        eprintln!("skipped: no browser to do it with");
+        return;
+    };
+    let chrome = Arc::new(Chrome {
+        program,
+        folder: tempfile::tempdir().unwrap(),
+        process: Mutex::default(),
+    });
+    let page = |title: &str, colour: &str, frequency: u32| {
+        format!(
+            "data:text/html,<title>{title}</title><body style='background:{colour}'><p id=p></p><script>\
+             const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();g.gain.value=.3;o.frequency.value={frequency};\
+             o.connect(g).connect(c.destination);o.start();let n=0;setInterval(()=>p.textContent=n++,50)</script>"
+        )
+    };
+    let (film_page, music_page) = (page("Film", "red", 1_000), page("Music", "blue", 2_000));
+    *chrome.process.lock() = Some(chrome.run(&[&film_page, &music_page]).unwrap());
+    chrome.tab("Film").await;
+    chrome.tab("Music").await;
+
+    let capture = Arc::new(WithTabs::new(Arc::new(NoCapture), Arc::new(chrome.clone())));
+    let id = format!("{TAB}chrome");
+    let preparing = tokio::spawn({
+        let (capture, id) = (capture.clone(), id.clone());
+        async move { capture.prepare_screen(Some(&id), true).await }
+    });
+    let click = serde_json::json!({
+        "expression": "document.getElementById('choose').click()", "userGesture": true, "awaitPromise": true,
+    });
+    chrome.does("Raindrop: share a tab", "Runtime.evaluate", click).await;
+    let prepared = timeout(Duration::from_secs(20), preparing).await;
+    assert_eq!(prepared.expect("the tab is chosen").unwrap(), Ok(true));
+
+    let sound = Arc::new(Mutex::new(Vec::new()));
+    let pictures = Arc::new(Mutex::new(Vec::new()));
+    let (hearing, seeing) = (sound.clone(), pictures.clone());
+    let film = Film::new(
+        move |size, pixels, bytes| {
+            // Red is dark, and far from the middle in one of the colours.
+            seeing
+                .lock()
+                .push((size, pixels, bytes[bytes.len() / 2..][..4].to_vec()));
+        },
+        || {},
+    );
+    let film = film.hearing(move |piece| hearing.lock().extend_from_slice(piece));
+    let started = capture.start_screen(wanted(Some(ShareSound::Window)), film).await;
+    assert_eq!(started.map(|started| started.has_sound), Ok(true));
+
+    // It stays the tab that was chosen, when another is in front of it and of Raindrop's page.
+    for in_front in ["Film", "Music"] {
+        chrome.does(in_front, "Page.bringToFront", serde_json::json!({})).await;
+        sleep(Duration::from_secs(1)).await;
+        sound.lock().clear();
+        pictures.lock().clear();
+        sleep(Duration::from_secs(3)).await;
+        let (sound, pictures) = (
+            std::mem::take(&mut *sound.lock()),
+            std::mem::take(&mut *pictures.lock()),
+        );
+        let (film, music) = (strength(&sound, 1_000.), strength(&sound, 2_000.));
+        let seconds = sound.len() as f64 / 4. / f64::from(raindrop_media_api::SOUND_RATE);
+        println!(
+            "{in_front}: {seconds:.2} s, {film:.0} and {music:.0}, {} pictures of {:?}",
+            pictures.len(),
+            pictures.first()
+        );
+        assert!(seconds > 2.7, "only {seconds} seconds came");
+        assert!(film > 2_000. && music < film / 50., "{film} {music}");
+        assert!(pictures.len() > 15, "only {} pictures", pictures.len());
+    }
+    capture.stop_screen().await;
+}
