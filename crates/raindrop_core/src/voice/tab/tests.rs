@@ -32,9 +32,24 @@ async fn get(url: &str, as_host: &str) -> String {
     stream.write_all(first.as_bytes()).await.unwrap();
     sleep(Duration::from_millis(20)).await;
     stream.write_all(second.as_bytes()).await.unwrap();
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer).await.unwrap();
-    answer
+    // Not until it ends, as a browser's debugger leaves it open.
+    let mut answer = Vec::new();
+    let is_whole = |answer: &[u8]| {
+        let text = String::from_utf8_lossy(answer).to_lowercase();
+        let Some((head, _)) = text.split_once("\r\n\r\n") else {
+            return false;
+        };
+        let length = head
+            .split("content-length:")
+            .nth(1)
+            .and_then(|rest| rest.lines().next());
+        let length: usize = length.map_or(0, |length| length.trim().parse().unwrap());
+        answer.len() >= head.len() + 4 + length
+    };
+    while !is_whole(&answer) {
+        assert!(stream.read_buf(&mut answer).await.unwrap() > 0, "it ended early");
+    }
+    String::from_utf8(answer).unwrap()
 }
 
 async fn socket(url: &str, name: &str, origin: &str) -> Option<WebSocketStream<TcpStream>> {
@@ -276,7 +291,8 @@ impl Chrome {
         let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
         let command = serde_json::json!({ "id": 1, "method": method, "params": parameters });
         socket.send(Message::text(command.to_string())).await.unwrap();
-        let answer = socket.next().await.unwrap().unwrap();
+        let answer = timeout(Duration::from_secs(10), socket.next()).await;
+        let answer = answer.expect("the browser answers").unwrap().unwrap();
         assert!(!answer.to_string().contains("exceptionDetails"), "{answer}");
     }
 }

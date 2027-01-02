@@ -42,7 +42,6 @@ private final class PickedScreen: NSObject, PhoneFilmer, SCStreamOutput, SCStrea
         var asking: CheckedContinuation<SCContentFilter?, Never>?
         var filter: SCContentFilter?
         var stream: SCStream?
-        var wanted: ScreenWish?
         /// Whoever listens, while the sound is shared.
         var listener: CallFilm?
     }
@@ -52,8 +51,10 @@ private final class PickedScreen: NSObject, PhoneFilmer, SCStreamOutput, SCStrea
     /// Sound has a queue of its own, as it must not wait for a picture.
     private let sounds = DispatchQueue(label: "com.raindrop.screen.sounds", qos: .userInteractive)
     private let context = CIContext()
-    /// These two are only touched where the pictures come.
+    /// These are only touched where the pictures come.
     private var film: CallFilm?
+    private var interval = 0.0
+    private var last = CMTime.invalid
     private var pool: CVPixelBufferPool?
 
     var noSound: WithoutSound? { nil }
@@ -66,7 +67,7 @@ private final class PickedScreen: NSObject, PhoneFilmer, SCStreamOutput, SCStrea
         let filter = await withCheckedContinuation { asking in
             answer(nil)
             state.withLockUnchecked { $0.asking = asking }
-            Task { @MainActor in picker.present() }
+            Task { @MainActor in SCContentSharingPicker.shared.present() }
         }
         state.withLockUnchecked { $0.filter = filter }
         if filter == nil { rest() }
@@ -105,33 +106,25 @@ private final class PickedScreen: NSObject, PhoneFilmer, SCStreamOutput, SCStrea
         let stream = SCStream(filter: filter, configuration: Self.settings(filter, wanted), delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: pictures)
         try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sounds)
-        pictures.sync { self.film = film }
+        pictures.sync {
+            self.film = film
+            interval = 1 / Double(wanted.frameRate)
+        }
         state.withLockUnchecked { state in
             state.stream = stream
-            state.wanted = wanted
             state.listener = wanted.withSound ? film : nil
         }
         try await stream.startCapture()
         return ScreenBegun(hasSound: wanted.withSound, noSound: nil)
     }
 
-    /// The picture goes on.
+    /// iOS does not let a share change while it goes on. So its sound always comes, and goes no further than here while
+    /// nobody is to hear it.
     func setSound(_ isOn: Bool) async -> Bool {
         let film = pictures.sync { self.film }
-        let changed = state.withLockUnchecked { state -> (SCStream, SCStreamConfiguration)? in
-            guard let stream = state.stream, let filter = state.filter, state.wanted != nil else { return nil }
-            state.wanted?.withSound = isOn
-            state.listener = isOn ? film : nil
-            return (stream, Self.settings(filter, state.wanted!))
-        }
-        guard let (stream, settings) = changed else { return false }
-        do {
-            try await stream.updateConfiguration(settings)
-            return isOn
-        } catch {
-            Logger(subsystem: "com.raindrop", category: "calls").error("the sound of the share did not change: \(error)")
-            state.withLockUnchecked { $0.listener = nil }
-            return false
+        return state.withLockUnchecked { state in
+            state.listener = isOn && state.stream != nil ? film : nil
+            return state.listener != nil
         }
     }
 
@@ -144,10 +137,9 @@ private final class PickedScreen: NSObject, PhoneFilmer, SCStreamOutput, SCStrea
         let scale = min(1, room[0] / max(1, sides[0]), room[1] / max(1, sides[1]))
         func even(_ side: CGFloat) -> Int { max(2, Int((side * scale / 2).rounded()) * 2) }
         (settings.width, settings.height) = (even(size.width), even(size.height))
-        settings.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(wanted.frameRate))
         // Everybody in the call would hear themselves otherwise.
         settings.excludesCurrentProcessAudio = true
-        settings.capturesAudio = wanted.withSound
+        settings.capturesAudio = true
         settings.sampleRate = CallFilm.soundRate
         settings.channelCount = 2
         return settings
@@ -177,6 +169,11 @@ private final class PickedScreen: NSObject, PhoneFilmer, SCStreamOutput, SCStrea
         guard let film, let about = all?.first, let status = about[.status] as? Int,
               status == SCFrameStatus.complete.rawValue, let picture = CMSampleBufferGetImageBuffer(sample)
         else { return }
+        // It comes as often as the screen changes. A little sooner than wanted is right, so that sixty a second give every
+        // other one and not every third.
+        let time = CMSampleBufferGetPresentationTimeStamp(sample)
+        if last.isValid, time.isValid, 0 ..< 0.9 * interval ~= CMTimeGetSeconds(time - last) { return }
+        last = time
         let turned = (about[.videoOrientation] as? NSNumber).flatMap { CGImagePropertyOrientation(rawValue: $0.uint32Value) }
         guard let turned, turned != .up else { return film.take(picture) }
         // It comes the way the device is built, whichever way it is held.
